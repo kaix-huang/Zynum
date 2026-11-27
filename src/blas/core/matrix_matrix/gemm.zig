@@ -1698,7 +1698,7 @@ fn scaleMatrixColumns(comptime T: type, m: usize, n: usize, beta: T, c: [*]T, ld
     }
 }
 
-const ExplicitC128NCTask = struct {
+const ExplicitC128Task = struct {
     m: BlasInt,
     n: BlasInt,
     k: BlasInt,
@@ -1711,38 +1711,45 @@ const ExplicitC128NCTask = struct {
     c: [*]ComplexF64,
     ldc: BlasInt,
 };
-fn runExplicitC128NCTask(raw: *const anyopaque, index: usize) void {
-    const tasks: [*]const ExplicitC128NCTask = @ptrCast(@alignCast(raw));
+fn runExplicitC128Task(comptime transa: Order, comptime transb: Order, raw: *const anyopaque, index: usize) void {
+    const tasks: [*]const ExplicitC128Task = @ptrCast(@alignCast(raw));
     const task = tasks[index];
     if (task.k == 0 or isZero(ComplexF64, task.alpha)) {
         scaleMatrixColumns(ComplexF64, @intCast(task.m), @intCast(task.n), task.beta, task.c, task.ldc);
     } else {
-        gemmComplexF64PortableMode(.no_trans, .conj_trans, task.m, task.n, task.k, task.alpha, task.a, task.lda, task.b, task.ldb, task.beta, task.c, task.ldc);
+        gemmComplexF64PortableMode(transa, transb, task.m, task.n, task.k, task.alpha, task.a, task.lda, task.b, task.ldb, task.beta, task.c, task.ldc);
     }
 }
 
 /// Integrated portable policy only. Each provider task owns disjoint output
 /// columns and invokes the existing portable leaf, without planner selection,
 /// implicit scratch allocators, serial replay, packing or fallback.
-pub fn gemmC128NCExplicit(operation: *const @import("zynum-execution").Operation, args: @import("../checked/operands.zig").MatrixProduct(ComplexF64), report: *@import("zynum-execution").CallReport) @import("zynum-execution").ExecutionError!void {
+pub fn gemmC128Explicit(comptime transa: Order, comptime transb: Order, operation: *const @import("zynum-execution").Operation, args: @import("../checked/operands.zig").MatrixProduct(ComplexF64), report: *@import("zynum-execution").CallReport) @import("zynum-execution").ExecutionError!void {
     const execution = @import("zynum-execution");
     const resources = execution.admittedResources(operation);
     const limit = @min(resources.maxThreads(), execution.max_tasks);
     if (limit == 0) return error.Unsupported;
     const m = args.output.row_count;
     const n = args.output.column_count;
-    const k = args.left.column_count;
+    const k = args.left.effectiveColumnCount();
     if (m < 0 or n < 0 or k < 0) return error.ExtentOverflow;
     if (m == 0 or n == 0) return;
     const columns: usize = @intCast(n);
     const task_count = @min(columns, limit);
-    var tasks = try resources.acquireScratch(ExplicitC128NCTask, task_count, report);
+    var tasks = try resources.acquireScratch(ExplicitC128Task, task_count, report);
     defer tasks.release(report);
+    const scale_only = k == 0 or isZero(ComplexF64, args.product_scale);
     var first: usize = 0;
     for (tasks.values, 0..) |*task, index| {
         const count = columns / task_count + @intFromBool(index < columns % task_count);
-        // Scale-only calls may carry empty inputs: derive no unused pointer.
-        const b = if (k == 0 or isZero(ComplexF64, args.product_scale)) args.right.values else args.right.values + first;
+        // Scale-only calls can use empty inputs. In other calls, each task
+        // starts from the matching physical column (N) or row (C) of B.
+        const b = if (scale_only)
+            args.right.values
+        else if (transb == .no_trans)
+            args.right.values + matIndex(args.right.leading_dimension, 0, first)
+        else
+            args.right.values + first;
         task.* = .{
             .m = m,
             .n = @intCast(count),
@@ -1758,5 +1765,10 @@ pub fn gemmC128NCExplicit(operation: *const @import("zynum-execution").Operation
         };
         first += count;
     }
-    try resources.runChecked(runExplicitC128NCTask, @ptrCast(tasks.values.ptr), tasks.values.len, report);
+    const callback = struct {
+        fn run(raw: *const anyopaque, index: usize) void {
+            runExplicitC128Task(transa, transb, raw, index);
+        }
+    }.run;
+    try resources.runChecked(callback, @ptrCast(tasks.values.ptr), tasks.values.len, report);
 }

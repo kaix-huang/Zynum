@@ -44,9 +44,9 @@ static heteris_status alias_scratch_release(heteris_rp_token lease) {
 }
 enum death_fault { DEATH_NONE, DEATH_MALFORMED, DEATH_NONQUIESCENT, DEATH_RELEASE };
 static enum death_fault death_fault;
-enum death_operation { DEATH_TN, DEATH_LAPLACIAN, DEATH_PERIODIC_SOLVE, DEATH_C128, DEATH_ROW_TN, DEATH_GENERALIZED_EIGEN };
+enum death_operation { DEATH_TN, DEATH_LAPLACIAN, DEATH_PERIODIC_SOLVE, DEATH_C128, DEATH_ROW_TN, DEATH_GENERALIZED_EIGEN, DEATH_C128_TN, DEATH_HERMITIAN_EIGEN };
 static enum death_operation death_operation;
-static const char *const death_labels[] = { "TN", "LAPLACIAN", "PERIODIC_SOLVE", "C128_CN", "F64_ROW_TN", "GENERALIZED_EIGEN" };
+static const char *const death_labels[] = { "TN", "LAPLACIAN", "PERIODIC_SOLVE", "C128_CN", "F64_ROW_TN", "GENERALIZED_EIGEN", "C128_TN", "HERMITIAN_EIGEN" };
 static unsigned death_phase, death_allocations, death_release_site;
 static heteris_rp_token death_leases[6];
 static heteris_status death_allocate(heteris_rp_token p,uint64_t bytes,uint64_t alignment,heteris_rp_scratch_v1 *out) {
@@ -55,7 +55,7 @@ static heteris_status death_allocate(heteris_rp_token p,uint64_t bytes,uint64_t 
 }
 static heteris_status death_release(heteris_rp_token lease) {
  if(death_fault==DEATH_RELEASE&&death_allocations>=death_release_site&&lease.serial==death_leases[death_release_site-1].serial){
-  if(death_operation==DEATH_GENERALIZED_EIGEN)assert(death_allocations==1);
+  if(death_operation==DEATH_GENERALIZED_EIGEN||death_operation==DEATH_HERMITIAN_EIGEN)assert(death_allocations==1);
   fprintf(stderr,"%s_DEATH release_site=%u\n",death_labels[death_operation],death_release_site);
   return -1942;
  }
@@ -108,6 +108,13 @@ static void tn_death_case(enum death_fault fault,unsigned phase,unsigned release
   double eigenvalues[2]={7,7};
   zynum_native_generalized_symmetric_eigen_report_v1 solve_report;
   (void)zynum_native_generalized_symmetric_eigen_f64_v1(context.data,2,h,4,2,s,4,2,eigenvalues,2,output,4,2,&solve_report);
+ }
+ else if(death_operation==DEATH_C128_TN)(void)zynum_native_gemm_c128_tn_v1(context.data,1,2,1,1,0,a,1,1,a,2,1,0,0,output,2,1,&report);
+ else if(death_operation==DEATH_HERMITIAN_EIGEN){
+  const double h[2]={4,0},s[2]={2,0};
+  double eigenvalue=7;
+  zynum_native_generalized_hermitian_eigen_report_v1 solve_report;
+  (void)zynum_native_generalized_hermitian_eigen_c128_v1(context.data,1,h,1,1,s,1,1,&eigenvalue,1,output,2,1,&solve_report);
  }
  else if(death_operation==DEATH_ROW_TN)(void)zynum_native_gemm_f64_row_major_tn_v1(context.data,2,2,2,1,a,4,2,a,4,2,1,output,4,2,&report);
  else if(death_operation==DEATH_C128)(void)zynum_native_gemm_c128_row_major_cn_v1(context.data,1,2,1,1,0,a,1,1,a,2,2,0,0,output,2,2,&report);
@@ -267,9 +274,13 @@ static void generalized_eigen_scratch_alias_cases(void *context,uint64_t context
 static void periodic_solve_cases(void *context,double *rhs,double *solution,double *workspace);
 static void laplacian_runtime_cases(void);
 static void spectral_runtime_cases(void);
+#include "native_gemm_c128_tn.inc"
+#include "native_hermitian_eigen.inc"
 int main(int argc,char **argv) {
  row_tn_death_cases();
  complex_death_cases();
+ c128_tn_death_cases();
+ hermitian_eigen_death_cases();
  tn_death_cases();
  laplacian_death_cases();
  periodic_solve_death_cases();
@@ -305,12 +316,17 @@ int main(int argc,char **argv) {
  zynum_native_policy_v1 policy={1,sizeof policy,1,0,{0,0}};zynum_native_report_v1 report;
  for(int i=0;i<2;++i)assert(zynum_native_context_init_v1(contexts[i].data,req.bytes,&provider,&policy,&report)==ZYNUM_NATIVE_OK);
  complex_gemm_cases(contexts[1].data);
+ const unsigned c128_tn_before=atomic_load(&bulk_calls);
+ test_c128_tn(contexts[1].data);
+ const unsigned c128_tn_submissions=atomic_load(&bulk_calls)-c128_tn_before;
+ assert(c128_tn_submissions==4);
  const unsigned row_tn_before=atomic_load(&bulk_calls);
  row_tn_cases(contexts[1].data);
  const unsigned row_tn_submissions=atomic_load(&bulk_calls)-row_tn_before;
  assert(row_tn_submissions==6);
  generalized_eigen_scratch_alias_cases(contexts[1].data,req.bytes);
  generalized_eigen_cases(contexts[1].data);
+ hermitian_eigen_cases(contexts[1].data);
  assert(real_api.provider_release(provider.provider)==HETERIS_OK);memset(&provider,0,sizeof provider);memset(&traced,0,sizeof traced);
  assert(heteris_cpu_runtime_destroy_v1(runtime)==HETERIS_BUSY);
  assert(call_gemm(contexts[0].data,2,2,2,1,a,4,2,b,4,2,0.5,c,4,2,&report)==ZYNUM_NATIVE_OK);equals(c,expected,4);
@@ -370,10 +386,11 @@ int main(int argc,char **argv) {
  assert(zynum_native_context_request_close_v1(contexts[1].data,&report)==ZYNUM_NATIVE_OK);
  assert(zynum_native_gemm_f64_tn_v1(contexts[1].data,0,2,0,1,NULL,0,0,NULL,0,0,0,NULL,0,0,&report)==ZYNUM_NATIVE_CONTEXT_CLOSING);
  assert(zynum_native_gemm_f64_tn_v1(contexts[1].data,2,2,3,1,a,7,5,b,7,4,0,c,6,3,&report)==ZYNUM_NATIVE_VIEW_INVALID);
+ hermitian_eigen_closed_case(contexts[1].data);
  assert(zynum_native_context_progress_close_v1(contexts[1].data,&report)==ZYNUM_NATIVE_OK);
- /* Six original submissions plus four complex calls retain their exact
-    count; the isolated row-TN block above additionally proves six submissions. */
- assert(atomic_load(&bulk_calls)==10+row_tn_submissions&&atomic_load(&callback_calls)>=10+row_tn_submissions&&atomic_load(&caller_callbacks)==0);
+ /* New product paths and their independent submission counts are above. */
+ const unsigned expected_bulk=10+row_tn_submissions+c128_tn_submissions;
+ assert(atomic_load(&bulk_calls)==expected_bulk&&atomic_load(&callback_calls)>=expected_bulk&&atomic_load(&caller_callbacks)==0);
  for(int i=0;i<3;++i)assert(real_api.scratch_release(matrices[i].lease)==HETERIS_OK);
  for(int i=0;i<2;++i)assert(real_api.scratch_release(contexts[i].lease)==HETERIS_OK);
  assert(heteris_cpu_runtime_destroy_v1(runtime)==HETERIS_OK);

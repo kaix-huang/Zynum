@@ -405,3 +405,47 @@ test "real generalized eigensolve refuses scratch across a backing tail or contr
     try std.testing.expectEqualSlices(f64, &untouched, &vectors);
     try std.testing.expectEqualSlices(f64, &.{ 91, 92 }, &values);
 }
+
+test "complex generalized eigen preserves outputs across budget and sweep exhaustion" {
+    const solver = core.internal.lapack_checked.generalized_hermitian_eigen;
+    const C128 = native.ComplexF64;
+    const h = [_]C128{ .{ .re = 2, .im = 0 }, .{ .re = 0, .im = 1 }, .{ .re = 0, .im = -1 }, .{ .re = 2, .im = 0 } };
+    const s = [_]C128{ .{ .re = 1, .im = 0 }, .{ .re = 0, .im = 0 }, .{ .re = 0, .im = -0.0 }, .{ .re = 1, .im = 0 } };
+    var values = [_]f64{ 71, 72 };
+    const placeholder: C128 = .{ .re = 73, .im = -74 };
+    var coefficients: [4]C128 = @splat(placeholder);
+    var fixture: Fixture = .{ .allocator = std.testing.allocator, .scratch_error = error.ResourceBudgetExceeded };
+    var context = E.Context.initResources(fixture.port());
+    fixture.context = &context;
+    var report: E.CallReport = .{};
+    var operation = try context.begin();
+    defer {
+        operation.end();
+        _ = context.requestClose();
+        if (context.tryProgressClose(&report) != .closed) @panic("failed to close test context");
+    }
+    const args: solver.Arguments = .{
+        .h = .{ .values = &h, .row_count = 2, .column_count = 2, .leading_dimension = 2 },
+        .s = .{ .values = &s, .row_count = 2, .column_count = 2, .leading_dimension = 2 },
+        .eigenvalues = &values,
+        .coefficients = .{ .values = &coefficients, .row_count = 2, .column_count = 2, .leading_dimension = 2 },
+        .options = .{ .max_sweeps = 0 },
+    };
+    try std.testing.expectError(error.ResourceBudgetExceeded, solver.solveAdmitted(&operation, args, &report));
+    try std.testing.expectEqual(E.OutputState.unchanged, report.output);
+    try std.testing.expectEqual(@as(usize, 0), context.snapshot().resource_pins);
+    try std.testing.expectEqual(@as(usize, 1), fixture.allocations);
+
+    fixture.scratch_error = null;
+    const limited = try solver.solveAdmitted(&operation, args, &report);
+    try std.testing.expectEqual(solver.Status.iteration_limit, limited.status);
+    try std.testing.expectEqual(@as(usize, 0), limited.sweeps);
+    try std.testing.expectEqual(E.OutputState.unchanged, report.output);
+    try std.testing.expectEqual(@as(usize, 0), context.snapshot().resource_pins);
+    try std.testing.expectEqual(@as(usize, 2), fixture.allocations);
+    try std.testing.expectEqual(@as(usize, 0), fixture.live);
+    try std.testing.expectEqual(@as(usize, 0), fixture.runs);
+    try std.testing.expectEqualSlices(f64, &.{ 71, 72 }, &values);
+    const expected: [4]C128 = @splat(placeholder);
+    try std.testing.expectEqualSlices(C128, &expected, &coefficients);
+}

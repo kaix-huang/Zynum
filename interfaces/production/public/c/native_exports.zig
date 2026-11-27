@@ -432,6 +432,14 @@ fn mutableComplexSlice(range: BufferRange) []C128 {
     return values[0..range.backing];
 }
 export fn zynum_native_gemm_c128_row_major_cn_v1(storage: ?*anyopaque, m64: u64, n64: u64, k64: u64, alpha_re: f64, alpha_im: f64, a_raw: ?*align(1) const f64, a_capacity: u64, lda64: u64, b_raw: ?*align(1) const f64, b_capacity: u64, ldb64: u64, beta_re: f64, beta_im: f64, c_raw: ?*align(1) f64, c_capacity: u64, ldc64: u64, report_raw: ?*align(1) Report) i32 {
+    return gemmC128(true, storage, m64, n64, k64, alpha_re, alpha_im, a_raw, a_capacity, lda64, b_raw, b_capacity, ldb64, beta_re, beta_im, c_raw, c_capacity, ldc64, report_raw);
+}
+
+export fn zynum_native_gemm_c128_tn_v1(storage: ?*anyopaque, m64: u64, n64: u64, k64: u64, alpha_re: f64, alpha_im: f64, a_raw: ?*align(1) const f64, a_capacity: u64, lda64: u64, b_raw: ?*align(1) const f64, b_capacity: u64, ldb64: u64, beta_re: f64, beta_im: f64, c_raw: ?*align(1) f64, c_capacity: u64, ldc64: u64, report_raw: ?*align(1) Report) i32 {
+    return gemmC128(false, storage, m64, n64, k64, alpha_re, alpha_im, a_raw, a_capacity, lda64, b_raw, b_capacity, ldb64, beta_re, beta_im, c_raw, c_capacity, ldc64, report_raw);
+}
+
+fn gemmC128(comptime row_major_cn: bool, storage: ?*anyopaque, m64: u64, n64: u64, k64: u64, alpha_re: f64, alpha_im: f64, a_raw: ?*align(1) const f64, a_capacity: u64, lda64: u64, b_raw: ?*align(1) const f64, b_capacity: u64, ldb64: u64, beta_re: f64, beta_im: f64, c_raw: ?*align(1) f64, c_capacity: u64, ldc64: u64, report_raw: ?*align(1) Report) i32 {
     // Prove every complete declared range and control separation before a
     // report write, borrowed slice, Context access, allocation or submission.
     const ctx = contextPointer(storage) orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
@@ -460,9 +468,9 @@ export fn zynum_native_gemm_c128_row_major_cn_v1(storage: ?*anyopaque, m64: u64,
     const ldc = dimension(ldc64) catch |err| return bufferStatus(err);
     // Row-major physical A(k,m), B(k,n), C(m,n) are borrowed without
     // copies as column-major A(m,k), B(n,k), C(n,m).
-    const a = complexMatrixRange(addresses[0], a_capacity, bytes[0], m, k, lda) catch |err| return bufferStatus(err);
-    const b = complexMatrixRange(addresses[1], b_capacity, bytes[1], n, k, ldb) catch |err| return bufferStatus(err);
-    const output = complexMatrixRange(addresses[2], c_capacity, bytes[2], n, m, ldc) catch |err| return bufferStatus(err);
+    const a = complexMatrixRange(addresses[0], a_capacity, bytes[0], if (row_major_cn) m else k, if (row_major_cn) k else m, lda) catch |err| return bufferStatus(err);
+    const b = complexMatrixRange(addresses[1], b_capacity, bytes[1], if (row_major_cn) n else k, if (row_major_cn) k else n, ldb) catch |err| return bufferStatus(err);
+    const output = complexMatrixRange(addresses[2], c_capacity, bytes[2], if (row_major_cn) n else m, if (row_major_cn) m else n, ldc) catch |err| return bufferStatus(err);
     if (!std.math.isFinite(alpha_re) or !std.math.isFinite(alpha_im) or
         !std.math.isFinite(beta_re) or !std.math.isFinite(beta_im)) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
     if (overlaps(output.address, output.backing_bytes, a.address, a.backing_bytes) or
@@ -470,15 +478,24 @@ export fn zynum_native_gemm_c128_row_major_cn_v1(storage: ?*anyopaque, m64: u64,
     const report = reportPointer(report_raw, storage, @sizeOf(Context)) orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
     // C^T = alpha * B^T * conjugate(A) + beta*C^T: NC with dimensions
     // (n,m,k). Neither alpha nor beta is conjugated by this storage mapping.
-    const args: native.MatrixProductC128 = .{
+    const product_scale: C128 = .{ .re = alpha_re, .im = alpha_im };
+    const result_scale: C128 = .{ .re = beta_re, .im = beta_im };
+    const args: native.MatrixProductC128 = if (row_major_cn) .{
         .left_matrix = .{ .values = constComplexSlice(b), .row_count = n, .column_count = k, .leading_dimension = ldb },
         .right_matrix = .{ .values = constComplexSlice(a), .row_count = m, .column_count = k, .leading_dimension = lda, .operation = .adjoint },
         .result_matrix = .{ .values = mutableComplexSlice(output), .row_count = n, .column_count = m, .leading_dimension = ldc },
-        .product_scale = .{ .re = alpha_re, .im = alpha_im },
-        .result_scale = .{ .re = beta_re, .im = beta_im },
+        .product_scale = product_scale,
+        .result_scale = result_scale,
+    } else .{
+        .left_matrix = .{ .values = constComplexSlice(a), .row_count = k, .column_count = m, .leading_dimension = lda, .operation = .transposed },
+        .right_matrix = .{ .values = constComplexSlice(b), .row_count = k, .column_count = n, .leading_dimension = ldb },
+        .result_matrix = .{ .values = mutableComplexSlice(output), .row_count = m, .column_count = n, .leading_dimension = ldc },
+        .product_scale = product_scale,
+        .result_scale = result_scale,
     };
+    const multiply = if (row_major_cn) native.matrixMultiplyC128NC else native.matrixMultiplyC128TN;
     var result: execution.CallReport = .{};
-    native.matrixMultiplyC128NC(ctx.core(), args, &result) catch |err| {
+    multiply(ctx.core(), args, &result) catch |err| {
         reportResult(report, result);
         return mathematicalStatus(err);
     };
@@ -644,6 +661,16 @@ const CheckedRange = struct {
         if (bytes > std.math.maxInt(isize)) return error.Overflow;
         return .{ .address = address, .bytes = bytes };
     }
+    fn complexBacking(pointer: anytype, count: u64) BufferError!CheckedRange {
+        const address = if (pointer) |value| @intFromPtr(value) else 0;
+        if (address == 0 and count != 0) return error.InvalidView;
+        const bytes = complexDeclaredBytes(address, count) orelse return error.Overflow;
+        if (bytes > std.math.maxInt(isize)) return error.Overflow;
+        return .{ .address = address, .bytes = bytes };
+    }
+    fn fitsComplex(self: CheckedRange, count: usize) bool {
+        return self.address != 0 and self.address % @alignOf(C128) == 0 and self.bytes / @sizeOf(C128) >= count;
+    }
     fn intersects(self: CheckedRange, other: CheckedRange) bool {
         return overlaps(self.address, self.bytes, other.address, other.bytes);
     }
@@ -798,6 +825,105 @@ export fn zynum_native_generalized_symmetric_eigen_f64_v1(
         .iteration_limit => c.ZYNUM_NATIVE_GENERALIZED_SYMMETRIC_EIGEN_ITERATION_LIMIT,
         .nonfinite_arithmetic => c.ZYNUM_NATIVE_GENERALIZED_SYMMETRIC_EIGEN_NONFINITE_ARITHMETIC,
         .accuracy_not_met => c.ZYNUM_NATIVE_GENERALIZED_SYMMETRIC_EIGEN_ACCURACY_NOT_MET,
+    };
+    report.failing_pivot = attempt.failing_pivot;
+    report.sweeps = attempt.sweeps;
+    return c.ZYNUM_NATIVE_OK;
+}
+
+const ghep = native.generalized_hermitian_eigen;
+const GhepReport = c.zynum_native_generalized_hermitian_eigen_report_v1;
+
+fn ghepErrorStatus(err: ghep.Error) i32 {
+    return switch (err) {
+        error.NonFiniteInput, error.NonHermitianInput, error.InvalidHermitianDiagonal, error.InvalidTolerance, error.InvalidMatrixOperation, error.InvalidPivot, error.InvalidReflector => c.ZYNUM_NATIVE_INVALID_ARGUMENT,
+        error.InvalidLength, error.InvalidLeadingDimension, error.BufferTooSmall, error.DimensionMismatch, error.InvalidView, error.AliasingNotAllowed => c.ZYNUM_NATIVE_VIEW_INVALID,
+        error.SizeOverflow => c.ZYNUM_NATIVE_OVERFLOW,
+        else => |resource_error| errorStatus(resource_error),
+    };
+}
+
+export fn zynum_native_generalized_hermitian_eigen_c128_v1(
+    storage: ?*anyopaque,
+    n64: u64,
+    h_arg: ?*align(1) const f64,
+    h_count: u64,
+    ldh64: u64,
+    s_arg: ?*align(1) const f64,
+    s_count: u64,
+    lds64: u64,
+    eigenvalues_arg: ?*align(1) f64,
+    eigenvalues_count: u64,
+    coefficients_arg: ?*align(1) f64,
+    coefficients_count: u64,
+    ldc64: u64,
+    report_arg: ?*align(1) GhepReport,
+) i32 {
+    const ctx_raw: *align(1) Context = @ptrCast(storage orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT);
+    const report_raw = report_arg orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
+    const ctx_range = CheckedRange.control(ctx_raw) orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
+    const report_range = CheckedRange.control(report_raw) orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
+    if (ctx_range.intersects(report_range)) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
+    const h = CheckedRange.complexBacking(h_arg, h_count) catch |err| return bufferStatus(err);
+    const s = CheckedRange.complexBacking(s_arg, s_count) catch |err| return bufferStatus(err);
+    const eigenvalues = CheckedRange.backing(eigenvalues_arg, eigenvalues_count) catch |err| return bufferStatus(err);
+    const coefficients = CheckedRange.complexBacking(coefficients_arg, coefficients_count) catch |err| return bufferStatus(err);
+    for ([_]CheckedRange{ h, s, eigenvalues, coefficients }) |range| {
+        if (ctx_range.intersects(range) or report_range.intersects(range)) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
+    }
+    if (eigenvalues.intersects(h) or eigenvalues.intersects(s) or eigenvalues.intersects(coefficients) or
+        coefficients.intersects(h) or coefficients.intersects(s)) return c.ZYNUM_NATIVE_VIEW_INVALID;
+
+    const report: *GhepReport = @alignCast(report_raw);
+    report.* = std.mem.zeroes(GhepReport);
+    report.abi_version = c.ZYNUM_NATIVE_ABI_VERSION;
+    report.struct_size = @sizeOf(GhepReport);
+    report.native.abi_version = c.ZYNUM_NATIVE_ABI_VERSION;
+    report.native.struct_size = @sizeOf(Report);
+    var result: execution.CallReport = .{};
+    defer reportResult(&report.native, result);
+
+    if (n64 == 0) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
+    const n: usize = @intCast(dimension(n64) catch |err| return bufferStatus(err));
+    const ldh = std.math.cast(usize, ldh64) orelse return c.ZYNUM_NATIVE_OVERFLOW;
+    const lds = std.math.cast(usize, lds64) orelse return c.ZYNUM_NATIVE_OVERFLOW;
+    const ldc = std.math.cast(usize, ldc64) orelse return c.ZYNUM_NATIVE_OVERFLOW;
+    if (!h.fitsComplex(n) or !s.fitsComplex(n) or !eigenvalues.fits(n) or !coefficients.fitsComplex(n)) return c.ZYNUM_NATIVE_VIEW_INVALID;
+    const h_data: [*]const C128 = @ptrFromInt(h.address);
+    const s_data: [*]const C128 = @ptrFromInt(s.address);
+    const values_data: [*]f64 = @ptrFromInt(eigenvalues.address);
+    const coefficients_data: [*]C128 = @ptrFromInt(coefficients.address);
+    const exclusions = [_]ghep.ScratchExclusion{
+        ghep.scratchExclusion(ctx_range.address, ctx_range.bytes) catch return c.ZYNUM_NATIVE_OVERFLOW,
+        ghep.scratchExclusion(report_range.address, report_range.bytes) catch return c.ZYNUM_NATIVE_OVERFLOW,
+    };
+    const args: ghep.Arguments = .{
+        .h = .{ .values = h_data[0..@intCast(h_count)], .row_count = n, .column_count = n, .leading_dimension = ldh },
+        .s = .{ .values = s_data[0..@intCast(s_count)], .row_count = n, .column_count = n, .leading_dimension = lds },
+        .eigenvalues = values_data[0..@intCast(eigenvalues_count)],
+        .coefficients = .{ .values = coefficients_data[0..@intCast(coefficients_count)], .row_count = n, .column_count = n, .leading_dimension = ldc },
+        .excluded_scratch = &exclusions,
+    };
+    for ([_]@TypeOf(args.h){ args.h, args.s, args.coefficients.asConst() }) |matrix| {
+        _ = matrix.check() catch |err| return switch (err) {
+            error.SizeOverflow => c.ZYNUM_NATIVE_OVERFLOW,
+            error.InvalidLeadingDimension, error.BufferTooSmall => c.ZYNUM_NATIVE_VIEW_INVALID,
+        };
+    }
+
+    const ctx: *Context = @alignCast(ctx_raw);
+    var operation = ctx.core().begin() catch |err| return switch (err) {
+        error.Closing => c.ZYNUM_NATIVE_CONTEXT_CLOSING,
+        error.CounterOverflow => c.ZYNUM_NATIVE_COUNTER_OVERFLOW,
+    };
+    defer operation.end();
+    const attempt = ghep.solveAdmitted(&operation, args, &result) catch |err| return ghepErrorStatus(err);
+    report.outcome = switch (attempt.status) {
+        .converged => c.ZYNUM_NATIVE_GENERALIZED_HERMITIAN_EIGEN_CONVERGED,
+        .not_positive_definite => c.ZYNUM_NATIVE_GENERALIZED_HERMITIAN_EIGEN_NOT_POSITIVE_DEFINITE,
+        .iteration_limit => c.ZYNUM_NATIVE_GENERALIZED_HERMITIAN_EIGEN_ITERATION_LIMIT,
+        .nonfinite_arithmetic => c.ZYNUM_NATIVE_GENERALIZED_HERMITIAN_EIGEN_NONFINITE_ARITHMETIC,
+        .accuracy_not_met => c.ZYNUM_NATIVE_GENERALIZED_HERMITIAN_EIGEN_ACCURACY_NOT_MET,
     };
     report.failing_pivot = attempt.failing_pivot;
     report.sweeps = attempt.sweeps;

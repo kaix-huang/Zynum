@@ -1436,6 +1436,86 @@ test "native complex admitted close stays busy until provider callbacks and scra
     try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().active_operations);
 }
 
+test "native complex TN preserves output before submission and releases every provider lease" {
+    const input: [8]C128 = @splat(.{ .re = 2, .im = 1 });
+    const sentinel: [8]C128 = @splat(.{ .re = 77, .im = -99 });
+    const failures = [_]struct {
+        allocation_mode: Mode = .normal,
+        submit_failure: BulkFailure = .none,
+        expected: native.NativeError,
+        output: execution.OutputState,
+        allocation_count: usize,
+        submission_count: usize,
+    }{
+        .{ .allocation_mode = .budget, .expected = error.ResourceBudgetExceeded, .output = .unchanged, .allocation_count = 1, .submission_count = 0 },
+        .{ .allocation_mode = .oom_second, .expected = error.OutOfMemory, .output = .unchanged, .allocation_count = 2, .submission_count = 0 },
+        .{ .submit_failure = .reject, .expected = error.ProviderRejected, .output = .unchanged, .allocation_count = 2, .submission_count = 1 },
+        .{ .submit_failure = .callback, .expected = error.ProviderCallbackFailed, .output = .partial_or_invalid, .allocation_count = 2, .submission_count = 1 },
+        .{ .submit_failure = .execution, .expected = error.ProviderExecutionFailed, .output = .partial_or_invalid, .allocation_count = 2, .submission_count = 1 },
+    };
+    for ([_]u32{ 1, 2 }) |limit| {
+        for (failures) |failure| {
+            var fixture: Fixture = .{};
+            try fixture.init(limit);
+            defer fixture.deinit();
+            mode = failure.allocation_mode;
+            fail_submission = 1;
+            bulk_failure = failure.submit_failure;
+            var output = sentinel;
+            const product: native.MatrixProductC128 = .{
+                .left_matrix = .{ .values = &input, .row_count = 2, .column_count = 2, .leading_dimension = 3, .operation = .transposed },
+                .right_matrix = .{ .values = &input, .row_count = 2, .column_count = 3, .leading_dimension = 2 },
+                .result_matrix = .{ .values = &output, .row_count = 2, .column_count = 3, .leading_dimension = 3 },
+            };
+            try std.testing.expectError(failure.expected, native.matrixMultiplyC128TN(&fixture.context, product, &fixture.report));
+            try std.testing.expectEqual(failure.output, fixture.report.output);
+            if (failure.output == .unchanged) {
+                try std.testing.expectEqualSlices(C128, &sentinel, &output);
+            } else {
+                try std.testing.expectEqual(.quiescent, fixture.report.provider.state);
+                try std.testing.expectEqual(fixture.report.provider.callbacks_started, fixture.report.provider.callbacks_completed);
+            }
+            switch (failure.submit_failure) {
+                .none => try std.testing.expectEqual(.not_submitted, fixture.report.provider.state),
+                .reject => try std.testing.expectEqual(.rejected, fixture.report.provider.state),
+                .callback => try std.testing.expectEqual(@as(i32, -1903), fixture.report.provider.callback_status),
+                .execution => try std.testing.expectEqual(@as(i32, -1904), fixture.report.provider.execution_status),
+            }
+            try std.testing.expectEqual(failure.allocation_count, allocations);
+            try std.testing.expectEqual(failure.submission_count, submissions);
+            try std.testing.expectEqual(@as(usize, 0), live_scratch);
+            const snapshot = fixture.context.snapshot();
+            try std.testing.expectEqual(@as(usize, 0), snapshot.active_operations);
+            try std.testing.expectEqual(@as(usize, 0), snapshot.resource_pins);
+        }
+    }
+}
+
+test "native complex TN keeps the admitted Context live through callback and lease release" {
+    var fixture: Fixture = .{};
+    try fixture.init(2);
+    defer fixture.deinit();
+    grid_close_during = &fixture.context;
+    const input: [2]C128 = .{ .{ .re = 2, .im = 3 }, .{ .re = 4, .im = -1 } };
+    var output: [2]C128 = undefined;
+    const product: native.MatrixProductC128 = .{
+        .left_matrix = .{ .values = &input, .row_count = 1, .column_count = 1, .leading_dimension = 1, .operation = .transposed },
+        .right_matrix = .{ .values = &input, .row_count = 1, .column_count = 2, .leading_dimension = 1 },
+        .result_matrix = .{ .values = &output, .row_count = 1, .column_count = 2, .leading_dimension = 1 },
+    };
+    try native.matrixMultiplyC128TN(&fixture.context, product, &fixture.report);
+    try std.testing.expectEqual(execution.OutputState.complete, fixture.report.output);
+    try std.testing.expect(grid_close_during_busy.load(.acquire));
+    const expected: [2]C128 = .{ .{ .re = -5, .im = 12 }, .{ .re = 11, .im = 10 } };
+    try std.testing.expectEqualSlices(C128, &expected, &output);
+    try std.testing.expectError(error.ContextClosing, native.matrixMultiplyC128TN(&fixture.context, product, &fixture.report));
+    try std.testing.expectEqual(execution.OutputState.unchanged, fixture.report.output);
+    try std.testing.expectEqual(@as(usize, 1), submissions);
+    try std.testing.expectEqual(@as(usize, 0), live_scratch);
+    try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().active_operations);
+    try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().resource_pins);
+}
+
 fn ntArgs(a: []const f64, b: []const f64, output: []f64, m: i32, n: i32, k: i32, lda: i32, ldb: i32, ldc: i32, alpha: f64, beta: f64) native.MatrixProductF64 {
     var result = args(a, b, output, m, n, k, lda, ldb, ldc, alpha, beta);
     result.right_matrix.row_count = n;

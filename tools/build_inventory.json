@@ -5025,7 +5025,7 @@
         "heteris_runtime_provider.h"
       ],
       "input_sha256": {
-        "include/zynum_native.h": "06c4670d14a7ad8c16804b25636b20037d05ba82c63faa1e37e35a76340bc476",
+        "include/zynum_native.h": "ee4575c289818371cf2ef4aa5d4c00b38efbcdae0757960f2019d4062c3687f4",
         "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
       }
     },
@@ -17177,6 +17177,77 @@
       "owner": "test-infrastructure",
       "launch_class": "test-fixture",
       "call_semantics_digest": "45438b41e154b31810f117a6d460f98e4492d961378b2e47e34dc0e0f8e9604a"
+    },
+    {
+      "owner": "test-infrastructure",
+      "argv_shape": [
+        "git",
+        "-C",
+        "<Zynum source>",
+        "rev-parse",
+        "HEAD"
+      ],
+      "launch_class": "installed-cmake-package-validation",
+      "detail_status": "process-lifecycle-out-of-scope",
+      "compile_for": "host",
+      "execute_on": "host",
+      "cwd_shape": "inherited",
+      "id": "python-launch:integrations/heteris/tests/installed/check_package.py:main:subprocess.check_output:1",
+      "category": "python-launch",
+      "anchor": {
+        "file": "integrations/heteris/tests/installed/check_package.py",
+        "enclosing_function": "main",
+        "symbol": "subprocess.check_output",
+        "ordinal": 1
+      },
+      "call": "subprocess.check_output",
+      "call_semantics_digest": "9a060820e9f2e5037c7780c4d1273dff2a4523d315029ffbb2a8699f118dc4a0"
+    },
+    {
+      "owner": "test-infrastructure",
+      "argv_shape": [
+        "git",
+        "-C",
+        "<Heteris source>",
+        "rev-parse",
+        "HEAD"
+      ],
+      "launch_class": "installed-cmake-package-validation",
+      "detail_status": "process-lifecycle-out-of-scope",
+      "compile_for": "host",
+      "execute_on": "host",
+      "cwd_shape": "inherited",
+      "id": "python-launch:integrations/heteris/tests/installed/check_package.py:main:subprocess.check_output:2",
+      "category": "python-launch",
+      "anchor": {
+        "file": "integrations/heteris/tests/installed/check_package.py",
+        "enclosing_function": "main",
+        "symbol": "subprocess.check_output",
+        "ordinal": 2
+      },
+      "call": "subprocess.check_output",
+      "call_semantics_digest": "f8a08636bc771716ba245cd50e95fc7754f40eaf3157e09466b232fa11ac609b"
+    },
+    {
+      "owner": "test-infrastructure",
+      "argv_shape": [
+        "<explicit CMake, CTest, Ninja or nm command for installed consumer checks>"
+      ],
+      "launch_class": "installed-cmake-package-validation",
+      "detail_status": "process-lifecycle-out-of-scope",
+      "compile_for": "host",
+      "execute_on": "host",
+      "cwd_shape": "inherited",
+      "id": "python-launch:integrations/heteris/tests/installed/check_package.py:run:subprocess.run:1",
+      "category": "python-launch",
+      "anchor": {
+        "file": "integrations/heteris/tests/installed/check_package.py",
+        "enclosing_function": "run",
+        "symbol": "subprocess.run",
+        "ordinal": 1
+      },
+      "call": "subprocess.run",
+      "call_semantics_digest": "a3431366141a058f08d7da8a23242efac7bf559f81193c4e406eccf83d25d932"
     },
     {
       "id": "python-launch:test/abi/baseline/test_observe_abi_baseline.py:test_parent_exit_still_cleans_descendant_before_return:subprocess.Popen:embedded-BoundaryTests-1~test_parent_exit_still_cleans_descendant_before_return-1:c1:scope-module:1",
@@ -32053,6 +32124,12 @@
       "class": "non-generated-source"
     },
     {
+      "path": "docs/cmake-package.md",
+      "kind": "documentation",
+      "owner": "documentation-maintainers",
+      "class": "non-generated-source"
+    },
+    {
       "path": "docs/common/benchmarking.md",
       "kind": "documentation",
       "class": "non-generated-source",
@@ -32491,6 +32568,30 @@
       "owner": "library-source"
     },
     {
+      "path": "integrations/heteris/tests/installed/CMakeLists.txt",
+      "kind": "other-public-file",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "integrations/heteris/tests/installed/check_package.py",
+      "kind": "python-source",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "integrations/heteris/tests/installed/consumer.c",
+      "kind": "foreign-language-source",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "integrations/heteris/tests/installed/consumer.cpp",
+      "kind": "foreign-language-source",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
       "path": "integrations/heteris/tests/native_complex_abi.c",
       "kind": "foreign-language-source",
       "owner": "test-infrastructure",
@@ -32509,10 +32610,22 @@
       "owner": "test-infrastructure"
     },
     {
+      "path": "integrations/heteris/tests/native_gemm_c128_tn.inc",
+      "kind": "other-public-file",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
       "path": "integrations/heteris/tests/native_header.c",
       "kind": "foreign-language-source",
       "class": "non-generated-source",
       "owner": "test-infrastructure"
+    },
+    {
+      "path": "integrations/heteris/tests/native_hermitian_eigen.inc",
+      "kind": "other-public-file",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
     },
     {
       "path": "integrations/heteris/tests/native_identity_client.c",
@@ -38827,6 +38940,18 @@
       "class": "non-generated-source"
     },
     {
+      "path": "interfaces/production/build/cmake/ZynumConfig.cmake.in",
+      "kind": "other-public-file",
+      "owner": "build-composition",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "interfaces/production/build/cmake/ZynumConfigVersion.cmake.in",
+      "kind": "other-public-file",
+      "owner": "build-composition",
+      "class": "non-generated-source"
+    },
+    {
       "path": "interfaces/production/build/heteris_contract_headers.zig",
       "kind": "zig-source",
       "owner": "build-composition",
@@ -40454,6 +40579,12 @@
     },
     {
       "path": "src/lapack/full_rank_least_squares.zig",
+      "kind": "zig-source",
+      "owner": "library-source",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "src/lapack/generalized_hermitian_eigen.zig",
       "kind": "zig-source",
       "owner": "library-source",
       "class": "non-generated-source"
@@ -42355,7 +42486,7 @@
       "owner": "developer-tooling"
     }
   ],
-  "repository_file_classifications_digest": "30be9d3eaba07a30a2f37f1c18dc0cd2dc515bc46586ff0368d9ab18e9dbfd6e",
+  "repository_file_classifications_digest": "dd3da61ea3b88666ca640719a96bb418789f5e01fc829e9875c5ee08bcdc3f6c",
   "derived_candidates": [
     {
       "id": "derived:docs/assets/benchmarks/current/gemm-recheck.csv",

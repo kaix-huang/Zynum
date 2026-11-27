@@ -109,6 +109,16 @@ zynum_native_status zynum_native_gemm_c128_row_major_cn_v1(void *storage,
  const double *b_ri, uint64_t b_capacity_complex, uint64_t ldb_complex,
  double beta_re, double beta_im, double *c_ri, uint64_t c_capacity_complex,
  uint64_t ldc_complex, zynum_native_report_v1 *report);
+/* Complex128 column-major TN: C = alpha*transpose(A)*B + beta*C.
+   Physical A(k,m), B(k,n), C(m,n). All capacity and stride values count
+   complex elements. Scalar layout, borrowing, validation and resource
+   behavior follow zynum_native_gemm_c128_row_major_cn_v1. */
+zynum_native_status zynum_native_gemm_c128_tn_v1(void *storage,
+ uint64_t m, uint64_t n, uint64_t k, double alpha_re, double alpha_im,
+ const double *a_ri, uint64_t a_capacity_complex, uint64_t lda_complex,
+ const double *b_ri, uint64_t b_capacity_complex, uint64_t ldb_complex,
+ double beta_re, double beta_im, double *c_ri, uint64_t c_capacity_complex,
+ uint64_t ldc_complex, zynum_native_report_v1 *report);
 /* Contiguous periodic 3D FP64 grid, axis 2 fastest. Positive finite inverse
    squared spacings. No in-place operation: full declared X/Y spans are disjoint.
    Control ranges are checked before any report write; an uncheckable declared
@@ -162,6 +172,45 @@ zynum_native_status zynum_native_generalized_symmetric_eigen_f64_v1(void *contex
  double *eigenvalues, uint64_t eigenvalues_backing_elements,
  double *coefficients, uint64_t coefficients_backing_elements, uint64_t ldc,
  zynum_native_generalized_symmetric_eigen_report_v1 *report);
+enum {
+ ZYNUM_NATIVE_GENERALIZED_HERMITIAN_EIGEN_NONE=0,
+ ZYNUM_NATIVE_GENERALIZED_HERMITIAN_EIGEN_CONVERGED=1,
+ ZYNUM_NATIVE_GENERALIZED_HERMITIAN_EIGEN_NOT_POSITIVE_DEFINITE=2,
+ ZYNUM_NATIVE_GENERALIZED_HERMITIAN_EIGEN_ITERATION_LIMIT=3,
+ ZYNUM_NATIVE_GENERALIZED_HERMITIAN_EIGEN_NONFINITE_ARITHMETIC=4,
+ ZYNUM_NATIVE_GENERALIZED_HERMITIAN_EIGEN_ACCURACY_NOT_MET=5
+};
+typedef struct zynum_native_generalized_hermitian_eigen_report_v1 {
+ uint32_t abi_version, struct_size, outcome, reserved0;
+ uint64_t failing_pivot, sweeps;
+ zynum_native_report_v1 native;
+ uint64_t reserved[2];
+} zynum_native_generalized_hermitian_eigen_report_v1;
+/* Full type-1 solve H*C = S*C*diag(eigenvalues), n > 0. Supply both
+   triangles of finite Hermitian H/S with exactly conjugate mirrored entries
+   and zero imaginary diagonals. Either sign of zero is accepted. Matrices
+   are n-by-n column-major Heteris Data COMPLEX128 (interleaved real,imag).
+   Matrix leading dimensions and backing lengths count complex elements.
+   Eigenvalues are F64. Only the full H and S backing ranges may overlap.
+   Uncheckable declared ranges or aliases leave the output-only report
+   untouched. Input value errors return INVALID_ARGUMENT with outcome NONE.
+   One admitted operation uses a synchronous caller lane and one provider
+   scratch lease. OK means a completed numerical attempt. Both outputs are
+   written only on OK, CONVERGED and native.output_state COMPLETE. Padding
+   and unused backing are preserved. Successful eigenvalues are ascending
+   and their corresponding coefficient columns are S-orthonormal.
+   ACCURACY_NOT_MET means a finite staged solution failed the original
+   residual (1e-12) or metric orthogonality (1e-10) check. Failing pivot
+   is one-based for NOT_POSITIVE_DEFINITE and zero otherwise. Sweeps counts
+   complete cyclic Jacobi sweeps. Provider alias/release behavior follows
+   the native F64 generalized eigen operation. */
+zynum_native_status zynum_native_generalized_hermitian_eigen_c128_v1(void *context_storage,
+ uint64_t n,
+ const double *h_ri, uint64_t h_backing_complex, uint64_t ldh,
+ const double *s_ri, uint64_t s_backing_complex, uint64_t lds,
+ double *eigenvalues, uint64_t eigenvalues_backing_elements,
+ double *coefficients_ri, uint64_t coefficients_backing_complex, uint64_t ldc,
+ zynum_native_generalized_hermitian_eigen_report_v1 *report);
 /* Single-grid negative periodic Laplacian solve, axis 2 fastest. All axes
    are positive; singleton axes and repeated neighbors retain stencil semantics.
    Query writes an output-only v1 requirements struct on success. The input

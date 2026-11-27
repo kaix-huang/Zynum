@@ -197,7 +197,7 @@ pub fn multiplyF64NTExplicit(operation: *const @import("zynum-execution").Operat
     try @import("../matrix_matrix/planner.zig").transposedBF64Explicit(operation, args.output.row_count, args.output.column_count, args.left.column_count, args.product_scale, args.left.values, args.left.leading_dimension, args.right.values, args.right.leading_dimension, args.output_scale, args.output.values, args.output.leading_dimension, report);
 }
 
-/// Explicit portable complex NC; checked operands borrow the one admission.
-pub fn multiplyC128NCExplicit(operation: *const @import("zynum-execution").Operation, args: operands.MatrixProduct(scalar.ComplexF64), report: *@import("zynum-execution").CallReport) @import("zynum-execution").ExecutionError!void {
-    try @import("../matrix_matrix/gemm.zig").gemmC128NCExplicit(operation, args, report);
+/// Explicit portable complex GEMM; checked operands borrow the one admission.
+pub fn multiplyC128Explicit(comptime transa: scalar.TransposeMode, comptime transb: scalar.TransposeMode, operation: *const @import("zynum-execution").Operation, args: operands.MatrixProduct(scalar.ComplexF64), report: *@import("zynum-execution").CallReport) @import("zynum-execution").ExecutionError!void {
+    try @import("../matrix_matrix/gemm.zig").gemmC128Explicit(transa, transb, operation, args, report);
 }

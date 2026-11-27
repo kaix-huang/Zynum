@@ -47,4 +47,4 @@ pub const multiplyF64TNExplicit = operations.multiplyF64TNExplicit;
 pub const multiplyF64NTExplicit = operations.multiplyF64NTExplicit;
 pub const multiplyComplexMatricesAdmitted = operations.multiplyComplexMatricesAdmitted;
 
-pub const multiplyC128NCExplicit = operations.multiplyC128NCExplicit;
+pub const multiplyC128Explicit = operations.multiplyC128Explicit;

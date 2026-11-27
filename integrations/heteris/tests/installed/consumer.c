@@ -30,5 +30,9 @@ int main(void) {
                                       NULL, 0, 0, NULL) == ZYNUM_NATIVE_INVALID_ARGUMENT);
     assert(zynum_native_gemm_c128_row_major_cn_v1(NULL, 0, 0, 0, 1, 0, NULL, 0, 0,
              NULL, 0, 0, 0, 0, NULL, 0, 0, NULL) == ZYNUM_NATIVE_INVALID_ARGUMENT);
+    assert(zynum_native_gemm_c128_tn_v1(NULL, 0, 0, 0, 1, 0, NULL, 0, 0,
+             NULL, 0, 0, 0, 0, NULL, 0, 0, NULL) == ZYNUM_NATIVE_INVALID_ARGUMENT);
+    assert(zynum_native_generalized_hermitian_eigen_c128_v1(NULL, 1, NULL, 0, 0,
+             NULL, 0, 0, NULL, 0, NULL, 0, 0, NULL) == ZYNUM_NATIVE_INVALID_ARGUMENT);
     return 0;
 }

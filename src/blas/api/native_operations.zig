@@ -117,6 +117,16 @@ pub const MatrixProductC128 = struct {
 /// logical storage extents and coefficients follow IEEE arithmetic. The C facade
 /// additionally requires finite coefficients and disjoint full declared spans.
 pub fn matrixMultiplyC128NC(context: *execution.Context, args: MatrixProductC128, report: *execution.CallReport) NativeError!void {
+    return matrixMultiplyC128(.normal, .adjoint, context, args, report);
+}
+
+/// Column-major TN, physical A(k,m), B(k,n), C(m,n). The left
+/// transform is an ordinary transpose, with no conjugation of A or B.
+pub fn matrixMultiplyC128TN(context: *execution.Context, args: MatrixProductC128, report: *execution.CallReport) NativeError!void {
+    return matrixMultiplyC128(.transposed, .normal, context, args, report);
+}
+
+fn matrixMultiplyC128(comptime left_transform: views.MatrixTransform, comptime right_transform: views.MatrixTransform, context: *execution.Context, args: MatrixProductC128, report: *execution.CallReport) NativeError!void {
     report.* = .{};
     const a = args.left_matrix;
     const b = args.right_matrix;
@@ -124,8 +134,8 @@ pub fn matrixMultiplyC128NC(context: *execution.Context, args: MatrixProductC128
     try a.check();
     try b.check();
     try c.check();
-    if (a.operation != .normal or b.operation != .adjoint) return error.Unsupported;
-    if (a.column_count != b.column_count or a.row_count != c.row_count or b.row_count != c.column_count) return error.DimensionMismatch;
+    if (a.operation != left_transform or b.operation != right_transform) return error.Unsupported;
+    if (a.effectiveColumnCount() != b.effectiveRowCount() or a.effectiveRowCount() != c.row_count or b.effectiveColumnCount() != c.column_count) return error.DimensionMismatch;
     try aliasing.ensureNoMatrixOverlap(ComplexF64, a, c);
     try aliasing.ensureNoMatrixOverlap(ComplexF64, b, c);
     var operation = context.begin() catch |err| return switch (err) {
@@ -133,9 +143,11 @@ pub fn matrixMultiplyC128NC(context: *execution.Context, args: MatrixProductC128
         error.CounterOverflow => error.CounterOverflow,
     };
     defer operation.end();
-    try core.multiplyC128NCExplicit(&operation, .{
-        .left = .{ .values = a.values.ptr, .row_count = a.row_count, .column_count = a.column_count, .leading_dimension = a.leading_dimension },
-        .right = .{ .values = b.values.ptr, .row_count = b.row_count, .column_count = b.column_count, .leading_dimension = b.leading_dimension, .transpose = .conj_trans },
+    const transa = comptime views.toCoreTranspose(left_transform);
+    const transb = comptime views.toCoreTranspose(right_transform);
+    try core.multiplyC128Explicit(transa, transb, &operation, .{
+        .left = .{ .values = a.values.ptr, .row_count = a.row_count, .column_count = a.column_count, .leading_dimension = a.leading_dimension, .transpose = transa },
+        .right = .{ .values = b.values.ptr, .row_count = b.row_count, .column_count = b.column_count, .leading_dimension = b.leading_dimension, .transpose = transb },
         .output = .{ .values = c.values.ptr, .row_count = c.row_count, .column_count = c.column_count, .leading_dimension = c.leading_dimension },
         .product_scale = args.product_scale,
         .output_scale = args.result_scale,
