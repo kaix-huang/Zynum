@@ -4,18 +4,16 @@
 [![status: beta](https://img.shields.io/badge/status-beta-orange)](#stability)
 [![license: LGPL-3.0-or-later](https://img.shields.io/badge/license-LGPL--3.0--or--later-blue.svg)](LICENSE)
 
-Zynum is a Zig-native scientific numerical library. Its BLAS module provides **Level 1–3
-routines**, typed vector and matrix views, and standard **CBLAS and Fortran ABI**
-entry points. LAPACK and Sparse foundations add checked dense factorizations,
-least squares, real eigen/SVD routines, CSR products and solves, and CSC/COO
-conversion. Cholesky/LU and sparse products support real and complex values.
-BLAS supports real and complex arithmetic,
-portable fallbacks, and architecture-aware kernels for AArch64 and x86_64.
+Zynum is a Zig-native CPU numerical library for dense matrix operations,
+periodic grids, and spectral recurrences. The standalone package provides
+typed Zig views, caller-selected execution resources, and a versioned C SDK
+with caller-owned workspace. Start with the [standalone guide](docs/standalone.md)
+to stage the package, choose a profile, and verify an independent consumer.
 
-The development checkout also contains BLAS compatibility, LAPACK, Sparse, and
-FFTW-compatible FFT code. The [capability map](docs/scientific.md) describes
-implementation scope and validation boundaries. The [standalone guide](docs/standalone.md)
-explains how to stage and verify the portable source package.
+The development checkout also provides BLAS Level 1–3 routines with CBLAS
+and Fortran entry points, LAPACK factorizations and solvers, sparse formats
+and operations, and FFTW-compatible FFT code. The
+[capability map](docs/scientific.md) describes their scope and validation.
 
 ## Quick start
 
@@ -55,7 +53,8 @@ individually. The v1 CPU interface takes caller-owned views and workspace.
 Use the [CPU C installation and consumer guide](docs/standalone.md#cpu-c-interface)
 for the independent install command, the Linux C11 example, and packaging
 details. Installed-consumer validation covers C11 and C++20 on x86-64
-GNU/Linux and Windows GNU. Target evidence is specific to the tested toolchain.
+GNU/Linux and Windows GNU. The [standalone validation record](docs/standalone.md#local-beta-milestone)
+describes the tested profiles and configurations.
 
 ### BLAS compatibility
 

@@ -64,7 +64,7 @@ jobs:
           scratch=$(mktemp -d "$RUNNER_TEMP/cpu-sdk.XXXXXXXX")
           original="$scratch/install"
           prefix="$scratch/relocated CPU SDK"
-          interface=interfaces/production/public/cpu
+          interface="$PWD/interfaces/production/public/cpu"
           zig build --build-file "$interface/build.zig" -Dtarget=x86_64-linux-gnu.2.31 -Dcpu=baseline -Ddispatch=dynamic \
             -Dexplicit-core=true -Doptimize=ReleaseFast --prefix "$original"
           mv -- "$original" "$prefix"
@@ -93,6 +93,15 @@ jobs:
               fi
             done
           done
+          zig cc -std=c11 -O2 -fno-fast-math -ffp-contract=off -I "$prefix/include" \
+            "$interface/reference/"{main,dense,eigen,grid_spectral}.c \
+            "$prefix/lib/libzynum_cpu.a" -lc -lm -ldl -pthread -o "$scratch/reference"
+          "$scratch/reference"
+          zig cc -std=c11 -O2 -fno-fast-math -ffp-contract=off -DZYNUM_REFERENCE_MEASURE -I "$prefix/include" \
+            "$interface/reference/"{measure,dense,eigen}.c \
+            "$prefix/lib/libzynum_cpu.a" -lc -lm -ldl -pthread -o "$scratch/cpu-measure"
+          "$scratch/cpu-measure" gemm zynum 0 0
+          "$scratch/cpu-measure" eigen zynum 0 0
       - if: runner.os == 'Windows'
         name: Test relocated Windows C11 and C++20 consumers
         shell: pwsh
@@ -105,7 +114,7 @@ jobs:
           $scratch = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "cpu-sdk-$id")).FullName
           $original = Join-Path $scratch 'install'
           $prefix = Join-Path $scratch 'relocated CPU SDK'
-          $interface = 'interfaces/production/public/cpu'
+          $interface = Join-Path (Get-Location).Path 'interfaces/production/public/cpu'
           zig build --build-file "$interface/build.zig" -Dtarget=x86_64-windows-gnu `
             -Dcpu=baseline -Ddispatch=dynamic -Dexplicit-core=true -Doptimize=ReleaseFast -Dstrip=true --prefix $original
           [IO.Directory]::Move($original, $prefix)
@@ -135,6 +144,21 @@ jobs:
           } finally {
             Pop-Location
           }
+          $reference = @('main.c', 'dense.c', 'eigen.c', 'grid_spectral.c') | ForEach-Object {
+            Join-Path "$interface/reference" $_
+          }
+          $referenceExe = Join-Path $scratch 'reference.exe'
+          zig cc -target x86_64-windows-gnu -std=c11 -O2 -fno-fast-math -ffp-contract=off `
+            -I (Join-Path $prefix 'include') @reference (Join-Path $prefix 'lib/static/zynum_cpu.lib') -o $referenceExe
+          & $referenceExe
+          $measure = @('measure.c', 'dense.c', 'eigen.c') | ForEach-Object {
+            Join-Path "$interface/reference" $_
+          }
+          $measureExe = Join-Path $scratch 'cpu-measure.exe'
+          zig cc -target x86_64-windows-gnu -std=c11 -O2 -fno-fast-math -ffp-contract=off -DZYNUM_REFERENCE_MEASURE `
+            -I (Join-Path $prefix 'include') @measure (Join-Path $prefix 'lib/static/zynum_cpu.lib') -o $measureExe
+          & $measureExe gemm zynum 0 0
+          & $measureExe eigen zynum 0 0
 
   arm-default-dispatch:
     runs-on: ${{ matrix.os }}

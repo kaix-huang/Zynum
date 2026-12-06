@@ -47,7 +47,7 @@
       "id": "build-manifest:interfaces/production/public/cpu/build.zig.zon",
       "path": "interfaces/production/public/cpu/build.zig.zon",
       "build_root": "interfaces/production/public/cpu/build.zig",
-      "content_sha256": "1702e086ca2dd47cc92355309bdd84a9d8e5b7559a253469928c22c740b1c6ed"
+      "content_sha256": "617d1944c59b8ee71ff7102fb039f1fce22e2f333690a7115f4d811abbe62219"
     }
   ],
   "build_root_digests": {
@@ -39800,6 +39800,48 @@
       "class": "non-generated-source"
     },
     {
+      "path": "interfaces/production/public/cpu/reference/dense.c",
+      "kind": "foreign-language-source",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "interfaces/production/public/cpu/reference/eigen.c",
+      "kind": "foreign-language-source",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "interfaces/production/public/cpu/reference/grid_spectral.c",
+      "kind": "foreign-language-source",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "interfaces/production/public/cpu/reference/main.c",
+      "kind": "foreign-language-source",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "interfaces/production/public/cpu/reference/measure.c",
+      "kind": "foreign-language-source",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "interfaces/production/public/cpu/reference/measure.h",
+      "kind": "foreign-language-source",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "interfaces/production/public/cpu/reference/suite.h",
+      "kind": "foreign-language-source",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
       "path": "interfaces/production/public/zig/native.zig",
       "kind": "zig-source",
       "class": "non-generated-source",
@@ -43352,7 +43394,7 @@
       "owner": "developer-tooling"
     }
   ],
-  "repository_file_classifications_digest": "1387d7a800a6621445db6fda64e7ab00761e65694d64ff4e81c6545998255532",
+  "repository_file_classifications_digest": "b9c441771e19d2ef3bbc2771aaf2cc7ae88dca4bdb004a94b5aadcd1e3efbf27",
   "derived_candidates": [
     {
       "id": "derived:docs/assets/benchmarks/current/gemm-recheck.csv",

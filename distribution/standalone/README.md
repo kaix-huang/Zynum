@@ -1,11 +1,20 @@
 # Zynum
 
-Zynum is a Zig numerical library for CPU workloads. The Zig package
-provides typed BLAS, LAPACK and sparse operations. C and Fortran consumers
-can link the BLAS compatibility library. The CPU C library exposes
-matrix multiplication, periodic grid operations, generalized definite
-eigensolves, and F64 Chebyshev series and raw moments through a versioned C
-interface with caller-owned workspace.
+Zynum is a Zig numerical library for CPU workloads. Its standalone domain
+API uses typed Zig views and caller-selected execution resources. The CPU SDK
+provides the same operation families to C and C++ through versioned descriptors
+and caller-owned workspace.
+
+| Workload | Scalar types | Zig entry point | CPU SDK header |
+| --- | --- | --- | --- |
+| Matrix products | F64, C128 | `zynum.dense` | `<zynum/dense.h>` |
+| Generalized definite eigensolves | F64 symmetric, C128 Hermitian | `zynum.dense.generalizedEigen` | `<zynum/dense.h>` |
+| Periodic Laplacian and zero-mean Poisson | F64 | `zynum.grid` | `<zynum/grid.h>` |
+| Chebyshev series and raw moments | F64 | `zynum.spectral.chebyshev` | `<zynum/spectral.h>` |
+
+Both Zig profiles supply the domain API. The default profile also includes
+typed BLAS, LAPACK and sparse facades and can install the CBLAS and Fortran
+BLAS compatibility libraries.
 
 ## Quick start
 
@@ -38,13 +47,9 @@ and the [contributor guide](CONTRIBUTING.md) for the verification commands.
 The default CPU dispatch selects an available kernel at runtime. Use
 `-Dcpu=native -Ddispatch=specialized` to target the local CPU explicitly.
 
-Both Zig profiles expose `zynum.dense` for matrix products and generalized
-eigensolves, `zynum.grid` for the periodic Laplacian and Poisson solve,
-`zynum.spectral.chebyshev` for series and moments, and `zynum.execution`
-for contexts and resources. Applications supply their execution context and
-scratch budget. Pass `.compatibility = false` when selecting the Zig dependency
-to build the domain API on its own. The default profile also supplies the BLAS,
-LAPACK and sparse facades and the `install-libraries` step.
+Use `zynum.execution` to provide a context and scratch budget. Pass
+`.compatibility = false` when selecting the Zig dependency to build the
+domain API on its own.
 
 ```sh
 zig build test -Dcompatibility=false -Dcpu=baseline -Doptimize=ReleaseSafe
@@ -242,8 +247,9 @@ Use fresh processes and retain the samples alongside the numerical columns.
 ## CPU C interface
 
 ```sh
+prefix="$build_root/cpu"
 zig build --build-file interfaces/production/public/cpu/build.zig \
-  -Dexplicit-core=true -Doptimize=ReleaseFast --prefix "$build_root/cpu"
+  -Dexplicit-core=true -Doptimize=ReleaseFast --prefix "$prefix"
 ```
 
 `-Dexplicit-core=true` selects the explicit-resource profile from this
@@ -345,3 +351,96 @@ The ZIP contains the shared library, its import library, the normalized static
 library, headers, license notices and checksums. The tool rebuilds the static
 archive with relative member names, removes remaining debug sections and
 scans the payload for local paths.
+
+## CPU reference workloads
+
+The C11 reference suite runs the installed CPU ABI against independent
+numerical checks. It covers blocked real and complex products, full
+symmetric and Hermitian generalized eigenproblems, periodic grid operators
+and Poisson solves, and Chebyshev series and raw moments. Each fixture
+uses caller-owned buffers, checks its numerical results, and validates
+applicable padding and read-only storage. The suite records numerical
+errors and performs no timing.
+
+| Fixture | Reference checks |
+| --- | --- |
+| 12 GEMM cases, two coefficient choices per case | Direct dyadic products, including cancellation and transpose or adjoint cases |
+| 12 generalized eigensolves and four rejection cases | Known eigenvalues, residuals, metric orthogonality and clustered eigenspaces |
+| 11 periodic stencils and 11 Poisson solves, plus one incompatible right-hand side | Independent periodic indexing, residual and solution mean |
+| 18 Chebyshev series and moment cases | Direct cosine evaluation and callback effects |
+
+From the extracted source root, point `prefix` to the relocated CPU SDK
+and use an external directory for the executable.
+
+```sh
+reference=interfaces/production/public/cpu/reference
+cc -std=c11 -O2 -fno-fast-math -ffp-contract=off -I"$prefix/include" \
+  "$reference/main.c" "$reference/dense.c" "$reference/eigen.c" "$reference/grid_spectral.c" \
+  "$prefix/lib/libzynum_cpu.a" -lm -ldl -pthread -o "$build_root/cpu-reference"
+"$build_root/cpu-reference"
+```
+
+On native Windows GNU, point `$prefix` to the relocated SDK and `$work` to
+an external directory.
+
+```powershell
+$reference = 'interfaces/production/public/cpu/reference'
+$inputs = @('main.c', 'dense.c', 'eigen.c', 'grid_spectral.c') | ForEach-Object {
+    Join-Path $reference $_
+}
+$exe = Join-Path $work 'cpu-reference.exe'
+zig cc -target x86_64-windows-gnu -std=c11 -O2 -fno-fast-math -ffp-contract=off `
+  -I (Join-Path $prefix 'include') @inputs (Join-Path $prefix 'lib/static/zynum_cpu.lib') -o $exe
+& $exe
+```
+
+### OpenBLAS numerical preflight
+
+On GNU/Linux, set `OPENBLAS_PREFIX` to an installed LP64 build that supplies
+`cblas.h`, `lapacke.h` and `libopenblas.so`. Define
+`ZYNUM_REFERENCE_OPENBLAS` to run the same matrix-product and eigensolver
+fixtures through OpenBLAS. Each implementation is scored against the same
+reference. The eigensolver copies its inputs for the destructive LAPACKE
+calls and compares clustered eigenspaces independently of individual
+vector phases.
+
+```sh
+cc -std=c11 -O2 -fno-fast-math -ffp-contract=off -DZYNUM_REFERENCE_OPENBLAS \
+  -I"$prefix/include" -isystem "$OPENBLAS_PREFIX/include" \
+  "$reference/main.c" "$reference/dense.c" "$reference/eigen.c" "$reference/grid_spectral.c" \
+  "$prefix/lib/libzynum_cpu.a" "$OPENBLAS_PREFIX/lib/libopenblas.so" \
+  "-Wl,-rpath,$OPENBLAS_PREFIX/lib" -lm -ldl -pthread -o "$build_root/cpu-reference-openblas"
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 "$build_root/cpu-reference-openblas"
+```
+
+### Dense timing worker
+
+Build `measure.c` with `ZYNUM_REFERENCE_MEASURE` to run one backend and one
+fixture per process. On GNU/Linux, this example selects the installed CPU
+SDK and an explicit LP64 OpenBLAS installation. A sample count of zero
+runs the numerical gates without taking clock readings.
+
+```sh
+cc -std=c11 -O2 -fno-fast-math -ffp-contract=off \
+  -DZYNUM_REFERENCE_MEASURE -DZYNUM_REFERENCE_OPENBLAS \
+  -I"$prefix/include" -isystem "$OPENBLAS_PREFIX/include" \
+  "$reference/measure.c" "$reference/dense.c" "$reference/eigen.c" \
+  "$prefix/lib/libzynum_cpu.so" "$OPENBLAS_PREFIX/lib/libopenblas.so" \
+  "-Wl,-rpath,$prefix/lib:$OPENBLAS_PREFIX/lib" -lm -ldl -pthread -o "$build_root/cpu-measure"
+"$build_root/cpu-measure" gemm zynum 0 0
+"$build_root/cpu-measure" eigen openblas 0 0
+```
+
+Each workload has case indices 0 through 11. The worker prints the selected
+case and, for a positive sample count up to 64, the elapsed nanoseconds,
+call count and caller workspace for each verified sample. GEMM measures
+warmed batches with `alpha = 1` and `beta = 0`. Generalized eigensolves
+measure a single driver call with preallocated workspace and freshly
+prepared inputs. Fixture generation, workspace sizing and independent
+accuracy scoring are outside both timing intervals.
+
+Use a quiet machine, pin each fresh process to the same CPU, and alternate
+the order of the two backends for paired measurements. Record the exact
+library and compiler identities, fixture source and raw samples. Builds
+with only Zynum may omit `ZYNUM_REFERENCE_OPENBLAS`, the OpenBLAS search
+paths and the OpenBLAS library.

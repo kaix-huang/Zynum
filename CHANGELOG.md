@@ -13,6 +13,13 @@ LAPACK and Sparse foundations.
 
 ### Added
 
+- Standalone Zig domain APIs and a versioned CPU SDK for F64 and C128 matrix
+  products and generalized eigensolves, F64 periodic grid operations, and F64
+  Chebyshev series and moments. Both Zig profiles supply the domain APIs.
+- Independent numerical fixtures for the installed CPU SDK on Linux and
+  Windows, with an optional OpenBLAS preflight and a per-case timing worker
+  for dense operations. See the [standalone validation record](docs/standalone.md#local-beta-milestone).
+
 - Scientific integration: finite LP64/ILP64 LAPACKE profiles, complex/mixed-index
   Sparse products and solves, f32/f64 FFTW profiles, Hermitian drivers and common
   operator algorithms over shared Core, Context, workspace and execution owners.

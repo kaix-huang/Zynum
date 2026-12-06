@@ -4,7 +4,7 @@ Contributions are distributed under the project's GNU LGPL-3.0-or-later
 license. Preserve SPDX notices, copyright lines, and source attribution when
 moving or adapting code. Use synthetic inputs for examples and test fixtures.
 
-Use Zig 0.17.x. Exercise the baseline numerical contract in all three modes
+Use Zig 0.17.1. Exercise the baseline numerical contract in all three modes
 and run the standalone consumer from an external build prefix.
 
 ```sh
@@ -16,6 +16,9 @@ for mode in Debug ReleaseSafe ReleaseFast; do
 done
 zig build --build-file examples/zig/build.zig run -Doptimize=ReleaseFast
 ```
+
+For CPU SDK changes, run the [C11 reference suite](README.md#cpu-reference-workloads)
+against a relocated installation. The OpenBLAS preflight is optional.
 
 Discuss an interface's data layout, aliasing, workspace, lifetime, and
 failure behavior when it changes. Performance submissions should report the

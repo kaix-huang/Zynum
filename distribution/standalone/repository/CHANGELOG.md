@@ -47,6 +47,10 @@
   Iterative and callback-based algorithms return their own reports.
 - The Windows CPU SDK packager strips static debug information and normalizes
   archive member names before writing the ZIP.
+- The installed CPU SDK has a C11 reference suite for dense, grid and
+  spectral operations. Linux and Windows CI exercise the suite after
+  relocation. An optional OpenBLAS preflight shares the dense accuracy
+  criteria, and a separate worker supports per-case timing.
 
 The Zig domain API is in beta. The CPU C interface uses versioned
 operation names and descriptor layouts.

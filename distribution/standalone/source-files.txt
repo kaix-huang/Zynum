@@ -27,6 +27,13 @@ interfaces/production/public/cpu/export_names.py
 interfaces/production/public/cpu/exports.map
 interfaces/production/public/cpu/package_linux.py
 interfaces/production/public/cpu/package_windows.py
+interfaces/production/public/cpu/reference/dense.c
+interfaces/production/public/cpu/reference/eigen.c
+interfaces/production/public/cpu/reference/grid_spectral.c
+interfaces/production/public/cpu/reference/main.c
+interfaces/production/public/cpu/reference/measure.c
+interfaces/production/public/cpu/reference/measure.h
+interfaces/production/public/cpu/reference/suite.h
 pkgconfig/zynum_blas.pc
 pkgconfig/zynum_cpu.pc
 src/blas.zig

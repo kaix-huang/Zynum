@@ -14,6 +14,7 @@ below work in the default and explicit-only builds.
 | CBLAS and Fortran BLAS compatibility | `zig build install-libraries` |
 | CPU C matrix, grid, and spectral operations with caller workspace | `interfaces/production/public/cpu/build.zig` |
 | Numerical contract tests for the public Zig interface | `zig build test` |
+| Installed CPU SDK numerical checks | [C11 reference suite](../README.md#cpu-reference-workloads) |
 
 Read the [license](../LICENSE) and its [companion text](../COPYING) before
 redistributing the library or a linked program.

@@ -321,7 +321,36 @@ The 2026-12-07 review used Zig 0.17.1 and the source manifest with SHA-256
 | GNU/Linux SDK | Repacked static and shared consumer execution on GNU libc 2.31 |
 | Development adapter | Missing-header rejection and a moved-prefix C11 consumer using the explicitly selected serial provider and source-pinned contract headers |
 
+The following checks extend the local baseline with independent C11 references
+against the same numerical implementation in the relocated ReleaseFast SDKs.
+
+| Reference check | Local result |
+| --- | --- |
+| Installed CPU reference suite | 12 GEMM cases with two coefficient choices each, 12 generalized eigenproblems and four rejection cases, 11 stencils, 11 Poisson solves and one incompatible RHS, and 18 Chebyshev cases passed on x86-64 Linux and Windows GNU with static and shared libraries |
+| GNU/Linux compatibility | The reference suite passed with the repacked SDK on GNU libc 2.31 |
+| OpenBLAS preflight | Zynum and OpenBLAS 0.3.34 LP64 Haswell passed the same 12 GEMM and 12 eigenproblem cases in single-threaded Linux processes |
+| Timing worker | All 24 fixtures passed in zero-sample mode for each Linux backend and for Zynum on Windows GNU |
+
+These results cover local numerical correctness and installation. The timing
+worker's zero-sample runs produce no performance measurements.
+
 ## Numerical and performance work
+
+The [installed CPU reference suite](../distribution/standalone/README.md#cpu-reference-workloads)
+exercises the same public ABI as the short installed consumer. It checks
+padded real and complex products against exact dyadic arithmetic, dense
+definite pencils against known eigenpairs and phase-invariant eigenspaces,
+periodic stencils and Poisson solves against an independently wrapped
+operator, and Chebyshev series and moments against direct cosine evaluation.
+An explicit OpenBLAS build option checks the same dense fixtures for equal
+numerical acceptance without timing.
+
+The opt-in C worker selects one provider and a fixed case index per fresh
+process. GEMM batches reuse the prepared panels at unit alpha and zero
+beta. Generalized eigensolves measure the public Zynum call or the
+corresponding LAPACKE work driver, with workspace queries, destructive
+input copies and numerical scoring outside the clock. Use the same error
+gates and report caller workspace separately from library-owned resources.
 
 Start with the fixed three-dimensional periodic stencil. Hoist coordinate
 division and remainder out of the inner loop by computing plane and row
@@ -365,7 +394,7 @@ be checked against the sequence that uses it.
 
 | Group | Initial cases | Measurements and checks |
 | --- | --- | --- |
-| Block matrix products | F64 and C128; `NN`, `TN`, `CN` where supported; square orders 16, 33, and 64; tall-by-narrow contractions with inner dimensions 4,096 and 65,536 | Median and p95 call time, GFLOP/s, and scaled error against a direct reference. Record strides, packing and copy costs, and actual thread policy. |
+| Block matrix products | F64 `NN`, `TN`, and `NT`; C128 `TN` and `NC`; include square orders 16, 33, and 64 and tall-by-narrow contractions when expanding the benchmark matrix | Median and p95 call time, GFLOP/s, and scaled error against a direct reference. Record strides, packing and copy costs, and actual thread policy. |
 | Generalized eigenproblems | F64 symmetric and C128 Hermitian; orders 16, 33, and 64; well-conditioned and clustered spectra | Solve time, scratch bytes, residual, and metric orthogonality. Record eigenspace error for repeated or clustered eigenvalues. |
 | Periodic grid operators | Cubic edges 17, 32, 56, and 72; a rectangular grid and axes of length one or two | Time per grid point and points/s for the stencil; iterations and wall time at the same residual for the solve. Check charge neutrality, the constant mode, and periodic boundary values. |
 | Spectral recurrence | Block widths 1, 8, and 32; degrees 31, 63, and 127; deterministic bounds and vectors | Time per recurrence step, scratch bytes, operator-call count, and error against direct evaluation. Measure operator application and recurrence overhead separately. |
