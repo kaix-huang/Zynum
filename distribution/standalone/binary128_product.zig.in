@@ -1,0 +1,29 @@
+// Copyright (C) 2026 Zynum contributors
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+const std = @import("std");
+const binary128 = @import("binary128");
+
+test "binary128 multiply retains the carry and rounds gradual underflow once" {
+    const one: u128 = 0x3fff0000000000000000000000000000;
+    const half: u128 = 0x3ffe0000000000000000000000000000;
+    const below_one: u128 = one - 1;
+    const min_normal: u128 = @as(u128, 1) << 112;
+    const sign: u128 = @as(u128, 1) << 127;
+    const infinity: u128 = 0x7fff0000000000000000000000000000;
+    const cases = [_][3]u128{
+        .{ below_one, 0x3ffefffffffffffffffffffffffe0000, 0x3ffefffffffffffffffffffffffdffff },
+        .{ 0x3ffe5a393703aae942c02ef210233592, 0x3ffefd831c1cdbed17a274edd6b39f79, 0x3ffe588a89d75db421963332118d44fc },
+        .{ 1, half, 0 },
+        .{ sign | 1, half, sign },
+        .{ 1, half + 1, 1 },
+        .{ min_normal, below_one, min_normal },
+        .{ infinity - 1, one + 1, infinity },
+    };
+    for (cases) |entry| {
+        const a: f128 = @bitCast(entry[0]);
+        const b: f128 = @bitCast(entry[1]);
+        try std.testing.expectEqual(entry[2], @as(u128, @bitCast(binary128.mulNearestEven(a, b))));
+        try std.testing.expectEqual(entry[2], @as(u128, @bitCast(binary128.mulNearestEven(b, a))));
+    }
+}

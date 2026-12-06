@@ -156,6 +156,7 @@ fn State(comptime T: type) type {
         sequence: u64 = 0,
         scale: S.Real(T) = 1,
         target: Wide(T) = 0,
+        shadow_norm: ?S.Real(T) = null,
         fn point(self: *Self, stage: P.Stage, control: u64) !P.Point {
             self.sequence = std.math.add(u64, self.sequence, 1) catch return error.SizeOverflow;
             return .{ .stage = stage, .index = self.sequence, .control = control };
@@ -166,10 +167,19 @@ fn State(comptime T: type) type {
         fn local(self: *Self, value: anytype) !@typeInfo(@TypeOf(value)).error_union.payload {
             return P.resolve(self.sync(), self.op, try self.point(.local_arithmetic, 0), value);
         }
-        fn norm(self: *Self, x: []const T) !S.Real(T) {
-            const value = R.norm(T, self.op, self.q.reduction, x);
+        fn resolveNorm(self: *Self, value: anyerror!S.Real(T)) !S.Real(T) {
             const bits = if (value) |v| P.realBits(S.Real(T), v) else |_| 0;
             return P.resolve(self.sync(), self.op, try self.point(.residual_norm, bits), value);
+        }
+        fn norm(self: *Self, x: []const T) !S.Real(T) {
+            return self.resolveNorm(R.norm(T, self.op, self.q.reduction, x));
+        }
+        fn normShadow(self: *Self) !S.Real(T) {
+            if (self.shadow_norm) |value| return self.resolveNorm(value);
+            const value = try self.norm(self.shadow);
+            // Borrowed reductions and phase callbacks observe each norm call.
+            if (self.q.reduction == null and self.sync() == null) self.shadow_norm = value;
+            return value;
         }
         fn innerUnits(self: *Self, x: []const T, y: []const T) !T {
             const value = R.inner(T, self.op, self.q.reduction, x, y);
@@ -178,16 +188,16 @@ fn State(comptime T: type) type {
             try P.check(self.sync(), self.op, try self.point(.projection_imaginary, bits.imaginary));
             return result;
         }
-        fn inner(self: *Self, x: []const T, y: []const T, sx: []T, sy: []T) !Coefficient(T) {
-            const nx = try self.norm(x);
+        fn innerShadow(self: *Self, y: []const T) !Coefficient(T) {
+            const nx = try self.normShadow();
             const ny = try self.norm(y);
             if (nx == 0 or ny == 0) return real(T, 0);
             // Preserve ordinary inner-product rounding and exact orthogonality.
             // Normalize only when the product's range requires it.
-            if (directInnerRange(T, nx, ny)) return wide(T, try self.innerUnits(x, y));
-            try self.local(normalized(T, x, sx, nx));
-            try self.local(normalized(T, y, sy, ny));
-            return mul(T, wide(T, try self.innerUnits(sx, sy)), real(T, @as(Wide(T), nx) * ny));
+            if (directInnerRange(T, nx, ny)) return wide(T, try self.innerUnits(self.shadow, y));
+            try self.local(normalized(T, self.shadow, self.s, nx));
+            try self.local(normalized(T, y, self.t, ny));
+            return mul(T, wide(T, try self.innerUnits(self.s, self.t)), real(T, @as(Wide(T), nx) * ny));
         }
         fn affine(self: *Self, x: []const T, y: []T, ignore_action: bool) !void {
             for (x, y) |input, *output| output.* = if (ignore_action)
@@ -218,6 +228,7 @@ fn State(comptime T: type) type {
         fn restart(self: *Self, value: S.Real(T)) !void {
             try self.local(normalized(T, self.r, self.r, value));
             @memcpy(self.shadow, self.r);
+            self.shadow_norm = null;
             @memset(self.p, S.zero(T));
             @memset(self.v, S.zero(T));
             self.scale = value;
@@ -270,7 +281,7 @@ fn State(comptime T: type) type {
             var omega = real(T, 1);
             while (self.iterations < q.max_iterations) {
                 self.iterations += 1;
-                const rho = try self.inner(self.shadow, self.r, self.s, self.t);
+                const rho = try self.innerShadow(self.r);
                 if (zero(T, rho)) return self.stopped(.rho_breakdown);
                 if (first) @memcpy(self.p, self.r) else {
                     const beta = try self.local(divide(T, mul(T, rho, alpha), mul(T, previous, omega)));
@@ -278,7 +289,7 @@ fn State(comptime T: type) type {
                 }
                 try self.precondition(self.p, self.phat);
                 try self.apply(self.phat, self.v, false);
-                const denominator = try self.inner(self.shadow, self.v, self.s, self.t);
+                const denominator = try self.innerShadow(self.v);
                 if (zero(T, denominator)) return self.stopped(.alpha_breakdown);
                 alpha = try self.local(divide(T, rho, denominator));
                 try self.local(self.updateS(alpha));

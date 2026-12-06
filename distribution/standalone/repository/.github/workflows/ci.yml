@@ -1,0 +1,159 @@
+# Copyright (C) 2026 Zynum contributors
+# SPDX-License-Identifier: LGPL-3.0-or-later
+
+name: Standalone verification
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  numerical-contract:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+        mode: [Debug, ReleaseSafe, ReleaseFast]
+        compatibility: ["true", "false"]
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-linux-gnu
+          - os: windows-2025
+            target: x86_64-windows-gnu
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.17.1
+          use-cache: false
+      - run: zig build test -Dtarget=${{ matrix.target }} -Dcpu=baseline -Ddispatch=dynamic -Doptimize=${{ matrix.mode }} -Dcompatibility=${{ matrix.compatibility }}
+        env:
+          ZIG_GLOBAL_CACHE_DIR: ${{ runner.temp }}/zig-global
+          ZIG_LOCAL_CACHE_DIR: ${{ runner.temp }}/zig-local
+      - if: runner.os == 'Linux' && startsWith(github.ref, 'refs/tags/')
+        run: sha256sum --check SOURCE-SHA256SUMS
+
+  cpu-sdk-installed:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.17.1
+          use-cache: false
+      - if: runner.os == 'Linux'
+        name: Test relocated Linux C11 and C++20 consumers
+        shell: bash
+        env:
+          ZIG_GLOBAL_CACHE_DIR: ${{ runner.temp }}/cpu-sdk-global
+          ZIG_LOCAL_CACHE_DIR: ${{ runner.temp }}/cpu-sdk-local
+        run: |
+          scratch=$(mktemp -d "$RUNNER_TEMP/cpu-sdk.XXXXXXXX")
+          original="$scratch/install"
+          prefix="$scratch/relocated CPU SDK"
+          interface=interfaces/production/public/cpu
+          zig build --build-file "$interface/build.zig" -Dtarget=x86_64-linux-gnu.2.31 -Dcpu=baseline -Ddispatch=dynamic \
+            -Dexplicit-core=true -Doptimize=ReleaseFast --prefix "$original"
+          mv -- "$original" "$prefix"
+          cp -- "$interface/consumer.c" "$scratch/consumer.c"
+          cp -- "$interface/consumer.c" "$scratch/consumer.cpp"
+          cd "$scratch"
+          unset LD_LIBRARY_PATH LD_PRELOAD
+          for standard in c11 c++20; do
+            if [[ $standard == c11 ]]; then
+              driver=cc
+              source=consumer.c
+            else
+              driver=c++
+              source=consumer.cpp
+            fi
+            for linkage in shared static; do
+              executable="$scratch/$standard-$linkage"
+              library="$prefix/lib/libzynum_cpu.a"
+              if [[ $linkage == shared ]]; then library="$prefix/lib/libzynum_cpu.so"; fi
+              zig "$driver" "-std=$standard" -fno-fast-math -ffp-contract=off -I "$prefix/include" \
+                "$source" "$library" -lc -lm -pthread -o "$executable"
+              if [[ $linkage == shared ]]; then
+                LD_LIBRARY_PATH="$prefix/lib" "$executable"
+              else
+                "$executable"
+              fi
+            done
+          done
+      - if: runner.os == 'Windows'
+        name: Test relocated Windows C11 and C++20 consumers
+        shell: pwsh
+        env:
+          ZIG_GLOBAL_CACHE_DIR: ${{ runner.temp }}/cpu-sdk-global
+          ZIG_LOCAL_CACHE_DIR: ${{ runner.temp }}/cpu-sdk-local
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $id = [Guid]::NewGuid().ToString('N')
+          $scratch = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "cpu-sdk-$id")).FullName
+          $original = Join-Path $scratch 'install'
+          $prefix = Join-Path $scratch 'relocated CPU SDK'
+          $interface = 'interfaces/production/public/cpu'
+          zig build --build-file "$interface/build.zig" -Dtarget=x86_64-windows-gnu `
+            -Dcpu=baseline -Ddispatch=dynamic -Dexplicit-core=true -Doptimize=ReleaseFast -Dstrip=true --prefix $original
+          [IO.Directory]::Move($original, $prefix)
+          Copy-Item -LiteralPath "$interface/consumer.c" -Destination (Join-Path $scratch 'consumer.c')
+          Copy-Item -LiteralPath "$interface/consumer.c" -Destination (Join-Path $scratch 'consumer.cpp')
+          Push-Location -LiteralPath $scratch
+          try {
+            foreach ($standard in 'c11', 'c++20') {
+              $source = if ($standard -eq 'c11') {'consumer.c'} else {'consumer.cpp'}
+              $driver = if ($standard -eq 'c11') {'cc'} else {'c++'}
+              foreach ($linkage in 'shared', 'static') {
+                $executable = Join-Path $scratch "$standard-$linkage.exe"
+                $directory = if ($linkage -eq 'shared') {'lib'} else {'lib/static'}
+                $library = Join-Path $prefix "$directory/zynum_cpu.lib"
+                zig $driver -target x86_64-windows-gnu "-std=$standard" -fno-fast-math -ffp-contract=off `
+                  -I (Join-Path $prefix 'include') $source $library -o $executable
+                $savedPath = $env:PATH
+                try {
+                  $env:PATH = Join-Path $env:SystemRoot 'System32'
+                  if ($linkage -eq 'shared') { $env:PATH = (Join-Path $prefix 'bin') + ';' + $env:PATH }
+                  & $executable
+                } finally {
+                  $env:PATH = $savedPath
+                }
+              }
+            }
+          } finally {
+            Pop-Location
+          }
+
+  arm-default-dispatch:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, macos-15]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.17.1
+          use-cache: false
+      - name: Run default-dispatch contract and typed Zig example
+        env:
+          ZIG_GLOBAL_CACHE_DIR: ${{ runner.temp }}/zig-global
+          ZIG_LOCAL_CACHE_DIR: ${{ runner.temp }}/zig-local
+        run: |
+          zig build test -Doptimize=ReleaseFast
+          zig build --build-file examples/zig/build.zig run --release=fast

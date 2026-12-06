@@ -1,8 +1,11 @@
 # Contributing To Zynum
 
-Zynum is a multi-module numerical computing project. The shipping
-`zynum-blas` module provides BLAS Level 1-3 coverage, typed Zig APIs, and
-BLAS-compatible C, CBLAS, and Fortran entry points.
+Use the development checkout for source changes. The Zig domain API groups
+matrix operations under `dense`, periodic operators under `grid`, Chebyshev
+algorithms under `spectral.chebyshev`, and caller-owned resources under
+`execution`. The CPU C SDK uses `<zynum/cpu.h>` and `zynum_cpu`. BLAS Level 1–3
+routines and the CBLAS and Fortran interfaces remain available through the
+compatibility profile.
 
 By contributing, you agree that your contribution may be distributed under the
 project's GNU LGPL-3.0-or-later license. Follow `CODE_OF_CONDUCT.md`, and report
@@ -10,17 +13,20 @@ security issues through `SECURITY.md` rather than a public issue.
 
 ## Development Setup
 
-Use Zig 0.17.0 or newer in the 0.17 series and Python 3.10 or newer.
+Use Zig 0.17.1 for standalone builds and release verification, and Python
+3.10 or newer for repository tooling. Stage a portable source tree for
+consumer verification using the [standalone guide](docs/standalone.md#source-and-release-closure).
+Keep development inventory runs and standalone consumer evidence separate.
 Repository validation rejects inherited environment variables whose names start
 with `GIT_`. Run the canonical sanitized validation sequence from the
 [Contributor Guide](docs/contributors/README.md#required-checks). That is the
 authoritative list for Python tooling, inventories, generated files, baseline
 correctness modes, formatting, and the default build.
 
-The [platform evidence table](docs/development_and_usage.md#test-inventory)
-records which Zig 0.17 targets can run the canonical baseline suite. Linux and
-Windows native inventory observations remain pending; compile/link checks and
-separate native correctness tests do not close those rows.
+Use the [release checklist](docs/open_source_release_checklist.md#required-validation)
+to read the current native inventory by target and optimization mode. Report
+compiler enumeration, compile/link checks, and numerical correctness runs
+separately.
 
 Inventory-dependent tests require the exact `-Dcpu=baseline` query. Ordinary
 `zig build` produces a baseline library with runtime dispatch and is unrestricted
@@ -140,6 +146,7 @@ correctness or performance. See `docs/architecture.md`,
 - `zig build generate-kernel-coverage --summary failures` has been run after a
   kernel descriptor, lifecycle, capability, or evidence-cell change.
 - Public documentation describes user-visible changes.
+- Standalone API changes include the applicable [package and installed consumer checks](docs/contributors/README.md#choose-a-checkout).
 - Performance claims include enough command, artifact, target, thread, and
   comparator context to reproduce them.
 

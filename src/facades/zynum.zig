@@ -3,6 +3,12 @@
 
 //! Public Zig facade; implementation, types and state belong to the shared owner.
 const core = @import("zynum-core");
+const domains = @import("explicit.zig");
+
+pub const dense = domains.dense;
+pub const grid = domains.grid;
+pub const spectral = domains.spectral;
+pub const execution = domains.execution;
 
 pub const blas = core.blas;
 pub const lapack = core.lapack;
@@ -10,6 +16,7 @@ pub const sparse = core.sparse;
 pub const types = core.types;
 pub const runtime = core.runtime;
 pub const api = core.api;
+pub const explicit = core.explicit;
 pub const BlasInt = core.BlasInt;
 pub const ComplexF32 = core.ComplexF32;
 pub const ComplexF64 = core.ComplexF64;

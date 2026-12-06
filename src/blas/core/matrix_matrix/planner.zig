@@ -416,22 +416,51 @@ pub fn transposedAReal(comptime T: type, resources: CallResources, m_: BlasInt, 
     return true;
 }
 
-fn runExplicitF64Task(raw: *const anyopaque, index: usize) void {
-    // The operation-owned lease establishes alignment, extent and lifetime;
-    // execution's trampoline validates each provider range before indexing.
-    const tasks: [*]const gemm_kernels.Task(f64) = @ptrCast(@alignCast(raw));
-    const task = tasks[index];
-    if (task.k == 0 or task.alpha == 0) {
-        real_scale.columns(f64, task.m, task.n0, task.n1, task.beta, task.c, task.ldc);
-    } else {
-        generic.noTransRealF64(task);
+fn workerAllowsOrderedFma() bool {
+    switch (gemm_kernels.activeCapability()) {
+        .x86_64_avx2_fma, .x86_64_avx512f_fma => {},
+        else => return false,
     }
+
+    // Read the executing worker's controls. The six sticky exception status
+    // bits do not affect subsequent arithmetic.
+    var mxcsr: u32 = undefined;
+    asm volatile ("stmxcsr %[control]"
+        : [control] "=m" (mxcsr),
+    );
+    const control_mask: u32 = 0xffc0;
+    const default_controls: u32 = 0x1f80;
+    return (mxcsr & control_mask) == default_controls;
+}
+
+fn explicitF64Task(comptime allow_ordered_fma: bool) execution_api.TaskFn {
+    return struct {
+        fn run(raw: *const anyopaque, index: usize) void {
+            // The operation-owned lease establishes alignment, extent and lifetime.
+            const tasks: [*]const gemm_kernels.Task(f64) = @ptrCast(@alignCast(raw));
+            const task = tasks[index];
+            if (task.k == 0 or task.alpha == 0) {
+                return real_scale.columns(f64, task.m, task.n0, task.n1, task.beta, task.c, task.ldc);
+            }
+            if (comptime allow_ordered_fma and builtin.target.cpu.arch == .x86_64 and @import("zynum-build-options").dynamic_dispatch) {
+                // Keep the generic kernel ID. The isolated object executes the
+                // same 2x6 kernel and tails with hardware fused multiply-add.
+                if (task.m >= 2 and task.n1 - task.n0 >= 6 and task.k >= 8 and workerAllowsOrderedFma())
+                    return gemm_kernels.noTransRealF64(task);
+            }
+            generic.noTransRealF64(task);
+        }
+    }.run;
 }
 
 /// Called only after the public checked views have validated all pointer
 /// extents. All metadata is leased before submit; a failed submit is never
 /// retried, replayed, or converted into a serial mathematical fallback.
 pub fn noTransF64Explicit(operation: *const execution_api.Operation, m_: BlasInt, n_: BlasInt, k_: BlasInt, alpha: f64, a: [*]const f64, lda: BlasInt, b: [*]const f64, ldb: BlasInt, beta: f64, c: [*]f64, ldc: BlasInt, report: *execution_api.CallReport) execution_api.ExecutionError!void {
+    return submitNoTransF64Explicit(true, operation, m_, n_, k_, alpha, a, lda, b, ldb, beta, c, ldc, report);
+}
+
+fn submitNoTransF64Explicit(comptime allow_ordered_fma: bool, operation: *const execution_api.Operation, m_: BlasInt, n_: BlasInt, k_: BlasInt, alpha: f64, a: [*]const f64, lda: BlasInt, b: [*]const f64, ldb: BlasInt, beta: f64, c: [*]f64, ldc: BlasInt, report: *execution_api.CallReport) execution_api.ExecutionError!void {
     if (m_ < 0 or n_ < 0 or k_ < 0) return error.ExtentOverflow;
     const resources = execution_api.admittedResources(operation);
     const limit = @min(resources.maxThreads(), execution_api.max_tasks);
@@ -456,7 +485,7 @@ pub fn noTransF64Explicit(operation: *const execution_api.Operation, m_: BlasInt
             .execution = .{ .selected_kernel = .generic_f64_4x4, .fallback_kernel = .generic_f64_4x4 },
         });
     }
-    try resources.runChecked(runExplicitF64Task, @ptrCast(tasks.values.ptr), tasks.values.len, report);
+    try resources.runChecked(explicitF64Task(allow_ordered_fma), @ptrCast(tasks.values.ptr), tasks.values.len, report);
 }
 
 const ExplicitTransposedAF64Task = struct {
@@ -502,7 +531,7 @@ pub fn transposedAF64Explicit(operation: *const execution_api.Operation, m_: Bla
     // Packing is quiescent here, on the synchronous caller. Never submit NN
     // from the packing callback or re-admit through the public Context API.
     var output_report: execution_api.CallReport = .{};
-    noTransF64Explicit(operation, m_, n_, k_, alpha, packed_a.values.ptr, m_, b, ldb, beta, c, ldc, &output_report) catch |err| {
+    submitNoTransF64Explicit(true, operation, m_, n_, k_, alpha, packed_a.values.ptr, m_, b, ldb, beta, c, ldc, &output_report) catch |err| {
         report.* = output_report;
         return err;
     };

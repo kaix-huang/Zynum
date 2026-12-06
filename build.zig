@@ -65,9 +65,9 @@ pub const ImplementationGraph = struct {
     execution: *std.Build.Module,
     resources: *std.Build.Module,
     options: *std.Build.Module,
-    provider_c: *std.Build.Module,
-    resource_adapter: *std.Build.Module,
-    native: *std.Build.Module,
+    provider_c: ?*std.Build.Module,
+    resource_adapter: ?*std.Build.Module,
+    native: ?*std.Build.Module,
     main_library: ?*std.Build.Step.Compile = null,
     lapacke_binding: ?*std.Build.Module = null,
     mkl_sparse_binding: ?*std.Build.Module = null,
@@ -88,8 +88,8 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     const reference_compat = b.option(bool, "reference-compat", "Enable reference-only default owner and compatibility services") orelse (execution_profile == .reference);
     if (reference_compat != (execution_profile == .reference))
         @panic("reference-compat must be true only for execution-profile=reference");
-    const heteris_headers = headerContractInputs(b);
-    if (execution_profile == .integrated_native) return configureIntegrated(b, heteris_headers);
+    const heteris_headers = headerContractInputs(b, execution_profile);
+    if (execution_profile == .integrated_native) return configureIntegrated(b, heteris_headers.?);
     const blas_interface = b.option(BLASInterfaceProfile, "blas-interface", "Optional existing LP64 CBLAS and Fortran BLAS frontend for the unified package") orelse .none;
     const fft_interface = b.option(FFTInterfaceProfile, "fft-interface", "Optional FFT frontend for the unified LP64 package: none or FFTW3 f64 ABPLaS profile") orelse .none;
     const fft_f32 = b.option(bool, "fft-f32", "Include the optional FFTW single-precision companion over the same unified Core") orelse false;
@@ -367,8 +367,6 @@ pub fn configure(b: *std.Build) ImplementationGraph {
         buildKernelTiers(b, target, test_optimize, apple_amx, level1_sve_candidates, level1_fixed_candidates, level2_fixed_candidates, level2_width_candidates)
     else
         &.{};
-
-    const provider_c = translateProvider(b, target, optimize, heteris_headers);
 
     // One stateless scratch service module per compatible resolved target.
     // Leave optimize inherited so production and tests keep their own modes.
@@ -3266,9 +3264,17 @@ pub fn configure(b: *std.Build) ImplementationGraph {
         }),
     });
     b.installArtifact(dcopy_probe);
-    const resource_adapter = addHeterisResourceAdapter(b, target, optimize, execution_mod, provider_c);
-    const native = addNativeFacade(b, target, optimize, zynum_core_mod, execution_mod, numerics_resources_mod, resource_adapter);
-    b.modules.put(b.allocator, "heteris-provider-c", provider_c) catch @panic("out of memory");
+    const provider_c = if (heteris_headers) |headers| translateProvider(b, target, optimize, headers) else null;
+    const resource_adapter = if (provider_c) |provider|
+        addHeterisResourceAdapter(b, target, optimize, execution_mod, provider)
+    else
+        null;
+    const native = if (resource_adapter) |adapter|
+        addNativeFacade(b, target, optimize, zynum_core_mod, execution_mod, numerics_resources_mod, adapter)
+    else
+        null;
+    if (provider_c) |provider|
+        b.modules.put(b.allocator, "heteris-provider-c", provider) catch @panic("out of memory");
     b.modules.put(b.allocator, "zynum-build-options", zynum_build_options_mod) catch @panic("out of memory");
     return .{
         .provider_c = provider_c,
@@ -3520,7 +3526,7 @@ fn configurePlatformCompilerRuntime(b: *std.Build, target: std.Build.ResolvedTar
         // the SysV C complex ABI. A static consumer can bind to that hidden
         // symbol even when compiler_rt was pulled in for a scalar builtin.
         // Keep Zig's stack probing and leave C ABI builtins to the system.
-        library.root_module.addAssemblyFile(b.path("integrations/heteris/src/linux_x86_64_gnu_stack_probe.S"));
+        library.root_module.addAssemblyFile(b.path("src/numerics/execution/linux_x86_64_gnu_stack_probe.S"));
     } else if (linux_x86_64_gnu) {
         // ELF shared libraries keep the hidden builtins private to their image.
         library.link_z_defs = true;
@@ -3541,11 +3547,11 @@ fn addPlatformLibrary(b: *std.Build, target: std.Build.ResolvedTarget, optimize:
     adapter.addCSourceFile(.{ .file = b.path("integrations/heteris/src/descriptor.c"), .flags = &.{"-std=c11"} });
     const main = b.createModule(.{ .root_source_file = b.path("interfaces/production/public/c/native_exports.zig"), .target = target, .optimize = optimize, .link_libc = true, .pic = true });
     main.addImport("adapter-root", adapter);
-    main.addImport("zynum-native", graph.native);
+    main.addImport("zynum-native", graph.native.?);
     main.addImport("zynum-core", graph.core);
     main.addImport("zynum-execution", graph.execution);
-    main.addImport("heteris-provider-c", graph.provider_c);
-    main.addImport("zynum-resource-heteris", graph.resource_adapter);
+    main.addImport("heteris-provider-c", graph.provider_c.?);
+    main.addImport("zynum-resource-heteris", graph.resource_adapter.?);
     main.addImport("zynum-build-options", graph.options);
     const library = b.addLibrary(.{ .name = "zynum", .root_module = main, .linkage = if (shared) .dynamic else .static, .use_llvm = true, .use_lld = true });
     configurePlatformCompilerRuntime(b, target, library);
@@ -3573,15 +3579,13 @@ fn addPlatformLibrary(b: *std.Build, target: std.Build.ResolvedTarget, optimize:
     return library;
 }
 
-fn headerIncludePath(b: *std.Build) []const u8 {
+fn headerIncludePath(b: *std.Build) ?[]const u8 {
     const option = b.option([]const u8, "heteris-include", "Explicit absolute flat Heteris SDK or canonical resource-contract include directory");
     const inherited = b.graph.environ_map.get("ZYNUM_HETERIS_INCLUDE");
-    if (option == null and inherited == null)
-        @panic("Supply -Dheteris-include=/absolute/SDK/include or explicit ZYNUM_HETERIS_INCLUDE (headers only; no Runtime build)");
     const normalized_option = if (option) |path| normalizeHeaderPath(b, path) else null;
     const normalized_inherited = if (inherited) |path| normalizeHeaderPath(b, path) else null;
-    return (contract_headers.selectExplicit(normalized_option, normalized_inherited) catch
-        @panic("heteris-include conflicts with ZYNUM_HETERIS_INCLUDE; nested builds must consume the same explicit SDK")).?;
+    return contract_headers.selectExplicit(normalized_option, normalized_inherited) catch
+        @panic("heteris-include conflicts with ZYNUM_HETERIS_INCLUDE; nested builds must consume the same explicit SDK");
 }
 fn normalizeHeaderPath(b: *std.Build, path: []const u8) []const u8 {
     if (!std.fs.path.isAbsolute(path)) @panic("Heteris SDK include input must be an explicit absolute path");
@@ -3596,10 +3600,17 @@ fn headerDataIncludePath(b: *std.Build) ?[]const u8 {
     return contract_headers.selectExplicit(normalized_option, normalized_inherited) catch
         @panic("heteris-data-include conflicts with ZYNUM_HETERIS_DATA_INCLUDE; nested builds must consume the same explicit Data contract");
 }
-fn headerContractInputs(b: *std.Build) contract_headers.Headers {
+fn headerContractInputs(b: *std.Build, execution_profile: ExecutionProfile) ?contract_headers.Headers {
     // SDK environment and external header checks are configure-time inputs that
     // Zig does not track; never reuse a configuration after they change.
     b.graph.poisonCache();
-    return contract_headers.resolve(b.graph.io, b.allocator, headerIncludePath(b), headerDataIncludePath(b)) catch |err|
+    const resource_include = headerIncludePath(b);
+    const data_include = headerDataIncludePath(b);
+    const include = resource_include orelse {
+        if (execution_profile == .integrated_native or data_include != null)
+            @panic("Supply -Dheteris-include=/absolute/SDK/include or explicit ZYNUM_HETERIS_INCLUDE (headers only; no Runtime build)");
+        return null;
+    };
+    return contract_headers.resolve(b.graph.io, b.allocator, include, data_include) catch |err|
         std.debug.panic("Invalid Heteris header contract: {s}. Supply a real flat -Dheteris-include SDK, or explicit canonical resource -Dheteris-include and Data -Dheteris-data-include directories; source forwarding headers are not installable.", .{@errorName(err)});
 }

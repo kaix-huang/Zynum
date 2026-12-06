@@ -22,6 +22,29 @@ pub fn linear(comptime T: type, a: T, x: T, b: T, y: T) !T {
         .im = @floatCast(@as(W, a.re) * x.im + @as(W, a.im) * x.re + @as(W, b.re) * y.im + @as(W, b.im) * y.re),
     } else @floatCast(@as(W, a) * x + @as(W, b) * y));
 }
+/// Multiply two binary64 values at binary128 precision. Normal operands have
+/// at most 106 product significand bits, within the 113-bit wide precision.
+pub inline fn multiplyF64Wide(first: f64, second: f64) f128 {
+    const first_bits: u64 = @bitCast(first);
+    const second_bits: u64 = @bitCast(second);
+    const first_exponent: u11 = @truncate(first_bits >> 52);
+    const second_exponent: u11 = @truncate(second_bits >> 52);
+    if (first_exponent == 0 or first_exponent == 0x7ff or
+        second_exponent == 0 or second_exponent == 0x7ff)
+        return @as(f128, first) * second;
+
+    const hidden = @as(u64, 1) << 52;
+    const first_significand = hidden | (first_bits & (hidden - 1));
+    const second_significand = hidden | (second_bits & (hidden - 1));
+    const product = @as(u128, first_significand) * second_significand;
+    // The leading bit is at 104 or 105. Shift it into bit 112, then drop it.
+    const carry: u7 = @intFromBool(product >= @as(u128, 1) << 105);
+    const fraction: u112 = @truncate(product << (8 - carry));
+    const exponent = @as(u128, first_exponent) + second_exponent + (16383 - 2 * 1023) + carry;
+    const sign = @as(u128, (first_bits ^ second_bits) >> 63) << 127;
+    return @bitCast(sign | (exponent << 112) | fraction);
+}
+
 /// scale*(product-center*current) - previous_factor*previous. Keep all three
 /// terms wide until the final scalar: a representable result must not fail
 /// solely because its native-width shifted product/center would overflow.

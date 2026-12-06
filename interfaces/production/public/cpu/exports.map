@@ -1,0 +1,22 @@
+# Copyright (C) 2026 Zynum contributors
+# SPDX-License-Identifier: LGPL-3.0-or-later
+
+{
+    global:
+        zynum_dense_gemm_f64_nn_v1;
+        zynum_dense_gemm_f64_tn_v1;
+        zynum_dense_gemm_f64_nt_v1;
+        zynum_dense_gemm_c128_tn_v1;
+        zynum_dense_gemm_c128_nc_v1;
+        zynum_grid_periodic_laplacian_f64_v1;
+        zynum_grid_periodic_poisson_requirements_f64_v1;
+        zynum_grid_periodic_poisson_f64_v1;
+        zynum_dense_generalized_eigen_requirements_f64_v1;
+        zynum_dense_generalized_eigen_requirements_c128_v1;
+        zynum_dense_generalized_eigen_f64_v1;
+        zynum_dense_generalized_eigen_c128_v1;
+        zynum_spectral_chebyshev_requirements_f64_v1;
+        zynum_spectral_chebyshev_series_f64_v1;
+        zynum_spectral_chebyshev_moments_f64_v1;
+    local: *;
+};

@@ -4,14 +4,43 @@ This layer is for people changing Zynum itself. It collects the public
 development workflow without mixing in host-local runbooks or raw benchmark
 journals.
 
+## Choose a checkout
+
+Use the development checkout for source changes, build and test inventories,
+generators, and architecture-specific validation. Use the staged standalone
+source tree to test the package as an independent consumer. The
+[source staging guide](../standalone.md#source-and-release-closure) gives the
+staging command and manifest verification.
+
+The standalone package requires Zig 0.17.1. Its default and
+`-Dcompatibility=false` profiles share `dense`, `grid`, `spectral.chebyshev`,
+and `execution`. The explicit-only profile excludes the historical facades
+and compatibility install step. In the staged source root, run the Zig
+contract and verify the numerical sequence without timing.
+
+```sh
+zig build test -Dcpu=baseline -Doptimize=ReleaseSafe
+zig build test -Dcompatibility=false -Dcpu=baseline -Doptimize=ReleaseSafe
+zig build bench-sequence -Dcompatibility=false -Doptimize=ReleaseFast -- --verify-only
+```
+
+The staged workflow also defines Debug and ReleaseFast Zig checks for x86-64
+GNU/Linux and Windows GNU. Record the target, optimization mode, profile and
+source manifest for each actual run. Report cross-compilation, emulator runs,
+and native execution separately.
+
+Changes to the CPU C SDK require the [installed consumer checks](../standalone.md#cpu-c-interface).
+Use the installed `<zynum/cpu.h>` and `zynum_cpu` from a moved prefix and
+exercise the C11 and C++20 consumers. Track shared and static linkage separately
+on x86-64 GNU/Linux and Windows GNU.
+
 ## Required Checks
 
-The canonical baseline sequence below currently has Zig 0.17 native inventory
-evidence on AArch64 macOS. See the
-[platform evidence table](../development_and_usage.md#test-inventory) before
-running it on another target. Pending targets use compile/link checks and,
-where supported, separate native-feature and dynamic-dispatch correctness runs;
-these do not satisfy the missing inventory rows.
+Check the applicable native enumeration rows in the
+[release checklist](../open_source_release_checklist.md#required-validation)
+before running the canonical baseline sequence. For pending targets, record
+compile/link checks and any separate native-feature or dynamic-dispatch
+correctness runs. Obtain native compiler enumeration to fill the pending rows.
 
 Repository validation fails closed when any inherited environment name starts
 with `GIT_`. If a change intentionally updates generated files, stage those
@@ -106,7 +135,8 @@ no unexpected drift.
 
 | Change type | Read first | Validate with |
 | --- | --- | --- |
-| Public Zig API | [`../development_and_usage.md`](../development_and_usage.md), [`../internals/README.md`](../internals/README.md) | API tests, docs, examples |
+| Public Zig API | [API guide](../development_and_usage.md), [Standalone guide](../standalone.md) | Zig contract, both standalone profiles, and examples |
+| CPU C SDK | [CPU installation and consumers](../standalone.md#cpu-c-interface) | Relocated C11 and C++20 consumers, shared and static ABI |
 | BLAS ABI export | [`../fortran_compatibility.md`](../fortran_compatibility.md), [`../architecture.md`](../architecture.md) | ABI tests, generated headers |
 | Core BLAS semantics | [`../architecture.md`](../architecture.md) | API and ABI tests |
 | Kernel dispatch or tuning | [`../performance/README.md`](../performance/README.md), [`../common/benchmarking.md`](../common/benchmarking.md) | Correctness, focused probes, sweep evidence |

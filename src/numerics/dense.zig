@@ -1,10 +1,9 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-//! Internal column-major operands with native-width unsigned dimensions.
-//! These are borrowed computational descriptors, not public BLAS/API views.
-//! Frontends own signed arguments, transforms, finite/alias checks, and their
-//! leading-dimension rules for empty operands. No adapter or index ABI is used.
+//! Borrowed dense operands with native-width unsigned dimensions. The
+//! explicit Zig interface also uses these column-major matrix descriptors.
+//! Each operation defines its scalar, aliasing, and empty-operand rules.
 
 const std = @import("std");
 const storage = @import("storage.zig");

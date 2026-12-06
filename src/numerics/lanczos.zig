@@ -138,7 +138,7 @@ fn ritzUpdate(comptime T: type, request: Request(T), residual: []T, current: []c
 }
 /// global_dimension describes the actual operator domain, not local shard size.
 /// Distributed callers must provide both global reductions even on empty ranks.
-/// max_order counts actions, so ABPLaS's inclusive step budget maps to budget+1.
+/// max_order counts actions. An inclusive last step index maps to index + 1.
 /// Early breakdown is reported separately: an invariant subspace does not prove
 /// the full spectrum. Returned converged Ritz ends are estimates, not rigorous
 /// spectrum bounds. Initial vector and opaque numerical action data stay fixed;

@@ -1,8 +1,10 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //! Pure complex Householder reduction, real phase conversion and the existing
-//! real tridiagonal IEEE solver. Borrowed widened dense workspace only.
+//! real tridiagonal iteration. Borrowed widened dense workspace only.
+const builtin = @import("builtin");
 const std = @import("std");
+const exact = @import("../../numerics/binary128.zig");
 const cx = @import("../../numerics/complex.zig");
 const tri = @import("tridiagonal_eigen.zig");
 pub const UnconvergedBlock = tri.UnconvergedBlock;
@@ -30,14 +32,158 @@ fn magnitude(z: anytype) @TypeOf(z.re) {
 /// unconverged result counts actual nonzero tridiagonal off-diagonals.
 /// scratch is temporarily reused as native real storage after reduction.
 pub fn solve(comptime C: type, h: []cx.WideComplex(C), q: []cx.WideComplex(C), scratch: []cx.WideComplex(C), n: usize, max_iterations: usize) tri.Result {
+    return solveImpl(C, h, q, scratch, n, max_iterations, false);
+}
+
+const C128 = cx.scalar.ComplexF64;
+const WideComplex = cx.WideComplex(C128);
+
+/// Same borrowed squares as solve. On failure h, q and scratch are private
+/// unfinished work. Keep the real tridiagonal and its basis in f128.
+pub fn solveWideChecked(h: []WideComplex, q: []WideComplex, scratch: []WideComplex, n: usize, max_iterations: ?usize) tri.Result {
+    return solveImpl(C128, h, q, scratch, n, max_iterations, true);
+}
+
+fn normalize(comptime checked_wide: bool, z: anytype, denominator: @TypeOf(z.re), inverse: @TypeOf(z.re)) @TypeOf(z) {
+    if (checked_wide and !std.math.isFinite(inverse))
+        return .{ .re = z.re / denominator, .im = z.im / denominator };
+    return scaled(z, inverse);
+}
+
+fn supportsNearestEvenProducts() bool {
+    return builtin.target.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and
+        (builtin.target.os.tag == .linux or
+            (builtin.target.os.tag == .windows and builtin.target.abi == .gnu));
+}
+
+pub inline fn permitsNearestEvenProducts() bool {
+    return supportsNearestEvenProducts() and permitsMirroredCorrection();
+}
+
+fn permitsMirroredCorrection() bool {
+    return switch (builtin.target.cpu.arch) {
+        .x86_64 => controls: {
+            var mxcsr: u32 = undefined;
+            var x87_control: u16 = undefined;
+            asm volatile ("stmxcsr %[mxcsr]"
+                : [mxcsr] "=m" (mxcsr),
+            );
+            asm volatile ("fnstcw %[x87]"
+                : [x87] "=m" (x87_control),
+            );
+            // Nearest-even, gradual underflow and masked exceptions.
+            break :controls mxcsr & 0xffc0 == 0x1f80 and x87_control & 0x0c3f == 0x003f;
+        },
+        .aarch64, .aarch64_be => controls: {
+            const fpcr = asm volatile ("mrs %[control], fpcr"
+                : [control] "=r" (-> u64),
+            );
+            break :controls fpcr == 0;
+        },
+        else => false,
+    };
+}
+
+noinline fn updateTrailingOriginal(value: WideComplex, u_row: WideComplex, y_row: WideComplex, u_column: WideComplex, y_column: WideComplex) WideComplex {
+    const correction = scaled(add(product(u_row, conjugate(y_column)), product(y_row, conjugate(u_column))), 2);
+    return subtract(value, correction);
+}
+
+fn updateTrailingPair(lower: *WideComplex, upper: *WideComplex, u_i: WideComplex, y_i: WideComplex, u_j: WideComplex, y_j: WideComplex) void {
+    @setFloatMode(.strict);
+    const correction = scaled(add(product(u_i, conjugate(y_j)), product(y_i, conjugate(u_j))), 2);
+    if (std.math.isFinite(correction.re)) {
+        if (std.math.isNormal(correction.im)) {
+            // The mirrored real terms exchange order. The mirrored imaginary
+            // terms also negate in a sign-symmetric rounding mode. Intermediate
+            // zero signs cannot affect a nonzero final imaginary component.
+            lower.* = subtract(lower.*, correction);
+            upper.* = subtract(upper.*, conjugate(correction));
+            return;
+        }
+        if (std.math.isFinite(correction.im)) {
+            // The upper calculation supplies the original zero sign or
+            // subnormal value. The lower correction is already available.
+            lower.* = subtract(lower.*, correction);
+            upper.* = updateTrailingOriginal(upper.*, u_j, y_j, u_i, y_i);
+            return;
+        }
+    }
+    // Keep two independent evaluations for nonfinite payloads. Outlining
+    // prevents commoning across the two cells.
+    lower.* = updateTrailingOriginal(lower.*, u_i, y_i, u_j, y_j);
+    upper.* = updateTrailingOriginal(upper.*, u_j, y_j, u_i, y_i);
+}
+
+inline fn replayProduct(a: WideComplex, b: WideComplex, comptime nearest_even: bool) WideComplex {
+    if (!nearest_even) return product(a, b);
+    return .{
+        .re = exact.mulNearestEven(a.re, b.re) - exact.mulNearestEven(a.im, b.im),
+        .im = exact.mulNearestEven(a.re, b.im) + exact.mulNearestEven(a.im, b.re),
+    };
+}
+
+fn replayReflectors(h: []const WideComplex, q: []WideComplex, z: []const f128, present: []const f128, n: usize, comptime nearest_even: bool) bool {
+    // Each entry of q's first column initially holds the phase for its row.
+    // Save that phase before replacing the row with the corresponding D*Z.
+    for (0..n) |row| {
+        const phase = q[row];
+        for (0..n) |column| {
+            const at = row + column * n;
+            q[at] = if (nearest_even) .{
+                .re = exact.mulNearestEven(phase.re, z[at]),
+                .im = exact.mulNearestEven(phase.im, z[at]),
+            } else scaled(phase, z[at]);
+        }
+    }
+
+    // The reduction accumulated Q = P_0 P_1 ... P_(n-2).
+    // Acting on a column from the left applies those reflectors in reverse.
+    for (0..n) |column| {
+        const vector = q[column * n ..][0..n];
+        var k = present.len;
+        while (k != 0) {
+            k -= 1;
+            if (present[k] == 0) continue;
+            const tail = vector[k + 1 ..];
+            var projection: WideComplex = .{ .re = 0, .im = 0 };
+            for (tail, k + 1..) |entry, row| {
+                projection = add(projection, replayProduct(conjugate(h[k + row * n]), entry, nearest_even));
+            }
+            for (tail, k + 1..) |*entry, row| {
+                entry.* = subtract(entry.*, scaled(replayProduct(h[k + row * n], projection, nearest_even), 2));
+            }
+        }
+        for (vector) |entry| {
+            if (!std.math.isFinite(entry.re) or !std.math.isFinite(entry.im)) return false;
+        }
+    }
+    return true;
+}
+
+fn solveImpl(comptime C: type, h: []cx.WideComplex(C), q: []cx.WideComplex(C), scratch: []cx.WideComplex(C), n: usize, max_iterations: ?usize, comptime checked_wide: bool) tri.Result {
     const Z = cx.WideComplex(C);
     const W = cx.Wide(C);
-    const R = cx.scalar.Real(C);
-    for (0..n) |j| for (0..n) |i| {
+    const R = if (checked_wide) W else cx.scalar.Real(C);
+    if (n == 0) return .{ .status = .converged };
+    if (n == 1) {
+        q[0] = .{ .re = 1, .im = 0 };
+        return .{ .status = .converged };
+    }
+    if (!checked_wide) for (0..n) |j| for (0..n) |i| {
         q[i + j * n] = .{ .re = if (i == j) 1 else 0, .im = 0 };
     };
-    if (n == 0) return .{ .status = .converged };
-    if (n == 1) return .{ .status = .converged };
+
+    // During reduction u and y use at most 4*n - 2 real words. The
+    // (n - 1)^2 words after d, e and z hold the n - 1 reflector markers
+    // and start beyond both u and y for n >= 2.
+    const pointer: [*]R = @ptrCast(@alignCast(scratch.ptr));
+    const real = pointer[0 .. scratch.len * @sizeOf(Z) / @sizeOf(R)];
+    const basis_start = 2 * n - 1;
+    const basis_end = basis_start + n * n;
+    const present: []R = if (checked_wide) real[basis_end..][0 .. n - 1] else &.{};
+    if (checked_wide) @memset(present, 0);
+    const paired_updates = checked_wide and permitsMirroredCorrection();
     for (0..n - 1) |k| {
         const m = n - k - 1;
         const u = scratch[0..m];
@@ -48,17 +194,18 @@ pub fn solve(comptime C: type, h: []cx.WideComplex(C), q: []cx.WideComplex(C), s
             norm = std.math.hypot(norm, magnitude(u[i]));
         }
         if (norm == 0) continue;
+        if (checked_wide and !std.math.isFinite(norm)) return .{ .status = .range_limit };
         const first = magnitude(u[0]);
-        const phase: Z = if (first == 0) .{ .re = 1, .im = 0 } else scaled(u[0], 1 / first);
+        const phase: Z = if (first == 0) .{ .re = 1, .im = 0 } else normalize(checked_wide, u[0], first, 1 / first);
         const alpha = scaled(phase, -norm);
         u[0] = subtract(u[0], alpha);
         var unorm: W = 0;
         for (u) |z| {
             unorm = std.math.hypot(unorm, magnitude(z));
         }
-        for (u) |*z| {
-            z.* = scaled(z.*, 1 / unorm);
-        }
+        if (checked_wide and (!(unorm > 0) or !std.math.isFinite(unorm))) return .{ .status = .range_limit };
+        const inverse = 1 / unorm;
+        for (u) |*z| z.* = normalize(checked_wide, z.*, unorm, inverse);
         for (0..m) |i| {
             var value: Z = .{ .re = 0, .im = 0 };
             for (0..m) |j| {
@@ -73,55 +220,86 @@ pub fn solve(comptime C: type, h: []cx.WideComplex(C), q: []cx.WideComplex(C), s
         for (0..m) |i| {
             y[i] = subtract(y[i], scaled(u[i], dot));
         }
-        for (0..m) |j| for (0..m) |i| {
+        if (paired_updates) {
+            for (0..m) |j| {
+                const column = k + 1 + j;
+                const diagonal = column + column * n;
+                h[diagonal] = subtract(h[diagonal], scaled(add(product(u[j], conjugate(y[j])), product(y[j], conjugate(u[j]))), 2));
+                h[diagonal].im = 0;
+                for (j + 1..m) |i| {
+                    const row = k + 1 + i;
+                    updateTrailingPair(&h[row + column * n], &h[column + row * n], u[i], y[i], u[j], y[j]);
+                }
+            }
+        } else for (0..m) |j| for (0..m) |i| {
             const at = k + 1 + i + (k + 1 + j) * n;
             h[at] = subtract(h[at], scaled(add(product(u[i], conjugate(y[j])), product(y[i], conjugate(u[j]))), 2));
             if (i == j) h[at].im = 0;
         };
-        for (0..n) |i| {
-            var projection: Z = .{ .re = 0, .im = 0 };
-            for (0..m) |j| {
-                projection = add(projection, product(q[i + (k + 1 + j) * n], u[j]));
-            }
-            for (0..m) |j| {
-                q[i + (k + 1 + j) * n] = subtract(q[i + (k + 1 + j) * n], scaled(product(projection, conjugate(u[j])), 2));
+        if (checked_wide) {
+            // Later steps only touch the trailing submatrix, so the
+            // eliminated upper row can retain the normalized reflector.
+            for (u, k + 1..) |entry, j| h[k + j * n] = entry;
+            present[k] = 1;
+        } else {
+            for (0..n) |i| {
+                var projection: Z = .{ .re = 0, .im = 0 };
+                for (0..m) |j| {
+                    projection = add(projection, product(q[i + (k + 1 + j) * n], u[j]));
+                }
+                for (0..m) |j| {
+                    q[i + (k + 1 + j) * n] = subtract(q[i + (k + 1 + j) * n], scaled(product(projection, conjugate(u[j])), 2));
+                }
             }
         }
         h[k + 1 + k * n] = alpha;
-        h[k + (k + 1) * n] = conjugate(alpha);
+        if (!checked_wide) h[k + (k + 1) * n] = conjugate(alpha);
         for (k + 2..n) |i| {
             h[i + k * n] = .{ .re = 0, .im = 0 };
-            h[k + i * n] = .{ .re = 0, .im = 0 };
+            if (!checked_wide) h[k + i * n] = .{ .re = 0, .im = 0 };
         }
     }
-    // Exact workspace geometry is checked by the enclosing Hermitian leaf.
-    const pointer: [*]R = @ptrCast(@alignCast(scratch.ptr));
-    const real = pointer[0 .. scratch.len * @sizeOf(Z) / @sizeOf(R)];
     const d = real[0..n];
-    const e = real[n .. 2 * n - 1];
-    const z = real[2 * n - 1 .. 2 * n - 1 + n * n];
+    const e = real[n..basis_start];
+    const z = real[basis_start..basis_end];
     var phase: Z = .{ .re = 1, .im = 0 };
     for (0..n) |j| {
         d[j] = @floatCast(h[j + j * n].re);
         if (j > 0) {
             const lower = h[j + (j - 1) * n];
             const mag = magnitude(lower);
+            if (checked_wide and !std.math.isFinite(mag)) return .{ .status = .range_limit };
             e[j - 1] = @floatCast(mag);
-            if (mag != 0) phase = product(scaled(lower, 1 / mag), phase);
+            if (mag != 0) phase = product(normalize(checked_wide, lower, mag, 1 / mag), phase);
         }
-        for (0..n) |i| {
+        if (checked_wide) {
+            q[j] = phase;
+        } else for (0..n) |i| {
             q[i + j * n] = product(q[i + j * n], phase);
         }
     }
-    const result = tri.solveWithContract(R, d, e, .{ .values = z, .row_count = n, .column_count = n, .leading_dimension = n }, .{ .max_iterations = max_iterations }, .stev_ieee_v1);
-    for (0..n) |j| for (0..n) |i| {
-        var value: Z = .{ .re = 0, .im = 0 };
-        for (0..n) |k| {
-            value = add(value, scaled(q[i + k * n], @as(W, z[k + j * n])));
+    const contract: tri.Contract = if (checked_wide) .checked_finite else .stev_ieee_v1;
+    const result = tri.solveWithContract(R, d, e, .{ .values = z, .row_count = n, .column_count = n, .leading_dimension = n }, .{ .max_iterations = max_iterations }, contract);
+    if (checked_wide) {
+        if (result.status != .converged) return result;
+        const nearest_even = paired_updates and supportsNearestEvenProducts();
+        const replayed = if (nearest_even)
+            replayReflectors(h, q, z, present, n, true)
+        else
+            replayReflectors(h, q, z, present, n, false);
+        if (!replayed) {
+            return .{ .status = .range_limit, .iterations = result.iterations };
         }
-        h[i + j * n] = value;
-    };
-    @memcpy(q, h);
+    } else {
+        for (0..n) |j| for (0..n) |i| {
+            var value: Z = .{ .re = 0, .im = 0 };
+            for (0..n) |k| {
+                value = add(value, scaled(q[i + k * n], @as(W, z[k + j * n])));
+            }
+            h[i + j * n] = value;
+        };
+        @memcpy(q, h);
+    }
     for (0..n) |j| {
         h[j + j * n] = .{ .re = d[j], .im = 0 };
         if (j + 1 < n) h[j + 1 + j * n] = .{ .re = e[j], .im = 0 };

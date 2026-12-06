@@ -30,12 +30,17 @@ fn remaining(comptime T: type, e: []const T) usize {
     return count;
 }
 
-fn rotateColumns(comptime T: type, z: dense.Matrix(T), i: usize, c: f64, s: f64) void {
+fn arithmeticType(comptime T: type) type {
+    return if (T == f128) f128 else f64;
+}
+
+fn rotateColumns(comptime T: type, z: dense.Matrix(T), i: usize, c: arithmeticType(T), s: arithmeticType(T)) void {
+    const W = arithmeticType(T);
     for (0..z.row_count) |k| {
         const first = k + i * z.leading_dimension;
         const second = first + z.leading_dimension;
-        const x: f64 = z.values[first];
-        const y: f64 = z.values[second];
+        const x: W = z.values[first];
+        const y: W = z.values[second];
         z.values[first] = @floatCast(c * x - s * y);
         z.values[second] = @floatCast(s * x + c * y);
     }
@@ -65,7 +70,8 @@ fn restore(comptime T: type, d: []T, e: []T, exponent: i32) bool {
 /// requires no vector storage. All used spans must be valid and disjoint.
 ///
 /// Exact disconnected blocks are scaled separately by powers of two. Iterations
-/// use f64 intermediates and round each updated d/e/vector entry to T. This is a
+/// use f64 intermediates for f32/f64 storage and f128 for f128 storage. Each
+/// updated d/e/vector entry rounds to T. This is a
 /// normwise solver; it does not promise relative accuracy for tiny eigenvalues.
 /// Nonfinite input is rejected before mutation. On iteration_limit, d/e and z
 /// retain the unfinished orthogonal iteration in original units; unconverged
@@ -80,7 +86,11 @@ pub fn solve(comptime T: type, d: []T, off_diagonal: []T, vectors: ?dense.Matrix
 /// optional NaN scan. Iterations remain bounded and INFO derives only from
 /// unconverged off-diagonals, not the checked API's finite-range status.
 pub fn solveWithContract(comptime T: type, d: []T, off_diagonal: []T, vectors: ?dense.Matrix(T), options: Options, comptime contract: Contract) Result {
-    if (T != f32 and T != f64) @compileError("tridiagonal eigen supports f32/f64");
+    if (T != f32 and T != f64 and T != f128)
+        @compileError("tridiagonal eigen supports f32/f64 and checked f128");
+    if (T == f128 and contract != .checked_finite)
+        @compileError("f128 tridiagonal eigen requires the checked contract");
+    const W = arithmeticType(T);
     const n = d.len;
     const e = off_diagonal[0..n -| 1];
     if (comptime contract == .checked_finite) {
@@ -91,7 +101,7 @@ pub fn solveWithContract(comptime T: type, d: []T, off_diagonal: []T, vectors: ?
         z.values[i + j * z.leading_dimension] = if (i == j) 1 else 0;
     };
     const limit = options.max_iterations orelse n *| 30;
-    const eps: f64 = @as(f64, std.math.floatEps(T)) * 0.5;
+    const eps: W = @as(W, std.math.floatEps(T)) * 0.5;
     var iterations: usize = 0;
     var start: usize = 0;
     while (start < n) {
@@ -111,8 +121,8 @@ pub fn solveWithContract(comptime T: type, d: []T, off_diagonal: []T, vectors: ?
         while (l <= end) {
             var m = l;
             while (m < end) : (m += 1) {
-                const threshold = eps * @sqrt(@abs(@as(f64, d[m]))) * @sqrt(@abs(@as(f64, d[m + 1])));
-                if (@abs(@as(f64, e[m])) <= threshold) {
+                const threshold = eps * @sqrt(@abs(@as(W, d[m]))) * @sqrt(@abs(@as(W, d[m + 1])));
+                if (@abs(@as(W, e[m])) <= threshold) {
                     e[m] = 0;
                     break;
                 }
@@ -131,41 +141,41 @@ pub fn solveWithContract(comptime T: type, d: []T, off_diagonal: []T, vectors: ?
                 };
             }
             iterations += 1;
-            const edge: f64 = e[l];
-            const delta = 0.5 * (@as(f64, d[l + 1]) - @as(f64, d[l]));
+            const edge: W = e[l];
+            const delta = 0.5 * (@as(W, d[l + 1]) - @as(W, d[l]));
             const radius = std.math.hypot(delta, edge);
             const denominator = delta + (if (delta < 0) -radius else radius);
             const shift_correction = edge * (edge / denominator);
-            var g = @as(f64, d[m]) - @as(f64, d[l]) + shift_correction;
-            var s: f64 = 1;
-            var c: f64 = 1;
-            var correction: f64 = 0;
+            var g = @as(W, d[m]) - @as(W, d[l]) + shift_correction;
+            var s: W = 1;
+            var c: W = 1;
+            var correction: W = 0;
             var i = m;
             var restart = false;
             while (i > l) {
                 i -= 1;
-                const f = s * @as(f64, e[i]);
-                const b = c * @as(f64, e[i]);
+                const f = s * @as(W, e[i]);
+                const b = c * @as(W, e[i]);
                 const radius_step = std.math.hypot(f, g);
                 // The discarded bulge at m is not part of the n-1 input array.
                 if (i + 1 < m) e[i + 1] = @floatCast(radius_step);
                 if (radius_step == 0) {
-                    d[i + 1] = @floatCast(@as(f64, d[i + 1]) - correction);
+                    d[i + 1] = @floatCast(@as(W, d[i + 1]) - correction);
                     if (i + 1 < m) e[i + 1] = 0;
                     restart = true;
                     break;
                 }
                 s = f / radius_step;
                 c = g / radius_step;
-                g = @as(f64, d[i + 1]) - correction;
-                const step = (@as(f64, d[i]) - g) * s + 2 * c * b;
+                g = @as(W, d[i + 1]) - correction;
+                const step = (@as(W, d[i]) - g) * s + 2 * c * b;
                 correction = s * step;
                 d[i + 1] = @floatCast(g + correction);
                 g = c * step - b;
                 if (vectors) |z| rotateColumns(T, z, i, c, s);
             }
             if (restart) continue;
-            d[l] = @floatCast(@as(f64, d[l]) - correction);
+            d[l] = @floatCast(@as(W, d[l]) - correction);
             e[l] = @floatCast(g);
         }
         const finite = restore(T, d[start .. end + 1], e[start..end], exponent);

@@ -1,17 +1,15 @@
 # Zynum Documentation
 
-Zynum is a Zig-native numerical runtime project. The shipping Zynum BLAS
-(`zynum-blas`) module provides BLAS Level 1-3 coverage, typed Zig views,
-C/CBLAS/Fortran ABI compatibility, generated headers and modules, tests,
-examples, benchmarks, and selected architecture-aware kernels.
-
-Choose the entry point that matches your task. Deeper implementation notes are
-useful for kernel work but are not part of the public API contract.
+Zynum is a Zig numerical library. The standalone package provides typed dense,
+grid and spectral operations, caller-owned execution resources, and a versioned
+CPU C interface. The development checkout also contains the BLAS compatibility
+interfaces and numerical kernel development tools.
 
 ## Audience Guides
 
 | Audience | Entry point | Scope |
 | --- | --- | --- |
+| Standalone package users | [Standalone guide](standalone.md) | Source staging, Zig profiles, C and C++ installation, and release verification. |
 | Users | [`users/README.md`](users/README.md) | Build, install, API usage, C/Fortran calls, runtime controls, and examples. |
 | Contributors | [`contributors/README.md`](contributors/README.md) | Development checks, ABI maintenance, and benchmark evidence. |
 | Architecture | [`internals/README.md`](internals/README.md) | Facades, core/ABI/kernel ownership, and threading policy. |

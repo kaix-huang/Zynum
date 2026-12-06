@@ -34,6 +34,34 @@ pub const native_grid_solve = @import("numerics/periodic_laplacian_solve_native.
 pub const native_f64_summary = @import("numerics/exact_f64_summary.zig");
 pub const native_spectral = @import("numerics/spectral_native.zig");
 
+/// Checked CPU operations with caller-selected execution resources.
+pub const explicit = struct {
+    const execution = @import("zynum-execution");
+    const dense = @import("numerics/dense.zig");
+    pub const SerialResources = execution.SerialResources;
+    pub const ConcurrentResources = execution.ConcurrentResources;
+    pub const Context = execution.Context;
+    pub const CallReport = execution.CallReport;
+    pub const ConstColumnMajorMatrix = dense.ConstMatrix;
+    pub const ColumnMajorMatrix = dense.Matrix;
+    pub const MatrixProductF64 = native.MatrixProductF64;
+    pub const MatrixProductC128 = native.MatrixProductC128;
+    pub const matrixMultiplyF64NN = native.matrixMultiplyF64NN;
+    pub const matrixMultiplyF64TN = native.matrixMultiplyF64TN;
+    pub const matrixMultiplyF64NT = native.matrixMultiplyF64NT;
+    pub const matrixMultiplyC128TN = native.matrixMultiplyC128TN;
+    pub const matrixMultiplyC128NC = native.matrixMultiplyC128NC;
+    pub const PeriodicLaplacianF64 = native_grid.PeriodicLaplacianF64;
+    pub const periodicLaplacianF64 = native_grid.periodicLaplacianF64;
+    pub const PeriodicSolveF64 = native_grid_solve.Problem;
+    pub const PeriodicSolveRequirementsF64 = native_grid_solve.Requirements;
+    pub const PeriodicSolveReportF64 = native_grid_solve.Report;
+    pub const periodicSolveRequirementsF64 = native_grid_solve.query;
+    pub const periodicSolveF64 = native_grid_solve.solve;
+    pub const eigen = @import("lapack/explicit_eigen.zig");
+    pub const spectral = @import("numerics/explicit_spectral.zig");
+};
+
 pub const BlasInt = blas.BlasInt;
 pub const ComplexF32 = blas.ComplexF32;
 pub const ComplexF64 = blas.ComplexF64;

@@ -4,7 +4,8 @@
 const std = @import("std");
 const zynum = @import("zynum");
 
-const blas = zynum.blas;
+const dense = zynum.dense;
+const execution = zynum.execution;
 
 pub fn main(init: std.process.Init) !void {
     // Zynum matrix views use BLAS/Fortran column-major storage by default.
@@ -19,24 +20,33 @@ pub fn main(init: std.process.Init) !void {
     };
     var c_values: [4]f64 = @splat(0.0);
 
-    const a = try blas.constMatrix(f64, a_values[0..], .{
+    const a = try dense.constMatrix(f64, a_values[0..], .{
         .row_count = 2,
         .column_count = 3,
     });
-    const b = try blas.constMatrix(f64, b_values[0..], .{
+    const b = try dense.constMatrix(f64, b_values[0..], .{
         .row_count = 3,
         .column_count = 2,
     });
-    const c = try blas.matrix(f64, c_values[0..], .{
+    const c = try dense.matrix(f64, c_values[0..], .{
         .row_count = 2,
         .column_count = 2,
     });
 
-    try blas.matrixMultiply(.{
+    var scratch: [4096]u8 align(64) = undefined;
+    var backing = std.heap.FixedBufferAllocator.init(&scratch);
+    var resources = execution.SerialResources.init(backing.allocator(), scratch.len);
+    var context = resources.initContext();
+    var report: execution.CallReport = .{};
+    defer {
+        _ = context.requestClose();
+        if (context.tryProgressClose(&report) != .closed) @panic("failed to close execution context");
+    }
+    try dense.matrixMultiplyF64NN(&context, .{
         .left_matrix = a,
         .right_matrix = b,
         .result_matrix = c,
-    });
+    }, &report);
 
     var stdout_buffer: [256]u8 = undefined;
     var stdout_writer = std.Io.File.stdout().writerStreaming(init.io, &stdout_buffer);

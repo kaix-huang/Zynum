@@ -251,9 +251,67 @@ fn tryGemmNoTransTransposedBReal(comptime T: type, resources: CallResources, m_:
     return planner.noTransTransposedBReal(T, resources, m_, n_, k_, alpha, a, lda, b, ldb, beta, c, ldc);
 }
 
+const small_tn_limit = 33;
+
+inline fn smallTnTileF64(comptime rows: usize, comptime cols: usize, packed_a: []const @Vector(rows, f64), alpha: f64, b: [*]const f64, ldb: usize, beta: f64, c: [*]f64, ldc: usize) void {
+    const V = @Vector(rows, f64);
+    var sums: [cols]V = @splat(@as(V, @splat(0)));
+    for (packed_a, 0..) |a_row, p| {
+        inline for (0..cols) |j| {
+            sums[j] += a_row * @as(V, @splat(b[j * ldb + p]));
+        }
+    }
+    inline for (0..cols) |j| {
+        const dst: *align(@alignOf(f64)) V = @ptrCast(c + j * ldc);
+        const previous = if (beta == 0) @as(V, @splat(0)) else @as(V, @splat(beta)) * dst.*;
+        dst.* = @as(V, @splat(alpha)) * sums[j] + previous;
+    }
+}
+
+inline fn smallTnRowsF64(comptime rows: usize, n: usize, k: usize, alpha: f64, a: [*]const f64, lda: usize, b: [*]const f64, ldb: usize, beta: f64, c: [*]f64, ldc: usize) void {
+    // Each lane accumulates a separate output in the original K order.
+    // Pack one row panel on the stack and reuse it across output columns.
+    var packed_a: [small_tn_limit]@Vector(rows, f64) = undefined;
+    for (packed_a[0..k], 0..) |*a_row, p| {
+        var values: @Vector(rows, f64) = undefined;
+        inline for (0..rows) |i| values[i] = a[i * lda + p];
+        a_row.* = values;
+    }
+
+    var j: usize = 0;
+    while (j + 4 <= n) : (j += 4) {
+        smallTnTileF64(rows, 4, packed_a[0..k], alpha, b + j * ldb, ldb, beta, c + j * ldc, ldc);
+    }
+    if (j + 2 <= n) {
+        smallTnTileF64(rows, 2, packed_a[0..k], alpha, b + j * ldb, ldb, beta, c + j * ldc, ldc);
+        j += 2;
+    }
+    if (j < n) smallTnTileF64(rows, 1, packed_a[0..k], alpha, b + j * ldb, ldb, beta, c + j * ldc, ldc);
+}
+
+noinline fn smallTnF64(m: usize, n: usize, k: usize, alpha: f64, a: [*]const f64, lda: usize, b: [*]const f64, ldb: usize, beta: f64, c: [*]f64, ldc: usize) void {
+    var i: usize = 0;
+    while (i + 4 <= m) : (i += 4) {
+        smallTnRowsF64(4, n, k, alpha, a + i * lda, lda, b, ldb, beta, c + i, ldc);
+    }
+    if (i + 2 <= m) {
+        smallTnRowsF64(2, n, k, alpha, a + i * lda, lda, b, ldb, beta, c + i, ldc);
+        i += 2;
+    }
+    if (i < m) smallTnRowsF64(1, n, k, alpha, a + i * lda, lda, b, ldb, beta, c + i, ldc);
+}
+
 fn tryGemmTransposedAReal(comptime T: type, resources: CallResources, transb: Order, m_: BlasInt, n_: BlasInt, k_: BlasInt, alpha: T, a: [*]const T, lda: BlasInt, b: [*]const T, ldb: BlasInt, beta: T, c: [*]T, ldc: BlasInt) bool {
     if (transb == .trans) {
         return planner.transposedAReal(T, resources, m_, n_, k_, alpha, a, lda, b, ldb, .trans, beta, c, ldc);
+    }
+    if (T == f64) {
+        // As in the planner, singleton axes use the scalar fallback.
+        if (m_ == 1 or n_ == 1) return false;
+        if (m_ <= small_tn_limit and n_ <= small_tn_limit and k_ >= 1 and k_ <= small_tn_limit and alpha != 0) {
+            smallTnF64(toUsize(m_), toUsize(n_), toUsize(k_), alpha, a, toUsize(lda), b, toUsize(ldb), beta, c, toUsize(ldc));
+            return true;
+        }
     }
     return planner.transposedAReal(T, resources, m_, n_, k_, alpha, a, lda, b, ldb, .no_trans, beta, c, ldc);
 }
@@ -1711,18 +1769,276 @@ const ExplicitC128Task = struct {
     c: [*]ComplexF64,
     ldc: BlasInt,
 };
+
+inline fn explicitC128NcNegateImaginary(comptime T: type, value: T) T {
+    const negated = -value;
+    // Keep the conjugated operand separate from the rounded multiplication.
+    // Moving this sign into the later subtraction changes directed rounding.
+    if (comptime builtin.target.cpu.arch == .x86_64) {
+        return asm volatile (""
+            : [out] "=x" (-> T),
+            : [in] "0" (negated),
+        );
+    }
+    const ordered: *const volatile T = &negated;
+    return ordered.*;
+}
+
+inline fn explicitC128NcConjugate(value: ComplexF64) ComplexF64 {
+    return .{ .re = value.re, .im = explicitC128NcNegateImaginary(f64, value.im) };
+}
+
+const explicit_c128_zero_pair: C64x2 = .{ .re = @splat(0), .im = @splat(0) };
+
+inline fn explicitC128Splat(value: ComplexF64) C64x2 {
+    return .{ .re = @splat(value.re), .im = @splat(value.im) };
+}
+
+inline fn explicitC128MultiplyPair(a: C64x2, b: C64x2) C64x2 {
+    // Both lanes use the same expression on separate output elements.
+    return .{
+        .re = a.re * b.re - a.im * b.im,
+        .im = a.re * b.im + a.im * b.re,
+    };
+}
+
+inline fn explicitC128AddPair(a: C64x2, b: C64x2) C64x2 {
+    return .{ .re = a.re + b.re, .im = a.im + b.im };
+}
+
+inline fn explicitC128FinishRows(task: ExplicitC128Task, row: usize, col: usize, sum: C64x2) void {
+    const previous = if (isZero(ComplexF64, task.beta))
+        explicit_c128_zero_pair
+    else
+        explicitC128MultiplyPair(explicitC128Splat(task.beta), loadC64x2(task.c, task.ldc, row, col));
+    const product = explicitC128MultiplyPair(explicitC128Splat(task.alpha), sum);
+    storeC64x2(task.c, task.ldc, row, col, explicitC128AddPair(product, previous));
+}
+
+inline fn explicitC128MultiplyComponent(comptime imaginary: bool, a: ComplexF64, b: ComplexF64) f64 {
+    return if (imaginary) a.re * b.im + a.im * b.re else a.re * b.re - a.im * b.im;
+}
+
+noinline fn explicitC128OddDot(comptime is_tn: bool, comptime imaginary: bool, task: ExplicitC128Task, k: usize, i: usize, j: usize) f64 {
+    // Keep addition and subtraction in separate functions when only one output
+    // remains. Combining them into two unlike SIMD lanes can raise an exception
+    // from a discarded result.
+    var sum: f64 = 0;
+    for (0..k) |p| {
+        const a = if (comptime is_tn) task.a[matIndex(task.lda, p, i)] else task.a[matIndex(task.lda, i, p)];
+        const b = if (comptime is_tn)
+            task.b[matIndex(task.ldb, p, j)]
+        else
+            explicitC128NcConjugate(task.b[matIndex(task.ldb, j, p)]);
+        sum += explicitC128MultiplyComponent(imaginary, a, b);
+    }
+    return sum;
+}
+
+noinline fn explicitC128OddFinish(comptime imaginary: bool, alpha: ComplexF64, beta: ComplexF64, sum: ComplexF64, old: ?ComplexF64) f64 {
+    const previous = if (old) |value| explicitC128MultiplyComponent(imaginary, beta, value) else 0;
+    return explicitC128MultiplyComponent(imaginary, alpha, sum) + previous;
+}
+
+inline fn explicitC128LoadInputPair(comptime is_tn: bool, input: [*]const ComplexF64, stride: BlasInt, index: usize, p: usize) C64x2 {
+    if (comptime !is_tn) return loadC64x2(input, stride, index, p);
+    const first = input[matIndex(stride, p, index)];
+    const second = input[matIndex(stride, p, index + 1)];
+    return .{ .re = .{ first.re, second.re }, .im = .{ first.im, second.im } };
+}
+
+inline fn explicitC128OddColumns(comptime is_tn: bool, comptime cols: usize, task: ExplicitC128Task, k: usize, i: usize, j: usize) void {
+    if (comptime cols == 1) {
+        const sum: ComplexF64 = .{
+            .re = explicitC128OddDot(is_tn, false, task, k, i, j),
+            .im = explicitC128OddDot(is_tn, true, task, k, i, j),
+        };
+        const index = matIndex(task.ldc, i, j);
+        const old = if (isZero(ComplexF64, task.beta)) null else task.c[index];
+        task.c[index] = .{
+            .re = explicitC128OddFinish(false, task.alpha, task.beta, sum, old),
+            .im = explicitC128OddFinish(true, task.alpha, task.beta, sum, old),
+        };
+        return;
+    }
+
+    var sums: [cols / 2]C64x2 = @splat(explicit_c128_zero_pair);
+    for (0..k) |p| {
+        const a = explicitC128Splat(if (comptime is_tn) task.a[matIndex(task.lda, p, i)] else task.a[matIndex(task.lda, i, p)]);
+        inline for (0..cols / 2) |pair| {
+            const b = explicitC128LoadInputPair(is_tn, task.b, task.ldb, j + 2 * pair, p);
+            const right = if (comptime is_tn) b else C64x2{ .re = b.re, .im = explicitC128NcNegateImaginary(F64x2, b.im) };
+            const product = explicitC128MultiplyPair(a, right);
+            sums[pair] = explicitC128AddPair(sums[pair], product);
+        }
+    }
+    for (sums, 0..) |sum, pair| {
+        const first = matIndex(task.ldc, i, j + 2 * pair);
+        const second = matIndex(task.ldc, i, j + 2 * pair + 1);
+        const previous = if (isZero(ComplexF64, task.beta))
+            explicit_c128_zero_pair
+        else
+            explicitC128MultiplyPair(explicitC128Splat(task.beta), .{
+                .re = .{ task.c[first].re, task.c[second].re },
+                .im = .{ task.c[first].im, task.c[second].im },
+            });
+        const product = explicitC128MultiplyPair(explicitC128Splat(task.alpha), sum);
+        const out = explicitC128AddPair(product, previous);
+        task.c[first] = .{ .re = out.re[0], .im = out.im[0] };
+        task.c[second] = .{ .re = out.re[1], .im = out.im[1] };
+    }
+}
+
+inline fn explicitC128Tile(comptime is_tn: bool, comptime cols: usize, task: ExplicitC128Task, k: usize, i: usize, j: usize) void {
+    var sums: [cols]C64x2 = @splat(explicit_c128_zero_pair);
+    for (0..k) |p| {
+        const a = explicitC128LoadInputPair(is_tn, task.a, task.lda, i, p);
+        const right = if (comptime is_tn) task.b else task.b + matIndex(task.ldb, j, p);
+        inline for (0..cols) |col| {
+            const b = explicitC128Splat(if (comptime is_tn)
+                right[matIndex(task.ldb, p, j + col)]
+            else
+                explicitC128NcConjugate(right[col]));
+            sums[col] = explicitC128AddPair(sums[col], explicitC128MultiplyPair(a, b));
+        }
+    }
+    for (sums, 0..) |sum, col| explicitC128FinishRows(task, i, j + col, sum);
+}
+
+inline fn explicitC128Columns(comptime is_tn: bool, comptime cols: usize, task: ExplicitC128Task, m: usize, k: usize, j: usize) void {
+    var i: usize = 0;
+    while (m - i >= 2) : (i += 2) {
+        explicitC128Tile(is_tn, cols, task, k, i, j);
+    }
+    if (i < m) explicitC128OddColumns(is_tn, cols, task, k, i, j);
+}
+
+noinline fn explicitC128Nc(task: ExplicitC128Task) void {
+    // A rows and physical B rows are contiguous at each K step.
+    // Keep their products and sums in the original order for every output.
+    const m = toUsize(task.m);
+    const n = toUsize(task.n);
+    const k = toUsize(task.k);
+    var j: usize = 0;
+    while (n - j >= 4) : (j += 4) {
+        explicitC128Columns(false, 4, task, m, k, j);
+    }
+    if (n - j >= 2) {
+        explicitC128Columns(false, 2, task, m, k, j);
+        j += 2;
+    }
+    if (j < n) explicitC128Columns(false, 1, task, m, k, j);
+}
+
+noinline fn explicitC128Tn(task: ExplicitC128Task) void {
+    // Both inputs are contiguous in K. Pair distinct outputs without
+    // reordering the four products or the sum for any output element.
+    const m = toUsize(task.m);
+    const n = toUsize(task.n);
+    const k = toUsize(task.k);
+    var j: usize = 0;
+    while (n - j >= 2) : (j += 2) {
+        explicitC128Columns(true, 2, task, m, k, j);
+    }
+    if (j < n) explicitC128Columns(true, 1, task, m, k, j);
+}
+
+const ExplicitC128NcSums = [4][32]C64x2;
+
+inline fn explicitC128NcLongColumns(comptime cols: usize, task: ExplicitC128Task, m: usize, k: usize, j: usize, sums: *ExplicitC128NcSums) void {
+    const pairs = m / 2;
+    inline for (0..cols) |col| @memset(sums[col][0..pairs], explicit_c128_zero_pair);
+
+    for (0..k) |p| {
+        const right = task.b + matIndex(task.ldb, j, p);
+        inline for (0..cols) |col| {
+            const b = explicitC128Splat(explicitC128NcConjugate(right[col]));
+            for (sums[col][0..pairs], 0..) |*sum, pair| {
+                const a = loadC64x2(task.a, task.lda, 2 * pair, p);
+                sum.* = explicitC128AddPair(sum.*, explicitC128MultiplyPair(a, b));
+            }
+        }
+    }
+
+    inline for (0..cols) |col| {
+        for (sums[col][0..pairs], 0..) |sum, pair| explicitC128FinishRows(task, 2 * pair, j + col, sum);
+    }
+    if (m % 2 != 0) explicitC128OddColumns(false, cols, task, k, m - 1, j);
+}
+
+noinline fn explicitC128NcLong(task: ExplicitC128Task) void {
+    const m = toUsize(task.m);
+    const n = toUsize(task.n);
+    const k = toUsize(task.k);
+    var sums: ExplicitC128NcSums = undefined;
+    var j: usize = 0;
+    while (n - j >= 4) : (j += 4) {
+        explicitC128NcLongColumns(4, task, m, k, j, &sums);
+    }
+    if (n - j >= 2) {
+        explicitC128NcLongColumns(2, task, m, k, j, &sums);
+        j += 2;
+    }
+    if (j < n) explicitC128NcLongColumns(1, task, m, k, j, &sums);
+}
+
+noinline fn explicitC128ScaleComponent(comptime imaginary: bool, beta: ComplexF64, value: ComplexF64) f64 {
+    // Keep the final scalar components separate, just as in the odd dot.
+    return explicitC128MultiplyComponent(imaginary, beta, value);
+}
+
+noinline fn explicitC128Scale(task: ExplicitC128Task) void {
+    const m = toUsize(task.m);
+    const n = toUsize(task.n);
+    if (isZero(ComplexF64, task.beta)) {
+        scaleMatrixColumns(ComplexF64, m, n, zero(ComplexF64), task.c, task.ldc);
+        return;
+    }
+
+    const beta = explicitC128Splat(task.beta);
+    for (0..n) |j| {
+        var i: usize = 0;
+        while (m - i >= 2) : (i += 2) {
+            const previous = loadC64x2(task.c, task.ldc, i, j);
+            storeC64x2(task.c, task.ldc, i, j, explicitC128MultiplyPair(beta, previous));
+        }
+        if (i < m) {
+            const index = matIndex(task.ldc, i, j);
+            const previous = task.c[index];
+            task.c[index] = .{
+                .re = explicitC128ScaleComponent(false, task.beta, previous),
+                .im = explicitC128ScaleComponent(true, task.beta, previous),
+            };
+        }
+    }
+}
+
 fn runExplicitC128Task(comptime transa: Order, comptime transb: Order, raw: *const anyopaque, index: usize) void {
     const tasks: [*]const ExplicitC128Task = @ptrCast(@alignCast(raw));
     const task = tasks[index];
+    const is_nc = transa == .no_trans and transb == .conj_trans;
+    const is_tn = transa == .trans and transb == .no_trans;
     if (task.k == 0 or isZero(ComplexF64, task.alpha)) {
-        scaleMatrixColumns(ComplexF64, @intCast(task.m), @intCast(task.n), task.beta, task.c, task.ldc);
+        if (comptime is_nc or is_tn) {
+            explicitC128Scale(task);
+        } else {
+            scaleMatrixColumns(ComplexF64, @intCast(task.m), @intCast(task.n), task.beta, task.c, task.ldc);
+        }
+    } else if (comptime is_nc) {
+        if (task.m >= 4 and task.m <= 64 and task.n >= 4 and task.n <= 64 and task.k >= 4096) {
+            explicitC128NcLong(task);
+        } else {
+            explicitC128Nc(task);
+        }
+    } else if (comptime is_tn) {
+        explicitC128Tn(task);
     } else {
         gemmComplexF64PortableMode(transa, transb, task.m, task.n, task.k, task.alpha, task.a, task.lda, task.b, task.ldb, task.beta, task.c, task.ldc);
     }
 }
 
 /// Integrated portable policy only. Each provider task owns disjoint output
-/// columns and invokes the existing portable leaf, without planner selection,
+/// columns and invokes a portable leaf, without planner selection,
 /// implicit scratch allocators, serial replay, packing or fallback.
 pub fn gemmC128Explicit(comptime transa: Order, comptime transb: Order, operation: *const @import("zynum-execution").Operation, args: @import("../checked/operands.zig").MatrixProduct(ComplexF64), report: *@import("zynum-execution").CallReport) @import("zynum-execution").ExecutionError!void {
     const execution = @import("zynum-execution");

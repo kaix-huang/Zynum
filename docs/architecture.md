@@ -5,16 +5,87 @@ current entry point. This reference describes durable implementation contracts;
 dated acceptance records live in [interface checkpoints](interop/checkpoints.md)
 and [development history](development_history.md).
 
-Zynum is a Zig-native numerical runtime organized as a top-level package and
-independent numerical submodules. Zynum BLAS (`zynum-blas`) is the first
-shipping submodule. Public API, BLAS semantics, compatibility ABI, kernel
-contracts, tuning policy, and low-level execution have separate owners.
+Zynum is a numerical library with Zig and C interfaces. Numerical domains
+name the public operations. Data views, execution resources, numerical
+kernels, and compatibility adapters have separate responsibilities.
 
-## Module Boundary
+## Standalone public architecture
 
-- `src/facades/{zynum,blas,lapack,sparse}.zig` are the public Zig roots for
-  `zynum`, `zynum-blas`, `zynum-lapack` and `zynum-sparse`. Each exports aliases
-  from the same internal implementation owner; none owns separate runtime state.
+The table defines the standalone beta interfaces. A Zig or C name identifies
+what the caller can compute or which resource the caller controls. Input
+validation, numerical certification, and output publication are part of
+each operation's contract.
+
+| Responsibility | Zig namespace | C interface | Owns |
+| --- | --- | --- | --- |
+| Dense numerical operations | `zynum.dense`, `zynum.dense.generalizedEigen` | `<zynum/dense.h>`, `zynum_dense_*` | Matrix products and symmetric or Hermitian definite eigensolves |
+| Structured grid operations | `zynum.grid` | `<zynum/grid.h>`, `zynum_grid_*` | Grid geometry, periodic Laplacian and zero-mean periodic Poisson solve |
+| Spectral methods | `zynum.spectral.chebyshev` | `<zynum/spectral.h>`, `zynum_spectral_*` | Chebyshev series, per-column moments and operator callbacks |
+| Execution resources | `zynum.execution` | Caller-owned workspace in the CPU C ABI | Context lifetime, scratch leases, and synchronous task admission |
+| Borrowed storage | Matrix and buffer views shared across the Zig domains | `<zynum/views.h>` | Scalar representation, shape, leading dimension, storage extent and mutability |
+| Operation status | Zig error sets and operation-specific reports | `<zynum/status.h>` and domain report types | Wire status codes and algorithm-specific termination diagnostics |
+
+```mermaid
+flowchart LR
+    Zig[Zig domain namespaces] --> Core[Dense, grid and spectral kernels]
+    C[CPU C interface] --> Views[Borrowed views and argument validation]
+    Views --> Core
+    Core --> Resources[Execution context and scratch leases]
+    Caller[Caller allocator, scheduler or byte workspace] --> Resources
+    BLAS[CBLAS and Fortran compatibility] --> Core
+```
+
+- Export C symbols as `zynum_<domain>_<operation>_<scalar>_v1`. Use a
+  layout or transform suffix when it changes how a caller supplies data.
+  The initial families include `zynum_dense_gemm_f64_nn_v1`,
+  `zynum_dense_generalized_eigen_c128_v1`,
+  `zynum_grid_periodic_laplacian_f64_v1`,
+  `zynum_grid_periodic_poisson_f64_v1`, and
+  `zynum_spectral_chebyshev_series_f64_v1`. A workspace query carries the same
+  domain and operation in its name. The CPU build installs `libzynum_cpu`
+  and registers `zynum_cpu` with `pkg-config`.
+- A view describes physical storage. For dense matrices, rows, columns and
+  leading dimension describe the stored column-major layout. Transpose or
+  conjugate transpose is a property of the operation applied to that view.
+  Express the shared Zig geometry in native-width views and validate widths
+  at the kernel boundary. Preserve existing BLAS operand semantics during
+  migration. The C ABI uses fixed-width counts and explicit scalar suffixes.
+  Operand capacities count elements, and the workspace descriptor counts
+  bytes. A function's extent and overlap rules cover the declared ranges
+  that it borrows or writes.
+- A C call reports argument, workspace, provider or numerical failure using
+  a fixed-width status code. An iterative solve has its own termination
+  reason and iteration count. A generalized eigensolve reports the metric
+  factorization pivot when applicable. A spectral call carries callback
+  progress and preserves the application's callback error code. Report
+  fields carry one documented meaning in every mode. Algorithms stage
+  outputs when the contract promises that a failed call preserves them.
+- A Zig caller chooses serial or concurrent resources explicitly. Contexts
+  borrow an allocator or bounded workspace and an optional scheduler. A
+  synchronous call retires all tasks and leases before returning. The CPU C
+  interface uses caller-supplied byte workspace and runs on the calling
+  thread. Resource exhaustion and unsupported capabilities are visible to
+  the caller. Precision, device selection, and per-thread floating-point
+  controls follow the selected operation and provider contracts.
+- Host-dependent tuning and instruction selection belong to CPU kernels.
+  Compatibility entry points translate the caller's index widths, layouts
+  and conventions before borrowing the same Core. Downstream packages own
+  their scientific models, domain terminology and integration adapters.
+
+Both standalone Zig profiles expose the same domain names, function identities
+and view types through one facade definition. The optional compatibility
+modules and BLAS installation are selected independently of the domain API.
+The CPU C build installs the matching headers and versioned operations.
+The standalone beta review checks the declared symbols and runs installed
+consumers on GNU/Linux and Windows GNU. Each review snapshot carries its own
+source manifest and ABI.
+
+## Development module boundary
+
+- `src/facades/explicit.zig` defines the public domain interface and its
+  execution types. `src/facades/zynum.zig` forwards those declarations and exposes
+  compatibility modules. The BLAS, LAPACK and sparse module roots borrow the
+  same Core implementation and state.
 - `src/zynum.zig` is the single internal Core owner within the artifact.
   It imports `src/blas.zig`, `src/lapack.zig` and `src/sparse.zig` within one
   Zig module, preserving shared scalar, view and runtime identity. Numerical

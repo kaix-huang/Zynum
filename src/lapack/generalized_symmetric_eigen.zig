@@ -10,6 +10,7 @@ const triangular = @import("../numerics/triangular_ieee.zig");
 const views = @import("../blas/api/views.zig");
 const factorization = @import("factorization.zig");
 const symmetric_eigen = @import("symmetric_eigen.zig");
+const symmetric_tridiagonal = @import("core/symmetric_tridiagonal.zig");
 
 pub const ScratchExclusion = storage.ByteRange;
 pub const scratchExclusion = storage.byteRange;
@@ -31,6 +32,19 @@ pub const Result = struct {
     failing_pivot: usize = 0,
     sweeps: usize = 0,
 };
+
+pub const QlResult = struct {
+    status: Status,
+    /// One-based nonpositive pivot, or zero when not applicable.
+    failing_pivot: usize = 0,
+    iterations: usize = 0,
+};
+
+const Algorithm = enum { jacobi, ql };
+
+fn ResultFor(comptime algorithm: Algorithm) type {
+    return if (algorithm == .ql) QlResult else Result;
+}
 
 fn matrixExtent(matrix: anytype) Error!usize {
     return matrix.check() catch |err| switch (err) {
@@ -66,7 +80,19 @@ fn allFinite(values: []const f64) bool {
     return true;
 }
 
-fn workspaceLength(square: usize, n: usize) Error!usize {
+pub const workspace_alignment = @alignOf(f128);
+
+pub fn workspaceBytes(n: usize) error{ExtentOverflow}!usize {
+    _ = std.math.cast(views.BlasInt, n) orelse return error.ExtentOverflow;
+    const square = std.math.mul(usize, n, n) catch return error.ExtentOverflow;
+    return leaseWords(try workspaceLength(square, n)) * @sizeOf(f128);
+}
+
+fn leaseWords(length: usize) usize {
+    return length / 2 + length % 2;
+}
+
+fn workspaceLength(square: usize, n: usize) error{ExtentOverflow}!usize {
     // Reduced H, factor of S, standard eigensolver work, staged C and lambda.
     const matrix_elements = std.math.mul(usize, 4, square) catch return error.ExtentOverflow;
     const elements = std.math.add(usize, matrix_elements, n) catch return error.ExtentOverflow;
@@ -119,6 +145,133 @@ fn dot(first: []const f64, second: []const f64) f128 {
     return total;
 }
 
+const DotEstimate = struct { value: f64, absolute_sum: f64 };
+
+fn ordinaryDot(first: []const f64, second: []const f64) DotEstimate {
+    var value: f64 = 0;
+    var absolute_sum: f64 = 0;
+    for (first, second) |a, b| {
+        const product = a * b;
+        value += product;
+        absolute_sum += @abs(product);
+    }
+    return .{ .value = value, .absolute_sum = absolute_sum };
+}
+
+fn boundedSquaredNorm(values: []const f64) ?f64 {
+    const min_magnitude: u64 = @bitCast(@as(f64, 0x1p-128));
+    const max_magnitude: u64 = @bitCast(@as(f64, 0x1p128));
+    const magnitude_mask = std.math.maxInt(u64) >> 1;
+    var squared: f64 = 0;
+    for (values) |value| {
+        // Bitwise admission also detects stored subnormals when the floating
+        // environment flushes denormal operands.
+        const magnitude = @as(u64, @bitCast(value)) & magnitude_mask;
+        if (magnitude != 0 and (magnitude < min_magnitude or magnitude > max_magnitude)) return null;
+        squared += value * value;
+    }
+    return squared;
+}
+
+fn boundedMaxColumnNorm(matrix: dense.ConstMatrix(f64)) ?f64 {
+    var largest: f64 = 0;
+    for (0..matrix.column_count) |j| {
+        const column = matrix.values[j * matrix.leading_dimension ..][0..matrix.row_count];
+        largest = @max(largest, boundedSquaredNorm(column) orelse return null);
+    }
+    return @sqrt(largest);
+}
+
+/// Check the executing thread's rounding and exception controls. The x86
+/// comparison leaves out the six sticky status bits.
+fn defaultFloatControls() bool {
+    return switch (@import("builtin").target.cpu.arch) {
+        .x86_64 => controls: {
+            var mxcsr: u32 = undefined;
+            asm volatile ("stmxcsr %[control]"
+                : [control] "=m" (mxcsr),
+            );
+            break :controls mxcsr & 0xffc0 == 0x1f80;
+        },
+        .aarch64, .aarch64_be => controls: {
+            const fpcr = asm volatile ("mrs %[control], fpcr"
+                : [control] "=r" (-> u64),
+            );
+            break :controls fpcr == 0;
+        },
+        else => false,
+    };
+}
+
+/// Certify the existing residual and metric-defect bounds with conservative
+/// roundoff envelopes. The original wide check handles every inconclusive case.
+fn accuracyCertified(args: Arguments, values: []const f64, vectors: []const f64, scratch: []f128) bool {
+    @setFloatMode(.strict);
+    const n = values.len;
+    if (n > 64 or !defaultFloatControls()) return false;
+    _ = boundedSquaredNorm(values) orelse return false;
+    _ = boundedSquaredNorm(vectors) orelse return false;
+    const h_lower = boundedMaxColumnNorm(args.h) orelse return false;
+    const s_lower = boundedMaxColumnNorm(args.s) orelse return false;
+
+    // Each term follows at most n+3 rounded operations in the residual and
+    // 2*n+3 in the Gram defect. The factors cover both dot roundoff and the
+    // rounded absolute sums. The exponent gate keeps nonzero products and
+    // sums in the normal range, including after two nested products.
+    const unit_roundoff: f64 = 0x1p-53;
+    const order: f64 = @floatFromInt(n);
+    const residual_error = 4 * (order + 3) * unit_roundoff;
+    const gram_error = 4 * (2 * order + 3) * unit_roundoff;
+    const residual_factor: f64 = @floatCast(0.25 * residual_tolerance);
+    const gram_factor: f64 = @floatCast(0.25 * orthogonality_tolerance);
+    const gram_element_limit = gram_factor / order;
+
+    const words = std.mem.bytesAsSlice(f64, std.mem.sliceAsBytes(scratch));
+    const s_values = words[0..n];
+    const s_absolute = words[n..][0..n];
+    for (values, 0..) |lambda, j| {
+        const vector = vectors[j * n ..][0..n];
+        const vector_squared = boundedSquaredNorm(vector) orelse return false;
+        if (vector_squared == 0) return false;
+
+        var residual_squared: f64 = 0;
+        for (s_values, s_absolute, 0..) |*sy, *sy_absolute, i| {
+            const h_row = args.h.values[i * args.h.leading_dimension ..][0..n];
+            const s_row = args.s.values[i * args.s.leading_dimension ..][0..n];
+            const h = ordinaryDot(h_row, vector);
+            const s = ordinaryDot(s_row, vector);
+            sy.* = s.value;
+            sy_absolute.* = s.absolute_sum;
+            const deviation = @abs(h.value - lambda * s.value);
+            const envelope = residual_error * (h.absolute_sum + @abs(lambda) * s.absolute_sum);
+            const upper_bound = deviation + envelope;
+            // Keep the square normal at the smallest nonzero bounds.
+            const floored = if (upper_bound == 0) 0 else @max(upper_bound, 0x1p-480);
+            residual_squared += floored * floored;
+        }
+        // The largest column norms lower-bound the operator norms. The
+        // residual margin covers rounding in the computed Euclidean norms.
+        // The per-column bounds imply the whole-pencil bound by the triangle inequality.
+        const column_scale = (h_lower + @abs(lambda) * s_lower) * @sqrt(vector_squared);
+        if (!(@sqrt(residual_squared) <= residual_factor * column_scale)) return false;
+
+        for (0..n) |i| {
+            const other = vectors[i * n ..][0..n];
+            const target: f64 = if (i == j) 1 else 0;
+            var gram: f64 = 0;
+            var absolute_sum: f64 = 0;
+            for (other, s_values, s_absolute) |value, sy, sy_absolute| {
+                gram += value * sy;
+                absolute_sum += @abs(value) * sy_absolute;
+            }
+            const deviation = @abs(gram - target);
+            const envelope = gram_error * (absolute_sum + target);
+            if (!(deviation + envelope <= gram_element_limit)) return false;
+        }
+    }
+    return true;
+}
+
 /// Check the original eigenproblem before any output write. Frobenius
 /// orthogonality upper-bounds the spectral defect. The largest column norm
 /// lower-bounds each operator spectral norm, giving a conservative
@@ -167,13 +320,15 @@ fn accuracyMet(args: Arguments, values: []const f64, vectors: []const f64, s_tim
 }
 
 fn solveStaged(
+    comptime algorithm: Algorithm,
     operation: *const execution.Operation,
     args: Arguments,
     dim: views.BlasInt,
     square: usize,
     work: []f64,
     measured_s_times_vector: []f128,
-) Error!Result {
+    max_iterations: ?usize,
+) Error!ResultFor(algorithm) {
     const n: usize = @intCast(dim);
     const reduced = work[0..square];
     const lower = work[square .. 2 * square];
@@ -208,37 +363,62 @@ fn solveStaged(
         const transposed = reduced[j + i * n];
         if (a.* != transposed) a.* = a.* * 0.5 + transposed * 0.5;
     };
-    const standard = try symmetric_eigen.decomposeAdmitted(
-        operation,
-        f64,
-        view(reduced, dim).asConst(),
-        .lower,
-        view(standard_work, dim),
-        values,
-        view(vectors, dim),
-        args.options,
-    );
-    switch (standard.status) {
-        .converged => {},
-        .iteration_limit => return .{ .status = .iteration_limit, .sweeps = standard.sweeps },
-        .nonfinite_iteration, .eigenvalue_out_of_range => return .{
-            .status = .nonfinite_arithmetic,
-            .sweeps = standard.sweeps,
+    var result: ResultFor(algorithm) = switch (algorithm) {
+        .jacobi => jacobi: {
+            const standard = try symmetric_eigen.decomposeAdmitted(
+                operation,
+                f64,
+                view(reduced, dim).asConst(),
+                .lower,
+                view(standard_work, dim),
+                values,
+                view(vectors, dim),
+                args.options,
+            );
+            break :jacobi .{
+                .status = switch (standard.status) {
+                    .converged => .converged,
+                    .iteration_limit => .iteration_limit,
+                    .nonfinite_iteration, .eigenvalue_out_of_range => .nonfinite_arithmetic,
+                },
+                .sweeps = standard.sweeps,
+            };
         },
-    }
+        .ql => ql: {
+            const standard = symmetric_tridiagonal.solve(reduced, values, standard_work, columnMajor(vectors, n), .{
+                .max_iterations = max_iterations,
+            });
+            break :ql .{
+                .status = switch (standard.status) {
+                    .converged => .converged,
+                    .iteration_limit => .iteration_limit,
+                    .nonfinite_input, .range_limit => .nonfinite_arithmetic,
+                },
+                .iterations = standard.iterations,
+            };
+        },
+    };
+    if (result.status != .converged) return result;
 
     // Backtransform the orthonormal eigenvectors to the S metric.
     triangular.solve(f64, l, columnMajor(vectors, n), .lower, .transposed, .non_unit);
-    if (!allFinite(vectors)) return .{ .status = .nonfinite_arithmetic, .sweeps = standard.sweeps };
+    if (!allFinite(vectors)) {
+        result.status = .nonfinite_arithmetic;
+        return result;
+    }
 
-    if (!accuracyMet(args, values, vectors, measured_s_times_vector))
-        return .{ .status = .accuracy_not_met, .sweeps = standard.sweeps };
+    if (!accuracyCertified(args, values, vectors, measured_s_times_vector) and
+        !accuracyMet(args, values, vectors, measured_s_times_vector))
+    {
+        result.status = .accuracy_not_met;
+        return result;
+    }
 
     @memcpy(args.eigenvalues[0..n], values);
     for (0..n) |j| {
         @memcpy(args.coefficients.values[j * args.coefficients.leading_dimension ..][0..n], vectors[j * n ..][0..n]);
     }
-    return .{ .status = .converged, .sweeps = standard.sweeps };
+    return result;
 }
 
 /// Solve H C = S C diag(lambda) with ascending eigenvalues. H and S are full,
@@ -255,6 +435,15 @@ pub fn solveAdmitted(
     args: Arguments,
     report: *execution.CallReport,
 ) Error!Result {
+    return solveAdmittedImpl(.jacobi, operation, args, null, report);
+}
+
+/// Solve using a real Householder reduction and checked tridiagonal QL.
+pub fn solveAdmittedQl(operation: *const execution.Operation, args: Arguments, max_iterations: ?usize, report: *execution.CallReport) Error!QlResult {
+    return solveAdmittedImpl(.ql, operation, args, max_iterations, report);
+}
+
+fn solveAdmittedImpl(comptime algorithm: Algorithm, operation: *const execution.Operation, args: Arguments, max_iterations: ?usize, report: *execution.CallReport) Error!ResultFor(algorithm) {
     _ = operation.borrowedContext();
     report.* = .{};
     const n = args.h.row_count;
@@ -282,11 +471,10 @@ pub fn solveAdmitted(
     try checkSymmetric(args.h);
     try checkSymmetric(args.s);
 
-    const result: Result = if (n == 0) .{ .status = .converged } else result: {
+    const result: ResultFor(algorithm) = if (n == 0) .{ .status = .converged } else result: {
         // One aligned block for f64 staging. Reuse the standard eigensolver
         // workspace afterward for an f128 column of S*C.
-        const words = length / 2 + length % 2;
-        var scratch = try execution.acquireOperationScratch(operation, f128, words, report);
+        var scratch = try execution.acquireOperationScratch(operation, f128, leaseWords(length), report);
         defer scratch.release(report);
         const workspace = std.mem.bytesAsSlice(f64, std.mem.sliceAsBytes(scratch.values));
         const leased = try byteRange(workspace);
@@ -298,7 +486,7 @@ pub fn solveAdmitted(
         }
         var scalar_product: [1]f128 = undefined;
         const s_times_vector: []f128 = if (n == 1) &scalar_product else scratch.values[square..][0..n];
-        break :result try solveStaged(operation, args, dim, square, workspace[0..length], s_times_vector);
+        break :result try solveStaged(algorithm, operation, args, dim, square, workspace[0..length], s_times_vector, max_iterations);
     };
     report.output = if (result.status == .converged) .complete else .unchanged;
     return result;

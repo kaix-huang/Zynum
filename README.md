@@ -12,34 +12,68 @@ conversion. Cholesky/LU and sparse products support real and complex values.
 BLAS supports real and complex arithmetic,
 portable fallbacks, and architecture-aware kernels for AArch64 and x86_64.
 
-The `scientific` branch collects shared LAPACK, complex/mixed-index Sparse,
-FFTW-compatible FFT and operator algorithms over the same internal resource
-and execution owners. Start with the [capability and ownership map](docs/scientific.md)
-for implemented scope, finite interfaces and application validation boundaries.
-The [validation record](docs/scientific_validation.md) separates current checks
-from earlier SDK and ABPLaS evidence.
+The development checkout also contains BLAS compatibility, LAPACK, Sparse, and
+FFTW-compatible FFT code. The [capability map](docs/scientific.md) describes
+implementation scope and validation boundaries. The [standalone guide](docs/standalone.md)
+explains how to stage and verify the portable source package.
 
 ## Quick start
 
-Scientific Platform integration is developed in this repository under
-[`integrations/heteris/`](integrations/heteris/README.md). It provides the explicit
-Heteris C data/provider boundary and imports existing scalar/recurrence sources.
-Its Linux CPU qualification is separate from the full scientific API below.
+Use **Zig 0.17.1** for the standalone package and the commands below.
 
-Requires **Zig 0.17.x**. Build the shared and static libraries, C headers,
-Fortran module, and pkg-config metadata:
+### Zig
+
+Import `zynum` and use its domain namespaces in either standalone profile.
+
+| Namespace | Operations |
+| --- | --- |
+| `zynum.dense` | Matrix views, F64 and C128 products, and `generalizedEigen` |
+| `zynum.grid` | Periodic Laplacian and Poisson solve |
+| `zynum.spectral.chebyshev` | F64 series and raw moments |
+| `zynum.execution` | Caller-selected serial or concurrent resources and contexts |
+
+Run the [Zig example](examples/zig/README.md) from the development checkout or the
+unpacked standalone source root.
+
+```sh
+zig build --build-file examples/zig/build.zig run
+```
+
+The standalone package accepts `.compatibility = false` in the dependency
+options. This profile retains the domain API and excludes the historical BLAS,
+LAPACK, and sparse facades and the BLAS compatibility install step. Try the
+same example in the unpacked standalone source root.
+
+```sh
+zig build example -Dcompatibility=false --release=fast
+```
+
+### C and C++
+
+Include `<zynum/cpu.h>` and link `zynum_cpu`. The domain headers also work
+individually. The v1 CPU interface takes caller-owned views and workspace.
+Use the [CPU C installation and consumer guide](docs/standalone.md#cpu-c-interface)
+for the independent install command, the Linux C11 example, and packaging
+details. Installed-consumer validation covers C11 and C++20 on x86-64
+GNU/Linux and Windows GNU. Target evidence is specific to the tested toolchain.
+
+### BLAS compatibility
+
+The development checkout's default build installs static and shared BLAS
+libraries, C headers, Fortran source, and pkg-config metadata under `zig-out/`.
+The standalone source package provides the `install-libraries` step in its
+default profile for the same compatibility interface.
 
 ```sh
 zig build --release=fast -Ddispatch=dynamic
 ```
 
-Artifacts are installed under `zig-out/`. Dynamic dispatch selects kernels
-supported by the CPU and operating system. For a build specialized to the local
-CPU, use `zig build -Dcpu=native --release=fast`. Zig 0.17 recognizes Apple M5
-and its SME features directly. Set `ZYNUM_MAXIMUM_THREADS` before the first call
-to cap workers; otherwise Zynum uses the available CPU count as its ceiling.
+Dynamic dispatch selects supported CPU kernels. In the compatibility API, set
+`ZYNUM_MAXIMUM_THREADS` before the first call to cap workers. To specialize a
+build for the local CPU, use `zig build -Dcpu=native --release=fast`.
 
-For C and C++, include `<zynum/blas/cblas.h>` and link `zynum_blas`:
+For the Linux CBLAS example, include `<zynum/blas/cblas.h>` and link
+`zynum_blas`.
 
 ```sh
 cc examples/cblas/dgemm.c -I zig-out/include -L zig-out/lib -lzynum_blas \
@@ -47,17 +81,10 @@ cc examples/cblas/dgemm.c -I zig-out/include -L zig-out/lib -lzynum_blas \
 ./zig-out/dgemm
 ```
 
-Zig consumers import `zynum`, `zynum-blas`, `zynum-lapack`, or `zynum-sparse`.
-The typed BLAS API exposes operations
-such as `matrixMultiply`, `matrixVectorMultiply`, and `addScaledVector`.
-
-The optional [checked C/Fortran interface](docs/interop/README.md) exposes real
-Cholesky factor/solve and CSR SpMV through the separate `zynum_checked` library.
-Install it with `zig build install-checked-abi --release=fast`.
-
-See the [build and API guide](docs/development_and_usage.md),
-[C/Fortran compatibility guide](docs/fortran_compatibility.md), and
-[runnable examples](examples/README.md) for integration details.
+The development checkout also has a separate [checked C/Fortran interface](docs/interop/README.md)
+for Cholesky and CSR SpMV. Its install step is `zig build install-checked-abi --release=fast`.
+See the [build and API guide](docs/development_and_usage.md) and
+[C/Fortran compatibility guide](docs/fortran_compatibility.md) for details.
 
 ## Performance
 
@@ -93,7 +120,7 @@ for the complete scope and measurement limitations.
 
 | Topic | Guide |
 | --- | --- |
-| Build, install, and APIs | [User guide](docs/users/README.md) |
+| Build, install, and APIs | [User guide](docs/users/README.md) · [Standalone package and CPU SDK](docs/standalone.md) |
 | Scientific modules and interfaces | [Capability map](docs/scientific.md) · [LAPACK](docs/lapack/README.md) · [Sparse](docs/sparse/README.md) · [Generated interfaces](docs/interop/README.md) |
 | Design and runtime dispatch | [Architecture](docs/architecture.md) |
 | Tests and contribution checks | [Contributor guide](docs/contributors/README.md) |

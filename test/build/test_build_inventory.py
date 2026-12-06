@@ -159,6 +159,18 @@ class NativeConfigureSeamSourceContractTests(unittest.TestCase):
         self.rejects(self.helper_mutation("normalizeHeaderPath", "!std.fs.path.isAbsolute(path)", "false"))
         self.rejects(self.helper_mutation("configureIntegrated", 'if (!std.fs.path.isAbsolute(archive))', 'if (false)'))
 
+        # Only reference can omit all SDK inputs, and its adapter stays opt-in.
+        self.rejects(self.helper_mutation("headerContractInputs",
+            "execution_profile == .integrated_native or data_include != null", "false"))
+        self.rejects(self.helper_mutation("headerContractInputs",
+            "execution_profile == .integrated_native or data_include != null", "execution_profile == .integrated_native"))
+        self.rejects(self.helper_mutation("configure",
+            "if (heteris_headers) |headers| translateProvider(b, target, optimize, headers) else null",
+            "translateProvider(b, target, optimize, heteris_headers.?)"))
+        self.rejects(self.helper_mutation("configure",
+            "if (provider_c) |provider|\n        b.modules.put",
+            "b.modules.put"))
+
 
     def test_source_only_native_templates_do_not_create_protocol_evidence(self) -> None:
         templates = CHECKER.INJECTION_OBSERVATION_TEMPLATES
@@ -18119,7 +18131,7 @@ class IntervalRecurrenceBoundaryTests(unittest.TestCase):
             "interfaces/production/public/zig/scientific_sources.zig",
             "src/numerics/spectral_native.zig", "integrations/heteris/src/spectral.zig")]
 
-    def test_std_only_engine_and_same_configured_core_aliases(self) -> None:
+    def test_ownerless_engine_and_same_configured_core_aliases(self) -> None:
         CHECKER._interval_recurrence_source_boundary(*self.sources)
         for obsolete in ("src/numerics/checked_spectral.zig", "src/facades/scientific_sources.zig"):
             self.assertFalse((REPOSITORY_ROOT / obsolete).exists())
@@ -18131,8 +18143,14 @@ class IntervalRecurrenceBoundaryTests(unittest.TestCase):
                          'const storage = provider;', 'fn alloc() void {}'):
             sources = list(self.sources)
             sources[0] += "\n" + addition
-            with self.subTest(addition=addition), self.assertRaisesRegex(CHECKER.InventoryError, "std-only"):
+            with self.subTest(addition=addition), self.assertRaisesRegex(CHECKER.InventoryError, "interval recurrence"):
                 CHECKER._interval_recurrence_source_boundary(*sources)
+
+    def test_compiler_import_cannot_access_other_target_metadata(self) -> None:
+        sources = list(self.sources)
+        sources[0] = sources[0].replace('builtin").target.cpu.arch', 'builtin").target.os.tag')
+        with self.assertRaisesRegex(CHECKER.InventoryError, "CPU target metadata"):
+            CHECKER._interval_recurrence_source_boundary(*sources)
 
     def test_parallel_core_and_obsolete_alias_are_rejected(self) -> None:
         for index, original, changed in (

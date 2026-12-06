@@ -1,0 +1,221 @@
+// Copyright (C) 2026 Zynum contributors
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+const std = @import("std");
+
+const DispatchMode = enum { auto, dynamic, specialized };
+
+pub fn build(b: *std.Build) void {
+    const optimize = b.option(std.lang.Optimize, "optimize", "Explicit optimization mode") orelse
+        b.standardOptimizeOption(.{ .preferred_optimize_mode = .fast });
+    const compatibility = b.option(bool, "compatibility", "Expose compatibility modules and BLAS installation") orelse true;
+    const requested_dispatch = b.option(DispatchMode, "dispatch", "CPU dispatch mode: auto, dynamic or specialized") orelse .auto;
+    const dynamic = switch (requested_dispatch) {
+        .auto => !b.user_input_options.contains("cpu"),
+        .dynamic => true,
+        .specialized => false,
+    };
+    var query = b.standardTargetOptionsQueryOnly(.{ .default_target = .{ .cpu_model = .baseline } });
+    if (dynamic) {
+        query.cpu_model = .baseline;
+        query.cpu_features_add = .empty;
+        query.cpu_features_sub = .empty;
+    }
+    const target = b.resolveTargetQuery(query);
+    const apple_amx = b.option(bool, "apple-amx", "Enable the experimental matrix extension on Apple arm64") orelse false;
+    if (apple_amx and (target.result.cpu.arch != .aarch64 or target.result.os.tag != .macos)) {
+        @panic("-Dapple-amx=true requires an aarch64-macos target");
+    }
+
+    const options = b.addOptions();
+    options.addOption(bool, "reference_compat", compatibility);
+    options.addOption(bool, "poison_reference", !compatibility);
+    options.addOption(bool, "native_identity_tests", false);
+    options.addOption(bool, "apple_amx", apple_amx);
+    options.addOption(bool, "dynamic_dispatch", dynamic);
+    options.addOption(usize, "thread_limit", b.option(usize, "thread-limit", "Compile-time worker ceiling") orelse 0);
+    const options_module = options.createModule();
+    const resources = b.addModule("zynum-numerics-resources", .{
+        .root_source_file = b.path("src/numerics/resources.zig"),
+        .target = target,
+    });
+    const execution = b.addModule("zynum-execution", .{
+        .root_source_file = b.path("src/numerics/execution/root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .imports = &.{
+            .{ .name = "zynum-build-options", .module = options_module },
+            .{ .name = "zynum-numerics-resources", .module = resources },
+        },
+    });
+    const core = b.addModule("zynum-core", .{
+        .root_source_file = b.path("src/zynum.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .imports = &.{
+            .{ .name = "zynum-build-options", .module = options_module },
+            .{ .name = "zynum-execution", .module = execution },
+            .{ .name = "zynum-numerics-resources", .module = resources },
+        },
+    });
+    const module = addFacade(b, core, target, optimize, "zynum", if (compatibility) "zynum" else "explicit");
+    if (compatibility) {
+        for ([_][]const u8{ "blas", "lapack", "sparse" }) |facade| {
+            _ = addFacade(b, core, target, optimize, b.fmt("zynum-{s}", .{facade}), facade);
+        }
+    }
+    addContractSteps(b, module, options_module, target, optimize);
+
+    if (dynamic) {
+        for (buildKernelTiers(b, target, optimize, apple_amx, false, false, false, false)) |object| {
+            core.addObject(object);
+        }
+    }
+    if (target.result.cpu.arch == .x86_64) {
+        addIsolatedX86(b, core, target, optimize, options_module, compatibility);
+    }
+    const libraries = if (compatibility) installBlas(b, core, target, optimize) else null;
+    for ([_][]const u8{ "LICENSE", "COPYING", "src/numerics/execution/ZIG-MIT" }) |path| {
+        const destination = b.fmt("share/licenses/zynum/{s}", .{std.fs.path.basename(path)});
+        const install = b.addInstallFileWithDir(b.path(path), .prefix, destination);
+        b.getInstallStep().dependOn(&install.step);
+        if (libraries) |step| step.dependOn(&install.step);
+    }
+}
+
+fn addFacade(b: *std.Build, core: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, name: []const u8, facade: []const u8) *std.Build.Module {
+    return b.addModule(name, .{
+        .root_source_file = b.path(b.fmt("src/facades/{s}.zig", .{facade})),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .imports = &.{.{ .name = "zynum-core", .module = core }},
+    });
+}
+
+fn addContractSteps(b: *std.Build, module: *std.Build.Module, options: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) void {
+    const tests = b.addTest(.{
+        .name = "zynum-explicit-contract",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("test/explicit_contract.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "zynum", .module = module },
+                .{ .name = "zynum-build-options", .module = options },
+            },
+        }),
+    });
+    const test_step = b.step("test", "Run the standalone numerical API contract");
+    test_step.dependOn(&b.addRunArtifact(tests).step);
+    const product_tests = b.addTest(.{
+        .name = "zynum-binary128-product",
+        .use_llvm = true,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("test/binary128_product.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{
+                .name = "binary128",
+                .module = b.createModule(.{
+                    .root_source_file = b.path("src/numerics/binary128.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                }),
+            }},
+        }),
+    });
+    test_step.dependOn(&b.addRunArtifact(product_tests).step);
+
+    const example = b.addExecutable(.{
+        .name = "zynum-zig-matrix-multiply",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("examples/zig/matrix_multiply.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "zynum", .module = module }},
+        }),
+    });
+    b.step("example", "Run the explicit Zig matrix multiplication example").dependOn(&b.addRunArtifact(example).step);
+
+    const benchmark = b.addExecutable(.{
+        .name = "zynum-numerical-sequence",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("examples/numerical_sequence.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "zynum", .module = module }},
+        }),
+    });
+    const run_benchmark = b.addRunArtifact(benchmark);
+    run_benchmark.addPassthruArgs();
+    b.step("bench-sequence", "Run the public numerical-sequence benchmark").dependOn(&run_benchmark.step);
+}
+
+fn addIsolatedX86(b: *std.Build, core: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, options: *std.Build.Module, compatibility: bool) void {
+    const sources = [_]struct { name: []const u8, path: []const u8, needs_options: bool, compatibility_only: bool = false }{
+        .{ .name = "zynum-level1-x86-stride2-isolated", .path = "src/blas/level1_stride2_object_root.zig", .needs_options = true, .compatibility_only = true },
+        .{ .name = "zynum-level2-x86-compact-triangular-isolated", .path = "src/blas/level2_compact_triangular_object_root.zig", .needs_options = false },
+        .{ .name = "zynum-level2-x86-width-isolated", .path = "src/blas/level2_width_stub_root.zig", .needs_options = false },
+    };
+    for (sources) |source| {
+        if (source.compatibility_only and !compatibility) continue;
+        const module = b.createModule(.{
+            .root_source_file = b.path(source.path),
+            .target = target,
+            .optimize = optimize,
+            .pic = true,
+            .link_libc = true,
+        });
+        if (source.needs_options) module.addImport("zynum-build-options", options);
+        core.addObject(b.addObject(.{ .name = source.name, .root_module = module }));
+    }
+}
+
+fn installBlas(b: *std.Build, core: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) *std.Build.Step {
+    const abi = b.createModule(.{
+        .root_source_file = b.path("src/blas/abi/root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .imports = &.{.{ .name = "zynum-core", .module = core }},
+    });
+    const compat: std.Build.Module.CreateOptions = .{
+        .root_source_file = b.path("src/blas/compat.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .imports = &.{.{ .name = "zynum-blas-abi", .module = abi }},
+    };
+    const shared = b.addLibrary(.{ .name = "zynum_blas", .linkage = .dynamic, .root_module = b.createModule(compat) });
+    const archive_root = b.createModule(compat);
+    if (target.result.cpu.arch == .x86_64 and target.result.os.tag == .linux and target.result.abi == .gnu) {
+        archive_root.addAssemblyFile(b.path("src/numerics/execution/linux_x86_64_gnu_stack_probe.S"));
+    }
+    const archive = b.addLibrary(.{ .name = "zynum_blas", .linkage = .static, .root_module = archive_root });
+    const libraries = b.step("install-libraries", "Install the shared and static BLAS compatibility libraries");
+    libraries.dependOn(&b.addInstallArtifact(shared, .{}).step);
+    if (target.result.ofmt == .macho) {
+        const repack = b.addSystemCommand(&.{ "python3", "tools/repack_darwin_archive.py", b.graph.zig_exe });
+        repack.addFileArg(archive.getEmittedBin());
+        libraries.dependOn(&b.addInstallFileWithDir(repack.addOutputFileArg("libzynum_blas.a"), .lib, "libzynum_blas.a").step);
+    } else {
+        const archive_options: std.Build.Step.InstallArtifact.Options = if (target.result.os.tag == .windows)
+            .{ .dest_dir = .{ .override = .{ .custom = "lib/static" } } }
+        else
+            .{};
+        libraries.dependOn(&b.addInstallArtifact(archive, archive_options).step);
+    }
+    const headers = b.option(bool, "compat-headers", "Install the CBLAS and Fortran declarations") orelse true;
+    if (headers) {
+        for ([_][]const u8{ "cblas.h", "blas.h", "blas.f90", "abi_manifest.json" }) |file| {
+            const path = b.fmt("include/zynum/blas/{s}", .{file});
+            libraries.dependOn(&b.addInstallFileWithDir(b.path(path), .prefix, path).step);
+        }
+        libraries.dependOn(&b.addInstallFileWithDir(b.path("pkgconfig/zynum_blas.pc"), .lib, "pkgconfig/zynum_blas.pc").step);
+    }
+    return libraries;
+}

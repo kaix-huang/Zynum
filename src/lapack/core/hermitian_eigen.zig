@@ -7,6 +7,7 @@
 //! outputs and commits unfinished iteration data with actual edge counts.
 //! Inputs remain readonly. Scratch is caller-owned, disjoint and may be overwritten.
 const std = @import("std");
+const exact = @import("../../numerics/binary128.zig");
 const dense = @import("../../numerics/dense.zig");
 const storage = @import("../../numerics/storage.zig");
 const cx = @import("../../numerics/complex.zig");
@@ -26,6 +27,20 @@ pub const Result = struct {
     failed_block: ?UnconvergedBlock = null,
 };
 pub const GeneralizedFailureVectors = enum { backtransform_available, keep_reduced };
+
+pub const WideQlDiagnostics = struct {
+    iterations: usize = 0,
+    unconverged: usize = 0,
+    failed_block: ?UnconvergedBlock = null,
+};
+
+const WideQlRequest = struct {
+    max_iterations: ?usize,
+    diagnostics: *WideQlDiagnostics,
+};
+
+const C128 = cx.scalar.ComplexF64;
+const WideComplex = cx.WideComplex(C128);
 pub const Options = struct {
     max_sweeps: usize = 96,
     relative_tolerance: ?f64 = null,
@@ -138,25 +153,39 @@ fn jacobi(comptime C: type, h: []WorkspaceScalar(C), v: []WorkspaceScalar(C), n:
         };
     }
 }
-fn cholesky(l: anytype, n: usize, comptime contract: Contract) usize {
+fn cholesky(l: anytype, n: usize, comptime contract: Contract, comptime nearest_even: bool) usize {
+    @setFloatMode(.strict);
     for (0..n) |j| {
         var d = l[j + j * n].re;
         for (0..j) |k| {
             const z = l[j + k * n];
-            d -= z.re * z.re + z.im * z.im;
+            if (nearest_even) {
+                d -= exact.mulNearestEven(z.re, z.re) + exact.mulNearestEven(z.im, z.im);
+            } else {
+                d -= z.re * z.re + z.im * z.im;
+            }
         }
         if (!(d > 0) or (contract == .checked_finite and !std.math.isFinite(d))) return j + 1;
         const root = @sqrt(d);
         l[j + j * n] = .{ .re = root, .im = 0 };
         for (j + 1..n) |i| {
             var z = l[i + j * n];
-            for (0..j) |k| z = subtract(z, product(l[i + k * n], conjugate(l[j + k * n])));
-            l[i + j * n] = scaled(z, 1 / root);
+            for (0..j) |k| {
+                const row = l[i + k * n];
+                const column = conjugate(l[j + k * n]);
+                z = subtract(z, if (nearest_even) productWideDense(row, column) else product(row, column));
+            }
+            l[i + j * n] = if (nearest_even) scaleWideDense(z, 1 / root) else scaled(z, 1 / root);
         }
         for (0..j) |i| l[i + j * n] = .{ .re = 0, .im = 0 };
     }
     return 0;
 }
+// Keep the checked specialization outside the stock Core dispatch.
+noinline fn choleskyWideNearestEven(l: []WideComplex, n: usize) usize {
+    return cholesky(l, n, .checked_finite, true);
+}
+
 fn transform(h: anytype, l: @TypeOf(h), tmp: @TypeOf(h), n: usize, problem: Problem) void {
     if (problem == .ax_lambda_bx) {
         for (0..n) |j| for (0..n) |i| {
@@ -184,19 +213,157 @@ fn transform(h: anytype, l: @TypeOf(h), tmp: @TypeOf(h), n: usize, problem: Prob
     hermitianize(h, n);
 }
 
+inline fn productWideDense(a: WideComplex, b: WideComplex) WideComplex {
+    @setFloatMode(.strict);
+    return .{
+        .re = exact.mulNearestEven(a.re, b.re) - exact.mulNearestEven(a.im, b.im),
+        .im = exact.mulNearestEven(a.re, b.im) + exact.mulNearestEven(a.im, b.re),
+    };
+}
+
+inline fn scaleWideDense(z: WideComplex, x: f128) WideComplex {
+    return .{ .re = exact.mulNearestEven(z.re, x), .im = exact.mulNearestEven(z.im, x) };
+}
+
+noinline fn normalizeWideDense(h: []WideComplex, reduced_scale: f128) bool {
+    @setFloatMode(.strict);
+    const inverse = 1 / reduced_scale;
+    for (h) |*z| {
+        z.* = scaleWideDense(z.*, inverse);
+        if (!std.math.isFinite(z.re) or !std.math.isFinite(z.im)) return false;
+    }
+    return true;
+}
+
+noinline fn transformWideDense(h: []WideComplex, l: []const WideComplex, tmp: []WideComplex, n: usize) void {
+    @setFloatMode(.strict);
+    for (0..n) |j| for (0..n) |i| {
+        var z = h[i + j * n];
+        for (0..i) |k| z = subtract(z, productWideDense(l[i + k * n], tmp[k + j * n]));
+        tmp[i + j * n] = scaleWideDense(z, 1 / l[i + i * n].re);
+    };
+    for (0..n) |i| for (0..n) |j| {
+        var z = tmp[i + j * n];
+        for (0..j) |k| z = subtract(z, productWideDense(h[i + k * n], conjugate(l[j + k * n])));
+        h[i + j * n] = scaleWideDense(z, 1 / l[j + j * n].re);
+    };
+    hermitianize(h, n);
+}
+
+noinline fn recoverWideDense(v: []WideComplex, l: []const WideComplex, n: usize, neig: usize) void {
+    @setFloatMode(.strict);
+    for (0..neig) |j| {
+        var i = n;
+        while (i > 0) {
+            i -= 1;
+            var z = v[i + j * n];
+            for (i + 1..n) |k| z = subtract(z, productWideDense(conjugate(l[k + i * n]), v[k + j * n]));
+            v[i + j * n] = scaleWideDense(z, 1 / l[i + i * n].re);
+        }
+    }
+}
+
+fn wideMagnitudeBits(value: f128) u128 {
+    return @as(u128, @bitCast(value)) & (std.math.maxInt(u128) >> 1);
+}
+
+fn wideNormal(value: f128) bool {
+    const exponent: u15 = @truncate(wideMagnitudeBits(value) >> 112);
+    return exponent != 0 and exponent != 0x7fff;
+}
+
+fn wideNormalOrZero(value: f128) bool {
+    return wideNormal(value) or wideMagnitudeBits(value) == 0;
+}
+
+fn safeZeroProductOperand(z: WideComplex) bool {
+    return wideNormalOrZero(z.re) and wideNormalOrZero(z.im);
+}
+
+fn safeZeroSubtractionReceiver(z: WideComplex) bool {
+    return wideNormal(z.re) and wideNormal(z.im);
+}
+
+fn isDiagonalWideFactor(l: []const WideComplex, n: usize) bool {
+    for (0..n) |j| for (j + 1..n) |i| {
+        const z = l[i + j * n];
+        if ((wideMagnitudeBits(z.re) | wideMagnitudeBits(z.im)) != 0) return false;
+    };
+    return true;
+}
+
+// In a diagonal solve every omitted product uses an exact signed zero
+// factor. It produces only signed zeros when the other operand has normal
+// or zero components. Subtracting those zeros from normal components is
+// exact in all rounding modes. Run the original updates otherwise.
+noinline fn transformWideDiagonal(h: []WideComplex, l: []const WideComplex, tmp: []WideComplex, n: usize) void {
+    for (0..n) |j| {
+        var prior_safe = true;
+        for (0..n) |i| {
+            var z = h[i + j * n];
+            if (!prior_safe or !safeZeroSubtractionReceiver(z)) {
+                for (0..i) |k| z = subtract(z, product(l[i + k * n], tmp[k + j * n]));
+            }
+            const value = scaled(z, 1 / l[i + i * n].re);
+            tmp[i + j * n] = value;
+            prior_safe = prior_safe and safeZeroProductOperand(value);
+        }
+    }
+    for (0..n) |i| {
+        var prior_safe = true;
+        for (0..n) |j| {
+            var z = tmp[i + j * n];
+            if (!prior_safe or !safeZeroSubtractionReceiver(z)) {
+                for (0..j) |k| z = subtract(z, product(h[i + k * n], conjugate(l[j + k * n])));
+            }
+            const value = scaled(z, 1 / l[j + j * n].re);
+            h[i + j * n] = value;
+            prior_safe = prior_safe and safeZeroProductOperand(value);
+        }
+    }
+    hermitianize(h, n);
+}
+
+noinline fn recoverWideDiagonal(v: []WideComplex, l: []const WideComplex, n: usize, neig: usize) void {
+    for (0..neig) |j| {
+        var prior_safe = true;
+        var i = n;
+        while (i > 0) {
+            i -= 1;
+            var z = v[i + j * n];
+            if (!prior_safe or !safeZeroSubtractionReceiver(z)) {
+                for (i + 1..n) |k| z = subtract(z, product(conjugate(l[k + i * n]), v[k + j * n]));
+            }
+            const value = scaled(z, 1 / l[i + i * n].re);
+            v[i + j * n] = value;
+            prior_safe = prior_safe and safeZeroProductOperand(value);
+        }
+    }
+}
+
 pub fn solve(comptime C: type, a: dense.ConstMatrix(C), triangle: Triangle, eigenvalues: []cx.scalar.Real(C), vectors: ?dense.Matrix(C), workspace: []WorkspaceScalar(C), options: Options) Error!Result {
-    return solveImpl(C, a, null, .ax_lambda_bx, triangle, eigenvalues, vectors, workspace, options, .checked_finite);
+    return solveImpl(C, a, null, .ax_lambda_bx, triangle, eigenvalues, vectors, workspace, options, .checked_finite, false, {});
 }
 pub fn solveGeneralized(comptime C: type, a: dense.ConstMatrix(C), b: dense.ConstMatrix(C), problem: Problem, triangle: Triangle, eigenvalues: []cx.scalar.Real(C), vectors: ?dense.Matrix(C), workspace: []WorkspaceScalar(C), options: Options) Error!Result {
-    return solveImpl(C, a, b, problem, triangle, eigenvalues, vectors, workspace, options, .checked_finite);
+    return solveImpl(C, a, b, problem, triangle, eigenvalues, vectors, workspace, options, .checked_finite, false, {});
 }
 pub fn solveWithContract(comptime C: type, a: dense.ConstMatrix(C), triangle: Triangle, eigenvalues: []cx.scalar.Real(C), vectors: ?dense.Matrix(C), workspace: []WorkspaceScalar(C), options: Options, comptime contract: Contract) Error!Result {
-    return solveImpl(C, a, null, .ax_lambda_bx, triangle, eigenvalues, vectors, workspace, options, contract);
+    return solveImpl(C, a, null, .ax_lambda_bx, triangle, eigenvalues, vectors, workspace, options, contract, false, {});
 }
 pub fn solveGeneralizedWithContract(comptime C: type, a: dense.ConstMatrix(C), b: dense.ConstMatrix(C), problem: Problem, triangle: Triangle, eigenvalues: []cx.scalar.Real(C), vectors: ?dense.Matrix(C), workspace: []WorkspaceScalar(C), options: Options, comptime contract: Contract) Error!Result {
-    return solveImpl(C, a, b, problem, triangle, eigenvalues, vectors, workspace, options, contract);
+    return solveImpl(C, a, b, problem, triangle, eigenvalues, vectors, workspace, options, contract, false, {});
 }
-fn solveImpl(comptime C: type, a: dense.ConstMatrix(C), b: ?dense.ConstMatrix(C), problem: Problem, triangle: Triangle, eigenvalues: []cx.scalar.Real(C), vectors: ?dense.Matrix(C), workspace: []WorkspaceScalar(C), options: Options, comptime contract: Contract) Error!Result {
+/// Experimental checked C128 route. An iteration is one shifted QL step.
+/// Result.sweeps stays zero. Only the diagnostics count QL iterations.
+pub fn solveGeneralizedWideQl(a: dense.ConstMatrix(C128), b: dense.ConstMatrix(C128), problem: Problem, triangle: Triangle, eigenvalues: []f64, vectors: ?dense.Matrix(C128), workspace: []WorkspaceScalar(C128), max_iterations: ?usize, diagnostics: *WideQlDiagnostics) Error!Result {
+    diagnostics.* = .{};
+    return solveImpl(C128, a, b, problem, triangle, eigenvalues, vectors, workspace, .{}, .checked_finite, true, .{
+        .max_iterations = max_iterations,
+        .diagnostics = diagnostics,
+    });
+}
+
+fn solveImpl(comptime C: type, a: dense.ConstMatrix(C), b: ?dense.ConstMatrix(C), problem: Problem, triangle: Triangle, eigenvalues: []cx.scalar.Real(C), vectors: ?dense.Matrix(C), workspace: []WorkspaceScalar(C), options: Options, comptime contract: Contract, comptime wide_ql: bool, request: if (wide_ql) WideQlRequest else void) Error!Result {
     const W = cx.Wide(C);
     const R = cx.scalar.Real(C);
     const n = a.row_count;
@@ -236,13 +403,26 @@ fn solveImpl(comptime C: type, a: dense.ConstMatrix(C), b: ?dense.ConstMatrix(C)
     const l = w[2 * nn .. 3 * nn];
     const tmp = w[3 * nn .. 4 * nn];
     load(C, a, triangle, sa, h);
+    var diagonal_metric = false;
+    var exact_dense_metric = false;
     if (b) |m| {
         load(C, m, triangle, sb, l);
-        const pivot = cholesky(l, n, contract);
+        const pivot = if (wide_ql and LapackTridiagonal.permitsNearestEvenProducts())
+            choleskyWideNearestEven(l, n)
+        else
+            cholesky(l, n, contract, false);
         if (pivot != 0) return .{ .status = .not_positive_definite, .failing_pivot = pivot };
-        transform(h, l, tmp, n, problem);
+        if (wide_ql and problem == .ax_lambda_bx and isDiagonalWideFactor(l, n)) {
+            diagonal_metric = true;
+            transformWideDiagonal(h, l, tmp, n);
+        } else if (wide_ql and problem == .ax_lambda_bx and LapackTridiagonal.permitsNearestEvenProducts()) {
+            exact_dense_metric = true;
+            transformWideDense(h, l, tmp, n);
+        } else {
+            transform(h, l, tmp, n, problem);
+        }
     }
-    // A second normalization bounds Jacobi intermediates after reduction.
+    // A second normalization bounds standard eigensolver intermediates after reduction.
     var reduced_scale: W = 0;
     for (h) |z| {
         reduced_scale = @max(reduced_scale, @max(@abs(z.re), @abs(z.im)));
@@ -251,9 +431,40 @@ fn solveImpl(comptime C: type, a: dense.ConstMatrix(C), b: ?dense.ConstMatrix(C)
         if (contract == .checked_finite) return .{ .status = .range_limit };
         reduced_scale = 1;
     }
+    // The transformed Hermitian spectral radius bounds every component.
+    // Even the minimum binary64 undo scale (2^-2148) leaves an eigenvalue
+    // out of range here. Avoid a subnormal reciprocal on the default route.
+    if (comptime wide_ql) {
+        if (request.max_iterations == null and reduced_scale > 0x1p16382 and
+            LapackTridiagonal.permitsNearestEvenProducts())
+        {
+            request.diagnostics.* = .{};
+            return .{ .status = .range_limit };
+        }
+    }
     if (reduced_scale == 0) reduced_scale = 1;
-    for (h) |*z| z.* = scaled(z.*, 1 / reduced_scale);
-    const result: Result = if (contract == .checked_finite) jacobi(C, h, v, n, options) else blk: {
+    if (wide_ql and LapackTridiagonal.permitsNearestEvenProducts()) {
+        if (!normalizeWideDense(h, reduced_scale)) return .{ .status = .range_limit };
+    } else {
+        for (h) |*z| {
+            z.* = scaled(z.*, 1 / reduced_scale);
+            if (wide_ql and (!std.math.isFinite(z.re) or !std.math.isFinite(z.im)))
+                return .{ .status = .range_limit };
+        }
+    }
+    const result: Result = if (comptime wide_ql) blk: {
+        const t = LapackTridiagonal.solveWideChecked(h, v, tmp, n, request.max_iterations);
+        request.diagnostics.* = .{
+            .iterations = t.iterations,
+            .unconverged = t.unconverged,
+            .failed_block = t.failed_block,
+        };
+        break :blk .{ .status = switch (t.status) {
+            .converged => .converged,
+            .iteration_limit => .iteration_limit,
+            .nonfinite_input, .range_limit => .range_limit,
+        } };
+    } else if (contract == .checked_finite) jacobi(C, h, v, n, options) else blk: {
         const t = LapackTridiagonal.solve(C, h, v, tmp, n, options.max_sweeps *| n);
         break :blk .{ .status = if (t.unconverged == 0) .converged else .iteration_limit, .sweeps = t.iterations, .unconverged = t.unconverged, .failed_block = t.failed_block };
     };
@@ -283,16 +494,26 @@ fn solveImpl(comptime C: type, a: dense.ConstMatrix(C), b: ?dense.ConstMatrix(C)
             };
             @memcpy(v[0 .. neig * n], tmp[0 .. neig * n]);
         } else {
-            for (0..neig) |j| {
-                var i = n;
-                while (i > 0) {
-                    i -= 1;
-                    var z = v[i + j * n];
-                    for (i + 1..n) |k| z = subtract(z, product(conjugate(l[k + i * n]), v[k + j * n]));
-                    v[i + j * n] = scaled(z, 1 / l[i + i * n].re);
+            if (wide_ql and diagonal_metric) {
+                recoverWideDiagonal(v, l, n, neig);
+            } else if (wide_ql and exact_dense_metric) {
+                recoverWideDense(v, l, n, neig);
+            } else {
+                for (0..neig) |j| {
+                    var i = n;
+                    while (i > 0) {
+                        i -= 1;
+                        var z = v[i + j * n];
+                        for (i + 1..n) |k| z = subtract(z, product(conjugate(l[k + i * n]), v[k + j * n]));
+                        v[i + j * n] = scaled(z, 1 / l[i + i * n].re);
+                    }
                 }
             }
-            for (v[0 .. neig * n]) |*z| z.* = scaled(z.*, 1 / @sqrt(sb));
+            if (wide_ql and exact_dense_metric) {
+                for (v[0 .. neig * n]) |*z| z.* = scaleWideDense(z.*, 1 / @sqrt(sb));
+            } else {
+                for (v[0 .. neig * n]) |*z| z.* = scaled(z.*, 1 / @sqrt(sb));
+            }
         }
     }
     const eigen_scale = if (b == null) sa else if (problem == .ax_lambda_bx) sa / sb else sa * sb;

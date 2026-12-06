@@ -37,13 +37,72 @@ fn check(args: PeriodicLaplacianF64) Error!usize {
     if (storage.overlaps(input, output)) return error.AliasingNotAllowed;
     return count;
 }
-const Reader = struct {
-    shape: [3]usize,
-    values: []const f64,
-    pub fn read(self: @This(), index: [3]usize) f64 {
-        return self.values[(index[0] * self.shape[1] + index[1]) * self.shape[2] + index[2]];
+const StencilRow = struct {
+    center: []const f64,
+    previous_plane: []const f64,
+    next_plane: []const f64,
+    previous_row: []const f64,
+    next_row: []const f64,
+
+    inline fn valueAt(self: StencilRow, z: usize, left: usize, right: usize, inv_h2: [3]f64) f64 {
+        const center = self.center[z];
+        const x = kernel.accumulateAxis(0, inv_h2[0], self.previous_plane[z], center, self.next_plane[z]);
+        const xy = kernel.accumulateAxis(x, inv_h2[1], self.previous_row[z], center, self.next_row[z]);
+        return kernel.accumulateAxis(xy, inv_h2[2], self.center[left], center, self.center[right]);
+    }
+
+    inline fn apply(self: StencilRow, first: usize, noalias output: []f64, inv_h2: [3]f64) void {
+        const last = self.center.len - 1;
+        var z = first;
+        if (z == 0) {
+            output[z] = self.valueAt(z, last, @min(last, 1), inv_h2);
+            z += 1;
+        }
+        const interior_end = @min(last, output.len);
+        while (z < interior_end) : (z += 1) {
+            output[z] = self.valueAt(z, z - 1, z + 1, inv_h2);
+        }
+        if (z < output.len) output[z] = self.valueAt(z, z - 1, 0, inv_h2);
     }
 };
+
+fn applyRange(shape: [3]usize, noalias input: []const f64, noalias output: []f64, inv_h2: [3]f64, begin: usize, end: usize) void {
+    // For nonempty tasks check() has bounded all products by the full extent.
+    const row_length = shape[2];
+    const plane_length = shape[1] * row_length;
+    const last_plane = (shape[0] - 1) * plane_length;
+    const last_row = plane_length - row_length;
+    var plane = (begin / plane_length) * plane_length;
+    var row = ((begin - plane) / row_length) * row_length;
+    var first = begin - plane - row;
+    var position = begin;
+    while (position < end) : ({
+        plane += plane_length;
+        row = 0;
+    }) {
+        const previous_plane = if (plane == 0) last_plane else plane - plane_length;
+        const next_plane = if (plane == last_plane) 0 else plane + plane_length;
+        while (row < plane_length and position < end) : ({
+            row += row_length;
+            first = 0;
+        }) {
+            const previous_row = if (row == 0) last_row else row - row_length;
+            const next_row = if (row == last_row) 0 else row + row_length;
+            const start = plane + row;
+            const stop = @min(row_length, end - start);
+            const stencil_row: StencilRow = .{
+                .center = input[start..][0..row_length],
+                .previous_plane = input[previous_plane + row ..][0..row_length],
+                .next_plane = input[next_plane + row ..][0..row_length],
+                .previous_row = input[plane + previous_row ..][0..row_length],
+                .next_row = input[plane + next_row ..][0..row_length],
+            };
+            stencil_row.apply(first, output[start..][0..stop], inv_h2);
+            position = start + stop;
+        }
+    }
+}
+
 const Task = struct {
     args: PeriodicLaplacianF64,
     begin: usize,
@@ -51,15 +110,22 @@ const Task = struct {
     fn run(raw: *const anyopaque, task_index: usize) void {
         const tasks: [*]const Task = @ptrCast(@alignCast(raw));
         const task = tasks[task_index];
-        const shape = task.args.shape;
-        const reader: Reader = .{ .shape = shape, .values = task.args.input };
-        for (task.begin..task.end) |p| {
-            const q = p / shape[2];
-            const index: [3]usize = .{ q / shape[1], q % shape[1], p % shape[2] };
-            task.args.output[p] = kernel.valueAt(shape, index, task.args.inv_h2, reader);
-        }
+        const args = task.args;
+        applyRange(args.shape, args.input, args.output, args.inv_h2, task.begin, task.end);
     }
 };
+// One serial task and its synchronous submission control are the only
+// simultaneous leases. Both are returned before another stencil is called.
+const TaskBatch = execution.resource_port.TaskBatch;
+pub const serial_scratch_alignment = @max(@alignOf(Task), @alignOf(TaskBatch));
+pub const serial_scratch_bytes = @sizeOf(Task) + @sizeOf(TaskBatch);
+comptime {
+    // FixedBufferAllocator shrinks by the freed bytes. The reverse lease
+    // order reclaims the complete arena only when there is no intervening pad.
+    if (@sizeOf(Task) % @alignOf(TaskBatch) != 0)
+        @compileError("serial stencil leases must use contiguous scratch");
+}
+
 /// Borrow the one outer admission. Geometry and views have passed check().
 fn applyAdmitted(operation: *const execution.Operation, args: PeriodicLaplacianF64, count: usize, report: *execution.CallReport) Error!void {
     const resources = execution.admittedResources(operation);

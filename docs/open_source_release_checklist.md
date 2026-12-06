@@ -67,12 +67,28 @@ documented evidence gap: cross-compilation, emulation, or another target class
 cannot satisfy it. Do not claim a complete native matrix while applicable rows
 remain pending.
 
-For Zig 0.17, only AArch64 macOS currently has reviewed baseline native
-observations. Linux and Windows remain pending, as detailed in the
-[platform evidence table](development_and_usage.md#test-inventory). The Linux
-release artifact job still requires native baseline certification and cannot
-complete until its new observations are reviewed. CI compile/link coverage and
-separate native-feature checks do not bypass this release gate.
+Read the [current TEST inventory](../tools/test_inventory.json) for the native
+enumeration status of each Zig root, environment, and optimization mode.
+Native observations bind compiler-enumerated test names. Record correctness
+runs separately. The Linux release artifact job requires native baseline
+certification for its applicable rows.
+
+```sh
+python3 -B - <<'PY'
+from collections import Counter
+from pathlib import Path
+import json
+
+inventory = json.loads(Path("tools/test_inventory.json").read_text(encoding="utf-8"))
+native_rows = Counter(
+    (row["environment_id"], row["optimize_mode_id"], row["expectation_state"])
+    for row in inventory["test_mode_rows"]
+    if row["root_id"].startswith("zig-root:") and row["disposition"] == "execute"
+)
+for (environment, mode, state), count in sorted(native_rows.items()):
+    print(environment, mode, state, count)
+PY
+```
 
 The build and test inventory checkers use bounded, fail-closed input admission
 and code-pinned review controls. They do not prove signer identity, remote

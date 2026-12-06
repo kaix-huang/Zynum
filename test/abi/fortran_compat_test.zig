@@ -715,6 +715,37 @@ test "small sgemm and dgemm TN TT fall back before updating C" {
         try expectGemmTransposedACase(T, allocator, false, 5, 7, 3, 5, 5, 11, -0.5, 2.0);
         try expectGemmTransposedACase(T, allocator, true, 5, 7, 3, 5, 9, 11, -0.5, 2.0);
     }
+    try expectGemmTransposedACase(f64, allocator, false, 2, 2, 1, 3, 5, 4, 0.75, -0.25);
+    try expectGemmTransposedACase(f64, allocator, false, 33, 33, 33, 35, 37, 39, -0.5, 2.0);
+
+    const m = 7;
+    const n = 7;
+    const k = 4;
+    const lda = 5;
+    const ldb = 6;
+    const ldc = 9;
+    const nan = std.math.nan(f64);
+    var a: [lda * m]f64 = undefined;
+    var b: [ldb * n]f64 = undefined;
+    var c: [ldc * n]f64 = undefined;
+    for (0..m) |i| {
+        a[i * lda ..][0..lda].* = .{ 0x1p53, 1, -0x1p53, @floatFromInt(i + 1), nan };
+    }
+    for (0..n) |j| {
+        b[j * ldb ..][0..ldb].* = .{ 1, 1, 1, @floatFromInt(n - j - 1), nan, nan };
+        @memset(c[j * ldc ..][0..m], nan);
+        @memset(c[j * ldc + m ..][0 .. ldc - m], -99);
+    }
+    callGemmTransposedA(f64, false, m, n, k, -0.5, &a, lda, &b, ldb, -0.0, &c, ldc);
+    for (0..n) |j| {
+        for (0..m) |i| {
+            // Sequential accumulation rounds the second term away. The final
+            // column also checks the sign of zero in the beta-zero epilogue.
+            const expected = -0.5 * @as(f64, @floatFromInt((i + 1) * (n - j - 1))) + 0.0;
+            try std.testing.expectEqual(@as(u64, @bitCast(expected)), @as(u64, @bitCast(c[j * ldc + i])));
+        }
+        for (m..ldc) |i| try std.testing.expectEqual(@as(f64, -99), c[j * ldc + i]);
+    }
 }
 
 test "cgemm and zgemm column major no transpose" {

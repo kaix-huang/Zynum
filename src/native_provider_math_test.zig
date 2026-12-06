@@ -1307,49 +1307,84 @@ fn complexArgs(a: []const C128, b: []const C128, output: []C128, m: i32, n: i32,
 
 test "native complex NC portable leaf matches scalar oracle for padded non-square tasks" {
     const alpha: C128 = .{ .re = 1.25, .im = -0.75 };
-    const beta: C128 = .{ .re = -0.5, .im = 0.25 };
+    const initial: C128 = .{ .re = 7, .im = -3 };
+    const nan: C128 = .{ .re = std.math.nan(f64), .im = std.math.nan(f64) };
+    const shapes = [_][3]usize{
+        .{ 3, 2, 4 },  .{ 1, 5, 3 },   .{ 5, 1, 2 },
+        .{ 3, 7, 31 }, .{ 5, 11, 32 }, .{ 3, 7, 129 },
+    };
+    const betas = [_]C128{ .{ .re = -0.5, .im = 0.25 }, .{ .re = -0.0, .im = 0 } };
+    const allocator = std.testing.allocator;
     for ([_]u32{ 1, 2 }) |limit| {
         var fixture: Fixture = .{};
         try fixture.init(limit);
         defer fixture.deinit();
-        for ([_][3]usize{ .{ 3, 2, 4 }, .{ 1, 5, 3 }, .{ 5, 1, 2 } }) |shape| {
+        for (shapes) |shape| {
             const m, const n, const k = shape;
             const lda = m + 2;
             const ldb = n + 3;
             const ldc = m + 4;
-            var a: [64]C128 = undefined;
-            var b: [64]C128 = undefined;
-            var output: [64]C128 = undefined;
-            for (&a, 0..) |*v, i| v.* = .{ .re = @as(f64, @floatFromInt(i % 7)) - 2, .im = @as(f64, @floatFromInt(i % 3)) - 1 };
-            for (&b, 0..) |*v, i| v.* = .{ .re = @as(f64, @floatFromInt(i % 5)) - 1, .im = @as(f64, @floatFromInt(i % 4)) - 2 };
-            @memset(&output, .{ .re = 7, .im = -3 });
-            const saved_a = a;
-            const saved_b = b;
-            try native.matrixMultiplyC128NC(&fixture.context, complexArgs(&a, &b, &output, @intCast(m), @intCast(n), @intCast(k), @intCast(lda), @intCast(ldb), @intCast(ldc), alpha, beta), &fixture.report);
-            try std.testing.expectEqual(execution.OutputState.complete, fixture.report.output);
-            for (0..output.len) |index| {
-                const i = index % ldc;
-                const j = index / ldc;
-                var expected: C128 = .{ .re = 7, .im = -3 };
-                if (i < m and j < n) {
-                    var sr: f64 = 0;
-                    var si: f64 = 0;
-                    for (0..k) |q| {
-                        const av = a[i + q * lda];
-                        const bv = b[j + q * ldb];
-                        sr += av.re * bv.re + av.im * bv.im;
-                        si += av.im * bv.re - av.re * bv.im;
-                    }
-                    expected = .{ .re = alpha.re * sr - alpha.im * si + beta.re * 7 + beta.im * 3, .im = alpha.re * si + alpha.im * sr - beta.re * 3 + beta.im * 7 };
+            const a = try allocator.alloc(C128, lda * k);
+            defer allocator.free(a);
+            const b = try allocator.alloc(C128, ldb * k);
+            defer allocator.free(b);
+            const output = try allocator.alloc(C128, ldc * n + 2);
+            defer allocator.free(output);
+            for (a, 0..) |*v, i| v.* = .{ .re = @as(f64, @floatFromInt(i % 7)) - 2, .im = @as(f64, @floatFromInt(i % 3)) - 1 };
+            for (b, 0..) |*v, i| v.* = .{ .re = @as(f64, @floatFromInt(i % 5)) - 1, .im = @as(f64, @floatFromInt(i % 4)) - 2 };
+            if (k >= 31) {
+                // The first output loses its unit term in the sequential sum.
+                for (0..k) |q| {
+                    a[q * lda] = .{ .re = switch (q) {
+                        0 => 0x1p53,
+                        1 => 1,
+                        2 => -0x1p53,
+                        else => 0,
+                    }, .im = 0 };
+                    b[q * ldb] = .{ .re = 1, .im = -0.0 };
                 }
-                try std.testing.expectEqual(expected.re, output[index].re);
-                try std.testing.expectEqual(expected.im, output[index].im);
             }
-            try std.testing.expectEqualSlices(C128, &saved_a, &a);
-            try std.testing.expectEqualSlices(C128, &saved_b, &b);
+            const saved_a = try allocator.dupe(C128, a);
+            defer allocator.free(saved_a);
+            const saved_b = try allocator.dupe(C128, b);
+            defer allocator.free(saved_b);
+            for (betas) |beta| {
+                const read_output = beta.re != 0 or beta.im != 0;
+                @memset(output, initial);
+                if (!read_output) {
+                    for (0..n) |j| @memset(output[j * ldc ..][0..m], nan);
+                }
+                try native.matrixMultiplyC128NC(&fixture.context, complexArgs(a, b, output, @intCast(m), @intCast(n), @intCast(k), @intCast(lda), @intCast(ldb), @intCast(ldc), alpha, beta), &fixture.report);
+                try std.testing.expectEqual(execution.OutputState.complete, fixture.report.output);
+                for (output, 0..) |actual, index| {
+                    const i = index % ldc;
+                    const j = index / ldc;
+                    var expected = initial;
+                    if (i < m and j < n) {
+                        var sr: f64 = 0;
+                        var si: f64 = 0;
+                        for (0..k) |q| {
+                            const av = a[i + q * lda];
+                            const bv = b[j + q * ldb];
+                            sr += av.re * bv.re - av.im * (-bv.im);
+                            si += av.re * (-bv.im) + av.im * bv.re;
+                        }
+                        const previous_re = if (read_output) beta.re * initial.re - beta.im * initial.im else 0;
+                        const previous_im = if (read_output) beta.re * initial.im + beta.im * initial.re else 0;
+                        expected = .{
+                            .re = (alpha.re * sr - alpha.im * si) + previous_re,
+                            .im = (alpha.re * si + alpha.im * sr) + previous_im,
+                        };
+                    }
+                    try std.testing.expectEqual(@as(u64, @bitCast(expected.re)), @as(u64, @bitCast(actual.re)));
+                    try std.testing.expectEqual(@as(u64, @bitCast(expected.im)), @as(u64, @bitCast(actual.im)));
+                }
+                try std.testing.expectEqualSlices(C128, saved_a, a);
+                try std.testing.expectEqualSlices(C128, saved_b, b);
+            }
         }
-        try std.testing.expectEqual(@as(usize, 3), submissions);
-        try std.testing.expectEqual(@as(usize, 6), allocations);
+        try std.testing.expectEqual(@as(usize, shapes.len * betas.len), submissions);
+        try std.testing.expectEqual(@as(usize, 2 * shapes.len * betas.len), allocations);
         try std.testing.expectEqual(@as(usize, 0), live_scratch);
     }
 }

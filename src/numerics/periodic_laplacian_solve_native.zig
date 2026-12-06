@@ -5,6 +5,7 @@ const std = @import("std");
 const execution = @import("zynum-execution");
 const bicgstab = @import("bicgstab.zig");
 const grid = @import("periodic_laplacian_native.zig");
+const arithmetic = @import("recurrence_arithmetic.zig");
 const storage = @import("storage.zig");
 
 pub const Problem = struct {
@@ -89,20 +90,110 @@ fn narrow(value: f128) NumericalError!f64 {
     if (!std.math.isFinite(value) or @abs(value) > std.math.floatMax(f64)) return error.NonFiniteResult;
     return @floatCast(value);
 }
-fn mean(values: []const f64) NumericalError!f128 {
-    var sum: f128 = 0;
+fn boundedExactSum(values: []const f64) ?f128 {
+    if (values.len == 0) return null;
+
+    const hidden_bit: u64 = @as(u64, 1) << 52;
+    const fraction_mask = hidden_bit - 1;
+    var min_exponent: u11 = 0x7ff;
+    var max_exponent: u11 = 0;
     for (values) |value| {
-        if (!std.math.isFinite(value)) return error.NonFiniteResult;
-        sum += value;
+        const bits: u64 = @bitCast(value);
+        const exponent: u11 = @truncate(bits >> 52);
+        if (exponent == 0x7ff) return null;
+        if (exponent == 0) {
+            if (bits & fraction_mask != 0) return null;
+            continue;
+        }
+        min_exponent = @min(min_exponent, exponent);
+        max_exponent = @max(max_exponent, exponent);
     }
+
+    // Bound every partial sum by the number of terms times the largest
+    // possible mantissa aligned to the least exponent. If each prefix fits
+    // in 113 significant bits, the sequential binary128 additions are exact.
+    const growth: u32 = @bitSizeOf(usize) - @clz(values.len - 1);
+    if (max_exponent == 0 or 53 + @as(u32, max_exponent - min_exponent) + growth > 113) return null;
+
+    var sum: i128 = 0;
+    for (values) |value| {
+        const bits: u64 = @bitCast(value);
+        const exponent: u11 = @truncate(bits >> 52);
+        if (exponent == 0) continue;
+        const mantissa = (bits & fraction_mask) | hidden_bit;
+        const term: i128 = @as(i128, mantissa) << @intCast(exponent - min_exponent);
+        sum += if (bits >> 63 != 0) -term else term;
+    }
+    // Preserve the original signed-zero behavior on cancellation.
+    if (sum == 0) return null;
+
+    // sum is in units of 2^(min_exponent - 1075) and is normal in binary128.
+    const magnitude = @abs(sum);
+    const width: i32 = 128 - @as(i32, @clz(magnitude));
+    const exponent: u128 = @intCast(@as(i32, min_exponent) - 1075 + width - 1 + 16383);
+    const fraction: u112 = @truncate(magnitude << @intCast(113 - width));
+    const sign = @as(u128, @intFromBool(sum < 0)) << 127;
+    return @bitCast(sign | (exponent << 112) | fraction);
+}
+
+fn mean(values: []const f64) NumericalError!f128 {
+    const sum = boundedExactSum(values) orelse sequential: {
+        var sum: f128 = 0;
+        for (values) |value| {
+            if (!std.math.isFinite(value)) return error.NonFiniteResult;
+            sum += value;
+        }
+        break :sequential sum;
+    };
     return sum / @as(f128, @floatFromInt(values.len));
 }
+fn minimumUnchangedMagnitude(center: f128) ?u64 {
+    const builtin = @import("builtin");
+    if (builtin.target.cpu.arch != .x86_64 or builtin.zig_backend != .stage2_llvm or
+        (builtin.target.os.tag != .linux and
+            !(builtin.target.os.tag == .windows and builtin.target.abi == .gnu))) return null;
+
+    var mxcsr: u32 = undefined;
+    var x87_control: u16 = undefined;
+    asm volatile ("stmxcsr %[mxcsr]"
+        : [mxcsr] "=m" (mxcsr),
+    );
+    asm volatile ("fnstcw %[x87]"
+        : [x87] "=m" (x87_control),
+    );
+    if (mxcsr & 0xffc0 != 0x1f80 or x87_control & 0x0c3f != 0x003f) return null;
+
+    const center_exp: u15 = @truncate(@as(u128, @bitCast(center)) >> 112);
+    // Require the F64 entry exponent to exceed the center exponent by at
+    // least 56. Subtraction then moves the entry by less than a quarter of
+    // its smallest adjacent spacing. The wide rounding error leaves ample
+    // distance to either narrowing midpoint. Keep the lowest normal binade
+    // and all subnormal entries on the existing conversion path.
+    const bias_adjustment = 16383 - 1023 - 56;
+    const minimum = @max(bias_adjustment + 2, center_exp) - bias_adjustment;
+    if (minimum >= 0x7ff) return null;
+    return @as(u64, minimum) << 52;
+}
+
 fn project(input: []const f64, output: []f64, center: f128) NumericalError!void {
+    if (minimumUnchangedMagnitude(center)) |minimum| {
+        const maximum = @as(u64, @bitCast(std.math.floatMax(f64)));
+        for (input, output) |value, *dest| {
+            const magnitude = @as(u64, @bitCast(value)) & 0x7fffffffffffffff;
+            // The extreme finite values can exceed the existing wide range
+            // check even when narrowing alone would round back.
+            dest.* = if (magnitude >= minimum and magnitude < maximum)
+                value
+            else
+                try narrow(@as(f128, value) - center);
+        }
+        return;
+    }
     for (input, output) |value, *dest| dest.* = try narrow(@as(f128, value) - center);
 }
 fn normL2(values: []const f64) f128 {
     var squares: f128 = 0;
-    for (values) |value| squares += @as(f128, value) * value;
+    for (values) |value| squares += arithmetic.multiplyF64Wide(value, value);
     return @sqrt(squares);
 }
 

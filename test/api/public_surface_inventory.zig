@@ -19,6 +19,11 @@ pub const NamespaceRole = enum {
     root,
     lapack,
     sparse,
+    explicit,
+    execution,
+    dense,
+    grid,
+    spectral,
     types,
     runtime,
     api,
@@ -31,6 +36,11 @@ pub const NamespaceId = enum {
     zynum,
     zynum_lapack,
     zynum_sparse,
+    zynum_explicit,
+    zynum_execution,
+    zynum_dense,
+    zynum_grid,
+    zynum_spectral,
     zynum_types,
     zynum_runtime,
     zynum_api,
@@ -196,6 +206,11 @@ pub const zynum_root_declarations: []const []const u8 = &.{
     "types",
     "runtime",
     "api",
+    "explicit",
+    "execution",
+    "dense",
+    "grid",
+    "spectral",
     "BlasInt",
     "ComplexF32",
     "ComplexF64",
@@ -228,6 +243,73 @@ pub const zynum_root_declarations: []const []const u8 = &.{
     "matrixMultiplyWorkspaceLength",
     "matrixMultiply",
     "matrixMultiplyWithWorkspace",
+};
+
+const execution_declarations: []const []const u8 = &.{
+    "SerialResources",
+    "ConcurrentResources",
+    "Context",
+    "CallReport",
+};
+
+const dense_declarations: []const []const u8 = &.{
+    "ComplexF32",
+    "ComplexF64",
+    "MatrixTransform",
+    "MatrixOperation",
+    "ConstMatrix",
+    "Matrix",
+    "ConstColumnMajorMatrix",
+    "ColumnMajorMatrix",
+    "constMatrix",
+    "matrix",
+    "MatrixProductF64",
+    "MatrixProductC128",
+    "matrixMultiplyF64NN",
+    "matrixMultiplyF64TN",
+    "matrixMultiplyF64NT",
+    "matrixMultiplyC128TN",
+    "matrixMultiplyC128NC",
+    "generalizedEigen",
+};
+
+const grid_declarations: []const []const u8 = &.{
+    "PeriodicLaplacianF64",
+    "periodicLaplacianF64",
+    "PeriodicPoissonF64",
+    "PeriodicPoissonRequirementsF64",
+    "PeriodicPoissonReportF64",
+    "periodicPoissonRequirementsF64",
+    "periodicPoissonF64",
+};
+
+const spectral_declarations: []const []const u8 = &.{
+    "chebyshev",
+};
+
+pub const explicit_declarations: []const []const u8 = &.{
+    "SerialResources",
+    "ConcurrentResources",
+    "Context",
+    "CallReport",
+    "ConstColumnMajorMatrix",
+    "ColumnMajorMatrix",
+    "MatrixProductF64",
+    "MatrixProductC128",
+    "matrixMultiplyF64NN",
+    "matrixMultiplyF64TN",
+    "matrixMultiplyF64NT",
+    "matrixMultiplyC128TN",
+    "matrixMultiplyC128NC",
+    "PeriodicLaplacianF64",
+    "periodicLaplacianF64",
+    "PeriodicSolveF64",
+    "PeriodicSolveRequirementsF64",
+    "PeriodicSolveReportF64",
+    "periodicSolveRequirementsF64",
+    "periodicSolveF64",
+    "eigen",
+    "spectral",
 };
 
 pub const lapack_declarations: []const []const u8 = &.{
@@ -523,6 +605,11 @@ pub const namespaces = [_]Namespace{
     namespace(.zynum_lapack, .zynum, .lapack, "zynum.lapack", "lapack", "src/lapack.zig", "zynum.lapack -> src/lapack.zig", .direct_namespace_import, lapack_declarations),
     namespace(.zynum_sparse, .zynum, .sparse, "zynum.sparse", "sparse", "src/sparse.zig", "zynum.sparse -> src/sparse.zig", .direct_namespace_import, sparse_declarations),
     namespace(.zynum, .zynum, .root, "zynum", "zynum", "src/facades/zynum.zig", "zynum -> zynum.blas", .compatibility_facade, zynum_root_declarations),
+    namespace(.zynum_explicit, .zynum, .explicit, "zynum.explicit", "zynum.explicit", "src/zynum.zig", "zynum.explicit -> src/zynum.zig", .namespace_alias, explicit_declarations),
+    namespace(.zynum_execution, .zynum, .execution, "zynum.execution", "zynum.execution", "src/facades/explicit.zig", "zynum.execution -> src/facades/explicit.zig", .namespace_alias, execution_declarations),
+    namespace(.zynum_dense, .zynum, .dense, "zynum.dense", "zynum.dense", "src/facades/explicit.zig", "zynum.dense -> src/facades/explicit.zig", .namespace_alias, dense_declarations),
+    namespace(.zynum_grid, .zynum, .grid, "zynum.grid", "zynum.grid", "src/facades/explicit.zig", "zynum.grid -> src/facades/explicit.zig", .namespace_alias, grid_declarations),
+    namespace(.zynum_spectral, .zynum, .spectral, "zynum.spectral", "zynum.spectral", "src/facades/explicit.zig", "zynum.spectral -> src/facades/explicit.zig", .namespace_alias, spectral_declarations),
     namespace(.zynum_types, .zynum, .types, "zynum.types", "blas.types", "src/blas/types.zig", "zynum.types -> zynum.blas.types", .namespace_alias, types_declarations),
     namespace(.zynum_runtime, .zynum, .runtime, "zynum.runtime", "blas.runtime", "src/blas/runtime.zig", "zynum.runtime -> zynum.blas.runtime", .namespace_alias, runtime_declarations),
     namespace(.zynum_api, .zynum, .api, "zynum.api", "blas.api", "src/blas/api.zig", "zynum.api -> zynum.blas.api", .namespace_alias, api_declarations),
@@ -570,6 +657,29 @@ pub const signature_closure = [_]SignatureClosure{
 
 /// One explicit row per declaration owned by the public leaf namespaces.
 pub const owner_declarations = [_]OwnerDeclaration{
+    owner("zynum.explicit", "SerialResources", "src/zynum.zig", .type_alias, "const SerialResources = execution.SerialResources", "caller-owned serial resource provider with a caller-supplied allocator and shared live scratch limit"),
+    owner("zynum.explicit", "ConcurrentResources", "src/zynum.zig", .type_alias, "const ConcurrentResources = execution.ConcurrentResources", "caller-owned parallel resource provider with a borrowed scheduler and bounded scratch"),
+    owner("zynum.explicit", "Context", "src/zynum.zig", .type_alias, "const Context = execution.Context", "borrowed execution context whose operations and resource pins must retire before close"),
+    owner("zynum.explicit", "CallReport", "src/zynum.zig", .type_alias, "const CallReport = execution.CallReport", "provider diagnostics and output state for one synchronous call"),
+    owner("zynum.explicit", "ConstColumnMajorMatrix", "src/zynum.zig", .generic_function, "fn (comptime T: type) type", "borrowed column-major input with native-width dimensions and explicit leading dimension"),
+    owner("zynum.explicit", "ColumnMajorMatrix", "src/zynum.zig", .generic_function, "fn (comptime T: type) type", "borrowed column-major output with native-width dimensions and explicit leading dimension"),
+    owner("zynum.explicit", "MatrixProductF64", "src/zynum.zig", .type_alias, "const MatrixProductF64 = native.MatrixProductF64", "checked real f64 matrix views with product_scale = one and result_scale = zero"),
+    owner("zynum.explicit", "MatrixProductC128", "src/zynum.zig", .type_alias, "const MatrixProductC128 = native.MatrixProductC128", "checked complex f64 matrix views with product_scale = one and result_scale = zero"),
+    owner("zynum.explicit", "matrixMultiplyF64NN", "src/zynum.zig", .function, "fn (*Context, MatrixProductF64, *CallReport) NativeError!void", "synchronous checked column-major real f64 product with normal left and right operands"),
+    owner("zynum.explicit", "matrixMultiplyF64TN", "src/zynum.zig", .function, "fn (*Context, MatrixProductF64, *CallReport) NativeError!void", "synchronous checked column-major real f64 product with a transposed left operand and a normal right operand"),
+    owner("zynum.explicit", "matrixMultiplyF64NT", "src/zynum.zig", .function, "fn (*Context, MatrixProductF64, *CallReport) NativeError!void", "synchronous checked column-major real f64 product with a normal left operand and a transposed right operand"),
+    owner("zynum.explicit", "matrixMultiplyC128TN", "src/zynum.zig", .function, "fn (*Context, MatrixProductC128, *CallReport) NativeError!void", "synchronous checked column-major complex f64 product with an ordinary transposed left operand and a normal right operand"),
+    owner("zynum.explicit", "matrixMultiplyC128NC", "src/zynum.zig", .function, "fn (*Context, MatrixProductC128, *CallReport) NativeError!void", "synchronous checked column-major complex f64 product with a normal left operand and an adjoint right operand"),
+    owner("zynum.explicit", "PeriodicLaplacianF64", "src/zynum.zig", .type_alias, "const PeriodicLaplacianF64 = native_grid.PeriodicLaplacianF64", "three-dimensional periodic grid shape, input and output buffers, and inverse squared spacings"),
+    owner("zynum.explicit", "periodicLaplacianF64", "src/zynum.zig", .function, "fn (*Context, PeriodicLaplacianF64, *CallReport) Error!void", "synchronous checked periodic-grid f64 operator on disjoint input and output storage"),
+    owner("zynum.explicit", "PeriodicSolveF64", "src/zynum.zig", .type_alias, "const PeriodicSolveF64 = native_grid_solve.Problem", "periodic grid and convergence options for a zero-mean solution"),
+    owner("zynum.explicit", "PeriodicSolveRequirementsF64", "src/zynum.zig", .type_alias, "const PeriodicSolveRequirementsF64 = native_grid_solve.Requirements", "grid and workspace extents for a single solve"),
+    owner("zynum.explicit", "PeriodicSolveReportF64", "src/zynum.zig", .type_alias, "const PeriodicSolveReportF64 = native_grid_solve.Report", "iteration outcome and verified residual"),
+    owner("zynum.explicit", "periodicSolveRequirementsF64", "src/zynum.zig", .function, "fn (PeriodicSolveF64) SizingError!PeriodicSolveRequirementsF64", "workspace sizing without admission or allocation"),
+    owner("zynum.explicit", "periodicSolveF64", "src/zynum.zig", .function, "fn (*Context, PeriodicSolveF64, []const f64, []f64, []f64, *PeriodicSolveReportF64) Error!void", "synchronous solve with verified publication and caller-owned workspace"),
+    owner("zynum.explicit", "eigen", "src/zynum.zig", .namespace, "const eigen = @import(\"lapack/explicit_eigen.zig\")", "checked real and complex generalized-definite eigensolvers"),
+    owner("zynum.explicit", "spectral", "src/zynum.zig", .namespace, "const spectral = @import(\"numerics/explicit_spectral.zig\")", "checked Chebyshev series and raw moments"),
+
     owner("blas.types", "BlasInt", "src/blas/types.zig", .type_alias, "const BlasInt = i32", "signed 32-bit BLAS integer"),
     owner("blas.types", "ComplexF32", "src/blas/types.zig", .nominal_type, "extern struct { re: f32, im: f32 }", "two-component complex f32 ABI value"),
     owner("blas.types", "ComplexF64", "src/blas/types.zig", .nominal_type, "extern struct { re: f64, im: f64 }", "two-component complex f64 ABI value"),
@@ -737,6 +847,11 @@ fn canonicalOwner(comptime namespace_path: []const u8, comptime name: []const u8
         if (std.mem.eql(u8, name, "blas")) return "blas";
         if (std.mem.eql(u8, name, "lapack")) return "lapack";
         if (std.mem.eql(u8, name, "sparse")) return "sparse";
+        if (std.mem.eql(u8, name, "explicit")) return "zynum.explicit";
+        if (std.mem.eql(u8, name, "execution")) return "zynum.execution";
+        if (std.mem.eql(u8, name, "dense")) return "zynum.dense";
+        if (std.mem.eql(u8, name, "grid")) return "zynum.grid";
+        if (std.mem.eql(u8, name, "spectral")) return "zynum.spectral";
         if (std.mem.eql(u8, name, "types")) return "blas.types";
         if (std.mem.eql(u8, name, "runtime")) return "blas.runtime";
         if (std.mem.eql(u8, name, "api")) return "blas.api";
@@ -751,6 +866,11 @@ fn forwardingClass(comptime name: []const u8) FacadeForwardingClass {
     if (std.mem.eql(u8, name, "blas") or
         std.mem.eql(u8, name, "lapack") or
         std.mem.eql(u8, name, "sparse") or
+        std.mem.eql(u8, name, "explicit") or
+        std.mem.eql(u8, name, "execution") or
+        std.mem.eql(u8, name, "dense") or
+        std.mem.eql(u8, name, "grid") or
+        std.mem.eql(u8, name, "spectral") or
         std.mem.eql(u8, name, "types") or
         std.mem.eql(u8, name, "runtime") or
         std.mem.eql(u8, name, "api") or

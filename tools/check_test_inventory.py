@@ -849,9 +849,9 @@ MAX_JSON_DEPTH = 128
 MAX_JSON_NODES = 262_144
 NATIVE_PROJECTION_SCHEMA_ID = "zynum-reviewed-native-test-projection-v1"
 NATIVE_PROJECTION_SCHEMA_VERSION = 1
-CURRENT_TEST_INVENTORY_SHA256 = 'c218a54c87672e5815b2a3b7880cd174023ee77935c8f62cb061b2cfc7715fca'
+CURRENT_TEST_INVENTORY_SHA256 = 'ab6ee0ac209db736f49ea3087ca85daaf040464b7f6d52258d5f68e4e3393b5d'
 NEXT_TEST_INVENTORY_SHA256 = None
-CURRENT_NATIVE_PROJECTION_SHA256 = 'bb2627cfe862388f54aab267c8c515e65f4187f541a45a501fee3aebf4b5f858'
+CURRENT_NATIVE_PROJECTION_SHA256 = '79d5461257c5225018a4ca28b18941262c723c86661d86771148ef91e027f94b'
 NEXT_NATIVE_PROJECTION_SHA256: str | None = None
 RETIRED_NATIVE_SECTION = "retired_native_observations"
 TOP_LEVEL_KEYS = {
@@ -2461,7 +2461,7 @@ def _native_source_closure(
                 if owner in modules and modules[owner] != source.group(1):
                     raise InventoryError("native source module owner collision: " + owner)
                 modules[owner] = source.group(1)
-        for receiver, alias, provider in re.findall(r'(\w+)\.addImport\("([^"]+)",\s*(?:graph\.)?(\w+)\)', body):
+        for receiver, alias, provider in re.findall(r'(\w+)\.addImport\("([^"]+)",\s*(?:graph\.)?(\w+)(?:\.\?)?\)', body):
             if helper == "addHeterisResourceAdapter" and receiver == "adapter":
                 receiver = "resource_adapter"
             elif helper == "configureResourcePortCore" and receiver == "tests":
@@ -3635,6 +3635,12 @@ def _prepare_inventory_refresh(
             raise InventoryError("private resource-port source cut requires exact retirement of all 147 affected historical Zig rows; source-only retention is forbidden")
     if _reviewed_complex_native_source_refresh(existing, refreshed) and not source_only:
         raise InventoryError("complex native eigensolver and rotation require source-derived refresh with unchanged native projection")
+    if _reviewed_standalone_reference_source_refresh(existing, refreshed) and not source_only:
+        raise InventoryError("standalone reference requires source-derived refresh with unchanged native projection")
+    if _reviewed_binary128_replay_source_refresh(existing, refreshed) and not source_only:
+        raise InventoryError("binary128 replay refresh requires source-derived metadata without new native observations")
+    if _reviewed_f64_ql_source_refresh(existing, refreshed) and not source_only:
+        raise InventoryError("F64 QL requires source-derived refresh with unchanged native projection")
     if _reviewed_generalized_eigen_source_refresh(existing, refreshed) and not source_only:
         raise InventoryError("generalized eigensolver source cut requires source-derived refresh with unchanged native projection")
     if _reviewed_header_install_source_refresh(existing, refreshed) and (not source_only or bindings or reopen_native_rows):
@@ -5151,6 +5157,45 @@ def _reviewed_complex_native_source_refresh(previous: dict[str, Any], current: d
     )
 
 
+STANDALONE_REFERENCE_PREVIOUS_INVENTORY_SHA256 = "c218a54c87672e5815b2a3b7880cd174023ee77935c8f62cb061b2cfc7715fca"
+STANDALONE_REFERENCE_CURRENT_SOURCE_SHA256 = "d49e5f2c4cf969241551be7db2954842d5f5e35a71c50d7ca7dabc4c881f8f87"
+
+
+def _reviewed_standalone_reference_source_refresh(previous: dict[str, Any], current: dict[str, Any]) -> bool:
+    """Refresh standalone source facts while preserving the historical native test ledger."""
+    return (
+        _fact_digest(_host_assembly_source_facts(previous)) == COMPLEX_NATIVE_CURRENT_SOURCE_SHA256
+        and _fact_digest(_host_assembly_source_facts(current)) == STANDALONE_REFERENCE_CURRENT_SOURCE_SHA256
+    )
+
+
+# The named real QL entry point adds one Core source dependency. Preserve
+# compiler names, mode bindings, and every historical native observation.
+F64_QL_PREVIOUS_INVENTORY_SHA256 = "167b1d693c861b5555a1daf7cff6f96fda622432d7c233dfc91aef849f813dfe"
+F64_QL_PREVIOUS_SOURCE_SHA256 = "5167eb6384f17d63de1127e30fce52cffe8eae0b51250edddc07916c47de7bdc"
+F64_QL_CURRENT_SOURCE_SHA256 = "ffbeb386163382ff4172f2325f3a6e4e8091a8e5f4e4dea55f6f03b36923a1d2"
+
+
+def _reviewed_f64_ql_source_refresh(previous: dict[str, Any], current: dict[str, Any]) -> bool:
+    return (
+        hashlib.sha256(_canonical_inventory_bytes(previous)).hexdigest() == F64_QL_PREVIOUS_INVENTORY_SHA256
+        and _fact_digest(_host_assembly_source_facts(previous)) == F64_QL_PREVIOUS_SOURCE_SHA256
+        and _fact_digest(_host_assembly_source_facts(current)) == F64_QL_CURRENT_SOURCE_SHA256
+    )
+
+
+# Exact source-only dependency change. This does not grant native execution evidence.
+def _reviewed_binary128_replay_source_refresh(previous: dict[str, Any], current: dict[str, Any]) -> bool:
+    return (
+        hashlib.sha256(_canonical_inventory_bytes(previous)).hexdigest()
+        == "92d022ef190e88fcbe865bca2878b967591d8fd31e4b54951dce4dd4d717b5d3"
+        and _fact_digest(_host_assembly_source_facts(previous))
+        == "ffbeb386163382ff4172f2325f3a6e4e8091a8e5f4e4dea55f6f03b36923a1d2"
+        and _fact_digest(_host_assembly_source_facts(current))
+        == "a582846f8e9bf6cb8d2d704be2810d18b5e04729d786c34d7d379ceb91fcb46a"
+    )
+
+
 def _refresh_base_compatible_discovery(
     inventory: dict[str, Any], discovered: dict[str, Any]
 ) -> dict[str, Any]:
@@ -5173,6 +5218,9 @@ def _refresh_base_compatible_discovery(
     cholesky_c_migration = _reviewed_cholesky_c_source_refresh(inventory, discovered)
     generalized_eigen_migration = _reviewed_generalized_eigen_source_refresh(inventory, discovered)
     complex_native_migration = _reviewed_complex_native_source_refresh(inventory, discovered)
+    standalone_reference_migration = _reviewed_standalone_reference_source_refresh(inventory, discovered)
+    f64_ql_migration = _reviewed_f64_ql_source_refresh(inventory, discovered)
+    binary128_migration = _reviewed_binary128_replay_source_refresh(inventory, discovered)
     recorded_roots = inventory.get("test_roots")
     current_roots = discovered["test_roots"]
     if (
@@ -5186,10 +5234,14 @@ def _refresh_base_compatible_discovery(
     for recorded, current in zip(recorded_roots, current_roots, strict=True):
         if recorded == current:
             continue
-        if host_assembly_migration or resource_port_migration or header_install_migration or interval_recurrence_migration or cholesky_c_migration or generalized_eigen_migration or complex_native_migration:
+        if host_assembly_migration or resource_port_migration or header_install_migration or interval_recurrence_migration or cholesky_c_migration or generalized_eigen_migration or complex_native_migration or standalone_reference_migration:
             continue  # The complete exact old/new source facts were checked above.
         if production_profile_migration and current.get("id", "").startswith("zig-root:"):
             continue  # Only the exact reviewed named-dependency graph hashes changed.
+        if f64_ql_migration and current.get("id", "").startswith("zig-root:"):
+            continue  # Only the exact reviewed QL source reachability changed.
+        if binary128_migration and current.get("id", "").startswith("zig-root:"):
+            continue  # Only the exact reviewed binary128 dependency changed.
         if tn_oracle_migration and recorded.get("id") == "zig-root:fortran-tests":
             continue  # Only this exact root gains the pure helper dependency.
         if periodic_laplacian_migration and recorded.get("id") in PERIODIC_LAPLACIAN_CHANGED_ROOT_IDS:
@@ -5388,10 +5440,11 @@ def _refresh_base_compatible_discovery(
 
     compatible = dict(discovered)
     compatible["test_roots"] = recorded_roots
-    if host_assembly_migration or resource_port_migration or header_install_migration or interval_recurrence_migration or cholesky_c_migration or generalized_eigen_migration or complex_native_migration:
+    if host_assembly_migration or resource_port_migration or header_install_migration or interval_recurrence_migration or cholesky_c_migration or generalized_eigen_migration or complex_native_migration or standalone_reference_migration:
         compatible["correctness_only_roots"] = inventory["correctness_only_roots"]
         compatible["zig_test_files"] = inventory["zig_test_files"]
-        expected_base = (COMPLEX_NATIVE_PREVIOUS_INVENTORY_SHA256 if complex_native_migration else
+        expected_base = (STANDALONE_REFERENCE_PREVIOUS_INVENTORY_SHA256 if standalone_reference_migration else
+                         COMPLEX_NATIVE_PREVIOUS_INVENTORY_SHA256 if complex_native_migration else
                          GENERALIZED_EIGEN_PREVIOUS_INVENTORY_SHA256 if generalized_eigen_migration else
                          CHOLESKY_C_PREVIOUS_INVENTORY_SHA256 if cholesky_c_migration else
                          INTERVAL_RECURRENCE_PREVIOUS_INVENTORY_SHA256 if interval_recurrence_migration else
@@ -5416,7 +5469,7 @@ def _refresh_base_compatible_discovery(
         # and the original whole-file CURRENT/NEXT/publication gates remain.
         compatible["correctness_only_roots"] = inventory["correctness_only_roots"]
         compatible["zig_test_files"] = inventory["zig_test_files"]
-    if production_profile_migration:
+    if production_profile_migration or f64_ql_migration or binary128_migration:
         compatible["correctness_only_roots"] = inventory["correctness_only_roots"]
     compatible["python_test_modules"] = recorded_modules
     compatible["expected_test_sets"] = derived_sets

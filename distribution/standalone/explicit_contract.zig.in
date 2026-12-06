@@ -1,0 +1,461 @@
+// Copyright (C) 2026 Zynum contributors
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+const std = @import("std");
+const surface = @import("zynum");
+const build_options = @import("zynum-build-options");
+
+test "public numerical domains share the explicit API and execution context" {
+    const explicit = surface.explicit;
+    const execution = surface.execution;
+    const dense = surface.dense;
+    const grid = surface.grid;
+    const eigen = dense.generalizedEigen;
+    const chebyshev = surface.spectral.chebyshev;
+
+    try std.testing.expect(execution.Context == explicit.Context);
+    try std.testing.expect(execution.CallReport == explicit.CallReport);
+    try std.testing.expect(execution.SerialResources == explicit.SerialResources);
+    try std.testing.expect(execution.ConcurrentResources == explicit.ConcurrentResources);
+    try std.testing.expect(dense.MatrixProductF64 == explicit.MatrixProductF64);
+    try std.testing.expect(dense.MatrixProductC128 == explicit.MatrixProductC128);
+    try std.testing.expect(dense.ConstColumnMajorMatrix(f64) == explicit.ConstColumnMajorMatrix(f64));
+    try std.testing.expect(dense.ColumnMajorMatrix(f64) == explicit.ColumnMajorMatrix(f64));
+    inline for (.{
+        "matrixMultiplyF64NN",  "matrixMultiplyF64TN",  "matrixMultiplyF64NT",
+        "matrixMultiplyC128TN", "matrixMultiplyC128NC",
+    }) |name| {
+        try std.testing.expect(&@field(dense, name) == &@field(explicit, name));
+    }
+    try std.testing.expect(eigen == explicit.eigen);
+    try std.testing.expect(grid.PeriodicLaplacianF64 == explicit.PeriodicLaplacianF64);
+    try std.testing.expect(&grid.periodicLaplacianF64 == &explicit.periodicLaplacianF64);
+    try std.testing.expect(grid.PeriodicPoissonF64 == explicit.PeriodicSolveF64);
+    try std.testing.expect(grid.PeriodicPoissonRequirementsF64 == explicit.PeriodicSolveRequirementsF64);
+    try std.testing.expect(grid.PeriodicPoissonReportF64 == explicit.PeriodicSolveReportF64);
+    try std.testing.expect(&grid.periodicPoissonF64 == &explicit.periodicSolveF64);
+    try std.testing.expect(&grid.periodicPoissonRequirementsF64 == &explicit.periodicSolveRequirementsF64);
+    try std.testing.expect(chebyshev == explicit.spectral);
+    inline for (.{ "blas", "lapack", "sparse", "types", "runtime", "api" }) |name| {
+        try std.testing.expectEqual(build_options.reference_compat, @hasDecl(surface, name));
+    }
+
+    var resources = execution.SerialResources.init(std.testing.allocator, 4096);
+    var context = resources.initContext();
+    var report: execution.CallReport = .{};
+    defer {
+        _ = context.requestClose();
+        if (context.tryProgressClose(&report) != .closed) @panic("live execution resource");
+    }
+
+    const a = try dense.constMatrix(f64, &.{ 2, 3 }, .{ .row_count = 1, .column_count = 2 });
+    const b = try dense.constMatrix(f64, &.{ 4, 5 }, .{ .row_count = 2, .column_count = 1 });
+    var values: [1]f64 = .{0};
+    const c = try dense.matrix(f64, &values, .{ .row_count = 1, .column_count = 1 });
+    try dense.matrixMultiplyF64NN(&context, .{ .left_matrix = a, .right_matrix = b, .result_matrix = c }, &report);
+    try std.testing.expectEqualSlices(f64, &.{23}, &values);
+
+    var laplacian: [2]f64 = undefined;
+    try grid.periodicLaplacianF64(&context, .{ .shape = .{ 2, 1, 1 }, .input = &.{ 2, 5 }, .output = &laplacian, .inv_h2 = .{ 1, 1, 1 } }, &report);
+    try std.testing.expectEqualSlices(f64, &.{ 6, -6 }, &laplacian);
+
+    const poisson: grid.PeriodicPoissonF64 = .{
+        .shape = .{ 2, 1, 1 },
+        .inv_h2 = .{ 1, 1, 1 },
+        .max_iterations = 4,
+        .absolute_tolerance_l2 = 1e-12,
+        .relative_tolerance = 1e-12,
+    };
+    const grid_sizes = try grid.periodicPoissonRequirementsF64(poisson);
+    const grid_workspace = try std.testing.allocator.alloc(f64, grid_sizes.workspace_elements);
+    defer std.testing.allocator.free(grid_workspace);
+    var solution: [2]f64 = undefined;
+    var grid_report: grid.PeriodicPoissonReportF64 = .{};
+    try grid.periodicPoissonF64(&context, poisson, &.{ -laplacian[0], -laplacian[1] }, &solution, grid_workspace, &grid_report);
+    try std.testing.expectEqual(.published, grid_report.phase);
+    try std.testing.expectEqual(.converged, grid_report.stop_reason);
+    try std.testing.expectApproxEqAbs(@as(f64, -1.5), solution[0], 1e-12);
+    try std.testing.expectApproxEqAbs(@as(f64, 1.5), solution[1], 1e-12);
+
+    try std.testing.expectEqual(@as(usize, 0), (try eigen.symmetricF64Workspace(0)).bytes);
+    var eigenvalues: [2]f64 = undefined;
+    var eigenvectors: [4]f64 = undefined;
+    const eigensolve = try eigen.symmetricF64Ql(&context, .{
+        .matrix = .{ .values = &.{ 2, 0, 0, 6 }, .row_count = 2, .column_count = 2, .leading_dimension = 2 },
+        .metric = .{ .values = &.{ 1, 0, 0, 2 }, .row_count = 2, .column_count = 2, .leading_dimension = 2 },
+        .eigenvalues = &eigenvalues,
+        .eigenvectors = .{ .values = &eigenvectors, .row_count = 2, .column_count = 2, .leading_dimension = 2 },
+    }, &report);
+    try std.testing.expectEqual(.converged, eigensolve.status);
+    try std.testing.expectApproxEqAbs(@as(f64, 2), eigenvalues[0], 1e-12);
+    try std.testing.expectApproxEqAbs(@as(f64, 3), eigenvalues[1], 1e-12);
+
+    const series_length = try chebyshev.workspaceElements(.series, 2, 1, 2);
+    const moments_length = try chebyshev.workspaceElements(.moments, 2, 1, 2);
+    try std.testing.expectEqual(@as(usize, 8), series_length);
+    const work = try std.testing.allocator.alloc(f64, @max(series_length, moments_length));
+    defer std.testing.allocator.free(work);
+    const input: dense.ConstColumnMajorMatrix(f64) = .{ .values = &.{ 3, 4 }, .row_count = 2, .column_count = 1, .leading_dimension = 2 };
+    var result: [2]f64 = undefined;
+    const output: dense.ColumnMajorMatrix(f64) = .{ .values = &result, .row_count = 2, .column_count = 1, .leading_dimension = 2 };
+    var spectral_report: chebyshev.Report = .{};
+    try chebyshev.series(&context, .{
+        .input = input,
+        .output = output,
+        .workspace = work,
+        .coefficients = &.{ 1, 2 },
+        .lower = 0,
+        .upper = 2,
+        .operator = .{ .apply = applyDiagonalF64 },
+    }, &spectral_report);
+    try std.testing.expectEqualSlices(f64, &.{ -3, 12 }, &result);
+    try std.testing.expect(spectral_report.output_complete);
+    try chebyshev.moments(&context, .{
+        .input = input,
+        .output = output,
+        .workspace = work,
+        .orders = 2,
+        .lower = 0,
+        .upper = 2,
+        .operator = .{ .apply = applyDiagonalF64 },
+    }, &spectral_report);
+    try std.testing.expectEqualSlices(f64, &.{ 25, 7 }, &result);
+    try std.testing.expect(spectral_report.output_complete);
+}
+
+test "explicit periodic solve, generalized eigensolve, and Chebyshev recurrence" {
+    var resources = surface.explicit.SerialResources.init(std.testing.allocator, 4096);
+    var context = resources.initContext();
+    var report: surface.explicit.CallReport = .{};
+    defer {
+        _ = context.requestClose();
+        if (context.tryProgressClose(&report) != .closed) @panic("live execution resource");
+    }
+    try expectExplicitSolvers(&context, &report);
+    try expectIndefiniteMetricRejection(&context, &report);
+}
+
+test "explicit concurrent stencil and rejected batch admission" {
+    if (@import("builtin").single_threaded) return error.SkipZigTest;
+    const execution = surface.execution;
+    const grid = surface.grid;
+    const allocator = std.testing.allocator;
+    const padding: f64 = -71;
+    // Two planes of four cells with a singleton second axis and reserved tail.
+    const input = [_]f64{ 1, 4, 2, 8, -1, 0, 3, 5, -83 };
+    const expected = [_]f64{ -3, -18.5, 8, -18.5, 11.5, 17, -4.5, 8, padding, padding };
+    const initial: [expected.len]f64 = @splat(padding);
+
+    for ([_]usize{ 2, 1 }) |worker_limit| {
+        var threads = std.Io.Threaded.init(allocator, .{ .concurrent_limit = std.Io.Limit.limited(worker_limit) });
+        defer threads.deinit();
+        try std.testing.expectError(error.InvalidParallelLimit, execution.ConcurrentResources.init(threads.io(), allocator, 4096, 0));
+        var resources = try execution.ConcurrentResources.init(threads.io(), allocator, 4096, 3);
+        var context = resources.initContext();
+        var report: execution.CallReport = .{};
+        defer {
+            _ = context.requestClose();
+            if (context.tryProgressClose(&report) != .closed) @panic("live execution resource");
+        }
+
+        var output = initial;
+        const args: grid.PeriodicLaplacianF64 = .{
+            .shape = .{ 2, 1, 4 },
+            .input = &input,
+            .output = &output,
+            .inv_h2 = .{ 2, 3, 0.5 },
+        };
+        if (worker_limit == 1) {
+            // The first helper holds the only worker slot until the second
+            // submission resolves. No task may run before batch admission.
+            try std.testing.expectError(error.ProviderRejected, grid.periodicLaplacianF64(&context, args, &report));
+            try std.testing.expectEqual(.rejected, report.provider.state);
+            try std.testing.expectEqual(.unchanged, report.output);
+            try std.testing.expectEqual(@as(u64, 0), report.provider.callbacks_started);
+            try std.testing.expectEqual(@as(u64, 0), report.provider.callbacks_completed);
+            try std.testing.expectEqualSlices(f64, &initial, &output);
+        } else {
+            try grid.periodicLaplacianF64(&context, args, &report);
+            try std.testing.expectEqual(.quiescent, report.provider.state);
+            try std.testing.expectEqual(.complete, report.output);
+            try std.testing.expectEqual(@as(u64, 3), report.provider.callbacks_started);
+            try std.testing.expectEqual(@as(u64, 3), report.provider.callbacks_completed);
+            try std.testing.expectEqualSlices(f64, &expected, &output);
+        }
+        const snapshot = context.snapshot();
+        try std.testing.expectEqual(.open, snapshot.phase);
+        try std.testing.expectEqual(@as(usize, 0), snapshot.active_operations);
+        try std.testing.expectEqual(@as(usize, 0), snapshot.resource_pins);
+        if (worker_limit == 1) {
+            // Retry through the same context without requiring Io to have
+            // returned the joined helper's worker slot yet.
+            var retry = args;
+            retry.shape = .{ 1, 1, 1 };
+            try grid.periodicLaplacianF64(&context, retry, &report);
+            try std.testing.expectEqual(.quiescent, report.provider.state);
+            try std.testing.expectEqual(.complete, report.output);
+            try std.testing.expectEqual(@as(u64, 1), report.provider.callbacks_started);
+            try std.testing.expectEqual(@as(u64, 1), report.provider.callbacks_completed);
+            try std.testing.expectEqual(@as(f64, 0), output[0]);
+            try std.testing.expectEqualSlices(f64, initial[1..], output[1..]);
+        }
+    }
+}
+
+test "explicit F64 products with padded NN, TN and NT views" {
+    const explicit = surface.explicit;
+    const m = 3;
+    const n = 7;
+    const k = 9;
+    const padding: f64 = -101;
+    const lda = m + 2;
+    const ldb = k + 2;
+    const ldat = k + 2;
+    const ldbt = n + 2;
+    const ldc = m + 2;
+
+    var a_values: [lda * k]f64 = @splat(padding);
+    var b_values: [ldb * n]f64 = @splat(padding);
+    var at_values: [ldat * m]f64 = @splat(padding);
+    var bt_values: [ldbt * k]f64 = @splat(padding);
+    for (0..k) |p| {
+        for (0..m) |i| {
+            const value = @as(f64, @floatFromInt(i + 2 * p)) - 4;
+            a_values[i + p * lda] = value;
+            at_values[p + i * ldat] = value;
+        }
+        for (0..n) |j| {
+            const value = @as(f64, @floatFromInt(p + 3 * j)) - 9;
+            b_values[p + j * ldb] = value;
+            bt_values[j + p * ldbt] = value;
+        }
+    }
+    const a = try surface.constMatrix(f64, &a_values, .{ .row_count = m, .column_count = k, .leading_dimension = lda });
+    const b = try surface.constMatrix(f64, &b_values, .{ .row_count = k, .column_count = n, .leading_dimension = ldb });
+    const at = try surface.constMatrix(f64, &at_values, .{ .row_count = k, .column_count = m, .leading_dimension = ldat });
+    const bt = try surface.constMatrix(f64, &bt_values, .{ .row_count = n, .column_count = k, .leading_dimension = ldbt });
+    var c_values: [ldc * n]f64 = undefined;
+    const c = try surface.matrix(f64, &c_values, .{ .row_count = m, .column_count = n, .leading_dimension = ldc });
+
+    var resources = explicit.SerialResources.init(std.testing.allocator, 4096);
+    var context = resources.initContext();
+    var report: explicit.CallReport = .{};
+    defer {
+        _ = context.requestClose();
+        if (context.tryProgressClose(&report) != .closed) @panic("live execution resource");
+    }
+    inline for (.{
+        .{ a, b, explicit.matrixMultiplyF64NN },
+        .{ at.transposed(), b, explicit.matrixMultiplyF64TN },
+        .{ a, bt.transposed(), explicit.matrixMultiplyF64NT },
+    }) |product| {
+        for (0..n) |j| {
+            @memset(c_values[j * ldc ..][0..m], 3);
+            @memset(c_values[j * ldc + m ..][0 .. ldc - m], padding);
+        }
+        try product[2](&context, .{
+            .left_matrix = product[0],
+            .right_matrix = product[1],
+            .result_matrix = c,
+            .product_scale = 0.75,
+            .result_scale = -0.25,
+        }, &report);
+        for (0..n) |j| {
+            for (0..m) |i| {
+                var dot: f64 = 0;
+                for (0..k) |p| dot += a_values[i + p * lda] * b_values[p + j * ldb];
+                try std.testing.expectEqual(0.75 * dot - 0.75, c_values[i + j * ldc]);
+            }
+            for (m..ldc) |i| try std.testing.expectEqual(padding, c_values[i + j * ldc]);
+        }
+    }
+}
+
+test "explicit C128 adjoint product with padded views and zero beta" {
+    const explicit = surface.explicit;
+    const C128 = surface.ComplexF64;
+    const m = 5;
+    const n = 7;
+    const k = 4097;
+    const lda = m + 2;
+    const ldb = n + 2;
+    const ldc = m + 2;
+    const padding: C128 = .{ .re = -103, .im = 107 };
+    const nan = std.math.nan(f64);
+    const poison: C128 = .{ .re = nan, .im = nan };
+
+    const allocator = std.testing.allocator;
+    const a_values = try allocator.alloc(C128, lda * k);
+    defer allocator.free(a_values);
+    const b_values = try allocator.alloc(C128, ldb * k);
+    defer allocator.free(b_values);
+    @memset(a_values, padding);
+    @memset(b_values, padding);
+    for (0..k) |p| {
+        for (0..m) |i| {
+            a_values[i + p * lda] = .{
+                .re = @as(f64, @floatFromInt((i + 2 * p) % 7)) - 3,
+                .im = @as(f64, @floatFromInt((i + p) % 5)) - 2,
+            };
+        }
+        for (0..n) |j| {
+            b_values[j + p * ldb] = .{
+                .re = @as(f64, @floatFromInt((2 * j + p) % 11)) - 5,
+                .im = @as(f64, @floatFromInt((j + 3 * p) % 7)) - 3,
+            };
+        }
+    }
+    const a = try surface.constMatrix(C128, a_values, .{ .row_count = m, .column_count = k, .leading_dimension = lda });
+    const b = try surface.constMatrix(C128, b_values, .{ .row_count = n, .column_count = k, .leading_dimension = ldb });
+    var c_values: [ldc * n]C128 = @splat(padding);
+    const c = try surface.matrix(C128, &c_values, .{ .row_count = m, .column_count = n, .leading_dimension = ldc });
+
+    var resources = explicit.SerialResources.init(std.testing.allocator, 4096);
+    var context = resources.initContext();
+    var report: explicit.CallReport = .{};
+    defer {
+        _ = context.requestClose();
+        if (context.tryProgressClose(&report) != .closed) @panic("live execution resource");
+    }
+
+    for (0..n) |j| @memset(c_values[j * ldc ..][0..m], poison);
+    try surface.dense.matrixMultiplyC128NC(&context, .{
+        .left_matrix = a,
+        .right_matrix = b.adjoint(),
+        .result_matrix = c,
+        .product_scale = .{ .re = 0.75, .im = -0.25 },
+        .result_scale = .{ .re = -0.0, .im = 0.0 },
+    }, &report);
+    for (0..n) |j| {
+        for (0..m) |i| {
+            var real: f64 = 0;
+            var imag: f64 = 0;
+            for (0..k) |p| {
+                const left = a_values[i + p * lda];
+                const right = b_values[j + p * ldb];
+                real += left.re * right.re + left.im * right.im;
+                imag += left.im * right.re - left.re * right.im;
+            }
+            const value = c_values[i + j * ldc];
+            try std.testing.expectEqual(0.75 * real + 0.25 * imag, value.re);
+            try std.testing.expectEqual(0.75 * imag - 0.25 * real, value.im);
+        }
+        for (m..ldc) |i| try std.testing.expectEqual(padding, c_values[i + j * ldc]);
+    }
+}
+
+fn readTnTestMxcsr() u32 {
+    var control: u32 = undefined;
+    asm volatile ("stmxcsr %[control]"
+        : [control] "=m" (control),
+        :
+        : .{ .memory = true });
+    return control;
+}
+
+fn writeTnTestMxcsr(control: u32) void {
+    if (@import("builtin").zig_backend == .stage2_x86_64) {
+        asm volatile ("ldmxcsr %[control]"
+            :
+            : [control] "m" (control),
+            : .{ .memory = true });
+    } else {
+        asm volatile ("ldmxcsr (%[control])"
+            :
+            : [control] "r" (&control),
+            : .{ .memory = true });
+    }
+}
+
+test "explicit C128 transpose product preserves finite extremes and padding" {
+    const explicit = surface.explicit;
+    const C128 = surface.ComplexF64;
+    const m = 3;
+    const n = 3;
+    const k = 33;
+    const lda = k + 2;
+    const ldb = k + 3;
+    const ldc = m + 2;
+    const zero: C128 = .{ .re = 0, .im = 0 };
+    const padding: C128 = .{ .re = 19, .im = -37 };
+    const poison: C128 = .{ .re = std.math.nan(f64), .im = std.math.nan(f64) };
+
+    var av: [lda * m]C128 = @splat(padding);
+    var bv: [ldb * n]C128 = @splat(padding);
+    var cv: [ldc * n]C128 = @splat(padding);
+    for (0..m) |i| {
+        @memset(av[i * lda ..][0..k], zero);
+        av[i * lda] = .{ .re = 1, .im = 2 };
+    }
+    for (0..n) |j| {
+        @memset(bv[j * ldb ..][0..k], zero);
+        bv[j * ldb] = .{ .re = 0x1.cp1022, .im = -0x1p1022 };
+        @memset(cv[j * ldc ..][0..m], poison);
+    }
+    const a = try surface.constMatrix(C128, &av, .{ .row_count = k, .column_count = m, .leading_dimension = lda });
+    const b = try surface.constMatrix(C128, &bv, .{ .row_count = k, .column_count = n, .leading_dimension = ldb });
+    const c = try surface.matrix(C128, &cv, .{ .row_count = m, .column_count = n, .leading_dimension = ldc });
+    var resources = explicit.SerialResources.init(std.testing.allocator, 4096);
+    var context = resources.initContext();
+    var report: explicit.CallReport = .{};
+    defer {
+        _ = context.requestClose();
+        if (context.tryProgressClose(&report) != .closed) @panic("live execution resource");
+    }
+
+    const is_x86_64 = @import("builtin").target.cpu.arch == .x86_64;
+    const original = if (comptime is_x86_64) readTnTestMxcsr() else 0;
+    defer if (comptime is_x86_64) writeTnTestMxcsr(original);
+    if (comptime is_x86_64) writeTnTestMxcsr(original & ~@as(u32, 0x3f));
+    try surface.dense.matrixMultiplyC128TN(&context, .{
+        .left_matrix = a.transposed(),
+        .right_matrix = b,
+        .result_matrix = c,
+        .product_scale = .{ .re = 1, .im = 0 },
+        .result_scale = .{ .re = -0.0, .im = 0 },
+    }, &report);
+    if (comptime is_x86_64) try std.testing.expectEqual(original & ~@as(u32, 0x3f), readTnTestMxcsr());
+    for (0..n) |j| {
+        for (0..m) |i| {
+            try std.testing.expectEqual(@as(f64, 0x1.ep1023), cv[j * ldc + i].re);
+            try std.testing.expectEqual(@as(f64, 0x1.4p1023), cv[j * ldc + i].im);
+        }
+        for (m..ldc) |i| try std.testing.expectEqual(padding, cv[j * ldc + i]);
+    }
+}
+
+fn expectIndefiniteMetricRejection(context: *surface.explicit.Context, report: *surface.explicit.CallReport) !void {
+    const builtin = @import("builtin");
+    if (comptime builtin.target.cpu.arch != .x86_64 or builtin.zig_backend != .stage2_llvm or
+        (builtin.target.os.tag != .linux and
+            !(builtin.target.os.tag == .windows and builtin.target.abi == .gnu))) return;
+
+    const C128 = surface.ComplexF64;
+    const zero: C128 = .{ .re = 0, .im = 0 };
+    const a = [9]C128{
+        .{ .re = 1, .im = 0 }, zero,                  zero,
+        zero,                  .{ .re = 2, .im = 0 }, zero,
+        zero,                  zero,                  .{ .re = 3, .im = 0 },
+    };
+    // Its determinant is -2^-118. Rounding the Cholesky square one bit low
+    // can leave a positive third pivot.
+    const entries = [9]f64{ 1, 0x1p-58, 0x1p-57, 0x1p-58, 0.25, 0.25, 0x1p-57, 0.25, 0.25 };
+    var metric: [9]C128 = undefined;
+    for (&metric, entries) |*z, value| z.* = .{ .re = value, .im = 0 };
+
+    var eigenvalues: [4]f64 = @splat(-19);
+    const canary: C128 = .{ .re = -71.25, .im = 103.5 };
+    var eigenvectors: [12]C128 = @splat(canary);
+    const result = try surface.dense.generalizedEigen.hermitianC128Ql(context, .{
+        .matrix = .{ .values = &a, .row_count = 3, .column_count = 3, .leading_dimension = 3 },
+        .metric = .{ .values = &metric, .row_count = 3, .column_count = 3, .leading_dimension = 3 },
+        .eigenvalues = &eigenvalues,
+        .eigenvectors = .{ .values = &eigenvectors, .row_count = 3, .column_count = 3, .leading_dimension = 4 },
+    }, report);
+    try std.testing.expectEqual(.not_positive_definite, result.status);
+    try std.testing.expectEqual(@as(usize, 3), result.failing_pivot);
+    try std.testing.expectEqual(@as(usize, 0), result.iterations);
+    try std.testing.expectEqual(.unchanged, report.output);
+    for (eigenvalues) |x| try std.testing.expectEqual(@as(f64, -19), x);
+    for (eigenvectors) |x| try std.testing.expectEqual(canary, x);
+}

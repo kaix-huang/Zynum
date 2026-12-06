@@ -1,0 +1,11 @@
+// Copyright (C) 2026 Zynum contributors
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+.{
+    .name = .zynum_cpu,
+    .version = "0.0.1-beta",
+    .fingerprint = 0x07f059a09eb5beec,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{ .zynum = .{ .path = "../../../.." } },
+    .paths = .{ "build.zig", "build.zig.zon", "exports.map", "export_names.py", "consumer.c", "package_linux.py", "package_windows.py" },
+}

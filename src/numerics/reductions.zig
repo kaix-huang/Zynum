@@ -5,6 +5,7 @@
 const std = @import("std");
 const scalar = @import("../blas/core/shared/scalar.zig");
 const execution = @import("zynum-execution");
+const arithmetic = @import("recurrence_arithmetic.zig");
 /// Shared borrowed scalar reductions for native operator algorithms.
 pub fn Reduction(comptime T: type) type {
     return struct {
@@ -45,6 +46,8 @@ pub fn localInner(comptime T: type, x: []const T, y: []const T) !T {
         if (comptime scalar.isComplex(T)) {
             re += @as(W, a.re) * b.re + @as(W, a.im) * b.im;
             im += @as(W, a.re) * b.im - @as(W, a.im) * b.re;
+        } else if (comptime T == f64) {
+            re += arithmetic.multiplyF64Wide(a, b);
         } else re += @as(W, a) * b;
     }
     const result: T = if (comptime scalar.isComplex(T)) .{ .re = @floatCast(re), .im = @floatCast(im) } else @floatCast(re);
@@ -56,7 +59,11 @@ pub fn localNorm(comptime T: type, x: []const T) !scalar.Real(T) {
     const W = wide(T);
     var sum: W = 0;
     for (x) |a| {
-        if (comptime scalar.isComplex(T)) sum += @as(W, a.re) * a.re + @as(W, a.im) * a.im else sum += @as(W, a) * a;
+        if (comptime scalar.isComplex(T)) {
+            sum += @as(W, a.re) * a.re + @as(W, a.im) * a.im;
+        } else if (comptime T == f64) {
+            sum += arithmetic.multiplyF64Wide(a, a);
+        } else sum += @as(W, a) * a;
     }
     const result: scalar.Real(T) = @floatCast(@sqrt(sum));
     if (!std.math.isFinite(result)) return error.NonFiniteReduction;

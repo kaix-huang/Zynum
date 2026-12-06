@@ -7,28 +7,31 @@ not internal source layout or dispatch thresholds.
 
 ## Native RuntimeProvider SDK (in development)
 
-The new explicit execution profiles and native C interface are described in
-[Native RuntimeProvider SDK](native_runtime_provider.md). Root `zig build`
-requires an explicit absolute Heteris header-only SDK path. Pass the same path
-as `-Dheteris-include` and `ZYNUM_HETERIS_INCLUDE` when commands or nested
-build probes are involved; conflicting paths fail. The quick-build example
-below passes this input explicitly. Other historical command snippets require
-this SDK environment before use and are not current qualification evidence.
+The default reference profile builds without an external SDK. To build the
+development-only native integration, select `-Dexecution-profile=integrated_native`
+and provide a header-only Heteris SDK through `-Dheteris-include` or
+`ZYNUM_HETERIS_INCLUDE`. Supply an explicit absolute include path. If both
+inputs are present, they must resolve to the same path. A split resource and
+Data contract also needs the Data headers through `-Dheteris-data-include` or
+`ZYNUM_HETERIS_DATA_INCLUDE`. Use the same header paths in nested builds.
+See the [Native RuntimeProvider SDK guide](native_runtime_provider.md) for
+integration-specific commands.
 
 ## Local Setup
 
-Use Zig 0.17.0 or newer in the 0.17 series and Python 3.10 or newer. Repository
-validation rejects inherited environment variables whose names start with
-`GIT_`. The complete validation sequence is maintained in the
-[Contributor Guide](contributors/README.md#required-checks).
+Use Zig 0.17.1 for the standalone package and current local verification.
+Repository tooling requires Python 3.10 or newer. Repository validation
+rejects inherited environment variables whose names start with `GIT_`.
+The [Contributor Guide](contributors/README.md#required-checks) maintains the
+development validation sequence. See the [standalone guide](standalone.md)
+for staging and installing the portable package.
 
 For a quick local build and dynamic-dispatch correctness check:
 
 ```sh
-SDK=/absolute/path/to/heteris/abi/include
-OUT=/absolute/path/to/external-smoke
+OUT=$(mktemp -d)
 env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" \
-  ZYNUM_HETERIS_INCLUDE="$SDK" ZYNUM_SMOKE_OUT="$OUT" \
+  ZYNUM_SMOKE_OUT="$OUT" \
   ZIG_LOCAL_CACHE_DIR="$OUT/child-cache" ZIG_GLOBAL_CACHE_DIR="$OUT/global-cache" \
   sh <<'ZYNUM_SMOKE'
 set -eu
@@ -73,9 +76,11 @@ feature tier.
 
 ### Zig 0.17 Migration
 
-CI and release workflows pin Zig 0.17.0. Package manifests require at least
-0.17.0; repository tooling supports the 0.17 series. Build scripts and fresh
-benchmark metadata use the new optimization-mode names:
+The existing development CI and release workflows still pin Zig 0.17.0,
+which is the minimum in the development manifest. The standalone package
+manifest and its workflow use Zig 0.17.1. Record the compiler used for each
+result. Development build scripts and benchmark metadata use the following
+optimization-mode names.
 
 | Previous name | Zig 0.17 name | Build option |
 | --- | --- | --- |
