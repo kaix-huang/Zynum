@@ -54,8 +54,11 @@ const dep = b.dependency("zynum", .{
 exe.root_module.addImport("zynum", dep.module("zynum"));
 ```
 
-Omit `.compatibility = false` to keep the default facades. For C11 or
-C++20, follow the [CPU SDK installation](#cpu-c-interface).
+The default profile also exports the dependency modules `zynum-blas`,
+`zynum-lapack`, and `zynum-sparse`. With `.compatibility = false`, use
+`zynum` for the entire domain API, including execution resources. For C11
+or C++20, follow the [CPU SDK installation](#cpu-c-interface), whose build
+selects the ABI module.
 
 To install the optional CBLAS and Fortran compatibility libraries and
 headers, run the following command. On macOS, this step requires Python 3
@@ -539,39 +542,70 @@ cc -std=c11 -O2 -fno-fast-math -ffp-contract=off -frounding-math -DZYNUM_REFEREN
 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 "$build_root/cpu-reference-openblas"
 ```
 
-### Dense timing worker
+### CPU peer comparisons
 
-Build `measure.c` with `ZYNUM_REFERENCE_MEASURE` to run one backend and one
-fixture per process. On GNU/Linux, this example selects the installed CPU
-SDK and an explicit LP64 OpenBLAS installation. A sample count of zero
-runs the numerical gates without taking clock readings.
-Use these numerical results to verify accuracy for the named fixtures.
-Positive sample counts collect local timing data for the selected machine
-and library builds.
+The optional [peer consumer project](interfaces/production/public/cpu/peer-consumer/CMakeLists.txt)
+builds against the installed shared CPU SDK on GNU/Linux. Select `dense`,
+`poisson`, `spectral`, or a semicolon-separated set in
+`ZYNUM_PEER_GROUPS`. Dense requires an LP64 OpenBLAS shared library with
+CBLAS and LAPACKE entry points, spectral uses its CBLAS entry points, and
+Poisson uses double-precision FFTW. The ordinary Zig and CPU SDK build
+commands require neither peer.
+
+| Workload | Case count | Peer and comparison |
+| --- | --- | --- |
+| GEMM | 12 | OpenBLAS CBLAS. Fixed batches use unit alpha, zero beta, and equal call counts. |
+| Generalized eigensolves | 12 | OpenBLAS LAPACKE work drivers. One solve uses preallocated workspace. Input copies and numerical scoring occur outside the timed call. |
+| Periodic Poisson | 7 | FFTW solves the same discrete operator. The independent checks cover residual, solution error and zero mean. Plans and workspace are reused, and the FFTW timed call includes the RHS copy. Two cases compare zero start and prior-solution reuse against the same direct FFTW solve for a related RHS. |
+| Chebyshev series and moments | 14 | An independent recurrence uses OpenBLAS vector operations. Both calls use the same input panel, coefficients and operator. The cases include a symmetric interval with a non-dyadic reciprocal half-width. Timing includes the callback and recurrence. |
+
+Set `OPENBLAS_PREFIX` and `FFTW_PREFIX` to the peer installations. Set
+`OPENBLAS_LIBRARY` and `FFTW_LIBRARY` to the shared library files chosen
+by CMake. From the extracted source root, configure the optional project
+with the moved SDK prefix.
 
 ```sh
-cc -std=c11 -O2 -fno-fast-math -ffp-contract=off \
-  -DZYNUM_REFERENCE_MEASURE -DZYNUM_REFERENCE_OPENBLAS \
-  -I"$prefix/include" -isystem "$OPENBLAS_PREFIX/include" \
-  "$reference/measure.c" "$reference/dense.c" "$reference/eigen.c" \
-  "$prefix/lib/libzynum_cpu.so" "$OPENBLAS_PREFIX/lib/libopenblas.so" \
-  "-Wl,-rpath,$prefix/lib:$OPENBLAS_PREFIX/lib" -lm -ldl -pthread -o "$build_root/cpu-measure"
-"$build_root/cpu-measure" gemm zynum 0 0
-"$build_root/cpu-measure" eigen openblas 0 0
+peer_source=interfaces/production/public/cpu/peer-consumer
+peer_build="$build_root/peer-consumer"
+cc_path=$(command -v cc)
+cmake -S "$peer_source" -B "$peer_build" -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER="$cc_path" -DCMAKE_PREFIX_PATH="$prefix" \
+  '-DZYNUM_PEER_GROUPS=dense;poisson;spectral' \
+  -DZYNUM_PEER_OPENBLAS_ROOT="$OPENBLAS_PREFIX" -DZYNUM_PEER_FFTW_ROOT="$FFTW_PREFIX"
+cmake --build "$peer_build"
 ```
 
-Each workload has case indices 0 through 11. The worker prints the selected
-case and, for a positive sample count up to 64, the elapsed nanoseconds,
-call count and caller workspace for each verified sample. GEMM measures
-warmed batches with `alpha = 1` and `beta = 0`. The case dimensions
-determine a fixed batch of roughly 1,048,576 scalar products, capped at
-65,536 calls. Both backends execute the same number of calls. Generalized eigensolves
-measure a single driver call with preallocated workspace and freshly
-prepared inputs. Fixture generation, workspace sizing and independent
-accuracy scoring are outside both timing intervals.
+Choose a logical CPU in the current Linux affinity mask. With Python 3.11
+or newer, run the three preflights below. The reports retain every worker
+result and record the shared libraries resolved by the loader. For a
+packaged SDK, the runner checks the library and source receipt checksums
+and matches the source receipt to the supplied manifest. An unpackaged
+installation's report records the library hash with unverified source binding.
 
-Use a quiet machine, pin each fresh process to the same CPU, and alternate
-the order of the two backends for paired measurements. Record the exact
-library and compiler identities, fixture source and raw samples. Builds
-with only Zynum may omit `ZYNUM_REFERENCE_OPENBLAS`, the OpenBLAS search
-paths and the OpenBLAS library.
+```sh
+cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
+compare() {
+  worker=$1
+  backend=$2
+  library=$3
+  shift 3
+  python3 -B "$peer_source/compare.py" --verify-only --cpu "$cpu" \
+    --worker "$peer_build/zynum-$worker-peer" --sdk-library "$prefix/lib/libzynum_cpu.so" \
+    --peer-backend "$backend" --peer-library "$library" --compiler "$cc_path" \
+    --source-manifest SOURCE-SHA256SUMS --build-input "$peer_build/CMakeCache.txt" \
+    --output "$build_root/$worker-preflight" "$@"
+}
+compare dense openblas "$OPENBLAS_LIBRARY" --group gemm:12 --group eigen:12
+compare poisson fftw "$FFTW_LIBRARY" --group poisson:7
+compare spectral openblas "$OPENBLAS_LIBRARY" --group spectral:14
+```
+
+The default runner and `--verify-only` pass a zero sample count to each
+worker. To collect timings, select `--measure` and provide
+`--quiet-check /path/to/quiet_check.py`. The checker must exit successfully
+and emit `{"quiet":true}` only when the machine has sufficient idle capacity.
+The runner invokes it before and after each pair. It pins fresh processes
+to the selected CPU, limits OpenBLAS to one thread, and alternates backend
+order. Keep the machine quiet throughout the measurement and retain the
+per-pair gate records. The output includes elapsed nanoseconds and calls
+per sample, caller workspace, medians, p95 and matched process-pair ratios.

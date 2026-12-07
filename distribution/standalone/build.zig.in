@@ -9,6 +9,7 @@ pub fn build(b: *std.Build) void {
     const optimize = b.option(std.lang.Optimize, "optimize", "Explicit optimization mode") orelse
         b.standardOptimizeOption(.{ .preferred_optimize_mode = .fast });
     const compatibility = b.option(bool, "compatibility", "Expose compatibility modules and BLAS installation") orelse true;
+    const cpu_abi = b.option(bool, "cpu-abi", "Expose the C ABI module to the CPU SDK build") orelse false;
     const requested_dispatch = b.option(DispatchMode, "dispatch", "CPU dispatch mode: auto, dynamic or specialized") orelse .auto;
     const dynamic = switch (requested_dispatch) {
         .auto => !b.user_input_options.contains("cpu"),
@@ -35,11 +36,11 @@ pub fn build(b: *std.Build) void {
     options.addOption(bool, "dynamic_dispatch", dynamic);
     options.addOption(usize, "thread_limit", b.option(usize, "thread-limit", "Compile-time worker ceiling") orelse 0);
     const options_module = options.createModule();
-    const resources = b.addModule("zynum-numerics-resources", .{
+    const resources = b.createModule(.{
         .root_source_file = b.path("src/numerics/resources.zig"),
         .target = target,
     });
-    const execution = b.addModule("zynum-execution", .{
+    const execution = b.createModule(.{
         .root_source_file = b.path("src/numerics/execution/root.zig"),
         .target = target,
         .optimize = optimize,
@@ -49,7 +50,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "zynum-numerics-resources", .module = resources },
         },
     });
-    const core = b.addModule("zynum-core", .{
+    const core = b.createModule(.{
         .root_source_file = b.path("src/zynum.zig"),
         .target = target,
         .optimize = optimize,
@@ -65,6 +66,18 @@ pub fn build(b: *std.Build) void {
         for ([_][]const u8{ "blas", "lapack", "sparse" }) |facade| {
             _ = addFacade(b, core, target, optimize, b.fmt("zynum-{s}", .{facade}), facade);
         }
+    }
+    if (cpu_abi) {
+        _ = b.addModule("zynum-cpu-abi", .{
+            .root_source_file = b.path("src/cpu.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "zynum-core", .module = core },
+                .{ .name = "zynum-execution", .module = execution },
+            },
+        });
     }
     addContractSteps(b, module, options_module, target, optimize);
 
@@ -83,6 +96,15 @@ pub fn build(b: *std.Build) void {
         b.getInstallStep().dependOn(&install.step);
         if (libraries) |step| step.dependOn(&install.step);
     }
+}
+
+/// Reuse the ABI module's dependencies for the static and shared library roots.
+pub fn cpuSdkImports(package: *std.Build.Dependency) [2]std.Build.Module.Import {
+    const abi = package.module("zynum-cpu-abi");
+    return .{
+        .{ .name = "zynum-core", .module = abi.import_table.get("zynum-core").? },
+        .{ .name = "zynum-execution", .module = abi.import_table.get("zynum-execution").? },
+    };
 }
 
 fn addFacade(b: *std.Build, core: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, name: []const u8, facade: []const u8) *std.Build.Module {

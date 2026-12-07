@@ -25,6 +25,12 @@ options or `-Dcompatibility=false` from the standalone source root for a
 domain-only build. The standalone profiles need no external SDK, Rust, MPI,
 or GPU toolchain.
 
+The default standalone dependency exports `zynum`, `zynum-blas`,
+`zynum-lapack`, and `zynum-sparse`. The explicit-only dependency exports
+`zynum`. Its `zynum.execution` namespace provides the resource types.
+The C SDK build selects a separate ABI module and reuses the same Core
+and execution module instances for the static and shared libraries.
+
 ### Context lifetime
 
 Use `zynum.execution` to create a synchronous CPU context
@@ -69,6 +75,11 @@ Size the caller workspace for a periodic solve with
 `grid.periodicPoissonRequirementsF64` and check `stop_reason` after
 `grid.periodicPoissonF64`. The solve applies the negative periodic Laplacian
 and publishes a zero-mean solution after convergence and residual verification.
+The stencil writes each negated result after the ordered axis sums,
+so every application needs only one pass over its destination.
+In-place zero-mean projections skip writing entries whose existing value
+is certified by the rounding bound. The other entries use the widened
+subtraction and range check.
 For related right-hand sides, pass the previous solution to
 `grid.periodicPoissonWithInitialF64` or
 `zynum_grid_periodic_poisson_with_initial_f64_v1` in C. The solver projects
@@ -380,8 +391,16 @@ padded real and complex products against exact dyadic arithmetic, dense
 definite pencils against known eigenpairs and phase-invariant eigenspaces,
 periodic stencils and Poisson solves against an independently wrapped
 operator, and Chebyshev series and moments against direct cosine evaluation.
-An explicit OpenBLAS build option checks the same dense fixtures for equal
-numerical acceptance without timing.
+The [optional Linux peer consumer](../distribution/standalone/README.md#cpu-peer-comparisons)
+builds three workers against the installed shared SDK. It checks the same
+dense fixtures with OpenBLAS, periodic Poisson solves with FFTW, and a
+Chebyshev recurrence composed from OpenBLAS vector operations. The spectral
+fixtures include the interval `[-1.5, 1.5]` for both series and raw moments.
+Its midpoint is zero, so normal operator outputs and states can skip the
+midpoint multiplication and subtraction. The scale retains binary128
+semantics. The runner can verify all fixtures and both loaded library
+identities in zero-sample mode. Opt-in timing uses the same numerical gates
+and a load check on both sides of each pair.
 
 The opt-in C worker selects one provider and a fixed case index per fresh
 process. GEMM batches reuse the prepared panels at unit alpha and zero

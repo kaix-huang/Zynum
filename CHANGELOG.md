@@ -21,6 +21,11 @@ LAPACK and Sparse foundations.
   for dense operations. See the [standalone validation record](docs/standalone.md#local-beta-milestone).
 - Relocatable `ZynumCPU` CMake targets for explicit static and shared
   linkage on Linux and Windows.
+- Optional Linux peer consumers and a common runner for equal-accuracy
+  dense, periodic Poisson and spectral comparisons against an installed
+  CPU SDK.
+- The spectral peer comparison includes a non-power-of-two symmetric interval
+  for both Chebyshev series and raw moments.
 - Periodic Poisson solves with a caller-supplied initial grid in Zig and C.
   A repeated solve can reuse the previous solution in the same buffer.
 
@@ -65,6 +70,8 @@ LAPACK and Sparse foundations.
   per-cell arithmetic order and periodic boundaries.
 - Use exact widened arithmetic for normal Chebyshev initial products and
   avoid redundant signed-zero updates without changing callback order.
+- Use exact widening for normal Chebyshev recurrence operands on intervals
+  centered at zero, avoiding the midpoint product and subtraction.
 - Bind the x86-64 GNU/Linux static CPU SDK's binary128 runtime locally.
   Both linkages now use the same arithmetic without exposing these helpers
   to the caller.

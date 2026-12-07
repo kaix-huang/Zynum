@@ -47,14 +47,24 @@ fn normalBinary64Center(center: f128) ?f64 {
     return value;
 }
 
-inline fn shiftedCell(comptime A: type, product: f64, current: f64, previous: f64, scale: f128, center: f128, normal_center: ?f64, negative_center: ?CoefficientFactor, permit: bool) !f64 {
-    const difference = exactDifference(product, current, negative_center) orelse fallback: {
-        const center_product = if (normal_center) |value|
-            A.multiplyF64Wide(value, current)
-        else
-            center * @as(f128, current);
-        break :fallback @as(f128, product) - center_product;
-    };
+fn isZeroCenter(center: f128) bool {
+    // Ignore the sign bit: either signed zero gives the same shortcut.
+    return @as(u128, @bitCast(center)) & std.math.maxInt(u127) == 0;
+}
+
+inline fn shiftedCell(comptime A: type, product: f64, current: f64, previous: f64, scale: f128, center: f128, zero_center: bool, normal_center: ?f64, negative_center: ?CoefficientFactor, permit: bool) !f64 {
+    // Multiplying a normal state by signed zero and subtracting the result
+    // from a normal product are exact in every rounding mode.
+    const difference = if (zero_center and isNormalF64(product) and isNormalF64(current))
+        @as(f128, product)
+    else
+        exactDifference(product, current, negative_center) orelse fallback: {
+            const center_product = if (normal_center) |value|
+                A.multiplyF64Wide(value, current)
+            else
+                center * @as(f128, current);
+            break :fallback @as(f128, product) - center_product;
+        };
     // The seeded predecessor is +0; later steps subtract the widened sample.
     const scaled = (if (permit) narrowFactorProduct(scale, difference) else null) orelse scale * difference;
     const updated = (if (permit) subtractNearby(scaled, previous) else null) orelse scaled - @as(f128, previous);
@@ -313,7 +323,8 @@ pub fn series(comptime A: type, callback: anytype, x: anytype, coeff: anytype, y
     // Widen before adding/subtracting: even extreme finite intervals are valid.
     const center = (@as(f128, lower) + upper) / 2;
     const half = (@as(f128, upper) - lower) / 2;
-    const normal_center = normalBinary64Center(center);
+    const zero_center = isZeroCenter(center);
+    const normal_center = if (zero_center) null else normalBinary64Center(center);
     const negative_center = if (normal_center) |value| CoefficientFactor.init(-value) else null;
     const active = rows != 0 and columns != 0;
     const initial_scale = if (active and count > 1) @as(f128, 1) / half else 0;
@@ -354,7 +365,7 @@ pub fn series(comptime A: type, callback: anytype, x: anytype, coeff: anytype, y
             const current_value = source.cell(i, j).*;
             const previous_value = if (order == 1) 0 else previous.cell(i, j).*;
             const state = nativeState(shift, product, current_value, previous_value) orelse
-                (shiftedCell(A, product, current_value, previous_value, scale, center, normal_center, negative_center, permit_wide_shift) catch return .numerical_failure);
+                (shiftedCell(A, product, current_value, previous_value, scale, center, zero_center, normal_center, negative_center, permit_wide_shift) catch return .numerical_failure);
             next.cell(i, j).* = state;
             const accum = sum.cell(i, j);
             const addend = accum.*;
@@ -384,7 +395,8 @@ pub fn rawMoments(comptime A: type, callback: anytype, x: anytype, moments: anyt
     progress.at(.initialize, 0);
     const center = (@as(f128, lower) + upper) / 2;
     const half = (@as(f128, upper) - lower) / 2;
-    const normal_center = normalBinary64Center(center);
+    const zero_center = isZeroCenter(center);
+    const normal_center = if (zero_center) null else normalBinary64Center(center);
     const negative_center = if (normal_center) |value| CoefficientFactor.init(-value) else null;
     const active = rows != 0 and columns != 0;
     const initial_scale = if (active and count > 1) @as(f128, 1) / half else 0;
@@ -414,7 +426,7 @@ pub fn rawMoments(comptime A: type, callback: anytype, x: anytype, moments: anyt
             const current_value = source.cell(i, j).*;
             const previous_value = if (order == 1) 0 else previous.cell(i, j).*;
             next.cell(i, j).* = nativeState(shift, product, current_value, previous_value) orelse
-                (shiftedCell(A, product, current_value, previous_value, scale, center, normal_center, negative_center, permit_wide_shift) catch return .numerical_failure);
+                (shiftedCell(A, product, current_value, previous_value, scale, center, zero_center, normal_center, negative_center, permit_wide_shift) catch return .numerical_failure);
         };
         progress.at(.moment, order);
         if (!momentOrder(A, x, next, stage, rows, columns, order)) return .numerical_failure;

@@ -7,7 +7,7 @@ typed compatibility facades and the CBLAS and Fortran installation step.
 
 | Interface | Entry point |
 | --- | --- |
-| Typed Zig BLAS, LAPACK and sparse operations | Default-profile `@import("zynum")` or a named package module |
+| Typed Zig BLAS, LAPACK and sparse operations | Default-profile `zynum`, `zynum-blas`, `zynum-lapack`, and `zynum-sparse` modules |
 | Matrix products and generalized eigensolves | `zynum.dense` |
 | Periodic Laplacian and Poisson solve | `zynum.grid` |
 | Chebyshev series and moments | `zynum.spectral.chebyshev` |
@@ -17,6 +17,7 @@ typed compatibility facades and the CBLAS and Fortran installation step.
 | Discover and link the installed CPU SDK in CMake | [CMake consumers](../README.md#cmake-consumers) |
 | Numerical contract tests for the public Zig interface | `zig build test` |
 | Installed CPU SDK numerical checks | [C11 reference suite](../README.md#cpu-reference-workloads) |
+| Optional equal-accuracy CPU comparisons | [CPU peer comparisons](../README.md#cpu-peer-comparisons) |
 
 The [standalone verification workflow](../.github/workflows/ci.yml) gives
 the Zig profile and optimization matrix and the relocated SDK checks.

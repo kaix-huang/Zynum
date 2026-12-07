@@ -182,22 +182,32 @@ fn minimumUnchangedMagnitude(center: f128) ?u64 {
     return @as(u64, minimum) << 52;
 }
 
-fn project(input: []const f64, output: []f64, center: f128) NumericalError!void {
+fn projectElements(comptime in_place: bool, input: []const f64, output: []f64, center: f128) NumericalError!void {
     if (minimumUnchangedMagnitude(center)) |minimum| {
         const maximum = @as(u64, @bitCast(std.math.floatMax(f64)));
         for (input, output) |value, *dest| {
             const magnitude = @as(u64, @bitCast(value)) & 0x7fffffffffffffff;
             // The extreme finite values can exceed the existing wide range
             // check even when narrowing alone would round back.
-            dest.* = if (magnitude >= minimum and magnitude < maximum)
-                value
-            else
-                try narrow(@as(f128, value) - center);
+            if (magnitude >= minimum and magnitude < maximum) {
+                if (comptime !in_place) dest.* = value;
+                continue;
+            }
+            dest.* = try narrow(@as(f128, value) - center);
         }
         return;
     }
     for (input, output) |value, *dest| dest.* = try narrow(@as(f128, value) - center);
 }
+
+fn project(input: []const f64, output: []f64, center: f128) NumericalError!void {
+    return projectElements(false, input, output, center);
+}
+
+fn projectInPlace(values: []f64, center: f128) NumericalError!void {
+    return projectElements(true, values, values, center);
+}
+
 fn normL2(values: []const f64) f128 {
     var squares: f128 = 0;
     for (values) |value| squares += arithmetic.multiplyF64Wide(value, value);
@@ -209,20 +219,19 @@ const Action = struct {
     native: *execution.CallReport,
 
     fn negativeLaplacian(self: Action, op: *const execution.Operation, input: []const f64, output: []f64) Error!void {
-        try grid.periodicLaplacianBorrowedAdmittedF64(op, .{
+        return grid.negativePeriodicLaplacianBorrowedAdmittedF64(op, .{
             .shape = self.problem.shape,
             .input = input,
             .output = output,
             .inv_h2 = self.problem.inv_h2,
         }, self.native);
-        for (output) |*value| value.* = -value.*;
     }
 
     fn apply(raw: *const anyopaque, op: *const execution.Operation, input: []const f64, output: []f64, work: []f64) anyerror!void {
         const self: *const Action = @ptrCast(@alignCast(raw));
         try project(input, work, try mean(input));
         try self.negativeLaplacian(op, work, output);
-        try project(output, output, try mean(output));
+        try projectInPlace(output, try mean(output));
     }
 };
 
@@ -285,7 +294,7 @@ fn solveAdmitted(op: *const execution.Operation, problem: Problem, rhs: []const 
     }
 
     report.phase = .final_verification;
-    try project(candidate, candidate, try mean(candidate));
+    try projectInPlace(candidate, try mean(candidate));
     const solution_mean = try narrow(try mean(candidate));
     try action.negativeLaplacian(op, candidate, action_work);
     // Verify the original RHS against the original stencil on the actual

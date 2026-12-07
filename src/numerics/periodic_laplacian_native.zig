@@ -40,6 +40,12 @@ fn check(args: PeriodicLaplacianF64) Error!usize {
 
 const stencil_lanes = std.simd.suggestVectorLength(f64) orelse 1;
 const StencilVector = @Vector(stencil_lanes, f64);
+const Operator = enum { laplacian, negative_laplacian };
+
+inline fn storeValue(comptime operator: Operator, value: anytype) @TypeOf(value) {
+    @setFloatMode(.strict);
+    return if (operator == .negative_laplacian) -value else value;
+}
 
 inline fn accumulateVectorAxis(value: StencilVector, weight: StencilVector, left: StencilVector, center: StencilVector, right: StencilVector) StencilVector {
     @setFloatMode(.strict);
@@ -61,11 +67,11 @@ const StencilRow = struct {
         return kernel.accumulateAxis(xy, inv_h2[2], self.center[left], center, self.center[right]);
     }
 
-    inline fn apply(self: StencilRow, first: usize, noalias output: []f64, inv_h2: [3]f64) void {
+    inline fn apply(comptime operator: Operator, self: StencilRow, first: usize, noalias output: []f64, inv_h2: [3]f64) void {
         const last = self.center.len - 1;
         var z = first;
         if (z == 0) {
-            output[z] = self.valueAt(z, last, @min(last, 1), inv_h2);
+            output[z] = storeValue(operator, self.valueAt(z, last, @min(last, 1), inv_h2));
             z += 1;
         }
         const interior_end = @min(last, output.len);
@@ -75,17 +81,18 @@ const StencilRow = struct {
                 const center: StencilVector = self.center[z..][0..stencil_lanes].*;
                 const x = accumulateVectorAxis(@splat(0), weights[0], self.previous_plane[z..][0..stencil_lanes].*, center, self.next_plane[z..][0..stencil_lanes].*);
                 const xy = accumulateVectorAxis(x, weights[1], self.previous_row[z..][0..stencil_lanes].*, center, self.next_row[z..][0..stencil_lanes].*);
-                output[z..][0..stencil_lanes].* = accumulateVectorAxis(xy, weights[2], self.center[z - 1 ..][0..stencil_lanes].*, center, self.center[z + 1 ..][0..stencil_lanes].*);
+                const value = accumulateVectorAxis(xy, weights[2], self.center[z - 1 ..][0..stencil_lanes].*, center, self.center[z + 1 ..][0..stencil_lanes].*);
+                output[z..][0..stencil_lanes].* = storeValue(operator, value);
             }
         }
         while (z < interior_end) : (z += 1) {
-            output[z] = self.valueAt(z, z - 1, z + 1, inv_h2);
+            output[z] = storeValue(operator, self.valueAt(z, z - 1, z + 1, inv_h2));
         }
-        if (z < output.len) output[z] = self.valueAt(z, z - 1, 0, inv_h2);
+        if (z < output.len) output[z] = storeValue(operator, self.valueAt(z, z - 1, 0, inv_h2));
     }
 };
 
-fn applyRange(shape: [3]usize, noalias input: []const f64, noalias output: []f64, inv_h2: [3]f64, begin: usize, end: usize) void {
+fn applyRange(comptime operator: Operator, shape: [3]usize, noalias input: []const f64, noalias output: []f64, inv_h2: [3]f64, begin: usize, end: usize) void {
     // For nonempty tasks check() has bounded all products by the full extent.
     const row_length = shape[2];
     const plane_length = shape[1] * row_length;
@@ -116,7 +123,7 @@ fn applyRange(shape: [3]usize, noalias input: []const f64, noalias output: []f64
                 .previous_row = input[plane + previous_row ..][0..row_length],
                 .next_row = input[plane + next_row ..][0..row_length],
             };
-            stencil_row.apply(first, output[start..][0..stop], inv_h2);
+            StencilRow.apply(operator, stencil_row, first, output[start..][0..stop], inv_h2);
             position = start + stop;
         }
     }
@@ -126,11 +133,16 @@ const Task = struct {
     args: PeriodicLaplacianF64,
     begin: usize,
     end: usize,
-    fn run(raw: *const anyopaque, task_index: usize) void {
-        const tasks: [*]const Task = @ptrCast(@alignCast(raw));
-        const task = tasks[task_index];
-        const args = task.args;
-        applyRange(args.shape, args.input, args.output, args.inv_h2, task.begin, task.end);
+
+    fn callback(comptime operator: Operator) execution.TaskFn {
+        return struct {
+            fn run(raw: *const anyopaque, task_index: usize) void {
+                const tasks: [*]const Task = @ptrCast(@alignCast(raw));
+                const task = tasks[task_index];
+                const args = task.args;
+                applyRange(operator, args.shape, args.input, args.output, args.inv_h2, task.begin, task.end);
+            }
+        }.run;
     }
 };
 // One serial task and its synchronous submission control are the only
@@ -146,7 +158,7 @@ comptime {
 }
 
 /// Borrow the one outer admission. Geometry and views have passed check().
-fn applyAdmitted(operation: *const execution.Operation, args: PeriodicLaplacianF64, count: usize, report: *execution.CallReport) Error!void {
+fn applyAdmitted(comptime operator: Operator, operation: *const execution.Operation, args: PeriodicLaplacianF64, count: usize, report: *execution.CallReport) Error!void {
     const resources = execution.admittedResources(operation);
     const limit = @min(resources.maxThreads(), execution.max_tasks);
     if (limit == 0) return error.Unsupported;
@@ -163,12 +175,12 @@ fn applyAdmitted(operation: *const execution.Operation, args: PeriodicLaplacianF
         task.* = .{ .args = args, .begin = begin, .end = end };
         begin = end;
     }
-    try resources.runChecked(Task.run, @ptrCast(tasks.values.ptr), tasks.values.len, report);
+    try resources.runChecked(Task.callback(operator), @ptrCast(tasks.values.ptr), tasks.values.len, report);
 }
-/// Reuse the checked original stencil under an existing synchronous admission.
-pub fn periodicLaplacianBorrowedAdmittedF64(operation: *const execution.Operation, args: PeriodicLaplacianF64, report: *execution.CallReport) Error!void {
+/// Negate the original stencil result as it is stored under an existing admission.
+pub fn negativePeriodicLaplacianBorrowedAdmittedF64(operation: *const execution.Operation, args: PeriodicLaplacianF64, report: *execution.CallReport) Error!void {
     report.* = .{};
-    try applyAdmitted(operation, args, try check(args), report);
+    try applyAdmitted(.negative_laplacian, operation, args, try check(args), report);
 }
 /// No finite-output promise: success means completed original IEEE arithmetic.
 /// Caller buffers, Context, report and implementation remain live through return.
@@ -180,5 +192,5 @@ pub fn periodicLaplacianF64(context: *execution.Context, args: PeriodicLaplacian
         error.CounterOverflow => error.CounterOverflow,
     };
     defer operation.end();
-    try applyAdmitted(&operation, args, count, report);
+    try applyAdmitted(.laplacian, &operation, args, count, report);
 }

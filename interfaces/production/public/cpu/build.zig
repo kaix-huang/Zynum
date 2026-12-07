@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 const std = @import("std");
+const zynum_build = @import("zynum");
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{ .default_target = .{ .cpu_model = .baseline } });
@@ -13,22 +14,26 @@ pub fn build(b: *std.Build) void {
     else
         dispatch;
     const explicit_core = b.option(bool, "explicit-core", "Select the explicit profile of the standalone source package") orelse false;
+    const has_cpu_abi = @hasDecl(zynum_build, "cpuSdkImports");
     const core_package = b.dependency("zynum", .{
         .target = target,
         .optimize = optimize,
         .dispatch = selected_dispatch,
         .compatibility = @as(?bool, if (explicit_core) false else null),
+        .@"cpu-abi" = @as(?bool, if (has_cpu_abi) true else null),
     });
+    // The development tree also supplies Core modules to its integration builds.
+    const imports: [2]std.Build.Module.Import = if (has_cpu_abi) zynum_build.cpuSdkImports(core_package) else .{
+        .{ .name = "zynum-core", .module = core_package.module("zynum-core") },
+        .{ .name = "zynum-execution", .module = core_package.module("zynum-execution") },
+    };
     const root_config: std.Build.Module.CreateOptions = .{
         .root_source_file = core_package.path("src/cpu.zig"),
         .target = target,
         .optimize = optimize,
         .link_libc = true,
         .strip = strip,
-        .imports = &.{
-            .{ .name = "zynum-core", .module = core_package.module("zynum-core") },
-            .{ .name = "zynum-execution", .module = core_package.module("zynum-execution") },
-        },
+        .imports = &imports,
     };
     const windows = target.result.ofmt == .coff;
     const shared = b.addLibrary(.{
