@@ -20,8 +20,10 @@ include/zynum/grid.h
 include/zynum/spectral.h
 include/zynum/status.h
 include/zynum/views.h
+interfaces/production/public/cpu/ZynumCPUConfig.cmake
 interfaces/production/public/cpu/build.zig
 interfaces/production/public/cpu/build.zig.zon
+interfaces/production/public/cpu/cmake-consumer/CMakeLists.txt
 interfaces/production/public/cpu/consumer.c
 interfaces/production/public/cpu/export_names.py
 interfaces/production/public/cpu/exports.map
@@ -46,9 +48,6 @@ src/blas/api/native_operations.zig
 src/blas/api/operations.zig
 src/blas/api/views.zig
 src/blas/compat.zig
-src/blas/core/checked.zig
-src/blas/core/checked/operands.zig
-src/blas/core/checked/operations.zig
 src/blas/core/execution/thread_pool.zig
 src/blas/core/matrix_matrix.zig
 src/blas/core/matrix_matrix/gemm.zig
@@ -66,9 +65,12 @@ src/blas/core/matrix_vector/symmetric.zig
 src/blas/core/matrix_vector/triangular.zig
 src/blas/core/matrix_vector/triangular_band_solve.zig
 src/blas/core/matrix_vector/triangular_packed_unit.zig
+src/blas/core/operand_kernels.zig
+src/blas/core/pointer_kernels.zig
 src/blas/core/shared/indexing.zig
 src/blas/core/shared/scalar.zig
-src/blas/core/unchecked.zig
+src/blas/core/structured/operands.zig
+src/blas/core/structured/operations.zig
 src/blas/core/vector.zig
 src/blas/core/vector/operations.zig
 src/blas/core/vector/stride2_parallel.zig

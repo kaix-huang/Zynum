@@ -1,0 +1,35 @@
+# Copyright (C) 2026 Zynum contributors
+# SPDX-License-Identifier: LGPL-3.0-or-later
+
+cmake_minimum_required(VERSION 3.22)
+project(ZynumCPUConsumer LANGUAGES C CXX)
+
+find_package(ZynumCPU CONFIG REQUIRED COMPONENTS shared)
+find_package(ZynumCPU CONFIG REQUIRED COMPONENTS static)
+
+set(consumer_source "${CMAKE_CURRENT_SOURCE_DIR}/consumer.c")
+if(NOT EXISTS "${consumer_source}")
+    set(consumer_source "${CMAKE_CURRENT_SOURCE_DIR}/../consumer.c")
+endif()
+configure_file("${consumer_source}" consumer.cpp COPYONLY)
+enable_testing()
+
+foreach(linkage IN ITEMS shared static)
+    add_executable(c11-${linkage} "${consumer_source}")
+    add_executable(cxx20-${linkage} "${CMAKE_CURRENT_BINARY_DIR}/consumer.cpp")
+    set_target_properties(c11-${linkage} PROPERTIES
+        C_STANDARD 11 C_STANDARD_REQUIRED TRUE C_EXTENSIONS FALSE)
+    set_target_properties(cxx20-${linkage} PROPERTIES
+        CXX_STANDARD 20 CXX_STANDARD_REQUIRED TRUE CXX_EXTENSIONS FALSE)
+    foreach(consumer IN ITEMS c11-${linkage} cxx20-${linkage})
+        target_link_libraries(${consumer} PRIVATE ZynumCPU::${linkage})
+        target_compile_options(${consumer} PRIVATE
+            "$<$<COMPILE_LANG_AND_ID:C,Clang,GNU>:-fno-fast-math;-ffp-contract=off>"
+            "$<$<COMPILE_LANG_AND_ID:CXX,Clang,GNU>:-fno-fast-math;-ffp-contract=off>")
+        add_test(NAME ${consumer} COMMAND ${consumer})
+        if(WIN32 AND linkage STREQUAL "shared")
+            set_tests_properties(${consumer} PROPERTIES
+                ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:ZynumCPU::shared>")
+        endif()
+    endforeach()
+endforeach()

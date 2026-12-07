@@ -58,6 +58,7 @@ pub const explicit = struct {
     pub const PeriodicSolveReportF64 = native_grid_solve.Report;
     pub const periodicSolveRequirementsF64 = native_grid_solve.query;
     pub const periodicSolveF64 = native_grid_solve.solve;
+    pub const periodicSolveWithInitialF64 = native_grid_solve.solveWithInitial;
     pub const eigen = @import("lapack/explicit_eigen.zig");
     pub const spectral = @import("numerics/explicit_spectral.zig");
 };
@@ -183,7 +184,7 @@ pub const internal = struct {
         pub const choleskyFactorizeAdmitted = @import("lapack/factorization.zig").choleskyFactorizeAdmitted;
         pub const choleskySolveAdmitted = @import("lapack/factorization.zig").choleskySolveAdmitted;
     };
-    pub const blas_unchecked = @import("blas/core/unchecked.zig");
+    pub const blas_pointer_kernels = @import("blas/core/pointer_kernels.zig");
     pub const testing = struct {
         pub const hardware = @import("blas/hardware.zig");
         pub const client = @import("blas/kernels/multiversion/client.zig");

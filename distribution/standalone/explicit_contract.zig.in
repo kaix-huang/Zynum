@@ -34,6 +34,7 @@ test "public numerical domains share the explicit API and execution context" {
     try std.testing.expect(grid.PeriodicPoissonRequirementsF64 == explicit.PeriodicSolveRequirementsF64);
     try std.testing.expect(grid.PeriodicPoissonReportF64 == explicit.PeriodicSolveReportF64);
     try std.testing.expect(&grid.periodicPoissonF64 == &explicit.periodicSolveF64);
+    try std.testing.expect(&grid.periodicPoissonWithInitialF64 == &explicit.periodicSolveWithInitialF64);
     try std.testing.expect(&grid.periodicPoissonRequirementsF64 == &explicit.periodicSolveRequirementsF64);
     try std.testing.expect(chebyshev == explicit.spectral);
     inline for (.{ "blas", "lapack", "sparse", "types", "runtime", "api" }) |name| {
@@ -76,6 +77,22 @@ test "public numerical domains share the explicit API and execution context" {
     try std.testing.expectEqual(.converged, grid_report.stop_reason);
     try std.testing.expectApproxEqAbs(@as(f64, -1.5), solution[0], 1e-12);
     try std.testing.expectApproxEqAbs(@as(f64, 1.5), solution[1], 1e-12);
+
+    var no_iterations = poisson;
+    no_iterations.max_iterations = 0;
+    var previous = [_]f64{ 2, 5, 127 };
+    const rhs = [_]f64{ -6, 6 };
+    try grid.periodicPoissonWithInitialF64(&context, no_iterations, &rhs, &previous, &previous, grid_workspace, &grid_report);
+    try std.testing.expectEqual(.published, grid_report.phase);
+    try std.testing.expectEqual(.converged, grid_report.stop_reason);
+    try std.testing.expectEqual(@as(usize, 0), grid_report.solver.?.iterations);
+    try std.testing.expectEqual(@as(usize, 1), grid_report.solver.?.action_count);
+    try std.testing.expectEqualSlices(f64, &.{ -1.5, 1.5, 127 }, &previous);
+    try grid.periodicPoissonWithInitialF64(&context, no_iterations, &rhs, &.{ 1, 1 }, &previous, grid_workspace, &grid_report);
+    try std.testing.expectEqual(.iteration_limit, grid_report.stop_reason);
+    try std.testing.expectEqualSlices(f64, &.{ -1.5, 1.5, 127 }, &previous);
+    try std.testing.expectError(error.AliasingNotAllowed, grid.periodicPoissonWithInitialF64(&context, no_iterations, &rhs, previous[1..], &previous, grid_workspace, &grid_report));
+    try std.testing.expectEqualSlices(f64, &.{ -1.5, 1.5, 127 }, &previous);
 
     try std.testing.expectEqual(@as(usize, 0), (try eigen.symmetricF64Workspace(0)).bytes);
     var eigenvalues: [2]f64 = undefined;
@@ -141,9 +158,22 @@ test "explicit concurrent stencil and rejected batch admission" {
     const grid = surface.grid;
     const allocator = std.testing.allocator;
     const padding: f64 = -71;
-    // Two planes of four cells with a singleton second axis and reserved tail.
-    const input = [_]f64{ 1, 4, 2, 8, -1, 0, 3, 5, -83 };
-    const expected = [_]f64{ -3, -18.5, 8, -18.5, 11.5, 17, -4.5, 8, padding, padding };
+    // The 34 cells split into tasks of 12, 11, and 11, cutting both rows.
+    const row_length = 17;
+    const points = 2 * row_length;
+    var input: [points + 1]f64 = @splat(-83);
+    for (input[0..points], 0..) |*value, i| {
+        value.* = (@as(f64, @floatFromInt((7 * i) % 23)) - 11) / 4;
+    }
+    var expected: [points + 2]f64 = @splat(padding);
+    for (expected[0..points], 0..) |*value, i| {
+        const z = i % row_length;
+        const start = i - z;
+        const left = start + (z + row_length - 1) % row_length;
+        const right = start + (z + 1) % row_length;
+        const other_plane = (i + row_length) % points;
+        value.* = 4 * (input[other_plane] - input[i]) + 0.5 * (input[left] - 2 * input[i] + input[right]);
+    }
     const initial: [expected.len]f64 = @splat(padding);
 
     for ([_]usize{ 2, 1 }) |worker_limit| {
@@ -160,7 +190,7 @@ test "explicit concurrent stencil and rejected batch admission" {
 
         var output = initial;
         const args: grid.PeriodicLaplacianF64 = .{
-            .shape = .{ 2, 1, 4 },
+            .shape = .{ 2, 1, row_length },
             .input = &input,
             .output = &output,
             .inv_h2 = .{ 2, 3, 0.5 },

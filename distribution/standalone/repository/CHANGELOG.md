@@ -32,25 +32,37 @@
   diagonal metrics while preserving signed-zero and exceptional cases.
 - C128 generalized eigensolves through order 128 can certify
   residuals and metric orthogonality with bounded error before publication.
-
 - C128 QL uses correctly rounded binary128 products in Cholesky
   factorization, scaling before tridiagonal reduction, phase expansion,
   reflector replay, and the dense metric transform and vector recovery
   for A x = λ B x on supported x86-64 builds.
 - On eligible x86-64 builds, default C128 QL rejects an unrepresentable
   extreme transformed spectrum before tridiagonal reduction.
-- Faster F64 periodic zero-mean projection for entries inside the proven
-  rounding bounds, and bounded binary128 arithmetic for Chebyshev recurrence
-  updates on supported x86-64 targets.
+- Bounded binary128 arithmetic for Chebyshev recurrence updates on supported
+  x86-64 targets.
+- Chebyshev series uses an exact widened product for normal initial
+  operands and skips adding signed-zero coefficients to normal
+  accumulators when the corresponding state is normal. The recurrence
+  and callback still run for every applicable order.
 - The CPU C API uses separate dense, grid and spectral headers and symbol
   families. Matrix views specify element counts and workspace specifies bytes.
   Iterative and callback-based algorithms return their own reports.
+- The x86-64 GNU/Linux CPU archive binds its binary128 helpers locally
+  and uses the same Zig compiler runtime as the shared library. Linux
+  packaging normalizes generated local labels and checks the static
+  and shared export sets.
 - The Windows CPU SDK packager strips static debug information and normalizes
   archive member names before writing the ZIP.
 - The installed CPU SDK has a C11 reference suite for dense, grid and
   spectral operations. Linux and Windows CI exercise the suite after
   relocation. An optional OpenBLAS preflight shares the dense accuracy
   criteria, and a separate worker supports per-case timing.
+- Linux and Windows CPU SDKs include relocatable `ZynumCPU` CMake
+  targets for static and shared linkage from C11 and C++20.
+- Zig and C periodic Poisson callers can supply a previous solution as an
+  initial grid, with the same workspace and residual requirements.
+- The F64 periodic Laplacian vectorizes consecutive interior cells and
+  preserves its ordered arithmetic at periodic boundaries and vector tails.
 
 The Zig domain API is in beta. The CPU C interface uses versioned
 operation names and descriptor layouts.

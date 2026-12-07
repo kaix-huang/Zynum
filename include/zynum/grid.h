@@ -89,7 +89,7 @@ zynum_status_v1 zynum_grid_periodic_laplacian_f64_v1(
     int64_t nx, int64_t ny, int64_t nz, double inv_hx2, double inv_hy2, double inv_hz2,
     zynum_workspace_v1 workspace);
 
-/* Both Poisson operations require positive dimensions, positive finite
+/* The Poisson operations require positive dimensions, positive finite
  * inverse squared spacings, and finite nonnegative tolerances. A zero
  * iteration cap is valid. On success the query reports the number of doubles
  * per grid and sufficient workspace bytes for an arbitrary byte address.
@@ -110,6 +110,18 @@ zynum_grid_periodic_poisson_size_f64_v1 zynum_grid_periodic_poisson_requirements
 
 zynum_grid_periodic_poisson_report_f64_v1 zynum_grid_periodic_poisson_f64_v1(
     zynum_const_buffer_view_v1 rhs, zynum_buffer_view_v1 solution,
+    zynum_grid_periodic_poisson_options_f64_v1 options, zynum_workspace_v1 workspace);
+
+/* Supply a finite initial value for each grid point. The solver removes the
+ * initial grid's mean and uses the same workspace query and final residual
+ * check. The RHS and initial views may overlap because both are read-only.
+ * The initial and solution views may declare the same range to update the
+ * initial grid in place. Other overlap between them is rejected. Workspace
+ * must be disjoint from the full declared initial range, including unused
+ * capacity.
+ */
+zynum_grid_periodic_poisson_report_f64_v1 zynum_grid_periodic_poisson_with_initial_f64_v1(
+    zynum_const_buffer_view_v1 rhs, zynum_const_buffer_view_v1 initial, zynum_buffer_view_v1 solution,
     zynum_grid_periodic_poisson_options_f64_v1 options, zynum_workspace_v1 workspace);
 
 #ifdef __cplusplus

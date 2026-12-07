@@ -11,6 +11,7 @@ EXPORTS
     zynum_grid_periodic_laplacian_f64_v1
     zynum_grid_periodic_poisson_requirements_f64_v1
     zynum_grid_periodic_poisson_f64_v1
+    zynum_grid_periodic_poisson_with_initial_f64_v1
     zynum_dense_generalized_eigen_requirements_f64_v1
     zynum_dense_generalized_eigen_requirements_c128_v1
     zynum_dense_generalized_eigen_f64_v1

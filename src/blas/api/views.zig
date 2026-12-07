@@ -1,23 +1,22 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-//! Checked public vector and matrix views for the Zig BLAS API.
+//! Typed vector and matrix views for the Zig BLAS API.
 //!
-//! Views describe caller-owned buffers; they never allocate or copy data. In
-//! every optimization mode they validate structural invariants, checked storage
-//! extents, and backing slice capacity before operations cross into the unchecked
-//! core layer.
+//! Views describe caller-owned buffers. In every optimization mode they validate
+//! shape, storage extents, and backing slice capacity before operations form
+//! core operands.
 //! Matrices use BLAS-style column-major storage with an explicit leading dimension.
 
 const std = @import("std");
-const core = @import("../core/checked.zig");
+const core = @import("../core/operand_kernels.zig");
 const types = @import("../types.zig");
 
 pub const BlasInt = types.BlasInt;
 pub const ComplexF32 = types.ComplexF32;
 pub const ComplexF64 = types.ComplexF64;
 
-/// Errors returned by checked public Zig views and operations.
+/// Errors returned by public Zig BLAS views and operations.
 pub const Error = error{
     DimensionMismatch,
     InvalidLength,
@@ -30,7 +29,7 @@ pub const Error = error{
 
 /// Backwards-compatible alias for the public BLAS API error set.
 pub const BlasError = Error;
-/// Compatibility flag: checked public API validation is enabled in every mode.
+/// Public view and operation validation is enabled in every optimization mode.
 pub const runtime_checks_enabled = true;
 
 /// Logical matrix operation applied by multiplication APIs without changing storage.
@@ -226,7 +225,7 @@ pub fn Matrix(comptime T: type) type {
     };
 }
 
-/// Create a checked immutable vector view; `options` may set `length` and
+/// Validate and create an immutable vector view. `options` may set `length` and
 /// `stride`.
 pub fn constVector(comptime T: type, values: []const T, options: anytype) Error!ConstVector(T) {
     comptime expectScalarType(T);
@@ -236,7 +235,7 @@ pub fn constVector(comptime T: type, values: []const T, options: anytype) Error!
     return .{ .values = values, .length = length, .stride = stride };
 }
 
-/// Create a checked mutable vector view; `options` may set `length` and
+/// Validate and create a mutable vector view. `options` may set `length` and
 /// `stride`.
 pub fn vector(comptime T: type, values: []T, options: anytype) Error!Vector(T) {
     comptime expectScalarType(T);
@@ -246,7 +245,7 @@ pub fn vector(comptime T: type, values: []T, options: anytype) Error!Vector(T) {
     return .{ .values = values, .length = length, .stride = stride };
 }
 
-/// Create a checked immutable column-major matrix view.
+/// Validate and create an immutable column-major matrix view.
 ///
 /// `options` must provide `row_count` and `column_count`; `leading_dimension`
 /// defaults to `row_count`.
@@ -264,7 +263,7 @@ pub fn constMatrix(comptime T: type, values: []const T, options: anytype) Error!
     };
 }
 
-/// Create a checked mutable column-major matrix view.
+/// Validate and create a mutable column-major matrix view.
 ///
 /// `options` must provide `row_count` and `column_count`; `leading_dimension`
 /// defaults to `row_count`.

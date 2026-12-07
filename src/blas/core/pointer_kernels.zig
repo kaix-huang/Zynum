@@ -1,12 +1,11 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-//! Internal unchecked BLAS facade for ABI wrappers.
+//! BLAS pointer kernels used by the CBLAS and Fortran bindings.
 //!
-//! This surface intentionally exposes scalar helpers, BLAS indexing helpers,
-//! and unchecked vector, matrix-vector, and matrix-matrix entry points used by
-//! Fortran BLAS and CBLAS ABI bindings. Public checked views and structured
-//! operation operands stay behind `src/blas/core.zig` and `src/blas/api.zig`.
+//! The bindings decode ABI arguments before invoking these vector,
+//! matrix-vector, and matrix-matrix entry points. Scalar and indexing helpers
+//! support the same pointer-and-stride interfaces.
 
 pub const scalar = @import("shared/scalar.zig");
 pub const indexing = @import("shared/indexing.zig");

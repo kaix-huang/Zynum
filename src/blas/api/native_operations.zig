@@ -1,11 +1,11 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-//! Explicit-provider checked operations on the original mathematical Core.
+//! Typed BLAS operations with an explicit execution context.
 const execution = @import("zynum-execution");
 const views = @import("views.zig");
 const aliasing = @import("aliasing.zig");
-const core = @import("../core/checked.zig");
+const core = @import("../core/operand_kernels.zig");
 
 pub const MatrixProductF64 = struct {
     left_matrix: views.ConstMatrix(f64),
@@ -113,9 +113,9 @@ pub const MatrixProductC128 = struct {
 
 /// Column-major NC, physical A(m,k), B(n,k), C(m,n). One admission owns
 /// all provider scratch and synchronous callbacks; no legacy fallback is used.
-/// Typed Zig views retain the existing checked API semantics: alias checks use
-/// logical storage extents and coefficients follow IEEE arithmetic. The C facade
-/// additionally requires finite coefficients and disjoint full declared spans.
+/// Alias checks for typed Zig views use logical storage extents, and coefficients
+/// follow IEEE arithmetic. The C facade requires finite coefficients and disjoint
+/// full declared spans.
 pub fn matrixMultiplyC128NC(context: *execution.Context, args: MatrixProductC128, report: *execution.CallReport) NativeError!void {
     return matrixMultiplyC128(.normal, .adjoint, context, args, report);
 }

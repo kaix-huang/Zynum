@@ -19,6 +19,10 @@ LAPACK and Sparse foundations.
 - Independent numerical fixtures for the installed CPU SDK on Linux and
   Windows, with an optional OpenBLAS preflight and a per-case timing worker
   for dense operations. See the [standalone validation record](docs/standalone.md#local-beta-milestone).
+- Relocatable `ZynumCPU` CMake targets for explicit static and shared
+  linkage on Linux and Windows.
+- Periodic Poisson solves with a caller-supplied initial grid in Zig and C.
+  A repeated solve can reuse the previous solution in the same buffer.
 
 - Scientific integration: finite LP64/ILP64 LAPACKE profiles, complex/mixed-index
   Sparse products and solves, f32/f64 FFTW profiles, Hermitian drivers and common
@@ -54,6 +58,16 @@ LAPACK and Sparse foundations.
   explicit comparator-contract limitations.
 
 ### Changed
+
+- Organize the internal BLAS entry points around typed operands and pointer
+  kernels. Public Zig BLAS, CBLAS and Fortran entry points retain their contracts.
+- Vectorize the interior of periodic Laplacian rows while preserving
+  per-cell arithmetic order and periodic boundaries.
+- Use exact widened arithmetic for normal Chebyshev initial products and
+  avoid redundant signed-zero updates without changing callback order.
+- Bind the x86-64 GNU/Linux static CPU SDK's binary128 runtime locally.
+  Both linkages now use the same arithmetic without exposing these helpers
+  to the caller.
 
 - Converge GESVD and complex GELSD on shared bidiagonal SVD mathematics. GESVD
   iteration exhaustion publishes upper bidiagonal factors and unfinished-edge

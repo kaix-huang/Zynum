@@ -37,6 +37,16 @@ fn check(args: PeriodicLaplacianF64) Error!usize {
     if (storage.overlaps(input, output)) return error.AliasingNotAllowed;
     return count;
 }
+
+const stencil_lanes = std.simd.suggestVectorLength(f64) orelse 1;
+const StencilVector = @Vector(stencil_lanes, f64);
+
+inline fn accumulateVectorAxis(value: StencilVector, weight: StencilVector, left: StencilVector, center: StencilVector, right: StencilVector) StencilVector {
+    @setFloatMode(.strict);
+    const two: StencilVector = @splat(2);
+    return value + weight * (left - two * center + right);
+}
+
 const StencilRow = struct {
     center: []const f64,
     previous_plane: []const f64,
@@ -59,6 +69,15 @@ const StencilRow = struct {
             z += 1;
         }
         const interior_end = @min(last, output.len);
+        if (comptime stencil_lanes > 1) {
+            const weights: [3]StencilVector = .{ @splat(inv_h2[0]), @splat(inv_h2[1]), @splat(inv_h2[2]) };
+            while (z < interior_end and interior_end - z >= stencil_lanes) : (z += stencil_lanes) {
+                const center: StencilVector = self.center[z..][0..stencil_lanes].*;
+                const x = accumulateVectorAxis(@splat(0), weights[0], self.previous_plane[z..][0..stencil_lanes].*, center, self.next_plane[z..][0..stencil_lanes].*);
+                const xy = accumulateVectorAxis(x, weights[1], self.previous_row[z..][0..stencil_lanes].*, center, self.next_row[z..][0..stencil_lanes].*);
+                output[z..][0..stencil_lanes].* = accumulateVectorAxis(xy, weights[2], self.center[z - 1 ..][0..stencil_lanes].*, center, self.center[z + 1 ..][0..stencil_lanes].*);
+            }
+        }
         while (z < interior_end) : (z += 1) {
             output[z] = self.valueAt(z, z - 1, z + 1, inv_h2);
         }

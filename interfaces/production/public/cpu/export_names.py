@@ -21,7 +21,7 @@ def expected_exports():
     definition = significant_lines(directory.parents[3] / "src/cpu_exports.def", ";")
     names = definition[2:]
     if (definition[:2] != ["LIBRARY zynum_cpu", "EXPORTS"]
-            or len(names) != 15 or len(set(names)) != len(names)
+            or len(names) != 16 or len(set(names)) != len(names)
             or any(not SYMBOL.fullmatch(name) for name in names)):
         raise ValueError("invalid CPU SDK export definition")
 

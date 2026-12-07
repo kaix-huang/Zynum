@@ -7,5 +7,5 @@
     .fingerprint = 0x07f059a09eb5beec,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{ .zynum = .{ .path = "../../../.." } },
-    .paths = .{ "build.zig", "build.zig.zon", "exports.map", "export_names.py", "consumer.c", "reference", "package_linux.py", "package_windows.py" },
+    .paths = .{ "build.zig", "build.zig.zon", "ZynumCPUConfig.cmake", "exports.map", "export_names.py", "consumer.c", "cmake-consumer", "reference", "package_linux.py", "package_windows.py" },
 }

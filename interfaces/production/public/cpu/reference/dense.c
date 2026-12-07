@@ -387,10 +387,12 @@ void measure_dense(const reference_measurement *run) {
     reference_measure_case(run, "gemm", variant, problem->m, problem->n, problem->k);
     if (run->samples != 0) {
         const size_t max_calls = 65536;
-        size_t calls = 1;
-        while (measure_batch(&fixture, call, calls) < UINT64_C(1000000) && calls < max_calls) {
-            calls *= 2;
-        }
+        const uint64_t target_terms = UINT64_C(1048576);
+        REFERENCE_CHECK(problem->m > 0 && problem->n > 0 && problem->k > 0);
+        /* Divide one dimension at a time to avoid overflowing their product. */
+        const uint64_t required_calls = 1 + (target_terms - 1) /
+            (uint64_t)problem->m / (uint64_t)problem->n / (uint64_t)problem->k;
+        const size_t calls = required_calls < max_calls ? (size_t)required_calls : max_calls;
         for (unsigned sample = 0; sample < run->samples; ++sample) {
             const uint64_t elapsed = measure_batch(&fixture, call, calls);
             REFERENCE_CHECK(elapsed > 0);

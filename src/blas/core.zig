@@ -1,16 +1,16 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-pub const unchecked = @import("core/unchecked.zig");
+pub const pointer_kernels = @import("core/pointer_kernels.zig");
 
-pub const scalar = unchecked.scalar;
-pub const indexing = unchecked.indexing;
-pub const execution = unchecked.execution;
-pub const operands = @import("core/checked/operands.zig");
-pub const operations = @import("core/checked/operations.zig");
-pub const vector = unchecked.vector;
-pub const matrix_vector = unchecked.matrix_vector;
-pub const matrix_matrix = unchecked.matrix_matrix;
+pub const scalar = pointer_kernels.scalar;
+pub const indexing = pointer_kernels.indexing;
+pub const execution = pointer_kernels.execution;
+pub const operands = @import("core/structured/operands.zig");
+pub const operations = @import("core/structured/operations.zig");
+pub const vector = pointer_kernels.vector;
+pub const matrix_vector = pointer_kernels.matrix_vector;
+pub const matrix_matrix = pointer_kernels.matrix_matrix;
 
 pub const BlasInt = scalar.BlasInt;
 pub const ComplexF32 = scalar.ComplexF32;

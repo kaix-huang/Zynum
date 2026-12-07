@@ -192,6 +192,44 @@ static int periodic_poisson(zynum_workspace_v1 work) {
     CHECK(result.termination_reason == ZYNUM_GRID_PERIODIC_POISSON_ITERATION_LIMIT);
     CHECK(result.iterations == 0 && result.has_final == 0);
     CHECK(memcmp(solution, initial, sizeof initial) == 0);
+
+    /* The active initial values are the exact solution plus a constant.
+     * The two declared views alias exactly and leave the padding untouched. */
+    solution[0] = 8;
+    solution[1] = 6;
+    const zynum_const_buffer_view_v1 previous = {solution, 4};
+    result = zynum_grid_periodic_poisson_with_initial_f64_v1(input, previous, output, options, unaligned);
+    CHECK(result.status == ZYNUM_STATUS_OK && result.has_final == 1);
+    CHECK(result.termination_reason == ZYNUM_GRID_PERIODIC_POISSON_CONVERGED && result.iterations == 0);
+    CHECK(result.action_count == 1);
+    CHECK(solution[0] == 1 && solution[1] == -1);
+    CHECK(solution[2] == initial[2] && solution[3] == initial[3]);
+
+    memcpy(solution, initial, sizeof initial);
+    result = zynum_grid_periodic_poisson_with_initial_f64_v1(input, previous, output, options, unaligned);
+    CHECK(result.status == ZYNUM_STATUS_NUMERICAL_FAILURE);
+    CHECK(result.termination_reason == ZYNUM_GRID_PERIODIC_POISSON_ITERATION_LIMIT);
+    CHECK(memcmp(solution, initial, sizeof initial) == 0);
+
+    /* Both RHS and initial are read-only until publication. */
+    result = zynum_grid_periodic_poisson_with_initial_f64_v1(input, input, output, options, unaligned);
+    CHECK(result.status == ZYNUM_STATUS_NUMERICAL_FAILURE);
+    CHECK(result.termination_reason == ZYNUM_GRID_PERIODIC_POISSON_ITERATION_LIMIT);
+    CHECK(memcmp(solution, initial, sizeof initial) == 0);
+
+    result = zynum_grid_periodic_poisson_with_initial_f64_v1(input, overlapped_input, output, options, unaligned);
+    CHECK(result.status == ZYNUM_STATUS_ALIASING_NOT_ALLOWED);
+    const zynum_const_buffer_view_v1 short_initial = {rhs, 1};
+    result = zynum_grid_periodic_poisson_with_initial_f64_v1(input, short_initial, output, options, unaligned);
+    CHECK(result.status == ZYNUM_STATUS_BUFFER_TOO_SMALL);
+    result = zynum_grid_periodic_poisson_with_initial_f64_v1(input, invalid_input, output, options, unaligned);
+    CHECK(result.status == ZYNUM_STATUS_NONFINITE_INPUT);
+    double guess[] = {8, 6};
+    const zynum_const_buffer_view_v1 guess_view = {guess, 2};
+    const zynum_workspace_v1 overlapping_work = {guess, sizeof guess};
+    result = zynum_grid_periodic_poisson_with_initial_f64_v1(input, guess_view, output, options, overlapping_work);
+    CHECK(result.status == ZYNUM_STATUS_ALIASING_NOT_ALLOWED);
+    CHECK(memcmp(solution, initial, sizeof initial) == 0 && guess[0] == 8 && guess[1] == 6);
     return 0;
 }
 
@@ -488,6 +526,6 @@ int main(void) {
     CHECK(complex_generalized_eigen(workspace) == 0);
     CHECK(chebyshev(workspace) == 0);
     CHECK(rejection_paths(workspace) == 0);
-    puts("Zynum CPU v1: 15 operations and rejection checks passed");
+    puts("Zynum CPU v1: 16 operations and rejection checks passed");
     return 0;
 }

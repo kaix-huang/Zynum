@@ -76,7 +76,7 @@ fn checkedRange(values: []const f64) Error!storage.ByteRange {
     if ((address == 0 and bytes != 0) or address % @alignOf(f64) != 0) return error.InvalidView;
     return storage.byteRange(address, bytes) catch error.ExtentOverflow;
 }
-fn checkViews(rhs: []const f64, solution: []f64, workspace: []f64, sizes: Requirements) Error!void {
+fn checkViews(rhs: []const f64, initial: ?[]const f64, solution: []f64, workspace: []f64, sizes: Requirements) Error!void {
     if (rhs.len < sizes.points or solution.len < sizes.points or workspace.len < sizes.workspace_elements)
         return error.InvalidView;
     const b = try checkedRange(rhs);
@@ -84,6 +84,13 @@ fn checkViews(rhs: []const f64, solution: []f64, workspace: []f64, sizes: Requir
     const w = try checkedRange(workspace);
     if (storage.overlaps(b, x) or storage.overlaps(b, w) or storage.overlaps(x, w))
         return error.AliasingNotAllowed;
+    if (initial) |values| {
+        if (values.len < sizes.points) return error.InvalidView;
+        const guess = try checkedRange(values);
+        const in_place = guess.start == x.start and guess.end == x.end;
+        if (storage.overlaps(guess, w) or (!in_place and storage.overlaps(guess, x)))
+            return error.AliasingNotAllowed;
+    }
 }
 
 fn narrow(value: f128) NumericalError!f64 {
@@ -219,7 +226,7 @@ const Action = struct {
     }
 };
 
-fn solveAdmitted(op: *const execution.Operation, problem: Problem, rhs: []const f64, solution: []f64, workspace: []f64, report: *Report) (Error || NumericalError)!void {
+fn solveAdmitted(op: *const execution.Operation, problem: Problem, rhs: []const f64, initial: ?[]const f64, solution: []f64, workspace: []f64, report: *Report) (Error || NumericalError)!void {
     const n = rhs.len;
     const projected_rhs = workspace[0..n];
     const candidate = workspace[n..][0..n];
@@ -238,9 +245,12 @@ fn solveAdmitted(op: *const execution.Operation, problem: Problem, rhs: []const 
     };
 
     report.phase = .iteration;
+    // BiCGStab copies the staged initial iterate before updating the candidate.
+    if (initial) |guess| try project(guess, candidate, try mean(guess));
     const solver = bicgstab.runAdmitted(f64, op, .{
         .action = .{ .context = &action, .rows = n, .columns = n, .workspace_elements = n, .apply_fn = Action.apply },
         .rhs = projected_rhs,
+        .initial = if (initial != null) candidate else null,
         .output = candidate,
         .global_dimension = n,
         .max_iterations = problem.max_iterations,
@@ -301,11 +311,26 @@ fn solveAdmitted(op: *const execution.Operation, problem: Problem, rhs: []const 
 /// Caller keeps control objects and backing storage live, disjoint, and
 /// borrowed exclusively as appropriate for the entire synchronous call.
 pub fn solve(context: *execution.Context, problem: Problem, rhs: []const f64, solution: []f64, workspace: []f64, report: *Report) Error!void {
+    return solveWithOptionalInitial(context, problem, rhs, null, solution, workspace, report);
+}
+
+/// Solve from a caller-provided iterate after projecting it to zero mean.
+/// The initial view may overlap the RHS or exactly match the solution view.
+/// Each view may include padding beyond the required grid elements.
+pub fn solveWithInitial(context: *execution.Context, problem: Problem, rhs: []const f64, initial: []const f64, solution: []f64, workspace: []f64, report: *Report) Error!void {
+    return solveWithOptionalInitial(context, problem, rhs, initial, solution, workspace, report);
+}
+
+fn solveWithOptionalInitial(context: *execution.Context, problem: Problem, rhs: []const f64, initial: ?[]const f64, solution: []f64, workspace: []f64, report: *Report) Error!void {
     report.* = .{};
     const sizes = try query(problem);
-    try checkViews(rhs, solution, workspace, sizes);
+    try checkViews(rhs, initial, solution, workspace, sizes);
     const input = rhs[0..sizes.points];
     for (input) |value| if (!std.math.isFinite(value)) return error.InvalidArgument;
+    const guess = if (initial) |values| values[0..sizes.points] else null;
+    if (guess) |values| {
+        for (values) |value| if (!std.math.isFinite(value)) return error.InvalidArgument;
+    }
     report.phase = .admission;
     var operation = context.begin() catch |err| return switch (err) {
         error.Closing => error.ContextClosing,
@@ -316,7 +341,7 @@ pub fn solve(context: *execution.Context, problem: Problem, rhs: []const f64, so
     // The last stencil diagnostics survive all exits; the output state always
     // describes the caller's solution, never any staged stencil destination.
     defer report.native.output = if (report.phase == .published) .complete else .unchanged;
-    solveAdmitted(&operation, problem, input, solution[0..sizes.points], workspace[0..sizes.workspace_elements], report) catch |err| switch (err) {
+    solveAdmitted(&operation, problem, input, guess, solution[0..sizes.points], workspace[0..sizes.workspace_elements], report) catch |err| switch (err) {
         error.NonFiniteResult => report.stop_reason = .numerical_failure,
         else => |code| return code,
     };

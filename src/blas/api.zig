@@ -1,18 +1,17 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-//! Public checked Zig BLAS API facade.
+//! Public BLAS views and operations for Zig.
 //!
-//! This module is intentionally descriptive and Zig-first: callers work with
-//! checked vector/matrix views and operations such as `matrixMultiply` rather
-//! than CBLAS or Fortran ABI spellings. ABI-compatible symbols live under
-//! `blas/abi/` and are exported through `blas/compat.zig`.
+//! Callers use typed vector and matrix views with operations such as
+//! `matrixMultiply`. The CBLAS and Fortran bindings live under `blas/abi/`
+//! and export their ABI symbols through `blas/compat.zig`.
 
-/// Checked vector and matrix view types plus constructors.
+/// Vector and matrix view types with validating constructors.
 pub const views = @import("api/views.zig");
 /// Runtime aliasing checks used by public operations in every optimization mode.
 pub const aliasing = @import("api/aliasing.zig");
-/// User-facing BLAS operations implemented on checked views.
+/// User-facing BLAS operations over typed views.
 pub const operations = @import("api/operations.zig");
 
 pub const BlasInt = views.BlasInt;

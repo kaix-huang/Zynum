@@ -1,35 +1,33 @@
-# Standalone release design
+# Standalone Zig package and CPU SDK
 
-Zynum's standalone package supplies Zig and C numerical interfaces with
-caller-owned resources. The source projection contains the numerical Core,
-optional compatibility exports, the CPU SDK build, and consumer examples.
+The standalone source package builds with Zig 0.17.1. Both Zig profiles
+share the same typed domain API. The C and C++ SDK exposes these operations
+through versioned descriptors and caller-owned workspace.
 
-The [standalone public architecture](architecture.md#standalone-public-architecture)
-defines the beta's domain namespaces, C names, status model, and resource
-contracts. This document also records existing development and local review
-interfaces so their build and verification results remain reproducible.
+| Operation | Zig namespace | CPU SDK header |
+| --- | --- | --- |
+| F64 and C128 matrix products | `zynum.dense` | `<zynum/dense.h>` |
+| Symmetric F64 and Hermitian C128 definite eigensolves | `zynum.dense.generalizedEigen` | `<zynum/dense.h>` |
+| F64 periodic stencil and zero-mean Poisson solve | `zynum.grid` | `<zynum/grid.h>` |
+| F64 Chebyshev series and raw moments | `zynum.spectral.chebyshev` | `<zynum/spectral.h>` |
 
-## Current baseline
+From the development checkout, [stage the source package](#source-and-release-closure)
+before following the standalone build commands. Start with the
+[Zig example](../examples/zig/README.md) or [install the CPU SDK](#cpu-c-interface).
+The [architecture](architecture.md#standalone-public-architecture) defines
+the status model and resource contracts.
 
-The repository already has a shared numerical Core within a linked artifact,
-typed Zig facades, BLAS compatibility exports, and an experimental checked C
-ABI. Separately linked libraries can still have separate compatibility
-defaults. The development build has a legacy reference profile and an
-explicit integrated native profile. The latter uses the existing SDK and
-provider contract. A dedicated bridge also exists in the development tree.
+## Zig profile and resource selection
 
-The standalone contract and release gates below are targets. The current
-reference build, integrated tests, and historical BLAS measurements provide
-baseline evidence for their own configurations.
+The default profile includes typed BLAS, LAPACK and sparse facades and the
+`install-libraries` step. Choose `.compatibility = false` in the Zig dependency
+options or `-Dcompatibility=false` from the standalone source root for a
+domain-only build. The standalone profiles need no external SDK, Rust, MPI,
+or GPU toolchain.
 
-The default and explicit-only Zig builds expose F64 and C128 matrix products
-and generalized eigensolves in `zynum.dense`, the F64 periodic Laplacian and
-Poisson solve in `zynum.grid`, and F64 series and moments in
-`zynum.spectral.chebyshev`. Both use the execution types in `zynum.execution`.
-The source package accepts `.compatibility = false` when adding the Zig
-dependency and `-Dcompatibility=false` when building from the package root.
-The default build also exposes compatibility facades and `install-libraries`.
-Callers can create a synchronous CPU context
+### Context lifetime
+
+Use `zynum.execution` to create a synchronous CPU context
 with `SerialResources.init(allocator, byte_limit)` and `initContext()`.
 The resource owner runs each batch on the calling thread and rejects an
 overlapping submission with `error.ProviderBusy`. The byte limit applies
@@ -58,10 +56,28 @@ all threads that could still enter it have returned. The allocator and its
 backing storage stay with the caller. See the [Zig example](../examples/zig/README.md)
 for a fixed buffer and explicit close.
 
+### Grid, dense and spectral calls
+
+The periodic Laplacian uses the last grid dimension for contiguous access.
+Tasks handle full interior vectors together and process periodic endpoints
+and fragments at row or task boundaries individually. Each point retains the
+binary64 stencil formula and axis accumulation order. The installed C11
+reference suite exercises four rounding modes and the Zig contract checks
+concurrent tasks whose ranges split a row.
+
 Size the caller workspace for a periodic solve with
 `grid.periodicPoissonRequirementsF64` and check `stop_reason` after
-`grid.periodicPoissonF64`. The logical solution is published after residual
-verification. The generalized eigensolvers in `dense.generalizedEigen` lease
+`grid.periodicPoissonF64`. The solve applies the negative periodic Laplacian
+and publishes a zero-mean solution after convergence and residual verification.
+For related right-hand sides, pass the previous solution to
+`grid.periodicPoissonWithInitialF64` or
+`zynum_grid_periodic_poisson_with_initial_f64_v1` in C. The solver projects
+the initial grid to zero mean. The initial and output views may declare the
+same range for in-place reuse. Keep the RHS and workspace disjoint from the
+output and keep the workspace disjoint from both inputs. The same workspace
+query and residual target apply.
+
+The generalized eigensolvers in `dense.generalizedEigen` lease
 temporary storage from that same context and return a numerical status.
 For real symmetric-definite problems, callers can opt into
 `zynum.dense.generalizedEigen.symmetricF64Ql`. It uses binary64 Householder reduction
@@ -100,10 +116,14 @@ The adjoint product reuses input columns in its long-contraction path with
 bounded local accumulators. A zero output coefficient skips reading the
 output buffer.
 
-### CPU C interface
+## CPU C interface
 
 Run the CPU SDK build from the projected source root. The package guide in
 that tree includes the platform-specific installation and consumer commands.
+The x86-64 GNU/Linux CPU SDK uses GNU `objcopy` to localize the static
+archive's compiler runtime. Both linkages use the same Zig binary128 helpers
+and follow their software rounding rules. Each C or C++ consumer retains its
+own compiler runtime for arithmetic outside Zynum.
 
 The versioned `zynum_cpu` library exposes F64 and C128 GEMM,
 F64 periodic grid operations, F64 symmetric and C128 Hermitian generalized
@@ -150,6 +170,11 @@ The prefix can be moved as a directory. Point consumer builds and the library
 search path at its new location. Build systems using pkg-config can discover
 `zynum_cpu` through the new prefix's `lib/pkgconfig` directory.
 
+For a CMake consumer, set `CMAKE_PREFIX_PATH` to the moved prefix and request
+the `shared` or `static` component of `ZynumCPU`. The imported targets
+`ZynumCPU::shared` and `ZynumCPU::static` carry the header path and selected
+library. See the [standalone CMake example](../distribution/standalone/README.md#cmake-consumers).
+
 For an x86-64 GNU/Linux binary archive compatible with GNU libc 2.31, select
 the target ABI explicitly and install in a separate prefix. The baseline CPU
 target keeps the dynamic dispatch library usable on the supported x86-64 tier.
@@ -171,15 +196,24 @@ python3 interfaces/production/public/cpu/package_linux.py \
 ```
 
 The packager takes the installed library, headers, pkg-config entry and
-licenses. It strips development debug sections, rebuilds the static
-archive with relative member names and fixed metadata, checks the public
-exports and ELF dependencies, and records checksums with the supplied
-source manifest identity. Use `--reject-literal` for additional local paths
-or terms flagged in the release review.
+licenses. It strips unneeded local symbols and debug data from the shared
+library. It also removes debug sections from static object files and rebuilds
+the archive with relative member names and fixed metadata. It normalizes
+the generated anonymous ELF labels that can vary across clean builds. The packager
+checks the public exports and ELF dependencies and records checksums with the
+supplied source manifest identity. Use `--reject-literal` for additional local
+paths or terms flagged in the release review.
 
 Verify the shared library's required symbol versions with
 `readelf --version-info`. Run the installed C and C++ consumers from a moved
 prefix under the intended GNU libc version before reporting compatibility.
+
+Verify binary reproducibility with two builds from the same sealed source
+archive at different absolute source and install paths. Use independent
+empty Zig caches, keep the target options and tool versions fixed, and
+compare the full archives after packaging. Record the archive hashes and
+the source manifest hash. Run the installed consumers against an extracted
+SDK to verify the packaged layout.
 
 ## API and ownership
 
@@ -309,30 +343,34 @@ reviewed public candidate.
 
 ### Local beta milestone
 
-The 2026-12-07 review used Zig 0.17.1 and the source manifest with SHA-256
-`b98d302a1493a1269beb57e0df0febfe43c4c381c814f15dce48e8dd44f12317`.
+The x86-64 review used Zig 0.17.1. Source review archives carry a file
+manifest. SDK archives record the corresponding manifest hash and their own
+member checksums. These identify the precise inputs to each review run.
 
 | Interface | Local evidence |
 | --- | --- |
 | Zig domain contract | Default and explicit-only profiles in Debug, ReleaseSafe, and ReleaseFast on x86-64 WSL Linux and native Windows GNU |
 | Zig examples | Matrix products in both profiles and a correctness-only sequence of Poisson solve, stencil, projection, eigensolve, update, and Chebyshev filter |
 | Offline Zig consumer | Build and run from a relocated source package with dependency downloads disabled on x86-64 Linux |
-| CPU C ABI | Exact 15 exported names and moved-prefix C11 and C++20 consumers on x86-64 Linux and Windows GNU |
-| GNU/Linux SDK | Repacked static and shared consumer execution on GNU libc 2.31 |
+| CPU C ABI | 16 exported names, including the initial-value Poisson solve. CMake C11 and C++20 consumers passed with static and shared libraries from relocated prefixes on Linux and Windows GNU. |
+| GNU/Linux SDK | Repacked static and shared consumer execution on GNU libc 2.31. Two isolated package builds produced identical archives. Static and shared SDKs agreed on 48 binary128-sensitive spectral cases. A mixed GCC consumer retained its own runtime arithmetic in both link orders. |
 | Development adapter | Missing-header rejection and a moved-prefix C11 consumer using the explicitly selected serial provider and source-pinned contract headers |
 
-The following checks extend the local baseline with independent C11 references
-against the same numerical implementation in the relocated ReleaseFast SDKs.
+Independent C11 references exercise the relocated ReleaseFast SDKs.
 
 | Reference check | Local result |
 | --- | --- |
-| Installed CPU reference suite | 12 GEMM cases with two coefficient choices each, 12 generalized eigenproblems and four rejection cases, 11 stencils, 11 Poisson solves and one incompatible RHS, and 18 Chebyshev cases passed on x86-64 Linux and Windows GNU with static and shared libraries |
+| Installed CPU reference suite | 12 GEMM cases with two coefficient choices each, 12 generalized eigenproblems and four rejection cases, 11 stencils, 11 Poisson solves and one incompatible RHS, and 18 Chebyshev cases passed on Linux and Windows GNU with static and shared libraries. The suite also covers 96 ordered stencil cases across four rounding modes and a repeated Poisson solve that checks in-place initial-grid reuse. |
 | GNU/Linux compatibility | The reference suite passed with the repacked SDK on GNU libc 2.31 |
 | OpenBLAS preflight | Zynum and OpenBLAS 0.3.34 LP64 Haswell passed the same 12 GEMM and 12 eigenproblem cases in single-threaded Linux processes |
-| Timing worker | All 24 fixtures passed in zero-sample mode for each Linux backend and for Zynum on Windows GNU |
+| Independent grid and spectral references | FFTW 3.3.10 and an OpenBLAS-based reference recurrence provided additional numerical checks on Linux. |
+| Timing worker | All 24 dense fixtures passed in zero-sample mode for each Linux backend and for Zynum on Windows GNU. |
 
-These results cover local numerical correctness and installation. The timing
-worker's zero-sample runs produce no performance measurements.
+These results cover local numerical correctness and installation.
+Performance measurements for this milestone remain pending.
+The development-only LAPACKE and sparse interface generators still have
+historical source bindings. Their pinned inputs require a separate refresh
+and qualification against the current BLAS layout.
 
 ## Numerical and performance work
 
@@ -347,7 +385,8 @@ numerical acceptance without timing.
 
 The opt-in C worker selects one provider and a fixed case index per fresh
 process. GEMM batches reuse the prepared panels at unit alpha and zero
-beta. Generalized eigensolves measure the public Zynum call or the
+beta. Batch size is fixed by the case dimensions and shared by both
+implementations. Generalized eigensolves measure the public Zynum call or the
 corresponding LAPACKE work driver, with workspace queries, destructive
 input copies and numerical scoring outside the clock. Use the same error
 gates and report caller workspace separately from library-owned resources.

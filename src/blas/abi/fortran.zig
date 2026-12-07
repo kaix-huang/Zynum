@@ -3,7 +3,7 @@
 
 const builtin = @import("builtin");
 const std = @import("std");
-const core = @import("zynum-core").internal.blas_unchecked;
+const core = @import("zynum-core").internal.blas_pointer_kernels;
 const execution = @import("zynum-core").internal.numerics.Execution;
 pub const runtime = @import("zynum-core").blas.runtime;
 

@@ -68,32 +68,13 @@ jobs:
           zig build --build-file "$interface/build.zig" -Dtarget=x86_64-linux-gnu.2.31 -Dcpu=baseline -Ddispatch=dynamic \
             -Dexplicit-core=true -Doptimize=ReleaseFast --prefix "$original"
           mv -- "$original" "$prefix"
-          cp -- "$interface/consumer.c" "$scratch/consumer.c"
-          cp -- "$interface/consumer.c" "$scratch/consumer.cpp"
-          cd "$scratch"
+          mkdir "$scratch/consumer"
+          cp -- "$interface/consumer.c" "$interface/cmake-consumer/CMakeLists.txt" "$scratch/consumer/"
           unset LD_LIBRARY_PATH LD_PRELOAD
-          for standard in c11 c++20; do
-            if [[ $standard == c11 ]]; then
-              driver=cc
-              source=consumer.c
-            else
-              driver=c++
-              source=consumer.cpp
-            fi
-            for linkage in shared static; do
-              executable="$scratch/$standard-$linkage"
-              library="$prefix/lib/libzynum_cpu.a"
-              if [[ $linkage == shared ]]; then library="$prefix/lib/libzynum_cpu.so"; fi
-              zig "$driver" "-std=$standard" -fno-fast-math -ffp-contract=off -I "$prefix/include" \
-                "$source" "$library" -lc -lm -pthread -o "$executable"
-              if [[ $linkage == shared ]]; then
-                LD_LIBRARY_PATH="$prefix/lib" "$executable"
-              else
-                "$executable"
-              fi
-            done
-          done
-          zig cc -std=c11 -O2 -fno-fast-math -ffp-contract=off -I "$prefix/include" \
+          cmake -S "$scratch/consumer" -B "$scratch/consumer-build" -G Ninja "-DCMAKE_PREFIX_PATH=$prefix"
+          cmake --build "$scratch/consumer-build"
+          ctest --test-dir "$scratch/consumer-build" --output-on-failure
+          zig cc -std=c11 -O2 -fno-fast-math -ffp-contract=off -frounding-math -I "$prefix/include" \
             "$interface/reference/"{main,dense,eigen,grid_spectral}.c \
             "$prefix/lib/libzynum_cpu.a" -lc -lm -ldl -pthread -o "$scratch/reference"
           "$scratch/reference"
@@ -118,37 +99,19 @@ jobs:
           zig build --build-file "$interface/build.zig" -Dtarget=x86_64-windows-gnu `
             -Dcpu=baseline -Ddispatch=dynamic -Dexplicit-core=true -Doptimize=ReleaseFast -Dstrip=true --prefix $original
           [IO.Directory]::Move($original, $prefix)
-          Copy-Item -LiteralPath "$interface/consumer.c" -Destination (Join-Path $scratch 'consumer.c')
-          Copy-Item -LiteralPath "$interface/consumer.c" -Destination (Join-Path $scratch 'consumer.cpp')
-          Push-Location -LiteralPath $scratch
-          try {
-            foreach ($standard in 'c11', 'c++20') {
-              $source = if ($standard -eq 'c11') {'consumer.c'} else {'consumer.cpp'}
-              $driver = if ($standard -eq 'c11') {'cc'} else {'c++'}
-              foreach ($linkage in 'shared', 'static') {
-                $executable = Join-Path $scratch "$standard-$linkage.exe"
-                $directory = if ($linkage -eq 'shared') {'lib'} else {'lib/static'}
-                $library = Join-Path $prefix "$directory/zynum_cpu.lib"
-                zig $driver -target x86_64-windows-gnu "-std=$standard" -fno-fast-math -ffp-contract=off `
-                  -I (Join-Path $prefix 'include') $source $library -o $executable
-                $savedPath = $env:PATH
-                try {
-                  $env:PATH = Join-Path $env:SystemRoot 'System32'
-                  if ($linkage -eq 'shared') { $env:PATH = (Join-Path $prefix 'bin') + ';' + $env:PATH }
-                  & $executable
-                } finally {
-                  $env:PATH = $savedPath
-                }
-              }
-            }
-          } finally {
-            Pop-Location
-          }
+          $consumer = (New-Item -ItemType Directory -Path (Join-Path $scratch 'consumer')).FullName
+          $consumerBuild = Join-Path $scratch 'consumer-build'
+          Copy-Item -LiteralPath "$interface/consumer.c","$interface/cmake-consumer/CMakeLists.txt" -Destination $consumer
+          $zig = (Get-Command zig -CommandType Application).Source
+          cmake -S $consumer -B $consumerBuild -G Ninja "-DCMAKE_PREFIX_PATH=$prefix" `
+            "-DCMAKE_C_COMPILER=$zig;cc;-target;x86_64-windows-gnu" "-DCMAKE_CXX_COMPILER=$zig;c++;-target;x86_64-windows-gnu"
+          cmake --build $consumerBuild
+          ctest --test-dir $consumerBuild --output-on-failure
           $reference = @('main.c', 'dense.c', 'eigen.c', 'grid_spectral.c') | ForEach-Object {
             Join-Path "$interface/reference" $_
           }
           $referenceExe = Join-Path $scratch 'reference.exe'
-          zig cc -target x86_64-windows-gnu -std=c11 -O2 -fno-fast-math -ffp-contract=off `
+          zig cc -target x86_64-windows-gnu -std=c11 -O2 -fno-fast-math -ffp-contract=off -frounding-math `
             -I (Join-Path $prefix 'include') @reference (Join-Path $prefix 'lib/static/zynum_cpu.lib') -o $referenceExe
           & $referenceExe
           $measure = @('measure.c', 'dense.c', 'eigen.c') | ForEach-Object {

@@ -1791,6 +1791,14 @@ fn expectExplicitSolvers(context: *surface.explicit.Context, report: *surface.ex
     try std.testing.expectApproxEqAbs(@as(f64, -1), solution[1], 1e-12);
     try std.testing.expectEqual(@as(f64, 99), solution[2]);
 
+    var no_iterations = grid;
+    no_iterations.max_iterations = 0;
+    solution = .{ 8, 6, 99 };
+    try Explicit.periodicSolveWithInitialF64(context, no_iterations, &.{ 4, -4 }, &solution, &solution, grid_work, &grid_report);
+    try std.testing.expectEqual(.published, grid_report.phase);
+    try std.testing.expectEqual(@as(usize, 0), grid_report.solver.?.iterations);
+    try std.testing.expectEqualSlices(f64, &.{ 1, -1, 99 }, &solution);
+
     var eigenvalues = [_]f64{ 99, 99, 99 };
     var real_vectors: [6]f64 = @splat(99);
     const real = try Explicit.eigen.symmetricF64(context, .{
@@ -2025,7 +2033,7 @@ test "inventory is a complete three-surface partition with numerical modules" {
     @setEvalBranchQuota(1_000_000);
     try std.testing.expectEqual(@as(usize, 28), inventory.namespaces.len);
     try std.testing.expectEqual(@as(usize, 15), inventory.signature_closure.len);
-    try std.testing.expectEqual(@as(usize, 98), inventory.owner_declarations.len);
+    try std.testing.expectEqual(@as(usize, 99), inventory.owner_declarations.len);
     try std.testing.expectEqual(@as(usize, 218), inventory.facade_forwarding.len);
     inline for (inventory.namespaces, 0..) |entry, index| {
         try std.testing.expect(entry.namespace_path.len != 0);

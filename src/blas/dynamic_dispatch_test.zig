@@ -527,7 +527,7 @@ const ComplexGemvCalleeSavedProbe = struct {
 
 test "paired complex transposed GEMV preserves odd rows columns and unaligned guards" {
     try ComplexGemvCalleeSavedProbe.check();
-    const scalar = @import("zynum-core").internal.blas_unchecked.scalar;
+    const scalar = @import("zynum-core").internal.blas_pointer_kernels.scalar;
     defer runtime.setMaxThreads(0);
     defer fortran.zynum_blas_shutdown();
     for ([_]usize{ 1, 4 }) |cap| {
@@ -1317,7 +1317,7 @@ const ComplexUnitResourceProbe = struct {
 };
 
 test "complex GEMV unit helpers retain resources at actual Level 1 scheduling boundaries" {
-    const core = @import("zynum-core").internal.blas_unchecked;
+    const core = @import("zynum-core").internal.blas_pointer_kernels;
     const guard = try DynamicResourceDefaultGuard.init();
     defer guard.deinit();
     var allocations: DynamicResourceAllocations = .{ .budget = std.math.maxInt(usize) };
@@ -1736,8 +1736,8 @@ test "checked Level 1 Into COPY and combine retain one closing Context across ob
         DynamicWorkspaceProbe.watch = true;
         try std.testing.expectEqual(DynamicResourceExecution.context.RequestResult.pending, ctx.requestClose());
         try std.testing.expectEqual(DynamicResourceExecution.context.CloseResult.busy, dynamicProgress(ctx));
-        // This alias is the exact checked post-validation helper. Public
-        // validation/alias handling has separate modern-root coverage.
+        // This alias invokes the helper used after public view validation.
+        // Public validation and alias handling have separate tests.
         api.operations.testing.executeCombineVectorsIntoAdmitted(f64, &operation, xv, iv, ov, 2, -3);
         if (comptime builtin.target.cpu.arch == .aarch64 or builtin.target.cpu.arch == .x86_64) {
             for (generations, 0..) |generation, i|

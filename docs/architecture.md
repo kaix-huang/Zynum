@@ -40,7 +40,8 @@ flowchart LR
   The initial families include `zynum_dense_gemm_f64_nn_v1`,
   `zynum_dense_generalized_eigen_c128_v1`,
   `zynum_grid_periodic_laplacian_f64_v1`,
-  `zynum_grid_periodic_poisson_f64_v1`, and
+  `zynum_grid_periodic_poisson_f64_v1`,
+  `zynum_grid_periodic_poisson_with_initial_f64_v1`, and
   `zynum_spectral_chebyshev_series_f64_v1`. A workspace query carries the same
   domain and operation in its name. The CPU build installs `libzynum_cpu`
   and registers `zynum_cpu` with `pkg-config`.
@@ -102,9 +103,8 @@ source manifest and ABI.
   sufficient. Production and test execution modules remain separate when
   their optimization modes differ.
 - `src/blas/abi/root.zig` owns the Fortran/CBLAS adapter modules. Their thin
-  aliases borrow unchecked operations, types and runtime from `zynum-core`;
-  compatibility roots reuse that adapter Module instead of importing another
-  numerical closure or another Fortran adapter owner.
+  aliases borrow pointer kernels, types and execution from `zynum-core`.
+  Compatibility roots reuse that adapter Module and its numerical closure.
 - `src/checked.zig` owns the experimental checked export shims.
   `src/checked/implementation.zig` validates foreign descriptors and borrows
   LAPACK/Sparse from the same `zynum-core`. Its artifact receives the matching
@@ -116,7 +116,7 @@ source manifest and ABI.
   `tools/generate_checked_abi.py` generates its C/Fortran declarations, Zig export shims, fixed layout
   manifest and Windows export list. `include/zynum/checked/` holds the generated
   foreign interfaces.
-- `src/blas/api.zig` is the checked Zig API facade.
+- `src/blas/api.zig` is the typed Zig BLAS facade.
 - `src/blas/compat.zig` is the shared/static library export root.
 - `src/blas/compat_fortran.zig` and `src/blas/compat_cblas.zig` expose the
   compatibility modules used by tests and Zig consumers.
@@ -167,27 +167,28 @@ docs/<module or platform>/
 
 ## Public Zig API
 
-`src/blas/api/views.zig` owns checked vector and matrix views,
-`src/blas/api/aliasing.zig` owns checked-build alias validation, and
-`src/blas/api/operations.zig` translates descriptive operations through
-`src/blas/core/checked.zig`. This narrow facade exposes only scalar helpers,
-validated operands, and descriptive operations. A compile-time guard rejects
+`src/blas/api/views.zig` owns vector and matrix views.
+`src/blas/api/aliasing.zig` validates view overlap where the API requires it.
+`src/blas/api/operations.zig` translates typed calls through
+`src/blas/core/operand_kernels.zig`. This facade exposes scalar helpers,
+structured operands, and operand operations. A compile-time guard rejects
 raw BLAS and scheduling declarations at the API import boundary.
 
 Public names describe operations rather than ABI abbreviations. Default output
 APIs use a no-alias contract. Supported overlap is explicit through an in-place,
-`Into`, or `WithWorkspace` form with documented ownership. The checked API
+`Into`, or `WithWorkspace` form with documented ownership. The typed API
 validates dimensions, strides, storage, and aliasing; it must not import
 architecture-specific dispatch or instruction modules.
 
 ## Core Semantics
 
-- `src/blas/core.zig` is the internal facade for checked callers; it currently
-  also re-exports unchecked operations, so the import boundary alone does not
-  enforce validation.
-- `src/blas/core/unchecked.zig` is the narrow ABI-facing facade.
+- `src/blas/core.zig` aggregates the internal BLAS entry points. The typed
+  facade imports only the structured operand operations.
+- `src/blas/core/pointer_kernels.zig` supplies pointer and stride operations
+  to the BLAS ABI adapters.
 - `src/blas/core/shared/` owns scalar arithmetic and indexing.
-- `src/blas/core/checked/` owns validated operands and checked execution.
+- `src/blas/core/structured/` describes operands after view validation and
+  translates their execution into the shared BLAS kernels.
 - `src/blas/core/vector/`, `matrix_vector/`, and `matrix_matrix/` own portable
   semantics and fallbacks by operation family.
 
@@ -211,8 +212,8 @@ Compatibility is layered deliberately:
    and the ABI manifest from the ordered export sources.
 
 ABI wrappers mirror external names and calling conventions and call Core's
-internal alias of `core/unchecked.zig`. They do not contain target selection,
-tuning, or descriptive Zig aliases. After moving or changing exports, regenerate
+internal alias of `core/pointer_kernels.zig`. Core owns target selection and
+tuning. After moving or changing exports, regenerate
 `include/zynum/blas/` and verify both shared and static libraries.
 
 ## Shared LAPACK And Sparse Architecture

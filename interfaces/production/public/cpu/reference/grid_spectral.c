@@ -3,6 +3,7 @@
 
 #include "suite.h"
 
+#include <fenv.h>
 #include <float.h>
 #include <math.h>
 #include <stdio.h>
@@ -90,6 +91,79 @@ static void verify_stencil(grid_case grid) {
     free(output);
     free(input);
     free(original);
+}
+
+static double ordered_laplacian(grid_case grid, const double *x, size_t index,
+                                const double coefficients[3]) {
+    const size_t shape[] = {grid.nx, grid.ny, grid.nz};
+    const size_t stride[] = {grid.ny * grid.nz, grid.nz, 1};
+    volatile double twice_center = 2 * x[index];
+    volatile double sum = 0;
+    for (size_t axis = 0; axis < 3; ++axis) {
+        const size_t coord = (index / stride[axis]) % shape[axis];
+        const size_t origin = index - coord * stride[axis];
+        const size_t left = (coord + shape[axis] - 1) % shape[axis];
+        const size_t right = (coord + 1) % shape[axis];
+        volatile double left_difference = x[origin + left * stride[axis]] - twice_center;
+        volatile double difference = left_difference + x[origin + right * stride[axis]];
+        volatile double weighted = coefficients[axis] * difference;
+        sum += weighted;
+    }
+    return sum;
+}
+
+static void verify_ordered_stencil(void) {
+    const size_t widths[] = {1, 2, 3, 4, 7, 8, 9, 15, 16, 17, 33, 65};
+    const int rounds[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
+    const double coefficients[] = {0x1.e000000000001p-1, 0x1.0000000000001p+0, 0x1.c000000000001p-3};
+    const double finite[] = {
+        -0.0, 0.0, 1, -1, 0x1.0000000000001p-12, -0x1.fffffffffffffp-50,
+        0x1.3f05a7b9d158cp+48, -0x1.1000000000003p+49, DBL_MIN, -DBL_MIN,
+        0x1p-1074, -0x1p-1074,
+    };
+    const double special[] = {DBL_MAX, -DBL_MAX, INFINITY, NAN, -INFINITY, -0.0, 0.0, 1};
+    fenv_t environment;
+    REFERENCE_CHECK(feholdexcept(&environment) == 0);
+    const guarded_workspace work = make_workspace(4096);
+    for (size_t mode = 0; mode < sizeof rounds / sizeof rounds[0]; ++mode) {
+        REFERENCE_CHECK(fesetround(rounds[mode]) == 0);
+        for (size_t w = 0; w < sizeof widths / sizeof widths[0]; ++w) {
+            for (size_t variant = 0; variant < 2; ++variant) {
+                const grid_case grid = {variant == 0 ? 3u : 1u, 2, widths[w], 0};
+                const size_t count = grid_points(grid);
+                double *input = reference_alloc(count + 2, sizeof *input);
+                double *saved = reference_alloc(count + 2, sizeof *saved);
+                double *output = reference_alloc(count + 2, sizeof *output);
+                input[0] = input[count + 1] = padding;
+                for (size_t i = 0; i < count; ++i)
+                    input[i + 1] = variant == 0 ? finite[(5 * i + w) % (sizeof finite / sizeof finite[0])]
+                                               : special[(5 * i + w) % (sizeof special / sizeof special[0])];
+                memcpy(saved, input, (count + 2) * sizeof *input);
+                for (size_t i = 0; i < count + 2; ++i)
+                    output[i] = padding;
+                const zynum_const_buffer_view_v1 source = {input + 1, (int64_t)(count + 1)};
+                const zynum_buffer_view_v1 destination = {output + 1, (int64_t)(count + 1)};
+                REFERENCE_CHECK(zynum_grid_periodic_laplacian_f64_v1(
+                    source, destination, (int64_t)grid.nx, (int64_t)grid.ny, (int64_t)grid.nz,
+                    coefficients[0], coefficients[1], coefficients[2], work.view) == ZYNUM_STATUS_OK);
+                REFERENCE_CHECK(fegetround() == rounds[mode]);
+                REFERENCE_CHECK(memcmp(input, saved, (count + 2) * sizeof *input) == 0);
+                for (size_t i = 0; i < count; ++i) {
+                    const double expected = ordered_laplacian(grid, saved + 1, i, coefficients);
+                    REFERENCE_CHECK(isnan(expected) ? isnan(output[i + 1])
+                                                     : memcmp(&expected, output + i + 1, sizeof expected) == 0);
+                }
+                REFERENCE_CHECK(output[0] == padding && output[count + 1] == padding);
+                check_workspace(work);
+                free(output);
+                free(saved);
+                free(input);
+            }
+        }
+    }
+    REFERENCE_CHECK(fesetenv(&environment) == 0);
+    free(work.storage);
+    puts("ordered stencil: 96 cases across four rounding modes passed");
 }
 
 typedef struct {
@@ -211,6 +285,78 @@ static void verify_poisson(grid_case grid, int reject_shift, poisson_errors *max
     free(solution);
     free(rhs);
     free(original_rhs);
+    free(expected);
+    free(work.storage);
+}
+
+static void verify_related_poisson(void) {
+    const grid_case grid = {7, 5, 8, 1};
+    const size_t count = grid_points(grid);
+    const zynum_grid_periodic_poisson_options_f64_v1 options = {
+        (int64_t)grid.nx, (int64_t)grid.ny, (int64_t)grid.nz,
+        weights[0], weights[1], weights[2], 1e-12, 1e-10, 100
+    };
+    const zynum_grid_periodic_poisson_size_f64_v1 size =
+        zynum_grid_periodic_poisson_requirements_f64_v1(options);
+    REFERENCE_CHECK(size.status == ZYNUM_STATUS_OK && size.points == (int64_t)count);
+    const guarded_workspace work = make_workspace(size.workspace_bytes);
+    double *expected = reference_alloc(count, sizeof *expected);
+    double *rhs = reference_alloc(count, sizeof *rhs);
+    double *warm = reference_alloc(count + 1, sizeof *warm);
+    double *cold = reference_alloc(count + 1, sizeof *cold);
+    make_solution(grid, expected);
+    for (size_t i = 0; i < count; ++i)
+        rhs[i] = (double)negative_laplacian(grid, expected, i);
+    const zynum_const_buffer_view_v1 source = {rhs, (int64_t)count};
+    const zynum_buffer_view_v1 warm_view = {warm, (int64_t)(count + 1)};
+    const zynum_buffer_view_v1 cold_view = {cold, (int64_t)(count + 1)};
+    warm[count] = cold[count] = padding;
+    const zynum_grid_periodic_poisson_report_f64_v1 first =
+        zynum_grid_periodic_poisson_f64_v1(source, warm_view, options, work.view);
+    REFERENCE_CHECK(first.status == ZYNUM_STATUS_OK && first.has_final);
+
+    /* Perturb one Fourier mode while keeping the other modes and stencil. */
+    const long double tau = 2 * acosl(-1.0L);
+    for (size_t i = 0; i < count; ++i) {
+        const size_t x = i / (grid.ny * grid.nz);
+        expected[i] += (double)(0.125L * cosl(tau * x / grid.nx));
+    }
+    const long double expected_mean = mean(expected, count);
+    long double rhs_sq = 0;
+    for (size_t i = 0; i < count; ++i) {
+        rhs[i] = (double)negative_laplacian(grid, expected, i);
+        rhs_sq += (long double)rhs[i] * rhs[i];
+    }
+    const zynum_grid_periodic_poisson_report_f64_v1 baseline =
+        zynum_grid_periodic_poisson_f64_v1(source, cold_view, options, work.view);
+    const zynum_const_buffer_view_v1 previous = {warm, (int64_t)(count + 1)};
+    const zynum_grid_periodic_poisson_report_f64_v1 continued =
+        zynum_grid_periodic_poisson_with_initial_f64_v1(source, previous, warm_view, options, work.view);
+    REFERENCE_CHECK(baseline.status == ZYNUM_STATUS_OK && baseline.has_final);
+    REFERENCE_CHECK(continued.status == ZYNUM_STATUS_OK && continued.has_final);
+    const long double target = fmaxl(options.absolute_tolerance_l2,
+                                     options.relative_tolerance * sqrtl(rhs_sq));
+    const double *solutions[] = {cold, warm};
+    for (size_t variant = 0; variant < 2; ++variant) {
+        const double *values = solutions[variant];
+        long double residual_sq = 0;
+        for (size_t i = 0; i < count; ++i) {
+            const double reference_rhs = (double)negative_laplacian(grid, expected, i);
+            REFERENCE_CHECK(rhs[i] == reference_rhs);
+            const long double residual = reference_rhs - negative_laplacian(grid, values, i);
+            residual_sq += residual * residual;
+            REFERENCE_CHECK(fabsl((long double)values[i] - (expected[i] - expected_mean)) <= 1e-8L);
+        }
+        REFERENCE_CHECK(sqrtl(residual_sq) <= 1.001L * target);
+        REFERENCE_CHECK(fabsl(mean(values, count)) <= 1e-12L && values[count] == padding);
+    }
+    REFERENCE_CHECK(continued.iterations > 0 && continued.action_count < baseline.action_count);
+    check_workspace(work);
+    printf("related Poisson: cold actions=%llu, reused initial actions=%llu\n",
+           (unsigned long long)baseline.action_count, (unsigned long long)continued.action_count);
+    free(cold);
+    free(warm);
+    free(rhs);
     free(expected);
     free(work.storage);
 }
@@ -355,6 +501,8 @@ void verify_grid_spectral(void) {
            "max residual/target=%.3e forward=%.3e |mean|=%.3e\n",
            grid_count, grid_count, (double)poisson.residual_ratio,
            (double)poisson.forward_error, (double)poisson.mean);
+    verify_ordered_stencil();
+    verify_related_poisson();
 
     double diagonal[spectral_rows];
     long double *basis = reference_alloc(spectral_max_orders * spectral_rows, sizeof *basis);

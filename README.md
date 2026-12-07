@@ -26,7 +26,7 @@ Import `zynum` and use its domain namespaces in either standalone profile.
 | Namespace | Operations |
 | --- | --- |
 | `zynum.dense` | Matrix views, F64 and C128 products, and `generalizedEigen` |
-| `zynum.grid` | Periodic Laplacian and Poisson solve |
+| `zynum.grid` | Periodic Laplacian and Poisson solve, with optional initial grid |
 | `zynum.spectral.chebyshev` | F64 series and raw moments |
 | `zynum.execution` | Caller-selected serial or concurrent resources and contexts |
 
@@ -51,10 +51,10 @@ zig build example -Dcompatibility=false --release=fast
 Include `<zynum/cpu.h>` and link `zynum_cpu`. The domain headers also work
 individually. The v1 CPU interface takes caller-owned views and workspace.
 Use the [CPU C installation and consumer guide](docs/standalone.md#cpu-c-interface)
-for the independent install command, the Linux C11 example, and packaging
-details. Installed-consumer validation covers C11 and C++20 on x86-64
-GNU/Linux and Windows GNU. The [standalone validation record](docs/standalone.md#local-beta-milestone)
-describes the tested profiles and configurations.
+for the independent install command and the Linux C11 example. CMake consumers
+can select `ZynumCPU::static` or `ZynumCPU::shared` from a relocated SDK
+prefix. The [standalone validation record](docs/standalone.md#local-beta-milestone)
+covers C11, C++20 and both Zig profiles on x86-64 GNU/Linux and Windows GNU.
 
 ### BLAS compatibility
 

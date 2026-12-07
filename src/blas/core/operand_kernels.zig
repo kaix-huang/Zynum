@@ -1,15 +1,14 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-//! Narrow core boundary for the checked Zig API.
+//! Shared BLAS kernel entry points for typed view operands.
 //!
-//! The API validates public views before constructing these pointer operands.
-//! Only descriptive operand operations cross this boundary; raw BLAS kernels
-//! and execution policy remain internal to their implementations.
+//! Public views are validated before the API forms pointer-and-extent operands.
+//! Admitted operations borrow the caller's execution resources.
 
 const scalar = @import("shared/scalar.zig");
-const operands = @import("checked/operands.zig");
-const operations = @import("checked/operations.zig");
+const operands = @import("structured/operands.zig");
+const operations = @import("structured/operations.zig");
 
 pub const TransposeMode = scalar.TransposeMode;
 pub const Real = scalar.Real;

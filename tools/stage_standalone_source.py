@@ -19,7 +19,7 @@ TIER_SHA256 = "d67cdfb4b9eb37747529576bd197f71fbf8d60296a51c55345219f001f78d12c"
 CONTRACT_INPUT = "test/api/public_surface_contract_test.zig"
 CONTRACT_START = "\nfn applyDiagonalF64("
 CONTRACT_END = "\nfn expectExplicitContract("
-CONTRACT_SHA256 = "656d5d33e8a1e3fe2b437a7c125f1fd0cf36de3d0e7b8f7d1de9bb120ea89efc"
+CONTRACT_SHA256 = "7dedc7213472ed87d7dc2876509e6eece17102eeb671f0afaa023938f3fc8e5b"
 REPOSITORY_FILES = (
     ".github/ISSUE_TEMPLATE/bug_report.md",
     ".github/ISSUE_TEMPLATE/feature_request.md",

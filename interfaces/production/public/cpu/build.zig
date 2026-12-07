@@ -45,8 +45,9 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(shared);
 
     const archive_root = b.createModule(root_config);
-    if (target.result.cpu.arch == .x86_64 and target.result.os.tag == .linux and target.result.abi == .gnu) {
-        // Keep system C ABI builtins while providing Zig's stack probe.
+    const linux_gnu_x86_64 = target.result.cpu.arch == .x86_64 and
+        target.result.os.tag == .linux and target.result.abi == .gnu;
+    if (linux_gnu_x86_64) {
         archive_root.addAssemblyFile(core_package.path("src/numerics/execution/linux_x86_64_gnu_stack_probe.S"));
     }
     const archive = b.addLibrary(.{
@@ -55,16 +56,39 @@ pub fn build(b: *std.Build) void {
         .root_module = archive_root,
     });
     const install = b.getInstallStep();
-    install.dependOn(&b.addInstallArtifact(archive, if (windows)
-        .{ .dest_dir = .{ .override = .{ .custom = "lib/static" } } }
-    else
-        .{}).step);
+    if (linux_gnu_x86_64) {
+        // Resolve the SDK's wide arithmetic with the same compiler runtime as
+        // the shared library. Bind hidden helpers locally before the archive
+        // can enter the caller's link, including the caller's complex ABI.
+        archive.bundle_compiler_rt = true;
+        const merge = b.addSystemCommand(&.{ b.graph.zig_exe, "ld.lld", "-r", "--whole-archive" });
+        merge.addFileArg(archive.getEmittedBin());
+        merge.addArgs(&.{ "--no-whole-archive", "-o" });
+        const merged_object = merge.addOutputFileArg("zynum_cpu_merged.o");
+
+        const localize = b.addSystemCommand(&.{ "objcopy", "--localize-hidden" });
+        localize.addFileArg(merged_object);
+        const isolated_object = localize.addOutputFileArg("zynum_cpu.o");
+
+        const assemble = b.addSystemCommand(&.{ b.graph.zig_exe, "ar", "rcsD" });
+        const isolated_archive = assemble.addOutputFileArg("libzynum_cpu.a");
+        assemble.addFileArg(isolated_object);
+        install.dependOn(&b.addInstallFileWithDir(isolated_archive, .lib, "libzynum_cpu.a").step);
+    } else {
+        install.dependOn(&b.addInstallArtifact(archive, if (windows)
+            .{ .dest_dir = .{ .override = .{ .custom = "lib/static" } } }
+        else
+            .{}).step);
+    }
 
     for ([_][]const u8{ "status.h", "views.h", "cpu.h", "dense.h", "grid.h", "spectral.h" }) |header| {
         const path = b.fmt("zynum/{s}", .{header});
         install.dependOn(&b.addInstallFileWithDir(core_package.path(b.fmt("include/{s}", .{path})), .header, path).step);
     }
     install.dependOn(&b.addInstallFileWithDir(core_package.path("pkgconfig/zynum_cpu.pc"), .lib, "pkgconfig/zynum_cpu.pc").step);
+    if (target.result.os.tag == .linux or target.result.os.tag == .windows) {
+        install.dependOn(&b.addInstallFileWithDir(b.path("ZynumCPUConfig.cmake"), .lib, "cmake/ZynumCPU/ZynumCPUConfig.cmake").step);
+    }
     install.dependOn(&b.addInstallFileWithDir(core_package.path("src/numerics/execution/ZIG-MIT"), .prefix, "share/licenses/zynum/ZIG-MIT").step);
     for ([_][]const u8{ "LICENSE", "COPYING" }) |notice| {
         install.dependOn(&b.addInstallFileWithDir(core_package.path(notice), .prefix, b.fmt("share/licenses/zynum/{s}", .{notice})).step);

@@ -1742,7 +1742,7 @@ pub fn gemmWithResources(comptime T: type, resources: CallResources, transa: Ord
 
 /// Explicit portable-generic policy: even one-task and scaling-only writes use
 /// the injected provider. It never enters the legacy GEMV/packed fallbacks.
-pub fn gemmF64NNExplicit(operation: *const @import("zynum-execution").Operation, args: @import("../checked/operands.zig").MatrixProduct(f64), report: *@import("zynum-execution").CallReport) @import("zynum-execution").ExecutionError!void {
+pub fn gemmF64NNExplicit(operation: *const @import("zynum-execution").Operation, args: @import("../structured/operands.zig").MatrixProduct(f64), report: *@import("zynum-execution").CallReport) @import("zynum-execution").ExecutionError!void {
     try planner.noTransF64Explicit(operation, args.output.row_count, args.output.column_count, args.left.column_count, args.product_scale, args.left.values, args.left.leading_dimension, args.right.values, args.right.leading_dimension, args.output_scale, args.output.values, args.output.leading_dimension, report);
 }
 
@@ -2040,7 +2040,7 @@ fn runExplicitC128Task(comptime transa: Order, comptime transb: Order, raw: *con
 /// Integrated portable policy only. Each provider task owns disjoint output
 /// columns and invokes a portable leaf, without planner selection,
 /// implicit scratch allocators, serial replay, packing or fallback.
-pub fn gemmC128Explicit(comptime transa: Order, comptime transb: Order, operation: *const @import("zynum-execution").Operation, args: @import("../checked/operands.zig").MatrixProduct(ComplexF64), report: *@import("zynum-execution").CallReport) @import("zynum-execution").ExecutionError!void {
+pub fn gemmC128Explicit(comptime transa: Order, comptime transb: Order, operation: *const @import("zynum-execution").Operation, args: @import("../structured/operands.zig").MatrixProduct(ComplexF64), report: *@import("zynum-execution").CallReport) @import("zynum-execution").ExecutionError!void {
     const execution = @import("zynum-execution");
     const resources = execution.admittedResources(operation);
     const limit = @min(resources.maxThreads(), execution.max_tasks);

@@ -154,6 +154,11 @@ inline fn exactDifference(product: f64, current: f64, negative_center: ?Coeffici
 const exponent_mask: u64 = 0x7ff0_0000_0000_0000;
 const magnitude_mask: u64 = 0x7fff_ffff_ffff_ffff;
 
+inline fn isNormalF64(value: f64) bool {
+    const exponent = @as(u64, @bitCast(value)) & exponent_mask;
+    return exponent != 0 and exponent != exponent_mask;
+}
+
 fn symmetricShift(lower: f64, upper: f64) ?i32 {
     const bits: u64 = @bitCast(upper);
     const exponent: i32 = @intCast((bits & exponent_mask) >> 52);
@@ -318,10 +323,17 @@ pub fn series(comptime A: type, callback: anytype, x: anytype, coeff: anytype, y
     var current = work.panel(columns, columns);
     var next = work.panel(2 * columns, columns);
     const sum = work.panel(3 * columns, columns);
+    const initial_coefficient = if (active) coeff.cell(0, 0).* else 0;
+    const normal_initial_coefficient = isNormalF64(initial_coefficient);
     for (0..@intCast(columns)) |j| for (0..@intCast(rows)) |i| {
         const value = x.cell(i, j).*;
         previous.cell(i, j).* = value;
-        sum.cell(i, j).* = A.linear(f64, coeff.cell(0, 0).*, value, 0, 0) catch return .numerical_failure;
+        // Two normal f64 operands give an exact, nonzero f128 product.
+        const initial_sum = if (normal_initial_coefficient and isNormalF64(value))
+            A.produced(f64, @floatCast(A.multiplyF64Wide(initial_coefficient, value)))
+        else
+            A.linear(f64, initial_coefficient, value, 0, 0);
+        sum.cell(i, j).* = initial_sum catch return .numerical_failure;
     };
     for (1..@intCast(count)) |order| {
         const source = if (order == 1) previous else current;
@@ -334,6 +346,7 @@ pub fn series(comptime A: type, callback: anytype, x: anytype, coeff: anytype, y
         const shift = nativeShift(first_shift, order, active);
         const permit_wide_shift = active and shift == null and permitsWideShift();
         const coefficient = if (active) coeff.cell(order, 0).* else 0;
+        const zero_coefficient = @as(u64, @bitCast(coefficient)) & magnitude_mask == 0;
         const factor = CoefficientFactor.init(coefficient);
         for (0..@intCast(columns)) |j| for (0..@intCast(rows)) |i| {
             const product = next.cell(i, j).*;
@@ -344,7 +357,10 @@ pub fn series(comptime A: type, callback: anytype, x: anytype, coeff: anytype, y
                 (shiftedCell(A, product, current_value, previous_value, scale, center, normal_center, negative_center, permit_wide_shift) catch return .numerical_failure);
             next.cell(i, j).* = state;
             const accum = sum.cell(i, j);
-            accum.* = accumulateSeries(A, accum.*, coefficient, factor, state) catch return .numerical_failure;
+            const addend = accum.*;
+            // Adding a signed zero to a normal accumulator is exact.
+            if (zero_coefficient and isNormalF64(addend) and isNormalF64(state)) continue;
+            accum.* = accumulateSeries(A, addend, coefficient, factor, state) catch return .numerical_failure;
         };
         if (order > 1) std.mem.swap(@TypeOf(work), &previous, &current);
         std.mem.swap(@TypeOf(work), &current, &next);
@@ -381,7 +397,7 @@ pub fn rawMoments(comptime A: type, callback: anytype, x: anytype, moments: anyt
         previous.cell(i, j).* = x.cell(i, j).*;
     };
     progress.at(.moment, 0);
-    if (!momentOrder(A, x, previous, stage, rows, columns, 0)) return .numerical_failure;
+    if (!momentOrder(A, x, x, stage, rows, columns, 0)) return .numerical_failure;
     for (1..@intCast(count)) |order| {
         const source = if (order == 1) previous else current;
         progress.at(.apply, order);

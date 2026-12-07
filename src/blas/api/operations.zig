@@ -1,29 +1,27 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-//! User-facing checked BLAS operations for the Zig API.
+//! User-facing BLAS operations over typed Zig views.
 //!
-//! These functions translate checked public views into unchecked core operands,
-//! enforce shape, capacity, and aliasing contracts in every optimization mode,
-//! and keep BLAS ABI spellings out of the descriptive Zig facade. Default
-//! output operations use a no-alias contract; `WithWorkspace` variants provide
+//! These functions enforce shape, capacity, and aliasing contracts in every
+//! optimization mode before forming pointer-and-extent operands. Default
+//! output operations require disjoint storage. `WithWorkspace` variants provide
 //! explicit temporary storage for caller-approved aliasing.
 
 const aliasing = @import("aliasing.zig");
 const execution = @import("zynum-execution");
-const core = @import("../core/checked.zig");
+const core = @import("../core/operand_kernels.zig");
 const std = @import("std");
 const views = @import("views.zig");
 
 comptime {
-    // Catch accidental replacement of the narrow facade with the legacy core
-    // umbrella before API code can begin depending on raw kernels or scheduling.
-    for (.{ "unchecked", "execution", "vector", "matrix_vector", "matrix_matrix", "scal", "copy", "axpy", "dot", "gemv", "gemm" }) |name| {
-        if (@hasDecl(core, name)) @compileError("checked API core boundary exposes " ++ name);
+    // Preserve the operand interface boundary for typed views.
+    for (.{ "pointer_kernels", "execution", "vector", "matrix_vector", "matrix_matrix", "scal", "copy", "axpy", "dot", "gemv", "gemm" }) |name| {
+        if (@hasDecl(core, name)) @compileError("typed BLAS operand interface exposes " ++ name);
     }
 }
 
-/// Errors returned by checked public Zig BLAS operations.
+/// Errors returned by public Zig BLAS operations.
 pub const Error = views.Error;
 /// Backwards-compatible alias for the public BLAS API error set.
 pub const BlasError = views.BlasError;

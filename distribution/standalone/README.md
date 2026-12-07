@@ -12,26 +12,50 @@ and caller-owned workspace.
 | Periodic Laplacian and zero-mean Poisson | F64 | `zynum.grid` | `<zynum/grid.h>` |
 | Chebyshev series and raw moments | F64 | `zynum.spectral.chebyshev` | `<zynum/spectral.h>` |
 
-Both Zig profiles supply the domain API. The default profile also includes
-typed BLAS, LAPACK and sparse facades and can install the CBLAS and Fortran
-BLAS compatibility libraries.
+Both Zig profiles supply the domain API. Choose the build entry point that
+matches your caller.
+
+| Caller | Build profile |
+| --- | --- |
+| Zig application using the domain API and typed BLAS, LAPACK or sparse facades | Default Zig profile |
+| Zig application using the domain API with caller-selected resources | Explicit-only Zig profile with `.compatibility = false` |
+| CBLAS or GNU Fortran BLAS caller | Default Zig profile with `zig build install-libraries` |
+| C11 or C++20 caller using versioned descriptors | [CPU SDK](#cpu-c-interface) with `-Dexplicit-core=true` |
+
+The typed Zig BLAS interface validates views and overlap before passing
+structured operands to the numerical kernels. The CBLAS and Fortran BLAS
+adapters pass pointers and strides to the same kernels using their published
+calling conventions.
 
 ## Quick start
 
-Use Zig 0.17.1 from the extracted source root. The following commands use
-external build caches and run a contract check and a small matrix product.
+Use Zig 0.17.1 from the extracted source root. Select external build
+caches, run a small matrix product and check the fixed baseline contract.
 
 ```sh
 build_root=$(mktemp -d)
 export ZIG_LOCAL_CACHE_DIR="$build_root/zig-local"
 export ZIG_GLOBAL_CACHE_DIR="$build_root/zig-global"
-zig build test -Dcpu=baseline -Doptimize=ReleaseSafe
 zig build example --release=fast
+zig build test -Dcpu=baseline -Doptimize=ReleaseSafe
 ```
 
-The [Zig example](examples/zig/README.md) can also be built as a separate
-consumer. For C11 or C++20, follow the [CPU SDK installation](#cpu-c-interface)
-to install the headers and library.
+The [Zig example](examples/zig/README.md) also has its own build and
+dependency manifest. Point the `zynum` dependency in your
+`build.zig.zon` at the extracted package, then add its `zynum` module to
+your application's root module.
+
+```zig
+const dep = b.dependency("zynum", .{
+    .target = target,
+    .optimize = optimize,
+    .compatibility = false,
+});
+exe.root_module.addImport("zynum", dep.module("zynum"));
+```
+
+Omit `.compatibility = false` to keep the default facades. For C11 or
+C++20, follow the [CPU SDK installation](#cpu-c-interface).
 
 To install the optional CBLAS and Fortran compatibility libraries and
 headers, run the following command. On macOS, this step requires Python 3
@@ -47,14 +71,19 @@ and the [contributor guide](CONTRIBUTING.md) for the verification commands.
 The default CPU dispatch selects an available kernel at runtime. Use
 `-Dcpu=native -Ddispatch=specialized` to target the local CPU explicitly.
 
-Use `zynum.execution` to provide a context and scratch budget. Pass
-`.compatibility = false` when selecting the Zig dependency to build the
-domain API on its own.
+Use `zynum.execution` to provide a context and scratch budget. The
+standalone example and contract also run with the explicit-only profile.
 
 ```sh
 zig build test -Dcompatibility=false -Dcpu=baseline -Doptimize=ReleaseSafe
 zig build example -Dcompatibility=false --release=fast
 ```
+
+For release validation on x86-64 GNU/Linux or Windows GNU, exercise
+both profiles in Debug, ReleaseSafe and ReleaseFast. Use
+`-Dcpu=baseline -Ddispatch=dynamic` to match the dynamic-dispatch
+matrix in the [standalone workflow](.github/workflows/ci.yml). The
+Arm workflow exercises the default dispatch separately.
 
 ## CPU dispatch and arithmetic
 
@@ -92,6 +121,12 @@ floating-point controls.
 Asymmetric F64 Chebyshev shifts can use bounded integer-significand
 arithmetic on x86-64 Linux GNU LLVM builds. The product and subtraction
 round separately to binary128 before conversion of the state to F64.
+
+Chebyshev series initialization uses an exact widened product for normal
+F64 operands. A signed-zero coefficient can leave a normal accumulator
+unchanged after the callback and recurrence state have completed. Signed-zero
+and subnormal states retain the original accumulation, and every declared
+order retains its callback and failure checks.
 
 ## Linux CBLAS and Fortran examples
 
@@ -171,12 +206,22 @@ cannot admit the batch, the call returns `error.ProviderRejected` before
 any task runs. An overlapping submission on the same owner returns
 `error.ProviderBusy`.
 
+- `grid.periodicLaplacianF64` applies the periodic stencil to a flat grid with
+  `shape[2]` varying fastest. On targets with SIMD support, each task computes
+  consecutive interior points in full vectors and handles periodic endpoints
+  and partial vectors individually. Both paths use the same binary64 arithmetic
+  and accumulate axes in order.
 - `grid.periodicPoissonRequirementsF64` gives the workspace extent for
   `grid.periodicPoissonF64`. The solve uses the negative periodic Laplacian, imposes
   a zero-mean solution, and publishes the solution after verifying the
   residual against the supplied right-hand side. Check `report.stop_reason`
   for convergence. The flat grid varies `shape[2]` fastest, and `inv_h2`
   follows the order of `shape`.
+- For repeated solves, pass the previous solution to
+  `grid.periodicPoissonWithInitialF64` using the same workspace requirements.
+  The solver projects the supplied initial grid to zero mean. Use the same
+  full slice for the initial and solution arguments to update it in place
+  after the residual check succeeds.
 - `dense.generalizedEigen.symmetricF64` and `dense.generalizedEigen.hermitianC128` take a full symmetric or
   Hermitian matrix and a positive-definite metric. They obtain temporary
   storage from the selected resources and publish ascending eigenvalues and
@@ -255,6 +300,13 @@ zig build --build-file interfaces/production/public/cpu/build.zig \
 `-Dexplicit-core=true` selects the explicit-resource profile from this
 source package. The CPU C library runs synchronously with caller-owned workspace.
 
+Building the x86-64 GNU/Linux CPU SDK requires GNU `objcopy`. Static and
+shared builds use the same Zig software implementation of binary128
+arithmetic. The static library binds those helpers locally so C and C++
+programs can use their own compiler runtime. The SDK leaves the calling
+thread's floating-point controls in place. Software binary128 operations
+follow the rounding rules of the bundled Zig runtime.
+
 Include `<zynum/cpu.h>` for the full API or choose `<zynum/dense.h>`,
 `<zynum/grid.h>`, and `<zynum/spectral.h>` individually. Link `zynum_cpu`.
 Matrix and buffer views count elements. A `zynum_workspace_v1` counts bytes
@@ -262,7 +314,7 @@ and the running call borrows its storage exclusively. GEMM and the periodic
 Laplacian return a status directly. Eigensolves, Poisson, and Chebyshev return
 reports with operation-specific diagnostics. The
 [installed-consumer fixture](interfaces/production/public/cpu/consumer.c)
-exercises all 15 operations and their rejection paths.
+exercises all 16 operations and their rejection paths.
 
 Call `zynum_grid_periodic_poisson_requirements_f64_v1` with the solve
 options. On success, `points` is the required length of each grid in
@@ -280,6 +332,13 @@ A numerical stop leaves the solution unchanged and returns
 `ZYNUM_GRID_PERIODIC_POISSON_*` value in `termination_reason`. Read `residual_l2` and
 `solution_mean` when `has_final == 1`. The iteration and operator-action
 counts cover the iterative solver. The final verification is separate.
+
+`zynum_grid_periodic_poisson_with_initial_f64_v1` uses the same requirements
+query, options and report. Supply one finite initial value per grid point.
+A guess that already meets the tolerance can converge with a zero iteration
+cap. The initial buffer may share the RHS's read-only storage or exactly
+match the declared solution range. Keep the initial range disjoint from the
+workspace and preserve any output padding by declaring its full extent.
 
 For `A x = λ B x`, use `zynum_dense_generalized_eigen_requirements_f64_v1`
 or `zynum_dense_generalized_eigen_requirements_c128_v1` to obtain the
@@ -318,11 +377,26 @@ positive columns, moments still run the callbacks and publish zero moments.
 Only a completed call publishes output. On callback failure, the result
 carries the callback's nonzero status and progress.
 
-Use
-[`package_linux.py`](interfaces/production/public/cpu/package_linux.py)
-to create a reproducible archive from an x86-64 GNU/Linux ELF CPU C library
-installation. The tool uses Python 3 and GNU binutils and accepts the
-SHA-256 of the build input manifest.
+### Binary archives
+
+For an x86-64 Linux SDK targeting GNU libc 2.31, select the baseline CPU
+and dynamic dispatch. Use Zig 0.17.1, Python 3 and GNU binutils. Start in
+the extracted standalone source root.
+
+```sh
+build_root=$(mktemp -d)
+prefix="$build_root/install"
+export ZIG_LOCAL_CACHE_DIR="$build_root/zig-local"
+export ZIG_GLOBAL_CACHE_DIR="$build_root/zig-global"
+sha256sum --strict --check SOURCE-SHA256SUMS
+manifest_sha256=$(sha256sum SOURCE-SHA256SUMS | cut -d ' ' -f 1)
+zig build --build-file interfaces/production/public/cpu/build.zig \
+  -Dtarget=x86_64-linux-gnu.2.31 -Dcpu=baseline -Ddispatch=dynamic \
+  -Dexplicit-core=true -Doptimize=ReleaseFast --prefix "$prefix"
+python3 interfaces/production/public/cpu/package_linux.py \
+  --prefix "$prefix" --source-sha256 "$manifest_sha256" \
+  --output "$build_root/zynum-cpu-linux-x86_64.tar.gz"
+```
 
 On Windows x86-64, build a fresh CPU C library installation with
 `-Dstrip=true`.
@@ -333,24 +407,73 @@ $prefix = Join-Path $work "install"
 $env:ZIG_LOCAL_CACHE_DIR = Join-Path $work "zig-local"
 $env:ZIG_GLOBAL_CACHE_DIR = Join-Path $work "zig-global"
 zig build --build-file interfaces/production/public/cpu/build.zig `
-  -Dtarget=x86_64-windows-gnu -Dexplicit-core=true -Doptimize=ReleaseFast -Dstrip=true --prefix $prefix
+  -Dtarget=x86_64-windows-gnu -Dcpu=baseline -Ddispatch=dynamic `
+  -Dexplicit-core=true -Doptimize=ReleaseFast -Dstrip=true --prefix $prefix
 ```
 
 Use [`package_windows.py`](interfaces/production/public/cpu/package_windows.py)
 with Python 3, Zig and GNU binutils with AMD64 COFF support. WSL GNU binutils
-can package the Windows installation. Set `install` to the mounted install
-path and `manifest_sha256` to the SHA-256 of its source manifest.
+can package the Windows installation from the mounted standalone source
+root. Set `install` to the mounted install path.
 
 ```sh
+sha256sum --strict --check SOURCE-SHA256SUMS
+manifest_sha256=$(sha256sum SOURCE-SHA256SUMS | cut -d ' ' -f 1)
 python3 interfaces/production/public/cpu/package_windows.py \
   --prefix "$install" --source-sha256 "$manifest_sha256" \
   --output zynum-cpu-windows-x86_64.zip
 ```
 
 The ZIP contains the shared library, its import library, the normalized static
-library, headers, license notices and checksums. The tool rebuilds the static
-archive with relative member names, removes remaining debug sections and
-scans the payload for local paths.
+library, headers, CMake configuration, license notices and checksums. The
+tool rebuilds the static archive with relative member names, removes remaining
+debug sections and scans the payload for local paths.
+
+To verify reproducibility, extract the same source archive under two
+different absolute paths. Run the target's build and package commands
+with separate empty Zig caches and distinct install prefixes. Record the
+compiler and packaging tool versions and use the same build options for
+both runs. Compare the complete SDK archive hashes. If they differ,
+inspect the member hashes in each archive's `SHA256SUMS` and the archive
+metadata. `SOURCE.json` records the hash of `SOURCE-SHA256SUMS` for the
+source used to build the SDK.
+
+### CMake consumers
+
+The Linux and Windows CPU SDKs install the `ZynumCPU` CMake package.
+Set `CMAKE_PREFIX_PATH` to the directory containing the SDK's `include`
+and `lib` directories, including after moving or extracting the SDK.
+In your application's CMake project, request the component you need.
+
+```cmake
+find_package(ZynumCPU CONFIG REQUIRED COMPONENTS shared)
+add_executable(example example.c)
+target_compile_features(example PRIVATE c_std_11)
+target_link_libraries(example PRIVATE ZynumCPU::shared)
+```
+
+Request `static` and link `ZynumCPU::static` to use the archive. Both
+targets provide the installed header search path. The Linux static target
+also supplies the system thread, math and loader dependencies. For a
+Windows shared consumer, add the SDK's `bin` directory to the process's
+DLL search path or deploy `zynum_cpu.dll` beside the executable.
+
+The [installed-consumer project](interfaces/production/public/cpu/cmake-consumer/CMakeLists.txt)
+uses CMake 3.22 or newer and checks static and shared linkage in both C11
+and C++20. Run it from the extracted source root with `prefix` pointing
+to the SDK and `build_root` to an external build directory.
+
+```sh
+interface=interfaces/production/public/cpu
+cmake -S "$interface/cmake-consumer" -B "$build_root/consumer-build" \
+  "-DCMAKE_PREFIX_PATH=$prefix"
+cmake --build "$build_root/consumer-build"
+ctest --test-dir "$build_root/consumer-build" --output-on-failure
+```
+
+On Windows, use a GNU-target compiler toolchain for the installed-consumer
+project. The [Windows workflow](.github/workflows/ci.yml) shows how to
+configure Ninja and Zig `cc` and `c++` for that target.
 
 ## CPU reference workloads
 
@@ -367,14 +490,17 @@ errors and performs no timing.
 | 12 GEMM cases, two coefficient choices per case | Direct dyadic products, including cancellation and transpose or adjoint cases |
 | 12 generalized eigensolves and four rejection cases | Known eigenvalues, residuals, metric orthogonality and clustered eigenspaces |
 | 11 periodic stencils and 11 Poisson solves, plus one incompatible right-hand side | Independent periodic indexing, residual and solution mean |
+| 96 binary64 stencil cases across four rounding modes | Independent ordered arithmetic with bitwise comparison for values other than NaNs, periodic endpoints, partial vectors, and buffer guards |
+| Related Poisson right-hand sides | Independent stencil residual against the same tolerance for cold start and reuse of the previous solution |
 | 18 Chebyshev series and moment cases | Direct cosine evaluation and callback effects |
 
 From the extracted source root, point `prefix` to the relocated CPU SDK
-and use an external directory for the executable.
+and use an external directory for the executable. Compile the reference with
+`-frounding-math` so its arithmetic follows the active rounding mode.
 
 ```sh
 reference=interfaces/production/public/cpu/reference
-cc -std=c11 -O2 -fno-fast-math -ffp-contract=off -I"$prefix/include" \
+cc -std=c11 -O2 -fno-fast-math -ffp-contract=off -frounding-math -I"$prefix/include" \
   "$reference/main.c" "$reference/dense.c" "$reference/eigen.c" "$reference/grid_spectral.c" \
   "$prefix/lib/libzynum_cpu.a" -lm -ldl -pthread -o "$build_root/cpu-reference"
 "$build_root/cpu-reference"
@@ -389,7 +515,7 @@ $inputs = @('main.c', 'dense.c', 'eigen.c', 'grid_spectral.c') | ForEach-Object 
     Join-Path $reference $_
 }
 $exe = Join-Path $work 'cpu-reference.exe'
-zig cc -target x86_64-windows-gnu -std=c11 -O2 -fno-fast-math -ffp-contract=off `
+zig cc -target x86_64-windows-gnu -std=c11 -O2 -fno-fast-math -ffp-contract=off -frounding-math `
   -I (Join-Path $prefix 'include') @inputs (Join-Path $prefix 'lib/static/zynum_cpu.lib') -o $exe
 & $exe
 ```
@@ -405,7 +531,7 @@ calls and compares clustered eigenspaces independently of individual
 vector phases.
 
 ```sh
-cc -std=c11 -O2 -fno-fast-math -ffp-contract=off -DZYNUM_REFERENCE_OPENBLAS \
+cc -std=c11 -O2 -fno-fast-math -ffp-contract=off -frounding-math -DZYNUM_REFERENCE_OPENBLAS \
   -I"$prefix/include" -isystem "$OPENBLAS_PREFIX/include" \
   "$reference/main.c" "$reference/dense.c" "$reference/eigen.c" "$reference/grid_spectral.c" \
   "$prefix/lib/libzynum_cpu.a" "$OPENBLAS_PREFIX/lib/libopenblas.so" \
@@ -419,6 +545,9 @@ Build `measure.c` with `ZYNUM_REFERENCE_MEASURE` to run one backend and one
 fixture per process. On GNU/Linux, this example selects the installed CPU
 SDK and an explicit LP64 OpenBLAS installation. A sample count of zero
 runs the numerical gates without taking clock readings.
+Use these numerical results to verify accuracy for the named fixtures.
+Positive sample counts collect local timing data for the selected machine
+and library builds.
 
 ```sh
 cc -std=c11 -O2 -fno-fast-math -ffp-contract=off \
@@ -434,7 +563,9 @@ cc -std=c11 -O2 -fno-fast-math -ffp-contract=off \
 Each workload has case indices 0 through 11. The worker prints the selected
 case and, for a positive sample count up to 64, the elapsed nanoseconds,
 call count and caller workspace for each verified sample. GEMM measures
-warmed batches with `alpha = 1` and `beta = 0`. Generalized eigensolves
+warmed batches with `alpha = 1` and `beta = 0`. The case dimensions
+determine a fixed batch of roughly 1,048,576 scalar products, capped at
+65,536 calls. Both backends execute the same number of calls. Generalized eigensolves
 measure a single driver call with preallocated workspace and freshly
 prepared inputs. Fixture generation, workspace sizing and independent
 accuracy scoring are outside both timing intervals.

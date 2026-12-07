@@ -281,6 +281,7 @@ const grid_declarations: []const []const u8 = &.{
     "PeriodicPoissonReportF64",
     "periodicPoissonRequirementsF64",
     "periodicPoissonF64",
+    "periodicPoissonWithInitialF64",
 };
 
 const spectral_declarations: []const []const u8 = &.{
@@ -308,6 +309,7 @@ pub const explicit_declarations: []const []const u8 = &.{
     "PeriodicSolveReportF64",
     "periodicSolveRequirementsF64",
     "periodicSolveF64",
+    "periodicSolveWithInitialF64",
     "eigen",
     "spectral",
 };
@@ -677,6 +679,7 @@ pub const owner_declarations = [_]OwnerDeclaration{
     owner("zynum.explicit", "PeriodicSolveReportF64", "src/zynum.zig", .type_alias, "const PeriodicSolveReportF64 = native_grid_solve.Report", "iteration outcome and verified residual"),
     owner("zynum.explicit", "periodicSolveRequirementsF64", "src/zynum.zig", .function, "fn (PeriodicSolveF64) SizingError!PeriodicSolveRequirementsF64", "workspace sizing without admission or allocation"),
     owner("zynum.explicit", "periodicSolveF64", "src/zynum.zig", .function, "fn (*Context, PeriodicSolveF64, []const f64, []f64, []f64, *PeriodicSolveReportF64) Error!void", "synchronous solve with verified publication and caller-owned workspace"),
+    owner("zynum.explicit", "periodicSolveWithInitialF64", "src/zynum.zig", .function, "fn (*Context, PeriodicSolveF64, []const f64, []const f64, []f64, []f64, *PeriodicSolveReportF64) Error!void", "synchronous solve with a projected initial grid, verified publication and caller-owned workspace"),
     owner("zynum.explicit", "eigen", "src/zynum.zig", .namespace, "const eigen = @import(\"lapack/explicit_eigen.zig\")", "checked real and complex generalized-definite eigensolvers"),
     owner("zynum.explicit", "spectral", "src/zynum.zig", .namespace, "const spectral = @import(\"numerics/explicit_spectral.zig\")", "checked Chebyshev series and raw moments"),
 

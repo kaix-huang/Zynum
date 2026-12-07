@@ -22,6 +22,7 @@ from export_names import expected_exports
 LIB = "libzynum_cpu"
 SHARED = f"lib/{LIB}.so.1.0.0"
 STATIC = f"lib/{LIB}.a"
+CMAKE_CONFIG = "lib/cmake/ZynumCPU/ZynumCPUConfig.cmake"
 FILES = (
     "include/zynum/status.h",
     "include/zynum/views.h",
@@ -67,6 +68,12 @@ def installed_file(prefix, relative):
     return path
 
 
+def installed_metadata(prefix):
+    if os.path.lexists(prefix / CMAKE_CONFIG):
+        return (*FILES, CMAKE_CONFIG)
+    return FILES
+
+
 def require_elf(path, kind):
     info = run("readelf", "-h", path)
     elf_class = re.search(r"(?m)^\s*Class:\s+ELF64\s*$", info)
@@ -74,6 +81,31 @@ def require_elf(path, kind):
     elf_kind = re.search(rf"(?m)^\s*Type:\s+{kind}\b", info)
     if not (elf_class and elf_machine and elf_kind):
         raise ValueError(f"expected an x86-64 ELF {kind} in {path.name}")
+
+
+def normalize_local_labels(path, symbol_map):
+    # Zig's anonymous labels can have different numeric IDs across builds.
+    # Symbol and section table order gives the labels reproducible names.
+    names = {}
+    for row in run("readelf", "-Ws", path).splitlines():
+        fields = row.split()
+        if len(fields) == 8 and fields[4] == "LOCAL" and re.fullmatch(r"__anon_[0-9]+", fields[7]):
+            names.setdefault(fields[7], f".Lzynum.anon.{len(names)}")
+
+    arguments = []
+    if names:
+        symbol_map.write_text("".join(f"{old} {new}\n" for old, new in names.items()), encoding="ascii")
+        arguments.append(f"--redefine-syms={symbol_map}")
+    for row in run("readelf", "-WS", path).splitlines():
+        section = re.match(r"\s*\[\s*([0-9]+)\]\s+(\S+)\s+(\S+)", row)
+        if section is None:
+            continue
+        index, name, kind = section.groups()
+        anonymous = re.fullmatch(r"([.\w]+\.)__anon_[0-9]+", name)
+        if anonymous is not None and kind not in {"REL", "RELA"}:
+            arguments.extend(("--rename-section", f"{name}={anonymous[1]}zynum.anon.{index}"))
+    if arguments:
+        run("objcopy", *arguments, path)
 
 
 def normalize_archive(source, target, scratch):
@@ -96,6 +128,7 @@ def normalize_archive(source, target, scratch):
         require_elf(raw, "REL")
         stripped = objects / name
         run("objcopy", "--strip-debug", raw, stripped)
+        normalize_local_labels(stripped, scratch / "anonymous-symbols.txt")
         stripped.chmod(0o644)
         names.append(name)
         seen.add(name)
@@ -122,8 +155,10 @@ def check_artifacts(shared, archive, expected):
 
     if symbol_names(run("nm", "-D", "--defined-only", shared)) != expected:
         raise ValueError("shared library exports differ from the CPU SDK export definition")
-    if not expected <= symbol_names(run("nm", "-g", "--defined-only", archive)):
-        raise ValueError("static archive is missing CPU SDK exports")
+    if symbol_names(run("nm", "-g", "--defined-only", archive)) != expected:
+        raise ValueError("static archive exports differ from the CPU SDK export definition")
+    if re.search(r"(?m)^\s*U\s+__[a-zA-Z0-9_]*tf[a-zA-Z0-9_]*$", run("nm", "-u", archive)):
+        raise ValueError("static archive leaves binary128 compiler helpers unresolved")
 
 
 def write_archive(stage, destination):
@@ -164,14 +199,16 @@ def package(prefix, output, source_hash, rejected_literals):
     rejected = [os.fsencode(prefix).lower(), *(text.encode("utf-8").lower() for text in rejected_literals)]
 
     expected = expected_exports()
+    files = installed_metadata(prefix)
     with tempfile.TemporaryDirectory(prefix=".zynum-cpu-", dir=destination.parent) as temporary:
         scratch = Path(temporary)
         stage = scratch / "payload"
-        for rel in (*FILES, SHARED, STATIC):
+        for rel in (*files, SHARED, STATIC):
             (stage / rel).parent.mkdir(parents=True, exist_ok=True)
-        for rel in FILES:
+        for rel in files:
             shutil.copyfile(installed_file(prefix, rel), stage / rel)
-        run("objcopy", "--strip-debug", installed_file(prefix, SHARED), stage / SHARED)
+        # Local symbols can contain compiler-generated IDs that vary across clean builds.
+        run("objcopy", "--strip-unneeded", installed_file(prefix, SHARED), stage / SHARED)
         normalize_archive(installed_file(prefix, STATIC), stage / STATIC, scratch)
         check_artifacts(stage / SHARED, stage / STATIC, expected)
         for rel, target in LINKS.items():
@@ -180,7 +217,7 @@ def package(prefix, output, source_hash, rejected_literals):
         source_receipt = {"abi_revision": 1, "build_input_manifest_sha256": source_hash, "target": "x86_64-linux-gnu"}
         (stage / "SOURCE.json").write_text(json.dumps(source_receipt, sort_keys=True, indent=2) + "\n", encoding="utf-8")
         checksums = []
-        for rel in sorted((*FILES, SHARED, STATIC, "SOURCE.json")):
+        for rel in sorted((*files, SHARED, STATIC, "SOURCE.json")):
             data = (stage / rel).read_bytes()
             searchable = data.lower()
             if any(literal in searchable for literal in rejected):

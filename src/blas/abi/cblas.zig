@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 const types = @import("zynum-core").blas.types;
-const core = @import("zynum-core").internal.blas_unchecked;
+const core = @import("zynum-core").internal.blas_pointer_kernels;
 const execution = @import("zynum-core").internal.numerics.Execution;
 const f = @import("fortran.zig");
 

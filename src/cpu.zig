@@ -241,17 +241,29 @@ fn periodicSolveLayout(options: PeriodicPoissonOptions) !PeriodicSolveLayout {
     return .{ .problem = problem, .solver = solver, .arena_offset = arena_offset, .capacity = capacity };
 }
 
-fn periodicSolve(rhs: abi.ConstBufferView, solution: abi.BufferView, options: PeriodicPoissonOptions, workspace: abi.Workspace, report: *explicit.PeriodicSolveReportF64) !void {
+fn periodicSolve(rhs: abi.ConstBufferView, initial: ?abi.ConstBufferView, solution: abi.BufferView, options: PeriodicPoissonOptions, workspace: abi.Workspace, report: *explicit.PeriodicSolveReportF64) !void {
     const layout = try periodicSolveLayout(options);
     const rhs_values = try abi.readBuffer(f64, rhs);
     const solution_values = try abi.writeBuffer(f64, solution);
     if (rhs_values.len < layout.solver.points or solution_values.len < layout.solver.points)
         return error.BufferTooSmall;
+    const initial_values: ?[]const f64 = if (initial) |view| blk: {
+        const values = try abi.readBuffer(f64, view);
+        if (values.len < layout.solver.points) return error.BufferTooSmall;
+        break :blk values;
+    } else null;
     const scratch = try abi.workspaceBytes(workspace);
     const input_range = try declaredRange(f64, rhs_values);
     const output_range = try declaredRange(f64, solution_values);
     if (storage.overlaps(input_range, output_range)) return error.AliasingNotAllowed;
     try checkWorkspace(scratch, &.{ input_range, output_range });
+    if (initial_values) |values| {
+        const initial_range = try declaredRange(f64, values);
+        if (storage.overlaps(initial_range, output_range) and
+            (initial_range.start != output_range.start or initial_range.end != output_range.end))
+            return error.AliasingNotAllowed;
+        try checkWorkspace(scratch, &.{initial_range});
+    }
     if (scratch.len < layout.capacity) return error.OutOfMemory;
 
     const padding = (0 -% @intFromPtr(scratch.ptr)) & (periodic_solve_alignment - 1);
@@ -265,12 +277,15 @@ fn periodicSolve(rhs: abi.ConstBufferView, solution: abi.BufferView, options: Pe
     var allocator = std.heap.FixedBufferAllocator.init(arena);
     var resources = explicit.SerialResources.init(allocator.allocator(), arena.len);
     var context = resources.initContext();
-    const result = explicit.periodicSolveF64(&context, layout.problem, rhs_values, solution_values, solver_workspace, report);
+    const result = if (initial_values) |values|
+        explicit.periodicSolveWithInitialF64(&context, layout.problem, rhs_values, values, solution_values, solver_workspace, report)
+    else
+        explicit.periodicSolveF64(&context, layout.problem, rhs_values, solution_values, solver_workspace, report);
     _ = context.requestClose();
     var close_report: explicit.CallReport = .{};
     if (context.tryProgressClose(&close_report) != .closed) return error.InternalError;
     // The problem was already validated. The solver's InvalidArgument here
-    // is the check for nonfinite elements in the read-only RHS.
+    // is the check for nonfinite elements in the input grids.
     result catch |err| return switch (err) {
         error.InvalidArgument => error.NonFiniteInput,
         else => err,
@@ -302,9 +317,9 @@ pub export fn zynum_grid_periodic_poisson_requirements_f64_v1(options: PeriodicP
     return .{ .status = abi.ok, .points = @intCast(layout.solver.points), .workspace_bytes = @intCast(layout.capacity) };
 }
 
-pub export fn zynum_grid_periodic_poisson_f64_v1(rhs: abi.ConstBufferView, solution: abi.BufferView, options: PeriodicPoissonOptions, workspace: abi.Workspace) callconv(.c) PeriodicPoissonReport {
+fn periodicPoissonReport(rhs: abi.ConstBufferView, initial: ?abi.ConstBufferView, solution: abi.BufferView, options: PeriodicPoissonOptions, workspace: abi.Workspace) PeriodicPoissonReport {
     var report: explicit.PeriodicSolveReportF64 = .{};
-    periodicSolve(rhs, solution, options, workspace, &report) catch |err|
+    periodicSolve(rhs, initial, solution, options, workspace, &report) catch |err|
         return .{ .status = abi.statusCode(err) };
     var result: PeriodicPoissonReport = .{ .status = abi.ok, .termination_reason = @backingInt(report.stop_reason) };
     if (report.stop_reason != .converged) result.status = abi.numerical_failure;
@@ -318,6 +333,14 @@ pub export fn zynum_grid_periodic_poisson_f64_v1(rhs: abi.ConstBufferView, solut
         result.solution_mean = final.solution_mean;
     }
     return result;
+}
+
+pub export fn zynum_grid_periodic_poisson_f64_v1(rhs: abi.ConstBufferView, solution: abi.BufferView, options: PeriodicPoissonOptions, workspace: abi.Workspace) callconv(.c) PeriodicPoissonReport {
+    return periodicPoissonReport(rhs, null, solution, options, workspace);
+}
+
+pub export fn zynum_grid_periodic_poisson_with_initial_f64_v1(rhs: abi.ConstBufferView, initial: abi.ConstBufferView, solution: abi.BufferView, options: PeriodicPoissonOptions, workspace: abi.Workspace) callconv(.c) PeriodicPoissonReport {
+    return periodicPoissonReport(rhs, initial, solution, options, workspace);
 }
 
 const GeneralizedEigenReport = extern struct {

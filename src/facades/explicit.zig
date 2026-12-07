@@ -56,6 +56,7 @@ pub const grid = struct {
     pub const PeriodicPoissonReportF64 = core.explicit.PeriodicSolveReportF64;
     pub const periodicPoissonRequirementsF64 = core.explicit.periodicSolveRequirementsF64;
     pub const periodicPoissonF64 = core.explicit.periodicSolveF64;
+    pub const periodicPoissonWithInitialF64 = core.explicit.periodicSolveWithInitialF64;
 };
 
 /// Spectral methods with a caller-provided operator.

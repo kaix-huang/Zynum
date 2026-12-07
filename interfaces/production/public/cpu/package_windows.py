@@ -15,7 +15,7 @@ import tempfile
 import zipfile
 
 from export_names import expected_exports
-from package_linux import FILES, installed_file, run, symbol_names
+from package_linux import installed_file, installed_metadata, run, symbol_names
 
 DLL = "bin/zynum_cpu.dll"
 IMPORT = "lib/zynum_cpu.lib"
@@ -221,7 +221,7 @@ def package(prefix, output, source_hash, reject_literals, zig="zig", objcopy="ob
     imports = installed_file(prefix, IMPORT)
     original = installed_file(prefix, STATIC)
     check_dll(dll, objdump, expected)
-    payload = {name: installed_file(prefix, name).read_bytes() for name in (*FILES, DLL, IMPORT)}
+    payload = {name: installed_file(prefix, name).read_bytes() for name in (*installed_metadata(prefix), DLL, IMPORT)}
     with tempfile.TemporaryDirectory(prefix=".zynum-coff-", dir=output.parent) as directory:
         scratch = Path(directory)
         normalized = scratch / "zynum_cpu.lib"
