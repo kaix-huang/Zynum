@@ -51,7 +51,7 @@
     }
   ],
   "build_root_digests": {
-    "build.zig": "b8df1a0e5cab3b0443d6b6cf3a5c543453104789000e463545fbcae93876a485",
+    "build.zig": "cf4fbc53b235529eae5e20c37cff05e536fa8a73eeea4d966072d172c4821e1f",
     "examples/zig/build.zig": "561f043bbebe2644098a25adebc9931a76560309fc4a830d6b4f05ad8f6d7b09",
     "integrations/heteris/build.zig": "c8b3cdbd95365dbad95d682b09d8a131acc194a6f732d05da385dd48e6b8bca2",
     "interfaces/production/public/cpu/build.zig": "cb9606d33baaa78d5ced56a6c283fa517f044005b426bf8942ed1ef8d756484f"
@@ -1690,7 +1690,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "04acd9aca87e43978a32c630d12b61ba327b0ac26f2d4a52168fe3ea57a3cfa0"
+      "source_digest": "94e711aa2384aa94a9ec4e667d0e441c43518a9c5ffa7cc3936d44096450c536"
     },
     {
       "owner": "build-composition",
@@ -1759,7 +1759,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "957e36f5324f5407be74cf3b457da782912b94454464f8ecde8a7d7026bec260"
+      "source_digest": "0ab96c0fb5e47781c36a19b9fb4fc5cfbe80dc7d9b2ececcd92b1a204850939f"
     },
     {
       "owner": "test-infrastructure",
@@ -1788,7 +1788,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "f7f9f1621b82d1c4cfd3d319173ab32be9c35948b286ec00d70f5df8be7477ea"
+      "source_digest": "1b3c58e0e8a91cea1aae9a4a6f3618ee8c6139fe5cb37afeaad072b8151e76a4"
     },
     {
       "owner": "build-composition",
@@ -1816,7 +1816,7 @@
         "ordinal": 1
       },
       "call": "b.addTranslateC",
-      "source_digest": "ea63608e9d4df3878e881ee6c981f59c070973019e1beae538f53abac35f10d4"
+      "source_digest": "84d0c3f29fbaaa12594f7e657d4545ff5a4fa558f0959acb333d21e80a9fbff9"
     },
     {
       "artifact_kind": "object",
@@ -1860,7 +1860,7 @@
         "ordinal": 1
       },
       "call": "b.addObject",
-      "source_digest": "45930d733ebc2d16f3cd333c410a0a18d3ba22f8023f8ae337d03ef36cfcb6ad"
+      "source_digest": "2b3b7ae8ada649036a313b05fc0cd18ebc00cf78969b8f5d0fe04db84b425d6c"
     },
     {
       "artifact_kind": "library",
@@ -1915,7 +1915,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "d189c42f61da8106775ce17cf74114b7073910367cff66521ac543b510a7b82f"
+      "source_digest": "d4307665fdc9c3edadfecc0718869798661daddb587d7df0138ad844a82182c8"
     },
     {
       "id": "compile:build.zig:build:bench",
@@ -1927,7 +1927,7 @@
         "ordinal": 1
       },
       "call": "b.addExecutable",
-      "source_digest": "564aaf7aed263a69221fff75da4001764ad69d5440f752e52d8de76a8fe9ca0f",
+      "source_digest": "ce7483b466b2f90a3a06883d6a99778a92dfbf720240084d907ee0898b23e552",
       "owner": "benchmark-maintainers",
       "artifact_kind": "executable",
       "output_name": "bench-zynum-blas",
@@ -1958,7 +1958,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "27f6963ec6dea935ee6b01a948904cea666d61ac0c598c57e1290d14b21a0cd5",
+      "source_digest": "79dea353f9b7866d0e14fd446cc153ee15bbacc8d271adea42e31d1a6ef71e57",
       "owner": "test-infrastructure",
       "artifact_kind": "test",
       "output_name": "zynum-blas-module-tests",
@@ -1986,7 +1986,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "683d1d48cc8b47034b07bdf0138a5aaf8864399b9bae7d1f4021f5537471bda7",
+      "source_digest": "f863a8b64800c5c04c3704e1992834d57cf0d5eceec39cc508a678d1735c6cb3",
       "owner": "test-infrastructure",
       "artifact_kind": "test",
       "output_name": "zynum-blas-public-surface-contract-tests",
@@ -2014,7 +2014,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "8f045e11a3d177f51cd7316addbc01b3f3a87c81df6038661dc45d60ca8dcbd4",
+      "source_digest": "1bc3890e753548bad934138d693970bf19e2c7ca5260b6192df672860d3b419a",
       "owner": "test-infrastructure",
       "artifact_kind": "test",
       "output_name": "zynum-blas-cblas-compat-tests",
@@ -2058,7 +2058,7 @@
         "ordinal": 1
       },
       "call": "b.addExecutable",
-      "source_digest": "455379f8ff9e717adb87fd116a4554ec36df1384ebb1c96dda1d0be92ee2a845",
+      "source_digest": "f26150f85e84da1b97ad59f095e50febb6a1de2abd47f567d88e6137a32cb711",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -2089,7 +2089,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "f06dc17bc92a94b646645e79042429bd4d4108a844f904a52e1eb0e2b5d280c5"
+      "source_digest": "e182c35769ead3f6823ae6079354411774fe1bf47f1fe992e701f24c16d7d43a"
     },
     {
       "owner": "build-composition",
@@ -2117,7 +2117,7 @@
         "ordinal": 1
       },
       "call": "b.addExecutable",
-      "source_digest": "ce34df97d59641eaf031e6e4b21decb28f27c314c9d5d95af3b22a8f2307f6a7",
+      "source_digest": "54c421731429dcb32e32a16777dc8cd4bc55c5b3ca57b20d27a2a5881416ce28",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -2180,7 +2180,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "be5bb9d6917ec788ee645d357c7c3b877ad3a3e0aefc3c101c33b17e26a7614c",
+      "source_digest": "2dc464a6acdf6c356939f716b401a90b33adf409f5cdcb0493b261d7c5a9b2d5",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -2234,7 +2234,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "4b130774266366177b4a82b9c9ad55bb688234922bec08a41534b80fb9342686",
+      "source_digest": "17844ac38d1fc2e76139b7a37aca555a1095ea8d5dc09f53936346ca3c471464",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -2284,7 +2284,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "4405f5888e8d52c2a3b7319c97a76a0336842f871f8a73c56cdbf15261e9ee81",
+      "source_digest": "b8c857de48798935353ed26ce7e6f107435f4a65a4878189c16e4864815753d9",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -2334,7 +2334,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "a2b8eb0a15667a693a3d91aab3ed22ab7f5a3491fd6064956dc3c872c0767d80",
+      "source_digest": "de542506e76e41b27296aec8d0ea47147c1b8cf1379609db17d9a430ec8952f7",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -2347,7 +2347,7 @@
         "ordinal": 1
       },
       "call": "b.addObject",
-      "source_digest": "2760fc843d62ba71075c6e75a1689e10546a357caf96b39ca2f3b60046cf8e9d",
+      "source_digest": "48bb4a7d80f848f3cceead3d7063eb9b6550360d67246cc124de61aebacc32bb",
       "owner": "build-composition",
       "artifact_kind": "object",
       "output_name": "zynum-level2-x86-compact-triangular-isolated",
@@ -2394,7 +2394,7 @@
         "ordinal": 1
       },
       "call": "b.addObject",
-      "source_digest": "b0b3033168772dedd102f18ba8157a4f996a3de5b6dfaaf3e3308f19cd38f797",
+      "source_digest": "7550a36fa519ddf6cdd33072e15bc0cf00f5710a9bbf83c0f2a321a2e7fd42f3",
       "owner": "build-composition",
       "artifact_kind": "object",
       "output_name": "zynum-level2-x86-compact-triangular-isolated-test",
@@ -2472,7 +2472,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "5c4de9072283c5da3bd4ff3607b5ae087fc67a7e2f054324c269d03240713e9c",
+      "source_digest": "fea71cb8621009415c612c2e656e6f2c10fcbae6d35493e4592d84975f55de7f",
       "bundle_compiler_rt": true
     },
     {
@@ -2485,7 +2485,7 @@
         "ordinal": 1
       },
       "call": "b.addExecutable",
-      "source_digest": "2c931f127b71a383595d9b78e2c0f562874bbb1326303a001f9bdb8834501c69",
+      "source_digest": "1420e07d5b976b30d381de39e11ad09bbdeba9503c0eee07c3e3ac189a37f0e9",
       "owner": "benchmark-maintainers",
       "artifact_kind": "executable",
       "output_name": "dcopy-probe",
@@ -2532,7 +2532,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "07561ddcf3f68a57b8462ae617d1142b3328cefbed546de9d06f8b29458ad35b",
+      "source_digest": "ce37bd3e6b73803b91444b7ccb4105ce92f7e5bcd6bc66cb6e3c385919be1081",
       "artifact_role": "dynamic-dispatch-correctness-only"
     },
     {
@@ -2561,7 +2561,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "e865280548e3213c99311e67cadbf0f8827b5bd9c2acc9e83fd6d69078d64108"
+      "source_digest": "68a8a99ce40e7cc66af311df0ecea31b978f5cff6800d45e924d610ec6e55bea"
     },
     {
       "id": "compile:build.zig:build:fortran_tests",
@@ -2573,7 +2573,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "7aa94c8457d92af6c8dbaad4120ec64a761e366a783eae0f0ab924ad9cc369a7",
+      "source_digest": "ab58683ce734a4fa40a226b7cbc17cb3002affc4f48dcc4eb3aeb25f07cf6d59",
       "owner": "test-infrastructure",
       "artifact_kind": "test",
       "output_name": "zynum-blas-fortran-compat-tests",
@@ -2601,7 +2601,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "a56c458a3ed9cc8f9a8d8067bfd3d6c4ea45571b6a9f4c1a18defa2360a2a0da",
+      "source_digest": "dff065f2de5361c8528aaa653fb5bbc5717a666fe60bd352ef81d8da65dcb845",
       "owner": "test-infrastructure",
       "artifact_kind": "test",
       "output_name": "zynum-blas-gemm-registry-tests",
@@ -2629,7 +2629,7 @@
         "ordinal": 1
       },
       "call": "b.addExecutable",
-      "source_digest": "225d12525ad531afe63c1c8570a501dae939adde32345a08ce48aafb82432fd2",
+      "source_digest": "e1934021d668aa8963bbe9c966bb32876255de4cf6068d542c520dfe39e66d76",
       "owner": "benchmark-maintainers",
       "artifact_kind": "executable",
       "output_name": "gemm-sweep",
@@ -2660,7 +2660,7 @@
         "ordinal": 1
       },
       "call": "b.addExecutable",
-      "source_digest": "8f6deb3e47b7df0ef1d5e06c8d10b9a13c31c48cf6c787c3a39bab496e0c5559",
+      "source_digest": "21fd11fe897fe05682104234e44a045782726d4baf10a9a1ccfb19d02a25c62f",
       "owner": "build-composition",
       "artifact_kind": "executable",
       "output_name": "generate_compat_headers",
@@ -2688,7 +2688,7 @@
         "ordinal": 1
       },
       "call": "b.addExecutable",
-      "source_digest": "6925d600a8e7a7e694cda286a441fc96a0da06035ade72f566ccfa9d2487c2e3",
+      "source_digest": "f08601117730ac36dbef69c388bb510b24d3d4ffb2e62cd53616250e1e9abdc8",
       "owner": "build-composition",
       "artifact_kind": "executable",
       "output_name": "generate_kernel_coverage",
@@ -2716,7 +2716,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "7a2c44befb708c6e724b387abd2ec3359f6d08ab2114bc7e31e61aca9ab17fdc",
+      "source_digest": "badcb82fc7a2d0c4897cf5d62b82f1410adfb1b4aab7d3e83cd9787011b996aa",
       "owner": "test-infrastructure",
       "artifact_kind": "test",
       "output_name": "zynum-blas-header-smoke-tests",
@@ -2783,7 +2783,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "0119e1a156d5a7e330801223e00d256cfbf28c1edef0d3c41c73537b69fb9d19",
+      "source_digest": "849b60c9f2acabb8bdace15149f8dbbac4aa58deb445f6017897c9da39908316",
       "artifact_role": "test-inventory-enumerator-factory",
       "expansion_relation": "one-per-applicable-logical-zig-root",
       "root_module_relation": "same-pointer",
@@ -3005,7 +3005,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "1ad0410866989f3cc0bb2f837f62fb435b7e6124c37d8294856f1407acb8beeb"
+      "source_digest": "069263d0976f0e112f9ad1e67ab9478fa0f919c5f893cb9da7ebdc72994f5374"
     },
     {
       "artifact_kind": "object",
@@ -3049,7 +3049,7 @@
         "ordinal": 1
       },
       "call": "b.addObject",
-      "source_digest": "0a243d57c246e7928f63cdc5aaa2ebd3d5efc4a0d5620d8c0f1e31c80d58ab63"
+      "source_digest": "57e0503d998ad8f8dee2990383cda93e2704f7d54bf46d6295f3a2fe2a2cd18a"
     },
     {
       "artifact_kind": "library",
@@ -3114,7 +3114,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "d37523c747a456ffcd0145ae8f1fc5a4417cdd143f96edf169a2a190ee7f907f",
+      "source_digest": "d082c7fc51667e7a294b065b16746b92f4e4cda0d37e6989c8ef0dfc58512aec",
       "source_variants": {
         "lapacke-controls=false,lapacke-potri=false,lapacke-getri=false,lapacke-trtri=false,lapacke-trtrs=false,lapacke-posv=false": "interface_subset/mkl2026.ilp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-ordinary-ilp64-v1/exports.zig",
         "lapacke-controls=false,lapacke-potri=false,lapacke-getri=false,lapacke-trtri=false,lapacke-trtrs=false,lapacke-posv=true": "interface_subset/mkl2026.ilp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-posv-ordinary-ilp64-v1/exports.zig",
@@ -3178,7 +3178,7 @@
         "ordinal": 1
       },
       "call": "b.addObject",
-      "source_digest": "cc5face07fcf8fb6edac6ff5e39e99389e6e0a93238b9697a70c8e2882e5e910"
+      "source_digest": "99f3f5712665b17248f67596790049d928f46170d4ff870c3d0ba4098f374b02"
     },
     {
       "artifact_kind": "library",
@@ -3361,7 +3361,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "fbc568db4ef878d1a38ef4d6bf00dd6c5d1dc57fc834b2c9dc99a4a16f201d4c",
+      "source_digest": "ca510c9b73573b095ecc4a163f6ac2e482c6f0ee5b87458f1eb2db3c3fc200e4",
       "source_variants": {
         "lapacke-gelss=false,lapacke-gels=false,lapacke-gvd=false,lapacke-evd=false,lapacke-controls=false,lapacke-sygv=false,lapacke-syev=false,lapacke-potri=false,lapacke-getri=false,lapacke-trtri=false,lapacke-trtrs=false,lapacke-posv=false,lapacke-svd=false,lapacke-complex-gelsd=false,lapacke-qr=false": "interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-ordinary-lp64-v1/exports.zig",
         "lapacke-gelss=false,lapacke-gels=false,lapacke-gvd=false,lapacke-evd=false,lapacke-controls=false,lapacke-sygv=false,lapacke-syev=false,lapacke-potri=false,lapacke-getri=false,lapacke-trtri=false,lapacke-trtrs=false,lapacke-posv=false,lapacke-svd=false,lapacke-complex-gelsd=false,lapacke-qr=true": "interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-geqrf-ormqr-unmqr-orgqr-ungqr-ordinary-lp64-v1/exports.zig",
@@ -3529,7 +3529,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "7f2e5dc5cfcf2a270fdb10964248e08bfefec4ba0babc745382fe6f2dd5d87f2"
+      "source_digest": "d337b644647f28e048655e5bf008b52b8550095264210071cbb554404cdb30bf"
     },
     {
       "id": "compile:build.zig:build:level1_probe",
@@ -3541,7 +3541,7 @@
         "ordinal": 1
       },
       "call": "b.addExecutable",
-      "source_digest": "a66ad76d32cb044b4626244e02de89dabf3886d3ed11855040b5a3e3f5aeef63",
+      "source_digest": "ec1b4557874d66e1d5545e7011ff93cecc11b1d75278a61115af3ded8f859307",
       "owner": "benchmark-maintainers",
       "artifact_kind": "executable",
       "output_name": "level1-probe",
@@ -3572,7 +3572,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "db4c518dd3b59cc77e301316034c9e9b94ed70c2f1daa5f1fc21cd3bf6e1bcf4",
+      "source_digest": "fa5a7d211c3b09f96056a5d9656eaf841ca98f643be995560c74e00d0518f754",
       "owner": "test-infrastructure",
       "artifact_kind": "test",
       "output_name": "zynum-blas-level1-registry-tests",
@@ -3600,7 +3600,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "86609e48d973fa164837a61959e02352bf321321292d05e780439c84858e1121",
+      "source_digest": "bcb638d90c1518d01b3751cc6087e817dfdbf1a22224226f15fd837c90fe1de9",
       "owner": "test-infrastructure",
       "artifact_kind": "test",
       "output_name": "zynum-blas-level2-compact-registry-tests",
@@ -3628,7 +3628,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "fc30676f76fb3b0e85c69710cb943d7dbdb3856f522b16607f9abf3d1df214f7",
+      "source_digest": "71dc4d4536acb37a94e5ef198dbe8ed272f713bc3a875dd0bed42520b09831d0",
       "owner": "test-infrastructure",
       "artifact_kind": "test",
       "output_name": "zynum-blas-level2-fused-registry-tests",
@@ -3673,7 +3673,7 @@
         "ordinal": 1
       },
       "call": "b.addExecutable",
-      "source_digest": "6aca24cda7c526ffb2284ce3ea59a2d209834720d3520f55defadbbc07bff6af",
+      "source_digest": "53cfdee4c9b82cb9643d82828dcb36c2c8b0694113dca9cce35a70f28d50593a",
       "probe_contract_source": "test/build/level2_width_artifact_probe_contract.zig"
     },
     {
@@ -3704,7 +3704,7 @@
         "ordinal": 1
       },
       "call": "b.addExecutable",
-      "source_digest": "d7c29bb9394bd3f1f06b65020399541d205757cee944297d1c7bfeea14e9058a"
+      "source_digest": "feeb1549088bf0dcee3bd5f46fccd7ccc7325a3b2aa351b6f21516f887532b00"
     },
     {
       "id": "compile:build.zig:build:level2_width_isolated_library",
@@ -3716,7 +3716,7 @@
         "ordinal": 1
       },
       "call": "b.addObject",
-      "source_digest": "46337db5e41cae5996d794380cdbc7d83ff2f0951b33cce23591196c287ee861",
+      "source_digest": "ae72f8f89cd131261248b2e5d9a680c2086e59419ce5a59bd3e6c3f68971da7f",
       "owner": "build-composition",
       "artifact_kind": "object",
       "output_name": "zynum-level2-x86-width-isolated",
@@ -3763,7 +3763,7 @@
         "ordinal": 1
       },
       "call": "b.addObject",
-      "source_digest": "7a3964681439baa1c16e9b0ec731e321068d181955bddba29a7ccb286b9b1a1a",
+      "source_digest": "3e5bc5af9111372d147480c297044dcc699d5c567a3e09506bfb8b757ba66c5c",
       "owner": "build-composition",
       "artifact_kind": "object",
       "output_name": "zynum-level2-x86-width-isolated-test",
@@ -3810,7 +3810,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "87df50af18eed962879c2051423fe37c9d0da586757aa99dc8e88f62774b0a8b",
+      "source_digest": "80efef4fe9159c00b9b79f577457069a43920b7156c29e05cad0e8a80ea1e012",
       "owner": "build-composition",
       "artifact_kind": "library",
       "output_name": "zynum_blas",
@@ -3875,7 +3875,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "0a8bda11ff277236b63acb596bc08a7695a620e60c7dbf135ab041bf893b5bf9",
+      "source_digest": "81df7e1bca3b8f41bf77e6b774fb9f81352c51a1e28cdb43364803746974ae92",
       "owner": "test-infrastructure",
       "artifact_kind": "test",
       "output_name": "zynum-modern-tests",
@@ -3919,7 +3919,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "2782453d8250289c671a882d72e802aeb0cb136f009339cde6b0ff5cb828b37b"
+      "source_digest": "02f4f31d50b07bbe31c9529be53412a3703f6a0a13e080bcc06ce0858f4313b8"
     },
     {
       "id": "compile:build.zig:build:packed_parallel_tests",
@@ -3931,7 +3931,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "cbe5fc623997a9969093b6fee6d144ea777860a34443bfade9aa9ab813846510",
+      "source_digest": "a422c045455daa9803654c05e740b98b23bf18a8c2dbfe02877931f0d4aff7fc",
       "owner": "test-infrastructure",
       "artifact_kind": "test",
       "output_name": "zynum-blas-packed-parallel-tests",
@@ -3959,7 +3959,7 @@
         "ordinal": 1
       },
       "call": "b.addExecutable",
-      "source_digest": "5859d6b39e188cd4d6038306511126f09c80d66d305f56de02f4cc186e596236",
+      "source_digest": "da470067f2d7541e0e6e4e5b09f24cd2985386f58d46bd36a582b3699d1e3616",
       "owner": "benchmark-maintainers",
       "artifact_kind": "executable",
       "output_name": "rank-k-probe",
@@ -3998,7 +3998,7 @@
         "ordinal": 1
       },
       "call": "b.addExecutable",
-      "source_digest": "0c2b006678d7970d544d4da15402e1ea36e5f535ba70ae435d1056c7d159a83a",
+      "source_digest": "e9a743d8924bdb4984161e6bc340eca1bc8060d0375ed8d057fb5b9ee618ce02",
       "owner": "benchmark-maintainers",
       "artifact_kind": "executable",
       "output_name": "rotg-latency-probe",
@@ -4092,7 +4092,7 @@
         "ordinal": 1
       },
       "call": "b.addExecutable",
-      "source_digest": "1c5ebaaf64bb9df01b181c44d9bd3fa3f0d4bd48c34098872c60460d5cb2d9a0"
+      "source_digest": "3db1d6ff40a46d90e5032c59a22dcde43493dc9b488028da7021e1974591dce0"
     },
     {
       "artifact_kind": "library",
@@ -4145,7 +4145,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "f373f4b79ec9d0711057502748cc62aaa03e262422244d4357f7a7331fee3179"
+      "source_digest": "7e7859a858355d53b9e93532f1380e19243cb921c5b23659359f13265e8b3325"
     },
     {
       "artifact_kind": "library",
@@ -4193,7 +4193,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "9429ffea75d125007e566f240cbce59a67784bd0092836455dad89ba046cc9d0"
+      "source_digest": "681563340d01fc68f64d45efbd371b52e05e88088fe3fd1a978e9e04f274b0b7"
     },
     {
       "artifact_kind": "library",
@@ -4246,7 +4246,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "ce20602d2fa6f8531b6a18d5bbed47a4424d0ba9c6cf2e2bc38bf1b92683c57a"
+      "source_digest": "45828b205f81a40399c9e15bf86875194c9512b7fc3e7022e8ea1fb97b4261c6"
     },
     {
       "artifact_kind": "library",
@@ -4294,7 +4294,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "c590d91a9f90f0a5cb1e9e3d715edd331ab5b5f157f1d4651494655e4e84f257"
+      "source_digest": "4c62c4e2f5524b937f0cd322dc1c51c338aacadb7a79b0b4aba75a5348d8a12b"
     },
     {
       "owner": "test-infrastructure",
@@ -4322,7 +4322,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "86c7f01804ba75000ddb23a3fdc6ce4d8b20bca365ac8bafe938140206d5bdbf"
+      "source_digest": "a9e64a980764ee214719d2a93f94e5b80d7a501b4bb076124b7c5736ae0b8f3f"
     },
     {
       "id": "compile:build.zig:build:static_lib",
@@ -4334,7 +4334,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "0f88eaf33b7a324b659a37f39d1794a3d7cf16593fab06ed86f791faea15c5fd",
+      "source_digest": "ce4fb336c1662fff8167e67f2bd4b45e3e412288d59729e0e8f97d93dc65697f",
       "owner": "build-composition",
       "artifact_kind": "library",
       "output_name": "zynum_blas",
@@ -4392,7 +4392,7 @@
         "ordinal": 1
       },
       "call": "b.addObject",
-      "source_digest": "5329baecbf9223dd09c3038c1d9e9bc492b14d0dbf70a58880689eed8cc17ab8",
+      "source_digest": "a253af42b694f7e9d9b4f8ceacd2a9d4a6782fed1dde6272a5ecd0144d86f43a",
       "owner": "build-composition",
       "artifact_kind": "object",
       "output_name": "zynum-level1-x86-stride2-isolated",
@@ -4438,7 +4438,7 @@
         "ordinal": 1
       },
       "call": "b.addObject",
-      "source_digest": "115186fb6a436d3d95954b6e35c6aaf2ad0d8697fe0042738b0681feed196286",
+      "source_digest": "864c9642e11429172e33c97d3d880a29423263ac9b138c6e7837350be842ed7b",
       "owner": "build-composition",
       "artifact_kind": "object",
       "output_name": "zynum-level1-x86-stride2-isolated-test",
@@ -4484,7 +4484,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "f263d11ad7cd057751f6855eef435e71e254a7ae08281d3f5b12ebaddd2bceb4",
+      "source_digest": "09df3565eab214607263b29b62c741461e036444778eec4930357534ab02ca2e",
       "owner": "test-infrastructure",
       "artifact_kind": "test",
       "output_name": "zynum-blas-structured-blocked-tests",
@@ -4512,7 +4512,7 @@
         "ordinal": 1
       },
       "call": "b.addObject",
-      "source_digest": "31665bd6819ccb6a4daedc5d6e046d4e238b42ed59d99ae17be6017adefd1b93",
+      "source_digest": "4fb80948076027a7715c334c37f79378f4dd37bc2489485222f434b1fa0c2cea",
       "owner": "build-composition",
       "artifact_kind": "object",
       "output_name": "zynum-level3-x86-structured-isolated",
@@ -4559,7 +4559,7 @@
         "ordinal": 1
       },
       "call": "b.addObject",
-      "source_digest": "f154910ca6798983205905702a183d5d489aeb57e20d9faea510dfdd12f71222",
+      "source_digest": "dcca6ee8e17a52e93a5f9d2bb3233e8a891a8b80600b9380d59a48f54076ea65",
       "owner": "build-composition",
       "artifact_kind": "object",
       "output_name": "zynum-level3-x86-structured-isolated-test",
@@ -4605,7 +4605,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "003249bf7fea97785183d8eb151918a238485d54d35557d315ac9512bd1a0425",
+      "source_digest": "067d17a4e76fde0d62f4d7e9db58deebb7d86251202f4e5acc1cd64678c0e996",
       "owner": "test-infrastructure",
       "artifact_kind": "test",
       "output_name": "zynum-blas-structured-object-tests",
@@ -4633,7 +4633,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "6668ee581253520ac44f841c5f2ec7f65fa4fe6e364cfdfbb6c505691f584d7b",
+      "source_digest": "982043fb4d589d4bf67c6ea3126053f726c7f8f34ab4cb30b22eac0cff0e7cd6",
       "owner": "test-infrastructure",
       "artifact_kind": "test",
       "output_name": "zynum-blas-symm-dense-gemm-tests",
@@ -4661,7 +4661,7 @@
         "ordinal": 1
       },
       "call": "b.addExecutable",
-      "source_digest": "4403083e970722692251761eef3717f7c041cca2fb53700e632a828713656e16",
+      "source_digest": "01cc8398cb195cb24f8bc18fb51b2b53b4cb1078962df4f6047118b3ffcd963c",
       "owner": "benchmark-maintainers",
       "artifact_kind": "executable",
       "output_name": "symm-probe",
@@ -4732,7 +4732,7 @@
         "ordinal": 1
       },
       "call": "b.addObject",
-      "source_digest": "0dc80526044c29c8d4e74e6086c1f0bfd2eb5c7d3257b3e06328696dd60cc581"
+      "source_digest": "1733106d93fc0b02e30115b90b960ed255dfb0d337021e2e6b010af14e02a842"
     },
     {
       "owner": "test-infrastructure",
@@ -4759,7 +4759,7 @@
         "ordinal": 1
       },
       "call": "b.addTranslateC",
-      "source_digest": "1c4dad4e578d4680a6d621943f8887bbc70c5ade2fccb1a13a3cd6aeadbc7bee"
+      "source_digest": "54136775e425586303a3860c8bc3d600513b06536aeb9a086264e1f78a8ef970"
     },
     {
       "id": "compile:build.zig:build:triangular_band_solve_tests",
@@ -4771,7 +4771,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "49a623d8396b8453aaa95fef505da8bba6f778e47d6fe28f0de4ee725587e3c5",
+      "source_digest": "aac149cf202d6cc71e6cc808a6bfc3421633ef84918e59916008d216c7c1bccf",
       "owner": "test-infrastructure",
       "artifact_kind": "test",
       "output_name": "zynum-blas-triangular-band-solve-tests",
@@ -4799,7 +4799,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "5ab5b0b22f18af3c862ca6b9fca0ea63a992064b663be8225b1212222d02174a",
+      "source_digest": "8e6f4e7cbd255827bf70064d10c25e29a3618e3522e1c7a362227c0b098379b6",
       "owner": "test-infrastructure",
       "artifact_kind": "test",
       "output_name": "zynum-blas-triangular-band-window-tests",
@@ -4827,7 +4827,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "dd5cfbfb64d769376aeaa7a17f1a80f8de8cf83634ae17bcf993f0d9bbfa30f7",
+      "source_digest": "1a4bd6d2c92cd8fc466c24c217961bf78651665f0bec2074ed6f662108799417",
       "owner": "test-infrastructure",
       "artifact_kind": "test",
       "output_name": "zynum-blas-triangular-dense-unit-tests",
@@ -4855,7 +4855,7 @@
         "ordinal": 1
       },
       "call": "b.addExecutable",
-      "source_digest": "93d801ba0c2048fc658e9b91cec39f7a40bcd781dab37e97ccb50c8d9125f1a2",
+      "source_digest": "b8ff3f6c048d6a936c37c541d9ea07d75cfd976b263dda4069376318eff8a473",
       "owner": "benchmark-maintainers",
       "artifact_kind": "executable",
       "output_name": "triangular-matrix-probe",
@@ -4894,7 +4894,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "33ccdecd2c0eceb6eb51d56ee623965eda8efc9e4ff6de4a04c5dc8f7712c920",
+      "source_digest": "cf5aa22b199882b62fd8e9835bb187c65f4628b443606358ac57d6e148e64eda",
       "owner": "test-infrastructure",
       "artifact_kind": "test",
       "output_name": "zynum-blas-triangular-packed-unit-tests",
@@ -4922,7 +4922,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "cc3311a61eb1ddef90777ad8f792a7995f8400d7ff2935ffdc22a470553d26fb",
+      "source_digest": "e7e2674a14ebdd877175dbbc73c199b4e6a9729b4356363f30f67f0a8cfda96d",
       "owner": "test-infrastructure",
       "artifact_kind": "test",
       "output_name": "zynum-blas-triangular-parallel-tests",
@@ -4950,7 +4950,7 @@
         "ordinal": 1
       },
       "call": "b.addExecutable",
-      "source_digest": "98fc674954c7de77940d5f2fced7900a508b0296a9937e0b16c194d306638639",
+      "source_digest": "027df1d6258ca0ce401bb20656349736ac3f19a822a525038c91ff7b4c6dbb3d",
       "owner": "benchmark-maintainers",
       "artifact_kind": "executable",
       "output_name": "vector-matrix-sweep",
@@ -4981,7 +4981,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "558e9be9ffd7db20974cc5795299bfef73bd156b702e38abe9f5b6b277e11904",
+      "source_digest": "5636bd2f4e587d0b2dc72c8e65592cb3034640c35e70be930ad6fed521eef428",
       "owner": "test-infrastructure",
       "artifact_kind": "test",
       "output_name": "zynum-blas-vector-stride2-parallel-tests",
@@ -5009,7 +5009,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "0227e3d435fa908f503b3245dbd90c7f2591130a611a6b21724dbaad2fc4fb29",
+      "source_digest": "cb2262d2d9560948df1e792c77e3e3fcaa13772e3ce37a1384b9758b51e8309f",
       "owner": "test-infrastructure",
       "artifact_kind": "test",
       "output_name": "zynum-public-surface-contract-tests",
@@ -5123,7 +5123,7 @@
         "ordinal": 1
       },
       "call": "b.addExecutable",
-      "source_digest": "ad86b6fe4dd074fa5706e838993f0cde3388fd32e2ebe5c8aca56e2f38064d4b"
+      "source_digest": "037a64b524937f793650892088eab45feeade57827f8cf7ba1f06330cb071995"
     },
     {
       "owner": "test-infrastructure",
@@ -5152,7 +5152,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "aa8b6aad12a71dcd646e9fa6e12472d144000347a6b83fe103484da530f99844"
+      "source_digest": "eba525c2645b8021d4e8bf031c8acecee83186496611ae295084c3b47749cb1a"
     },
     {
       "owner": "test-infrastructure",
@@ -5181,7 +5181,7 @@
         "ordinal": 1
       },
       "call": "b.addTest",
-      "source_digest": "5b1e2256d2673912e923d26a31b9fe236f565ce6b8ee67c307560d734b4c3607"
+      "source_digest": "94bdff04521bdb798764059b5a86eba4ccda282e50a693ac6f30a517bb50e4fb"
     },
     {
       "owner": "build-composition",
@@ -5213,7 +5213,7 @@
         "ordinal": 1
       },
       "call": "b.addTranslateC",
-      "source_digest": "f6cb322e305e4bcbede095146da0124d30c5489a9dbad45d061d945a065ab3a4",
+      "source_digest": "9aa9fc038e405f8ab4971627a706740eb4df99753f177e13532b5798e1864933",
       "external_include_dependencies": [
         "heteris.h",
         "heteris_runtime_provider.h"
@@ -5407,7 +5407,7 @@
         "ordinal": 1
       },
       "call": "b.installFile",
-      "source_digest": "31bc557716ed53040ce8429acbaccd8a10a636fe7fb680d981686111561f2889"
+      "source_digest": "664f4c2cf7f3b3c749cdcc4b558c0c5037482f03307cc820f6090c487c8cdac4"
     },
     {
       "owner": "build-composition",
@@ -5428,7 +5428,7 @@
         "ordinal": 1
       },
       "call": "b.installFile",
-      "source_digest": "f856633896c65612bd2c92ea302ffca57c8141907bc15f39ff307bc761296283"
+      "source_digest": "08fb35d931478f2e0db9536ec062566fdef4d73f8cf96ffa95c3eb350efcbe10"
     },
     {
       "owner": "build-composition",
@@ -5451,7 +5451,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallArtifact",
-      "source_digest": "60e4664f761ba696bb47dd3cc64d082ea65cab173821105a116eacc279d65a8e"
+      "source_digest": "e1d7c0c5a3dc5b76027b7776bf1fd0c62617ad14c0698aa807ddc3a10ac336d4"
     },
     {
       "owner": "build-composition",
@@ -5472,7 +5472,7 @@
         "ordinal": 1
       },
       "call": "b.installFile",
-      "source_digest": "2ab580966f4ad85eeca16e1a7a3552567b4aff8ba31ad86a5056cc939fb2a266"
+      "source_digest": "632c336f15f48b30227639634c6e70cef81f475c3497c39cb250388b2ac2df0b"
     },
     {
       "owner": "build-composition",
@@ -5493,7 +5493,7 @@
         "ordinal": 1
       },
       "call": "b.installFile",
-      "source_digest": "35a1d03edfac8b9269c3ef645d940e0652d548ea8ad2efca97ba3481ff9cde87"
+      "source_digest": "fc2eecfa92eecee199e6092eb00e7174393be86fa34c6fb98cf46569caa0ffc3"
     },
     {
       "owner": "build-composition",
@@ -5516,7 +5516,7 @@
         "ordinal": 1
       },
       "call": "b.installFile",
-      "source_digest": "07d0bd9e7f1e04489ce4dc97ca64ba447e433432665c6db5026f3429aa7ccee2"
+      "source_digest": "b92ac4ba6f5f643e1a460358de84b1762ae6fe066cf82deb2d7b866512e67b8f"
     },
     {
       "owner": "build-composition",
@@ -5539,7 +5539,7 @@
         "ordinal": 1
       },
       "call": "b.installArtifact",
-      "source_digest": "cb035e7095f66a54c75def8506491206c09182bfe7148f5dbb6e9e2c54eff696"
+      "source_digest": "f8ed4cd85e13f862799591d3f9314a4a4828f29bb753a7b601464842b95fe673"
     },
     {
       "owner": "build-composition",
@@ -5558,7 +5558,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "f17b98e6e0d8865740662250584bcc80e4e1c3ec45fad4310e778ad5ac120720"
+      "source_digest": "3a2de6317f4569f9d4c4389fd06e0138e57dd21a039ccffe9155852007f6a7ec"
     },
     {
       "owner": "build-composition",
@@ -5577,7 +5577,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "23ea2fee46b16879c01c693fb31539354c14d8f44d5aa0b39b1ff0ed0dbc20cb"
+      "source_digest": "428d9c559cdb9dc77af266cc55f7459c9822870c47d7f75ead18d0da10357092"
     },
     {
       "id": "install:build.zig:build:bench",
@@ -5589,7 +5589,7 @@
         "ordinal": 1
       },
       "call": "b.installArtifact",
-      "source_digest": "1560a1c789db89b675c3cf5aae121041210bd2612c44edad1034d9dd5cb75175",
+      "source_digest": "2ef732e5d6994000c7b60c79ce68daf87640f69bdb928480adfb8ef7cb280b07",
       "owner": "build-composition",
       "producer": "compile:build.zig:build:bench",
       "source": "emitted artifact",
@@ -5619,7 +5619,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallArtifact",
-      "source_digest": "e549e3283f12835d177d2dbdd50db23e38ff7b2d088324e14bf693031d8dd4b2",
+      "source_digest": "14477665245ca8adc95c3884eb893c1c89d77c38740c06df0f3751c6801f7d92",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -5632,7 +5632,7 @@
         "ordinal": 1
       },
       "call": "b.installArtifact",
-      "source_digest": "fe8bbeb0fbeee1a89acaeb3a897987efab878ccc0b55470bd8867a6f8120e4c6",
+      "source_digest": "facb77fb37da883a1c162e485130aaf1eede8fdbcd5bb47e2f4faf838cf8ef0f",
       "owner": "build-composition",
       "producer": "compile:build.zig:build:dcopy_probe",
       "source": "emitted artifact",
@@ -5659,7 +5659,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "a867c314c51c7b2aa438dfe07cdbed6442fa1107dc9a2a59538b599c91b9376b"
+      "source_digest": "be314d563cbba2e996ab224ae2f9f7453edf4ed51e31afc4fc6ae4e8e72ec50d"
     },
     {
       "owner": "build-composition",
@@ -5678,7 +5678,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "8aef53180f505eeec883679747b6e5171ecbc76e1687442a1ab32797103a619b"
+      "source_digest": "4dbc145d04e10faaca644ecb4ac2b79d35af3a1432edccd0e7e775d92e0d88bf"
     },
     {
       "id": "install:build.zig:build:gemm_sweep",
@@ -5690,7 +5690,7 @@
         "ordinal": 1
       },
       "call": "b.installArtifact",
-      "source_digest": "3bedd83971037c0c3a904290c33ae375c59cae28811b4aa9e4273bcae5a9a7b6",
+      "source_digest": "f1ef41ac90ce749953aa1125aed6dba6f3e3d2206fe056a50a4ec65d0ffef7f0",
       "owner": "build-composition",
       "producer": "compile:build.zig:build:gemm_sweep",
       "source": "emitted artifact",
@@ -5710,7 +5710,7 @@
         "ordinal": 1
       },
       "call": "b.installFile",
-      "source_digest": "e1ca57746cc0c4400b40bb7560e68bd5379170952a7f9b88c2315cb7ae89d281",
+      "source_digest": "4d4f372ca5dd4166f187e7dadfac11e16e9a841a42a2c6a492754d807ba2a472",
       "owner": "build-composition",
       "producer": "repository file",
       "source": "include/zynum/blas/abi_manifest.json",
@@ -5729,7 +5729,7 @@
         "ordinal": 1
       },
       "call": "b.installFile",
-      "source_digest": "866b77a9ea459a1164a9437bda4cc518dba5af2defca8131f2ce9a69ad84f018",
+      "source_digest": "d15258c41ac931c06e82664350ff73ab1c65ac14033b35f9377cd3e6faeaca30",
       "owner": "build-composition",
       "producer": "repository file",
       "source": "include/zynum/blas/blas.f90",
@@ -5748,7 +5748,7 @@
         "ordinal": 1
       },
       "call": "b.installFile",
-      "source_digest": "9eed74edafb5d2e88d144f102f87212e9e838569259311b8c213c9dae55df357",
+      "source_digest": "70b68fc9dba5490fdf9be3094a1026feaac2ac3e28d0b93ac5338cfefafe2f37",
       "owner": "build-composition",
       "producer": "repository file",
       "source": "include/zynum/blas/blas.h",
@@ -5767,7 +5767,7 @@
         "ordinal": 1
       },
       "call": "b.installFile",
-      "source_digest": "1b49ab6b55479e9494907a6321733d6ae5ca32120e6bb5999bb58d2d2cd67a61",
+      "source_digest": "06cdfaa62efc313cfc10ed415529c4aaccfe67f83a1a267a319d8cb2b7765201",
       "owner": "build-composition",
       "producer": "repository file",
       "source": "include/zynum/blas/cblas.h",
@@ -5793,7 +5793,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "8d2b01db652e484bdaf915d2be49a67bfdef6611571faf11c73324643c5f65e9",
+      "source_digest": "88ba5adf759a9aa6290e076bfa84f6633830ceaad407cb116b86bdc6cca34099",
       "checked_abi_contract_sha256": "3eb977d95960e0c33ae34f9a46aa1964bb09b0b004c89d1b8a13e652a278694f"
     },
     {
@@ -5813,7 +5813,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "f2126b0931a9d9371d5609f5eacf81dc5274713eff32810a3bc45578d1c8478f",
+      "source_digest": "cbe9f92d56267818a4653c370e99b4b613b3b06765e8523c5a1a0bd625b16fa7",
       "checked_abi_contract_sha256": "3eb977d95960e0c33ae34f9a46aa1964bb09b0b004c89d1b8a13e652a278694f"
     },
     {
@@ -5833,7 +5833,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "e9d12836b34a1ced62d4f4e1815aeecad800dd0b4d99b4dd1bb3fb8c16527b97",
+      "source_digest": "b1bf5c91f897d4e7b52e9c1d5cdb938dc9531b01b73e93358d93c60ac12530d8",
       "checked_abi_contract_sha256": "3eb977d95960e0c33ae34f9a46aa1964bb09b0b004c89d1b8a13e652a278694f"
     },
     {
@@ -5853,7 +5853,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "057067ae1f3ddffdd68c595fc43d565e20bc58109909d403cf6c014b1c242e3e"
+      "source_digest": "22ef7c4426fb82f5a8b79bd6f0d88cadb8de3121c51218843287c7ce6dae7b00"
     },
     {
       "owner": "build-composition",
@@ -5872,7 +5872,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "69deb8b8332fb3702186296279558fe8a6c01f1b85c7cfaaf83a7ccc8f5475b8"
+      "source_digest": "8267403fa76276b85f258c11b097af39757c34a73df4cb29b0ff4eff6ee1c9ec"
     },
     {
       "owner": "build-composition",
@@ -5891,7 +5891,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "384d985ee65d3511558b917a181b8a98c296edf8e7829f74d7550e218952c2a7"
+      "source_digest": "e75cddf03314764d023e614ff44ae3550196e2f6ede112b7d693cf4262ebf1aa"
     },
     {
       "owner": "build-composition",
@@ -5910,7 +5910,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "9d003a03103cc7b7c7ffce524084b67e6b7796ab3f599c4ff4abeda91af51342"
+      "source_digest": "3db3510bc1774d7e9535181774c38a9a748390bc1e4f360bd67af1e74eff83b7"
     },
     {
       "owner": "build-composition",
@@ -5929,7 +5929,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "6828e4cfc29a4cee082c921e9735613bd4b99a76e0f77c92e82e522444f82a78"
+      "source_digest": "08263162e5527d514a046e95181868652b2a87908c4246788958db29b64bdc38"
     },
     {
       "owner": "build-composition",
@@ -5951,7 +5951,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallArtifact",
-      "source_digest": "41041655455b8f6f9ba6785e3e68664a0e433cc31ddefb9b31cb8525fb6a5fbe"
+      "source_digest": "dbeb6c9ab488cc8f75175ce56ec128cc8d618916d95380ba3283d729113e0614"
     },
     {
       "id": "install:build.zig:build:install_rank_k_probe",
@@ -5963,7 +5963,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallArtifact",
-      "source_digest": "059f76bc38558541b539bfcbcd4d280ad5f6d1e14fe76b2c39b6187ddcc528a5",
+      "source_digest": "23a1343724797e6417ab76c7e92ea87ce621806f577dd0552f5dd3d4d6bc1e9f",
       "owner": "build-composition",
       "producer": "compile:build.zig:build:rank_k_probe",
       "source": "emitted artifact",
@@ -5983,7 +5983,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallArtifact",
-      "source_digest": "f45027a48bdd205b1e628c688aa65044c45cb9bff136d7cecaefbbf61a8681db",
+      "source_digest": "8bd421e59de692bcc6bdc0fe8b48d295f7defda00d9a5e8630c035ff7c232c0f",
       "owner": "build-composition",
       "producer": "compile:build.zig:build:rotg_latency_probe",
       "source": "emitted artifact",
@@ -6011,7 +6011,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallArtifact",
-      "source_digest": "d138a5007f178e097a68efdea94340f7c04b5ea9accfece435c68aa76d1a7df1"
+      "source_digest": "e27d22636774b94ea838c1fd590b5eec72610cb5556b0eaa9813f844de4ebe29"
     },
     {
       "id": "install:build.zig:build:install_symm_probe",
@@ -6023,7 +6023,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallArtifact",
-      "source_digest": "a9354f710617ce4c7df17b172df02bf5743e11eec41009a944811e6b9f980c2c",
+      "source_digest": "bca1af81c270f17ca6c01afefe42881bb62d1d6b3d98452d1c6baa953367cc3e",
       "owner": "build-composition",
       "producer": "compile:build.zig:build:symm_probe",
       "source": "emitted artifact",
@@ -6043,7 +6043,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallArtifact",
-      "source_digest": "237167dbe80451cbdc35009e27889535fb8eb1e9d7871bda54882260f303e684",
+      "source_digest": "a582846c15a8df2b9a28b3eae7e005a27637d95f891fd9c106278aef71ec9c77",
       "owner": "build-composition",
       "producer": "compile:build.zig:build:triangular_matrix_probe",
       "source": "emitted artifact",
@@ -6070,7 +6070,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "9dd3bb026d088add567667e69fc52c71ddfb0f51edef77ee959a7a2efb5619e4"
+      "source_digest": "28e55948eaff7094b79f1bc80d8a0a0dcc3d06b7f9aeab8445d248a21b3bed6a"
     },
     {
       "owner": "build-composition",
@@ -6089,7 +6089,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "6ca2892a28e901ee24c38d1e7f9755753c97d04e026866d683f6f55da2f270c5"
+      "source_digest": "7b5abbb43da1731c7719654878d0d2c4e8e9f7a03235697f8c18d1e2b5eb212b"
     },
     {
       "owner": "build-composition",
@@ -6108,7 +6108,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "440b2187ae0c0b908191694d39b3981ab955ce15152f16597db01e210104f424"
+      "source_digest": "d9b1a3afb6f25f35b75dbb84cea6593431c531230a84b7e881725f33816ad68c"
     },
     {
       "owner": "build-composition",
@@ -6127,7 +6127,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "f1f650df64fd58bb8f214ba7272aba4b38baa117121bd09c4fc0646840a6af53"
+      "source_digest": "cc06d61b6ced4e97591101f34e529bcb14fdc9a0170a314747fdf08ca197252e"
     },
     {
       "owner": "build-composition",
@@ -6146,7 +6146,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "d5d5314d40a70e0e9f22f1fab25abb5db2d661e87bc7f78b464559f844b83156"
+      "source_digest": "4778b9d386eb1a7a6c9b8270b6a8fb945bf9ec846dc29944ce029212493b5ba2"
     },
     {
       "owner": "build-composition",
@@ -6165,7 +6165,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "267a586221ca70dffd128334fd8fe7da8cdf4fc6ab9eab37b1a8b376e89d4456"
+      "source_digest": "c7a4be623b75baf5e9baa2700b4fcb5de0a559e85ec0b407f171463181345c7e"
     },
     {
       "owner": "build-composition",
@@ -6184,7 +6184,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "7d8984fd606b3c99ea232a70a32de8b88ad0115f56b8536ed10e7624581bbe6e"
+      "source_digest": "f07ca6b218a2237d52f0eff70cb4e2d4ead0090536589ca6a29ea4281141f5e4"
     },
     {
       "owner": "build-composition",
@@ -6203,7 +6203,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "dc4663f9ad025723cfc95058cb31f496cda679db7c0c7386ba332ce9b654ed4b"
+      "source_digest": "2191156d2b222ed4ce8efcee1a0da275110ecf1d73d57f66a005195a916f1a19"
     },
     {
       "owner": "build-composition",
@@ -6222,7 +6222,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "6a3c4bb7dde622a94c10c7593bb77eb26a5547cf53eab7ac1e81b2d8581e1e10"
+      "source_digest": "bfae2f54b180eacf15f725f139111507023d34d7dca0fe62bf02d8ef4ed215fd"
     },
     {
       "owner": "build-composition",
@@ -6241,7 +6241,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "d75ff5d3e76570a5cd0bbb5a74d39c707a14d9c5f555c7596a95416f60769aeb"
+      "source_digest": "311a35d707c34f99bb5fffcdf749d8c569fec22424fed5301ed1d241b127e957"
     },
     {
       "owner": "build-composition",
@@ -6260,7 +6260,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "5591a5c348f80ee5a0e557a11f68e856de21243537778361cea8ed6eeee852af"
+      "source_digest": "07a2d5330e3a123a0442f5c71e1524dddf71f0d1b3fed218678d8a939ec3ed7a"
     },
     {
       "owner": "build-composition",
@@ -6279,7 +6279,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "8766e26519ab718a1d71cb92bfb04b8acb56e2be34303f4bfd0958d57cb628ff"
+      "source_digest": "9763077cdc91c85899a99b7476bd49bd152f556975e4fe6dfff27ff734e6c6f3"
     },
     {
       "owner": "build-composition",
@@ -6298,7 +6298,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "a20cc243198d33057308f3bfd65a4454440efab194b6e246de5d3dbccdce8925"
+      "source_digest": "49066a03e29ab44c72b4a186eb0c3d88d30b0e611301b0b4225f1ce567348e82"
     },
     {
       "owner": "build-composition",
@@ -6317,7 +6317,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "0212ab8229d31e7e9390c1798ea6b616341e6250ebc94dc1c665474e45553aba"
+      "source_digest": "fdac6554b403891a3d926bf0b6ef28d204098d9beff270c12aaae20175950f72"
     },
     {
       "owner": "build-composition",
@@ -6336,7 +6336,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "0f717bd52a34f8d851c5af4509c73fb380cb9ec14033b0a9ccb2b16102337dbf"
+      "source_digest": "7ba21b213359a1b0c0706e6cdcc7f74a0ef30ef9f5d4ccc3f46358febbc51867"
     },
     {
       "owner": "build-composition",
@@ -6355,7 +6355,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "714bcfe72e0de0a42e580389c495656cfdb00b77b25bfc6fb127fddd3e42903b"
+      "source_digest": "62da17e3f789939faacfd0ac70333639e1754381b16f46138991435d2062a6ea"
     },
     {
       "owner": "build-composition",
@@ -6374,7 +6374,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "da8555626644629a6df7d2bc1b764bdf7c35d3b0827eccafa8525d09414b7cfa"
+      "source_digest": "0fe470c808fcfce6d78e7ab93e481c5c1bc7919be948ebca1c6feaa16f9120a8"
     },
     {
       "owner": "build-composition",
@@ -6393,7 +6393,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "e3dcbe4141d8a07c17efab49f03ca3a42930ccf0c6b1bf57134b18add7a7b6cb"
+      "source_digest": "ad63748f7c9c60a2f1a8c380b3fc85e1fc2d5f0039730239ef78ecaf7fcd557b"
     },
     {
       "owner": "build-composition",
@@ -6412,7 +6412,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "a08d31028a2b3d20c3f0fd2b87b702dd98e1e39efacc0a95f4bf8da5301f8081"
+      "source_digest": "5196702629700add9c234b395d6f25947c140fec6d0eb7006f7e498be15032e1"
     },
     {
       "owner": "build-composition",
@@ -6431,7 +6431,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "63cc3da522c698a92ee369bf7b1396e8552545590bd180bd646954453441405e"
+      "source_digest": "1ed08260640e3030b3fd4c3bde2372357b6d9e03408db44c9c3b50a25894fd69"
     },
     {
       "condition": "target.result.cpu.arch == .aarch64 and target.result.os.tag == .macos and install-lapacke-lp64 reached",
@@ -6450,7 +6450,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "689e804e8278117f38ea74c5ee8b859be7c5480d9f164550fb8ba27b505afeaf"
+      "source_digest": "5fac9b63f1303eea0d1ecfd1a49baa64bbf5f95a141b084869dc20f60665bce3"
     },
     {
       "condition": "target.result.cpu.arch == .aarch64 and target.result.os.tag == .macos and install-lapacke-lp64 reached",
@@ -6469,7 +6469,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "68bbf11fe232fb26e4be4dcda8cc1009915da1f8052c8e4781cc58535a667a00"
+      "source_digest": "a9e6a1b0f28a5ce28b0b0c8da6a46a21e80f033657a453e7110121136f06a10b"
     },
     {
       "owner": "build-composition",
@@ -6492,7 +6492,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "fba7cfceb60582f58468e0d24e7d2c79cd222f9e12d63af0394a82e820ea43c4"
+      "source_digest": "a42ee6641ca65d72404342f9fdfbb8d8d5ae45ae1c7f2ad800d59bcd88fba3a3"
     },
     {
       "owner": "build-composition",
@@ -6515,7 +6515,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "5cf438fa6f60085e778e2e227da274e39a4e70cd05a746511aa23be2df6171dc"
+      "source_digest": "e1dd9df4946f75b5e222586ee0b76adb7e9bf7c8fc85d1ada0c9748740050935"
     },
     {
       "owner": "build-composition",
@@ -6552,7 +6552,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "71d95b5ee8c324381b5fa5889196eebcb3027aab272893b6e0c10e8bd53248b7"
+      "source_digest": "2c886b6f56cf7b77c58af0b96466674f9b1c22815fa465be88d096e5884ba57f"
     },
     {
       "owner": "build-composition",
@@ -6575,7 +6575,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "c845f186136ea2ea77f3e2dadcd650d38eca997b3f02751a90e2d3d912f81b88"
+      "source_digest": "4f5e9e768c96c7144be3520b9bf30e55a911d92c88ef3784d26006f29afb8d26"
     },
     {
       "owner": "build-composition",
@@ -6598,7 +6598,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "0c1b430d9707a6e758cd226a9ea6e7a83602e49738d16ac0647c47446f98d95a"
+      "source_digest": "af1c5b4fdc74ba88c99e1640629adfdb8fc80c29f5e83dea7b63d2da4460a8d2"
     },
     {
       "owner": "build-composition",
@@ -6747,7 +6747,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "0f8d8e0ca542b47e365c57b1def887372e15bd140fd2f670f35d9059b0d09538"
+      "source_digest": "a978ab766179f2fbabde49e2c69c8e3a4e7e824493e8febb6facf434f0726f3e"
     },
     {
       "id": "install:build.zig:build:level1_probe",
@@ -6759,7 +6759,7 @@
         "ordinal": 1
       },
       "call": "b.installArtifact",
-      "source_digest": "b2e9b1f069f4609ce60c1c65894cc832abfa04db616796ce9ff7fa203935d565",
+      "source_digest": "adf4d497ccdb5a6fcde9d6eeb0b2213a8c585b49455e297512cb64dc3e5ebdf2",
       "owner": "build-composition",
       "producer": "compile:build.zig:build:level1_probe",
       "source": "emitted artifact",
@@ -6787,7 +6787,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallArtifact",
-      "source_digest": "44cd9cb9a61c67a535fc937cc496abef897a2637c625deacbb3f5f59171fc0fd",
+      "source_digest": "87c75183675c6463ad79fd444aa9981ebfe81e1bdac7d4d6badf49d97387db94",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -6807,7 +6807,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "53e76472a4f743a2d7d46a1417ad7662c8813bf514f42c65c9ce99b8b77c1b1b"
+      "source_digest": "608c03d190afdeaacbc3f5704d4f246d84f8c8ea8fa4e9502da1ca04f5c2fef6"
     },
     {
       "condition": "Apple arm64; explicit install-abplas-lp64",
@@ -6826,7 +6826,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "1452258eff0185c7fa045e3ff68400708887ff401a0fbae911326721a2fba132"
+      "source_digest": "730321828f63f4582e9b26ee4317fccfec911e1b09e63da7dc2bea0f97bd9573"
     },
     {
       "owner": "build-composition",
@@ -6845,7 +6845,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "55e0cb35fd87153a52a13d3f26062c1669db81e7fa7060f497361dd8a57325df"
+      "source_digest": "7713869c97c33cb99e67067d4077eccc993aaabc27983f911884c52f0a0f6c80"
     },
     {
       "owner": "build-composition",
@@ -6864,7 +6864,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "86f90093e0c96343f683d0432a8ebef906276d921a76db5ca5b6be83efdbc529",
+      "source_digest": "8ef64f08c2f7d0189ed1eeb4aa44521330373bf7bd30e244530ddc1439b60063",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -6884,7 +6884,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "c88f17be53312298dcfeb0f6ac8f83c515fd8d72736ca755300434ee051d945e"
+      "source_digest": "3974b9cca5b8b5bb5521b7d8131e1916f599bb2b0fb31efdce82602284b0b757"
     },
     {
       "owner": "build-composition",
@@ -6903,7 +6903,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "7318e705384d0b2b40f652305d5954e5c49e30810fca412135a1df3a379010fc"
+      "source_digest": "4884f00a8101ca8b77773448714a1b45705e90993d089142c9ed2099ce237a74"
     },
     {
       "condition": "target.result.cpu.arch == .aarch64 and target.result.os.tag == .macos and install-lapacke-ilp64 reached",
@@ -6922,7 +6922,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "cfb2e0359ad23676fc6cd681dcdcad275838bfd59af9eb77eea4ce43fef685f4"
+      "source_digest": "d4fd04eae4a510347c54fbd80ab34e16cbe5917851672128466ec7e3aa83a7aa"
     },
     {
       "condition": "target.result.cpu.arch == .aarch64 and target.result.os.tag == .macos and install-lapacke-ilp64 reached",
@@ -6941,7 +6941,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "63a4315ec4630dd78fbe0ec3f4383eb6708d5402c256baa8d23833745f01c53d"
+      "source_digest": "aca23a617ebf847ee7aa1236e8ce59d31d1de3769de0cb4ef489d6757dfc3920"
     },
     {
       "condition": "target.result.cpu.arch == .aarch64 and target.result.os.tag == .macos and install-lapacke-lp64 reached",
@@ -6960,7 +6960,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "a32fc6bc11b852d2d309042f7a2b04c88b7ead0c0fc4d773e0c1e2b4a30f370b"
+      "source_digest": "a8a97f9b5bfdb5ca30ae7fd59d4d63d798970aa555121532c0a8f5c6cde694b7"
     },
     {
       "condition": "target.result.cpu.arch == .aarch64 and target.result.os.tag == .macos and install-lapacke-lp64 reached",
@@ -6979,7 +6979,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "5c0d7a8b733aa79602e23f6f8b2957a525d03391057d912527956c1520f19323"
+      "source_digest": "c30671ee2ad6060aeee3c18d233725b4f4a7e213afc6cdbbad4737cd48f50cb1"
     },
     {
       "condition": "target.result.cpu.arch == .aarch64 and target.result.os.tag == .macos and install-sparse-ilp64 reached",
@@ -6998,7 +6998,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "b364b1344ecc67421e72424eb6121a979f4b04bca003e5a605dd83a83836903b"
+      "source_digest": "ad091ec2df79e3ee4bcafea5e5f63832a1d820e86671b9a909baab2a8633ad33"
     },
     {
       "condition": "target.result.cpu.arch == .aarch64 and target.result.os.tag == .macos and install-sparse-lp64 reached",
@@ -7017,7 +7017,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "b9c3d45e1bccfe562116978f98b3a78bcbf06e35211dd196b4009d3e176818f6"
+      "source_digest": "3f963989ed68c7230572c9088256deee6d1580ad658d265c8289b202adb18550"
     },
     {
       "condition": "Apple arm64; explicit install-abplas-lp64",
@@ -7036,7 +7036,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "6f958e1893d80295bd68a1291c3a792c827868e327e6fc15fb7f03b623640a5f"
+      "source_digest": "d8e76bba7a4828fd68def5d3d74a26af3f80615b409479c635e77ac8cd919139"
     },
     {
       "id": "install:build.zig:build:pkgconfig/zynum_blas.pc",
@@ -7048,7 +7048,7 @@
         "ordinal": 1
       },
       "call": "b.installFile",
-      "source_digest": "b04742f4af43bff472d4aa20c466f49ec2df3f7bfbd8b4524f123627d90441c8",
+      "source_digest": "47277ad45135553a238018c5649136520ce0330bc916867515c4ca9c8939d472",
       "owner": "build-composition",
       "producer": "repository file",
       "source": "pkgconfig/zynum_blas.pc",
@@ -7074,7 +7074,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "d17f819862883002f851c37a8c31986b90f6a10cfb57041953732feb9078e327",
+      "source_digest": "7d7f37b5486bd49dab26aa96c20f64950a3ef180f0d2f6118943e851c87f92a9",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -7094,7 +7094,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "4d2f416b83d2df00e468fdaab6b77078c2cfce9c7046222a49a84229598c273e"
+      "source_digest": "62b4abc4065c33e3698326d90950ab94c445166b8dbfbf00694a2c24e70168ff"
     },
     {
       "condition": "target.result.cpu.arch == .aarch64 and target.result.os.tag == .macos and install-lapacke-lp64 reached",
@@ -7113,7 +7113,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "018596a06ce10556afb4ef0df072a7a3d06e10c1d5d2bbbae27c18f8ad59ea0c"
+      "source_digest": "c34ef492eba6d1a7edea4ec9e86154313ae3298d52f25346ff616b452a86475c"
     },
     {
       "condition": "target.result.cpu.arch == .aarch64 and target.result.os.tag == .macos and install-sparse-ilp64 reached",
@@ -7132,7 +7132,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "3e10e73b6fd73e85f88e3705ac32317d45468e196114a1b1a4f39f01a2b895c1"
+      "source_digest": "338128bd8f11ec9a427761d951b83588b49c371801bf62d82d2be81b3e4f4abb"
     },
     {
       "condition": "target.result.cpu.arch == .aarch64 and target.result.os.tag == .macos and install-sparse-lp64 reached",
@@ -7151,7 +7151,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "3900aef7825e28c4b573831429db8b60bd88c79283129e23c099d7f6e97dfdcf"
+      "source_digest": "bad26bed7fff5aafe89cfa0c136aac4f2f76f664b0bf8a9ad195f7b8b0396754"
     },
     {
       "condition": "target.result.cpu.arch == .aarch64 and target.result.os.tag == .macos and install-sparse-ilp64 reached",
@@ -7170,7 +7170,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallArtifact",
-      "source_digest": "ee42b36f19d058b5edf6e72849edc2d71549df4a6270fe37bee5000af965dc1e"
+      "source_digest": "687c18f592f32024bec1b8339d93dced64feab876b4c7b9fb68d183fa45962c9"
     },
     {
       "condition": "target.result.cpu.arch == .aarch64 and target.result.os.tag == .macos and install-sparse-lp64 reached",
@@ -7189,7 +7189,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallArtifact",
-      "source_digest": "9e99a687395f967b1ddaf2bde607410f916e901c26e764232234781c3013b33a"
+      "source_digest": "90982ef48d285d422a28884027de4d3426c3a88649299386ca5f813d06d6a05a"
     },
     {
       "id": "install:build.zig:build:vector_matrix_sweep",
@@ -7201,7 +7201,7 @@
         "ordinal": 1
       },
       "call": "b.installArtifact",
-      "source_digest": "9371980873937b2a726c7dd2b7c2bd42542da5653295a48800a711874a924add",
+      "source_digest": "51398f807aafd9e779342264d40dab95192b9a1269517b0930ac6394c80e483b",
       "owner": "build-composition",
       "producer": "compile:build.zig:build:vector_matrix_sweep",
       "source": "emitted artifact",
@@ -7228,7 +7228,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "9cd8a4956172010113f0ff1b221bf2e21724e78be0d351f915d1a895a2837817"
+      "source_digest": "b6b810e54085456ad32aed2103cf30213926e13e12c588b4c69da18f12c08994"
     },
     {
       "owner": "build-composition",
@@ -7247,7 +7247,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "06457c1976afd801eb41458d43abcb1f19eee8c23f90409804307eb70b988db7"
+      "source_digest": "a3e4e59c41eb28c1d9c28058926d386ad38014775e57acff3ffc7d0f1f98cd23"
     },
     {
       "owner": "build-composition",
@@ -7266,7 +7266,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "9d114247d8630db1df0095ba834365b8414eed22b9509a27157d77b3955a3e45"
+      "source_digest": "e7d5a452151623adc41763bc759b136ec278f122dfbca4122d88b3616b9f0145"
     },
     {
       "owner": "build-composition",
@@ -7285,7 +7285,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "420e032b6b349f5405215c2df904f4a4e6459a8dc6dceb488c9584911be0940d"
+      "source_digest": "bc333cd4e0e828f580d851903521f5f834fcbc9eb89f38d60b696e5030ee1cae"
     },
     {
       "owner": "build-composition",
@@ -7304,7 +7304,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "6a0625cd27fc2c7d8dcdcbce7d2f49e2c7721f6dfce0d0a1e83fe42b08c35ef8"
+      "source_digest": "94754d36c2b5edc17785b0425b97567ecbb17c6d4c6a7f2fdddf71be04bfcc32"
     },
     {
       "owner": "build-composition",
@@ -7323,7 +7323,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "8de788ccd94d1dd6ba53601cbd6bacf13b5c8e8d1b3ec44f8c3bb58a6917018e"
+      "source_digest": "b4c54314c821a210c564e7df0640cfa5551848f756e867dd92762bc176f21b16"
     },
     {
       "owner": "build-composition",
@@ -7361,7 +7361,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "f655c11cb83ad1e4ec264d8f5af26ac67233ce5b50c5b82d6d50d442559cbec3"
+      "source_digest": "b88e57226fec6e56ed9020e548cbd5d4b1c2905de93951f10723cea0e4d46968"
     },
     {
       "owner": "build-composition",
@@ -7400,7 +7400,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "e01e86c93f299f36f02b1c345469f75753c108a2f4c8b0fa7f9fdd9854f8043b"
+      "source_digest": "b6c4c84c612f56c455b5c97c8ce2502db88029e49cd745f67b0eafbf93ddc060"
     },
     {
       "owner": "build-composition",
@@ -7550,7 +7550,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "6a6d54b04e0384d22c07defe4038f08d2afdd758fc0330266e6cb54442488b2b"
+      "source_digest": "74bbdd852fd7e8ec9d2ac0a69410fb63a2ca752b8f98efc57bcb5884340306c8"
     },
     {
       "owner": "build-composition",
@@ -7578,7 +7578,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "795968dd7ac485b9c78ff19c00f5c6d4e93e2ad98cc4409191c295eab5f6b8c1"
+      "source_digest": "9a66b3518d45d520affb8a21be1fe25197b6d568b150cdd3d62ec68bc46d5eeb"
     },
     {
       "condition": "Apple arm64; install-abplas-lp64 reached; operator-interface=zynum_v1",
@@ -7597,7 +7597,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "4ffc93f05036246fd2c546a8ea4b6aaa0214bdc856dec0678da87cc96ea1ee5e"
+      "source_digest": "3771831407bbe27c08225a08f9456ed7b4958188a44a3a54699c3678f6d3767b"
     },
     {
       "owner": "build-composition",
@@ -7616,7 +7616,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "37a20c2eca513e46bcbd2f262235a73fc6314af0c5e60b3971579615941b0ad3"
+      "source_digest": "88e1d068b46ef5dbf524b3fb31270a5ce82e098467e08d9781302c92d147e55e"
     },
     {
       "owner": "build-composition",
@@ -7635,7 +7635,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "33a63ac497b141e6899cf295a5d6bf53017af19fda4499edb90bcfe1e976a25b"
+      "source_digest": "46c9a3c14248778a030585e1662c8e71a1bff5178a877a035733f33445988f6e"
     },
     {
       "owner": "build-composition",
@@ -7654,7 +7654,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "6a350f52dc6102f57a6525aa186144d475f50a00fa62d4fd8f181de6a9d6dcfb"
+      "source_digest": "f86b0a2912d6a00a054d08ab96e9ab70b6a8cbf268de8125faaba66099b19e62"
     },
     {
       "condition": "Apple arm64; install-abplas-lp64 reached; operator-interface=zynum_v1",
@@ -7673,7 +7673,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "57fd99d4123f0d0361816e9639d2104a76cf95d2cb53199da780f4680a071c72"
+      "source_digest": "4c89340bebc3852e7eea263b3c88a5aaa4a2a6e92c1ffbb5ebd4c54c9af2f551"
     },
     {
       "owner": "build-composition",
@@ -7692,7 +7692,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "040c4c731e8689f23a14555b714b5cc31cc4dc9983a0df8cd9d7191e4aba8889"
+      "source_digest": "b38ba61ffb93012cefbe8849ad5d4b3ad4d9e396d084b387e0ed9570a96ef304"
     },
     {
       "id": "install:examples/zig/build.zig:build:exe",
@@ -7733,7 +7733,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "16868aa004dfdfabbc02b1062b2144bd62dd78363f4ccb7199b98337f626eb93",
+      "source_digest": "4b6e904b8174732c409b5731c3820fddcabd02f411319416db7a41a8424e74db",
       "factory_implementation": {
         "file": "interfaces/production/build/heteris_contract_headers.zig",
         "sha256": "37c11937587ecef2f1d3c16d319bb9dc9206ab6f04948bc5c2791ce0c0e01478",
@@ -7744,7 +7744,7 @@
         "file": "build.zig",
         "enclosing_function": "addPlatformLibrary",
         "call": "heteris_headers.install(b)",
-        "contract_sha256": "72a73ee44e2ffdb81e42cf7c68e1758e7e51f6d8fbf20f935b13bf223b537ccb"
+        "contract_sha256": "812a72a134664d7c6a2e0a7357ea6ee51a67e7e23e087bc1dd4711e85d92b2f1"
       },
       "native_inventory_evidence": false
     },
@@ -7935,7 +7935,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "4ad2ab2b12fb2a6d5873c24cf5c39d41aa5e07321e3c114994b8eeba97720efb"
+      "source_digest": "78bc4fba53820d8c0a18736f025d8ef5197af633a1c95eab224cc2cba7d98756"
     },
     {
       "id": "launch:build.zig:build:abi_artifact_parity_verifier_tests",
@@ -7947,7 +7947,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "25cf16a3ce3be70fba3637fe84ec1b70a3411d8abd351f3311e83c2ac93a97ca",
+      "source_digest": "27b1d6e307e6f2094684a4d0078e5f3dfcfed122b1b2d553ba65f7fc38ab92e3",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -7972,7 +7972,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "85d152c51947ef8c090f2805cdf59bfc78dd6ba49627a6bfd2966d0d3bf88c78",
+      "source_digest": "f60f2dd7a98242d8c8362af883ae4419d2e54594d3810680487a6693cebce517",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -8003,7 +8003,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "d3a5ff24020c0309e01161492af6a75615a2ebc663ba9f78e6ecac4d91e78fe8",
+      "source_digest": "d0917f4e141b10efa6f4f307a0b4b61951d9b0a766d0212edaec4969ef97aeb8",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -8050,7 +8050,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "e940b3fd3f6022786c8bc0985cb61de3418b4153a8626ec76820a3ca114e1fcf"
+      "source_digest": "44318821ec55e899fa2377672545b6adeb796feb0f1ef32a533da9f8f8f43145"
     },
     {
       "argv_shape": [
@@ -8079,7 +8079,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "463ffa031ff024cc011af703989ebc13b948a9fc24e12dc1745f0554b2afdd17"
+      "source_digest": "1af1843605d6ef040124b7b90edc333780e04ed276f498479b5bf7a86078e815"
     },
     {
       "argv_shape": [
@@ -8106,7 +8106,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "35efb25c59b1625bd4e2a584f0a2d0ce919557f34368d3c740ed4f75a7a2c19a"
+      "source_digest": "e3637f434352e52d652a3a6316dc87c628a120070811d3d2480abe5fe6abf75d"
     },
     {
       "argv_shape": [
@@ -8149,7 +8149,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "8e3a2911248fa53ddd14937d30bdae03a3b5a3cbf11c422bbe2005c1e2638ac2"
+      "source_digest": "93c25fee293993fe771dd5150c9f18e1e3fd218fde6b9fea1d5ee0356889d9c1"
     },
     {
       "owner": "test-infrastructure",
@@ -8172,7 +8172,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "dda5c5e491cd81f350104fbf13b0af195a04c67ec74897c779ceeabef9daf3b2"
+      "source_digest": "6f8786d16d00213a241067b4c24327cc749493c549c63670cffb0b310b1ca16b"
     },
     {
       "owner": "test-infrastructure",
@@ -8195,7 +8195,7 @@
         "ordinal": 2
       },
       "call": "b.addRunArtifact",
-      "source_digest": "a0432542468f51d18cf68d1a8f4df767acbb1bccc6e001dee9f6183b22265cb9"
+      "source_digest": "382b048e25248feff8707afe64544c012697c27971b1a08bd8dad167bd9cc9d7"
     },
     {
       "owner": "build-composition",
@@ -8233,7 +8233,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "49872fa82df3beb02caff85c4b9297462911ddd2f139b4a33dfaecf5fd8d1b3c",
+      "source_digest": "19922dcb438b8f109e90cf2689d70a9403bdb1cfa35fc13105260055c9c14efb",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -8246,7 +8246,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "fa6852a6b1456c137dfcf059abcbd124905974f3336b13d3929bd8852d39d99b",
+      "source_digest": "c5536d1ac861d37b01a0eedae1799d68349f2f20002d3f370f2d132b77314f51",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -8284,7 +8284,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "a539d8916d91e905d4324309f0837dd8d21faa59a6ac802d7aca535d70bb2f26"
+      "source_digest": "cc1069634ca3dd53ead5a127390f21e95b913d8442a80203f91249d3396ba15c"
     },
     {
       "id": "launch:build.zig:build:c_header_smoke_test",
@@ -8296,7 +8296,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "5bb74f0488904b3676350831bbf31194e3008a8473b200930459063ffd266abf",
+      "source_digest": "806611e65b30eb94c2f1e6dc50a1ed9e872c39a76ed29acfe0e6d4c3c33ef4b3",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -8340,7 +8340,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "d8502448b2adcec3c29ab32153b1d640eb74e0abb7ba2ccece4f5fefb8f9ed53",
+      "source_digest": "4bcca13d0416c0fa2bc7ca2d066790514829ef5974ab6d2be27643fb43340217",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -8377,7 +8377,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "3882e9d85f2598f01e1312578a02b4a0769c8eb904e4daf82e4dbb768c4e7f84",
+      "source_digest": "3829564a864bd7bf3444a94d9998d58e653604390e8db49a3b7b76e15d3f6c48",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -8403,7 +8403,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "2e4176bda5feaa2ce97d9decf9e456df138f27f7a85d0ddb1c16a461eed0b1b7"
+      "source_digest": "e88bd0e9674aa3579e3b2c9b2fc001b8ee4fc12ea2991fe6d28c9724b0a6de24"
     },
     {
       "owner": "test-infrastructure",
@@ -8428,7 +8428,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "0e8ba81db7167f3470d12eabec63ac09b95b80495c3054eec161bdae1924ff11"
+      "source_digest": "2e6550d25a60a1c8442fff4e3210e5b67a54b1c629511c4f03c4c8a4ec782a2f"
     },
     {
       "owner": "build-composition",
@@ -8459,7 +8459,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "7459aae44f9c75f374292ec4fdb38b790d95e337438fca1d96318d025d97587b"
+      "source_digest": "7c638673de5e73b493266845418fb0c10f3b107c31966b259a3d08f5aef3608b"
     },
     {
       "owner": "build-composition",
@@ -8495,7 +8495,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "4eafa540e3c709e8206ae48cef248b9176630ba74fc20d833c023423ca7f6bde"
+      "source_digest": "f7406213dac6916a058ee29144009ff43b1a9e483d1210d6a3d5db3934ee85cd"
     },
     {
       "owner": "test-infrastructure",
@@ -8520,7 +8520,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "3746d2ecf09777d8b1b3ef5a311b1e4a55e3cb4bce9d32273b22efd79b030f10"
+      "source_digest": "24d48a4ad80a1d7013539e7ead32d5cb6469b9382390d2162256c915912dea35"
     },
     {
       "owner": "test-infrastructure",
@@ -8551,7 +8551,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "b2874511264f737286b39d9e5183db39bc8f6be157c91410a6f96e9eabebe9c1"
+      "source_digest": "31d63f82c253c65cd2ddb22a55448ebce820cd3417b548661ee4db5589aad46d"
     },
     {
       "id": "launch:build.zig:build:cpp_header_smoke_test",
@@ -8563,7 +8563,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "5a6fef70ce1397daf0ffa421be5a40e864e11fa54fe113b5917e717336b2cc8f",
+      "source_digest": "599fad4b79503f80852c893801ffa008240e423f3678d65cc001d9d2774f4494",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -8613,7 +8613,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "be21828128527e567687e02f9955fd67914ed15e71067d465fbb3668767e8dc6"
+      "source_digest": "19d114ed0d5be72891b740188a392f87a1c24a575a0e0d284dafd6575a45dc0e"
     },
     {
       "owner": "build-composition",
@@ -8640,7 +8640,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "b18badf8a6b717d09306eebdbc40fe62020e849ae0ca20123c9394f3c44a9eb8"
+      "source_digest": "4ef175012021ac0c5acbdf7cefce82f82cfd96ce0573638bc68a3b0fe513847b"
     },
     {
       "argv_shape": [
@@ -8673,7 +8673,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "6b3ea4ca0fff30f2c4d4641e8f03942b4f1b8867e6407c90d92c31d8e3dbc8de"
+      "source_digest": "670a6d245ea71d89316a6f164e90057a095384cc1fcf80ab282a4e7d483293dd"
     },
     {
       "owner": "build-composition",
@@ -8701,7 +8701,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "b64c95f4352b8acd57f084d9483b05c6dcd2d63e8c6d120eaa22a728c8accd67"
+      "source_digest": "69f1798bd7afc60e9ae66edf053d397a7acd913b4c2757c5e3099d3571afea28"
     },
     {
       "owner": "test-infrastructure",
@@ -8726,7 +8726,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "5686ca6e2e19e5b56f50116d5f86ecb1d7334c14d4f3f09a3f1ed345d9b759f5"
+      "source_digest": "28f611884dbb5c26478029e8ce173b2d53d8733e075f007382d0c6507e9520da"
     },
     {
       "argv_shape": [
@@ -8755,7 +8755,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "a33af704b3ebfe11ec686eeed1ec472d138d2257bea881423b6d5c26df2a3139"
+      "source_digest": "4e2fd4862cddebb672515830c7b68579013c66463da06dd63627b10f26b22f14"
     },
     {
       "owner": "build-composition",
@@ -8785,7 +8785,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "22c71d9784e51729a425bc76681cd0ed294a869042320460a6725ac5dd037aff"
+      "source_digest": "818bed34800350e38f2a78350e05d5bd0ee90e2bb9119f3b0474ba8698ea4b10"
     },
     {
       "id": "launch:build.zig:build:fortran_module_smoke_test",
@@ -8797,7 +8797,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "054aae7c73d7a43154053d0cf796ecfef95a6c930f475d70524b1469438b2823",
+      "source_digest": "731bb0618a8887036ae9e0a8916391b986e4e78dcd896d6d0d28c352f0dfe8e7",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -8840,7 +8840,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "6eca693637daaf293a32dfabeb337f486e9e323d5eb0cfcbd86cf4deed8bc997",
+      "source_digest": "0162afedc74a5db5490735c86e1192879b789da01ac666892f849fa80bb51b25",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -8853,7 +8853,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "d160a61bb076d5a28c3b38fbd3802db6f17f5074750136a7826e300688ce5f43",
+      "source_digest": "0e5c0c27381161748a03c944ae64dee6ff70e9188e89ab0972afacdd45778153",
       "owner": "build-composition",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -8876,7 +8876,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "dcc1dcc914c6f7cf23b306e28e27f50ebd530bc84949983f0df24d82dc3ca7eb",
+      "source_digest": "b686cc74a434b065d3f91d10f19699094a94c727ab066b8f0a612cb017787e17",
       "owner": "build-composition",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -8913,7 +8913,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "62ed5b29c42b31ab7e3982ce56017dd39c1d2f804b9895aab5e1b73a20303a7b"
+      "source_digest": "5acd421b6a6724cb4dd0e7e16815a74ab06b0bb2369cadccda9fd6b1c8ee4df4"
     },
     {
       "argv_shape": [
@@ -8938,7 +8938,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "0ff86fc5db39f1623fa664dd209c6ca534b996b1c023e462ecfd84598cbb050c"
+      "source_digest": "38a41e790f8292c167e669b0550f4e324a62fd6c350c8f37cb489dfd29bf4764"
     },
     {
       "owner": "test-infrastructure",
@@ -8966,7 +8966,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "53c43856789238ca8f910f6a15db028ffe46977da7cfa7a8e0da1b80d8646cb0"
+      "source_digest": "ccf445fdec4b206667c310b3252ea18816eae849c67a1ff39a12b895c4083914"
     },
     {
       "argv_shape": [
@@ -8991,7 +8991,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "3ba6495f01045c26d1468eafc33b6080e19a713dcbc1125a75a181eb4ed90bc3"
+      "source_digest": "196c06e39c4631b66d89ec28e4346212b7b3d26fd21448624eaae7c14bb1febe"
     },
     {
       "owner": "test-infrastructure",
@@ -9019,7 +9019,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "cfa13c76cdb4ffdb20ca2200698779a70d61d3c8a143929102cb9e747b9afbc3"
+      "source_digest": "9f365583f1b738aa8b3bd764edbabdcaa4abfea37b26e1d47ff1d54dcede4d09"
     },
     {
       "argv_shape": [
@@ -9044,7 +9044,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "d3adaafd06bc2c05fb00a0c2ef87cda25880e99de4bf03c4fa5b8b015ced0240"
+      "source_digest": "f68ade7ad071175cd65c0dcd44fab3b8dd80e2514ae119e5e35899440eecae5a"
     },
     {
       "argv_shape": [
@@ -9069,7 +9069,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "29a41ffce125fd6405b9edba0da2df97be79a7802814e9461972ad2932460cc5"
+      "source_digest": "2d557e582cfdc8322cc2925c30872e45216d1c1fd9ede4bc559fc2d54607e5ae"
     },
     {
       "argv_shape": [
@@ -9094,7 +9094,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "d0844019602dd13c7ecbae964e6dfd9febade66f096d867662ffbce0ffbf155c"
+      "source_digest": "c5021a5e0ecd03235283cac658a2a8613016ffa52b15b9c382ce99d19bb7ef7c"
     },
     {
       "argv_shape": [
@@ -9127,7 +9127,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "ab9920c670377b2d8b5fae9941f3fa71bb015203fde4dc5fe6cba0f4b597deac"
+      "source_digest": "4762ec8243799c3498d0f030c70b46c91b7dda52c599a2cf9836532f92f0fea5"
     },
     {
       "command_shape": "system-command",
@@ -9162,7 +9162,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "734581a17f769bc937827dba1b8f0b9314aafe39b128e18edb81db776ea2da7c"
+      "source_digest": "ce953c1a9c9f43feb18927f8e90e329fcfe13558ff3e056d5add99e45bb65d05"
     },
     {
       "argv_shape": [
@@ -9191,7 +9191,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "54d324923d1daa6db705c90ce7e4f3b1bd713b90c290177c2eefad00e32e326e"
+      "source_digest": "1e9e6d7fd937380ce81118e5b90f1e9fc01924f79ddaabbac001bf53a5107566"
     },
     {
       "command_shape": "system-command",
@@ -9226,7 +9226,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "e763600f6df236139292c56ae44241ef2ac993f020d13c1cea26feebd52f58d5"
+      "source_digest": "1d19a1c2c98035a7559a9ab3a05c2460f4858a1888d946634c9ec0dccc3bf16f"
     },
     {
       "command_shape": "system-command",
@@ -9255,7 +9255,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "551ad6a2107e2972ed1d099608ce485187fd4b81adeb34456bbd9a834e7d637b"
+      "source_digest": "1b5bf3ca4651189613714ff3aa8f5b58db0a960f243289a2d72cda6253fa99ff"
     },
     {
       "argv_shape": [
@@ -9282,7 +9282,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "704203b8c9d80f4a3107f9f873448e328ae4d125a7e237e7ec557640aa220dd4"
+      "source_digest": "0cd087411796b81312cfd831defced79625ea4b78407b66a5e352d20599efdf9"
     },
     {
       "argv_shape": [
@@ -9315,7 +9315,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "e940b3fd3f6022786c8bc0985cb61de3418b4153a8626ec76820a3ca114e1fcf"
+      "source_digest": "44318821ec55e899fa2377672545b6adeb796feb0f1ef32a533da9f8f8f43145"
     },
     {
       "command_shape": "system-command",
@@ -9344,7 +9344,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "0e9896e950d354c22b61cf211d95523467407820615ffe9578a867fc40bedc68"
+      "source_digest": "7ea70cc792b060f47a827a2cb217fee630cb385bc3a4b8df0c99a08d99771011"
     },
     {
       "command_shape": "system-command",
@@ -9379,7 +9379,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "3d9fec38a6520bada796f6bd8d954d6278813232b3be31ef3dbefba1cc68ed5a"
+      "source_digest": "11e262f7fe9a9352921c3aa1a461538327b303cd26fa90b2ae872260a75f307b"
     },
     {
       "argv_shape": [
@@ -9408,7 +9408,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "d7fb763770e43afa4b1c6d8263d08adc9f0573753d39aaf9abcfe5f8171a4d33"
+      "source_digest": "c187711f2a54a7a2bee4646e69655b3e727bf25b1a56c9dd903803d44256e987"
     },
     {
       "command_shape": "system-command",
@@ -9443,7 +9443,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "1ddf604d88b831be6120b7cda81faa457084df516cdf45a8630cbfe131daf8f7"
+      "source_digest": "796562fcc8d3d641b9771c81be1ccefeef18e8f276be1dd169312b98b103a5bb"
     },
     {
       "command_shape": "system-command",
@@ -9478,7 +9478,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "17e748ca292bd3e3b56488c3b770cb380002c6c4c77e46d1d14088dd137cc71a"
+      "source_digest": "b6f31fb4c5a1525371f7ab60040b08dd73bf31f15282b93b5d94a7b9af6deabc"
     },
     {
       "command_shape": "system-command",
@@ -9513,7 +9513,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "bcc237e8d76d85ad169c55ad9f552430b379b087f1c824827a9749ec19797a8d"
+      "source_digest": "e7ac1fa00c8b64059d317925644399c86143d40861b599d995091160dff3a156"
     },
     {
       "command_shape": "system-command",
@@ -9548,7 +9548,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "9d60f820dcd03b9f377a6708514ed4a1462445a090fe12dc1b466af89ccaa50b"
+      "source_digest": "5dc27096d328b10c37d0f89749aee37b4a35f40351c9aaf0be96f68922b3d219"
     },
     {
       "command_shape": "system-command",
@@ -9583,7 +9583,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "46ff923a8b764166805676552d20de3c817b02e3ca820dcc8def0da40ccdb995"
+      "source_digest": "156687d8f2eac191415c07a15c7f5b2abf5425981557b3d137d58b5aa152536b"
     },
     {
       "argv_shape": [
@@ -9610,7 +9610,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "b72b58792d9ff47f252e9ab48a85c14ea252b323345552534652beff0131fecb"
+      "source_digest": "72f34ea7ec96617edb9b034ee9053ef753e6d303b189a775806a40b85ad15cd9"
     },
     {
       "command_shape": "system-command",
@@ -9645,7 +9645,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "f40007517d6072c60c9779f90e011bcc77a232df31e881f85092888a5bf9b895"
+      "source_digest": "689a30a4d2f4d4a6636d0ac593185c23d5d541576d5bb0d96876912ce823a73f"
     },
     {
       "command_shape": "system-command",
@@ -9680,7 +9680,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "01735f832a970183fd69a316e54ad1841731256e5d0e2d09471f21daa988c8b0"
+      "source_digest": "b4775ea03446b9cf2520105da81337ab91a8551fe5fbc8e967739d89df0f15ca"
     },
     {
       "owner": "test-infrastructure",
@@ -9705,7 +9705,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "1c11a9e306ac3ae1558608fc60426684d656805186c107279cb4d5cd11c7a3e8"
+      "source_digest": "fa425af22ce3eddfcd886be38211f3dd2b45de9b6897ea5ee92dce562d2b7632"
     },
     {
       "argv_shape": [
@@ -9730,7 +9730,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "8fdc2536ecc62b76c53a64994f62ab2787cab6b94477bf78803dbdfe9b9cb008"
+      "source_digest": "0e50a3a5a2a62ac64f405001b3f5adf687b437855067ea434bf193239cc0e41b"
     },
     {
       "argv_shape": [
@@ -9755,7 +9755,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "8a4481cc365fca26d3889a9e9f42052ab6903f1d8464dd7e91e8821b6a4abacb"
+      "source_digest": "ecc5cc524e69858e435be4d79337125bacc669f266a4b3d761ba177d46ed566c"
     },
     {
       "argv_shape": [
@@ -9780,7 +9780,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "4ad03e1533e7e0f7e5d0bb2ab1f1adba0f82faa3a5b9d7ebdbf4a52fe407baba"
+      "source_digest": "ae49be0000022240a1d7180e86b096826740f568c8185cf7f78b200d103912c7"
     },
     {
       "argv_shape": [
@@ -9805,7 +9805,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "a439a634ba29ee4ba6373c7fa7fd7e311c914f8f55f235e1ecb9d8868e023134"
+      "source_digest": "409dd832c2cb81f7b114f574c1547e518431bb704a9303790dab817599aa25bc"
     },
     {
       "argv_shape": [
@@ -9830,7 +9830,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "107861086f8fed4ed3db873b1e7b452e47a48ab80eb842d5c8ee6eb9ec51c963"
+      "source_digest": "bc2181301e6349c2e76b60bdc5f006310e6cf15cf9f2284a1afd4556c9b1e6ce"
     },
     {
       "owner": "test-infrastructure",
@@ -9855,7 +9855,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "62cbb4d2b6ac6862db2ebc73922751469a6387c52278d77415fe7bf8b905ad24"
+      "source_digest": "2a655468e80181bbdb059ce29ac6ca4514726e4c3f206ae66058b4dca197fff8"
     },
     {
       "owner": "test-infrastructure",
@@ -9881,7 +9881,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "341fbb88c78909ce55336cddc19fa6daf6fed95e321bc857246898d7f4f2585a"
+      "source_digest": "ddf27b2192112be7e134ca9f3f2d8bfe4011e58eb2a0d45731c12a10ef7a3d4b"
     },
     {
       "argv_shape": [
@@ -9915,7 +9915,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "5f6a4785325b2390ede5da4d86cecb9626b05ccced0fc1df1492346cd6bb71b8"
+      "source_digest": "1a51ff4dc63f6ab26b252d089226cfaea804a0c27fea77476a71652c0621c44a"
     },
     {
       "owner": "test-infrastructure",
@@ -10024,7 +10024,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "dc73bc9594223cd809126260a7c026f7545173a61e5f8e6aad00fd087a9538be",
+      "source_digest": "1fd70b2ed3b67e411397ae32da3867c7f3b76d88229d901981dbe08e6d7aa73e",
       "windows_artifact_contract": {
         "condition": "canonical native Windows x86_64 baseline target",
         "emitted_artifact_id": "compile:build.zig:build:lib",
@@ -10064,7 +10064,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "2856d1699d91ca3588bc0ca3bb9f0bc92beb630ca1861747c39cb67e79b6a3c9",
+      "source_digest": "3dd50bf5b514495868ef1c30ff904403a377a6b0c12d046a9d678bc1f910e5ab",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -10093,7 +10093,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "a43e988ebbd8f48e1b38ec3c9cff4dd29ca3abe6027196b0e341cb1cc0b0b166"
+      "source_digest": "ffc913b2b36b01dfeb4c586536c8e113cf09642f9fde8236f4556db441db9aa5"
     },
     {
       "id": "launch:build.zig:build:run",
@@ -10105,7 +10105,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "4ad2ab2b12fb2a6d5873c24cf5c39d41aa5e07321e3c114994b8eeba97720efb",
+      "source_digest": "78bc4fba53820d8c0a18736f025d8ef5197af633a1c95eab224cc2cba7d98756",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -10130,7 +10130,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "c1bad1527f2fb7829f3535f7273c916bcb3326fa52a94008bdff6d15ecd879aa",
+      "source_digest": "520d772eb602f73cfb4234017552a376c70e6f16e7d407eaa9c56ef1e32999b3",
       "owner": "benchmark-maintainers",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -10156,7 +10156,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "2c1c84189a9c41bba194f6f9e2a637c270c38a1c3a47901d6958bf12a3566609",
+      "source_digest": "cc044bcc4bba2e4b0ad66757f843f3d46530459b1e4cf3db3dec283212e12c1d",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -10181,7 +10181,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "5bc1bdef458580c96b3151a1367698a7cfaff6f47922b4aaf4788a489f421ae2",
+      "source_digest": "715dae35d80e84cfcef011d6191fd8d8789ed2d94e646aa22fbc3ae7fcbdbf83",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -10206,7 +10206,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "e56dbda7980a97f8568149b1b0bc7c98ce3e0c0532facfd6bd6c0b3cbd16876d",
+      "source_digest": "33897b1b8fd74ddf9a60b984b1f70fe1d3bc07319d5ea2dcb1fd77fce090e53f",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -10242,7 +10242,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "1f5f692642201c1d9acadaf9915f0fc7c4aabe00a167647080a62482ed2ae2ae",
+      "source_digest": "59dc109174a3b534df3bd067cef492d7d16c791adc5d9487fb7655d641954237",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -10266,7 +10266,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "90354ddd3b8d863b5d61bbee88f84916b8cec6ba24c567f2f4551fac45895dd0",
+      "source_digest": "719e50680d2704975707963fe59ff5e85659ab0ce0591605bfc0179f1b36ff99",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -10314,7 +10314,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "ae89587b41c0f62ae19ec2e752372beb1d55bbe5b0f8f00308ddb5e37fcf0d0d",
+      "source_digest": "cfa71cbc83b324e731caa67d9548eeb9402c615fecc1ab59921d9d5899d6a80b",
       "launch_role": "dynamic-dispatch-correctness-only",
       "executor_guard_dependency": "launch:build.zig:build:native_execution_check"
     },
@@ -10337,7 +10337,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "6680ef2eeb4bfedba84711f29e35ee414cb2007075646cb139c27bb39709f765",
+      "source_digest": "6e4899407f4a23d1b9fe0b6e2ae7c5033e34d6058e65f5626ea7b37e49724198",
       "launch_role": "dynamic-dispatch-correctness-only",
       "executor_guard_dependency": "launch:build.zig:build:native_execution_check"
     },
@@ -10360,7 +10360,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "356b93d9fcb080b2cb75dadf3585171dafdf0c76d6b27321d161218d780cbf38",
+      "source_digest": "a55a85eb7c80e3e07dbbb87d9aa09941e2de00506a76f7dbdd41421a4b633b2b",
       "launch_role": "dynamic-dispatch-correctness-only",
       "executor_guard_dependency": "launch:build.zig:build:native_execution_check"
     },
@@ -10383,7 +10383,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "2470c64f7b106e2643216657fb4bfc271377540fe5017bcca3c2ef15aead8f34",
+      "source_digest": "61dc13527603f7f546c2adc17728e4c45e5a50a93a8f6b3207868d5bc9165f71",
       "launch_role": "dynamic-dispatch-correctness-only",
       "executor_guard_dependency": "launch:build.zig:build:native_execution_check"
     },
@@ -10406,7 +10406,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "bc1a71775055063d02e25f41d1a30ebebf477023b4381fa2cb39c2fe7fa416f3",
+      "source_digest": "eb6b7efd83a570340b2f55f07532299f945acb6b9819b7cdcc47e7770928aaff",
       "launch_role": "dynamic-dispatch-correctness-only",
       "executor_guard_dependency": "launch:build.zig:build:native_execution_check"
     },
@@ -10429,7 +10429,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "fdb7a9e2501fda4581af03d798b0612055ac374f1e046a8e9b5b2283ff336b7f",
+      "source_digest": "7c9b546059173bc10850d75fd510b65254605442e05b193c5c78651358d46647",
       "launch_role": "dynamic-dispatch-correctness-only",
       "executor_guard_dependency": "launch:build.zig:build:native_execution_check"
     },
@@ -10452,7 +10452,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "79acd4e2a9dc658592eebe0b2bfd2ebeb60cb4c2b0cbde9d9efc36f66eeeff5c",
+      "source_digest": "a90c9769a355161c6fe07fd96958068562eb626251b6c5df14250848d35e5db4",
       "test_inventory_barrier": {
         "dependency_step_id": "step:build.zig:build:test-inventory",
         "relation": "direct-step-dependency-before-body-execution"
@@ -10468,7 +10468,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "4d214835b8474666bf7b9f7dbb9b6987530e2ce8492105324c98912c75a1c58d",
+      "source_digest": "29fc9149b0c8c5ee546c2e3b86a408ba1d699839c3961a8858a4dc59ab64a18a",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -10493,7 +10493,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "95f998c56869ccc7f49cbd747f7c3969eb34f7f1a25ccb5e1855f5d3fc55180e",
+      "source_digest": "3068d09d2e144a7e994ea01a929a6684b02513ca6bb38093110b3f6caae07b90",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -10518,7 +10518,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "a31eb8265eefb4dda60c20a64c46bc9af9377f0dfe880f045eac1512a35e17ee",
+      "source_digest": "1e8ebcead57e71f5d119b33e01e6826628a63d12da137b6dc8b6b3b7c6407587",
       "owner": "benchmark-maintainers",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -10546,7 +10546,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "76a48db17d3d3b8329ef59a02c3db7f26e354a3b64f91b858fdbd382a59c2ed7",
+      "source_digest": "5162653b675eebd4da4d1ae3311b09050a041034d6707f4ba990e540e92e52bc",
       "owner": "benchmark-maintainers",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -10582,7 +10582,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "4f684deb0e583f33edb04b752aad8135de00f7a1a9352d80ee60ad0a809421f0",
+      "source_digest": "91eddda64ffcb2b611df1e315eb546ec404fa0d98587f303209b32c89154cd84",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -10626,7 +10626,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "3d5a0b369fe1b22eea5521528dea0c98aab0dfc6dcde4332d08117ef28420b40",
+      "source_digest": "06a479609fe9d8c469488aed51367c2c708c6d3a2a77735ec390390b9a3e0ed8",
       "launch_role": "test-inventory-enumerator-factory-run",
       "source_factory": "compile:build.zig:build:inventory_tests",
       "argument_contract": {
@@ -10690,7 +10690,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "6032665b0a4d1735b1933829a93b0901e91cd9087135f6633f74305f62815b44",
+      "source_digest": "72641bedaee4621abb72836cce8006cbed8dbf62055d471ae5e652b377292ed0",
       "test_inventory_barrier": {
         "dependency_step_id": "step:build.zig:build:test-inventory",
         "relation": "direct-step-dependency-before-body-execution"
@@ -10706,7 +10706,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "ae9ceb48d5ea2b24d9d26aa149520d4a57ee894123cf48ba3a13e84f601a96f9",
+      "source_digest": "3468685722ad6e126f1a3f3ac7bdd24cd1b52d4683085cdcc513860cc9c1043c",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -10731,7 +10731,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "2491158f06a2581df3e9434d83a65090fb6374dab2db76049142e047731c3cd8",
+      "source_digest": "bb556d04e1055ea2f3f794a2f1f4fbaa74121cf8613de1016eb2220a86356c3f",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -10756,7 +10756,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "a9cb496e0df75b71e06f042ca39e651e4b9e9bf4281cd9e6928530eb80ffc510",
+      "source_digest": "ec442d2b07efe52e1594a77caeaebc0c67a92696ff6cb34ea6c3aa659c910a88",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -10790,7 +10790,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "3cad476ff2f78522cb55f984a226f6f884dd38ce1957361c55cc367809aaa288"
+      "source_digest": "9873807bfb5dedfcda4ea02d65fa3034b0614ffa6d30a384a23a6191bd8ec1a0"
     },
     {
       "id": "launch:build.zig:build:run_modern_tests",
@@ -10802,7 +10802,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "ae11891b260be5a0d7d2d34475db7aaca8e27ad0489a6dcbb59103d58cade377",
+      "source_digest": "dec89591e27852bff6d9ee47bb0943728a9bb6c62374cb2539d65133ffb90a11",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -10836,7 +10836,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "a9e96afa11b6729fcbc5f2285df845e988072c35dd765905f698e7ac7e55d34b",
+      "source_digest": "b1fba6a50a3ede834115db1da29837c421e57a93ea32c4a3c72a23062c5a9693",
       "launch_role": "native-feature-correctness-only",
       "source_compile_relation": "same-logical-test-compile-and-root-module-pointer",
       "expansion_cases": [
@@ -10993,7 +10993,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "5f704dcc1ce9422bf65fe6436441707bd24824cb7851826bf7d96596c1bae889",
+      "source_digest": "86aa99c3021c2ba857a76ed4ac66bd182de35f18f9353ecd549fe35d809e0ca2",
       "test_inventory_barrier": {
         "dependency_step_id": "step:build.zig:build:test-inventory",
         "relation": "direct-step-dependency-before-body-execution"
@@ -11009,7 +11009,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "eaf282f68e0b9caa66589ff2b2fc963ed0b95e9d153edffb3ebfd2308ef19df4",
+      "source_digest": "f37683a9caf5a64f09ba22701040cb54393594912706c982e69cfdf7e2d96344",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -11044,7 +11044,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "3cad476ff2f78522cb55f984a226f6f884dd38ce1957361c55cc367809aaa288"
+      "source_digest": "9873807bfb5dedfcda4ea02d65fa3034b0614ffa6d30a384a23a6191bd8ec1a0"
     },
     {
       "id": "launch:build.zig:build:run_rank_k_report",
@@ -11056,7 +11056,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "156945b0a618c09d885cd637c84b3aae97d1c45cda771098784034a9253528f7",
+      "source_digest": "a13432b74e752d2318003f4d89b9a597bc4ddabe46693ebe41915cad625f43d5",
       "owner": "benchmark-maintainers",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -11089,7 +11089,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "1e48b898c1d50347e38a54cabb481346480d830478980263a17f8d791931d270",
+      "source_digest": "22a5086b1962784d8c5de428a4e3dc372ffe43505352a6231609443f0c0bd2de",
       "owner": "benchmark-maintainers",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -11157,7 +11157,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "f33e7fb0c5e5bedc72c49bc780eab6b6e2d06e381561445cc0062f2fec954b2f"
+      "source_digest": "2a70d54c6f7501808214c3175df2c240beeb8a77242a481017a10d86e035191f"
     },
     {
       "owner": "test-infrastructure",
@@ -11178,7 +11178,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "d0a8a110dc998cf5703ef657266dbb368acf72e238501bdc8c620a696a918e96",
+      "source_digest": "84d761e0a6feea088ad3a521609e1eca7b1858f0198ad077230fe9d0763d33b6",
       "test_inventory_barrier": {
         "dependency_step_id": "step:build.zig:build:test-inventory",
         "relation": "direct-step-dependency-before-body-execution"
@@ -11194,7 +11194,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "b6bcdb9f2dd56ec3cfefad603465f22ecb6cdbb9d6192947702885eb1c39af95",
+      "source_digest": "8f6d06e6f601d3d73c52405073d2412047f1e3a2c165bd95773115b91f445879",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -11219,7 +11219,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "06e03263ea286284f7f4f81b257d1ad69d35722e6f561bd67d1965c28d1bf918",
+      "source_digest": "fa759385db3730ba0a168dced4c7b93fa8186abac688fda09deddcd5041f7c70",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -11244,7 +11244,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "618b101b7dfa7e4b57c90364625d7012a57acfcb8b71df9b4d18d8b578dc046d",
+      "source_digest": "9b69705d6f89f9d8af147d558c2521d2904b7a2ece5e83d75a0cfe8cbac0cdf7",
       "owner": "benchmark-maintainers",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -11277,7 +11277,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "dcbc04f034d7584c4de02ffc4235c4609e3f558a289ad43fa44a496a2df8854e",
+      "source_digest": "389d7ba1a003c4a477974082139567d870dddb4e292b82b439a65ce64908eb1d",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -11302,7 +11302,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "a42ea9bf0753d32f366807facaf391e6741a8ef991f57868855ab247a52c8618",
+      "source_digest": "9973e7db42408b7088d042917372e0795acdedf2dddc53ded596a9de1c769300",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -11327,7 +11327,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "447a4f5b44a722948807469e56319159a5f86114e7dafa93b0c7b669ddb89d51",
+      "source_digest": "0dc0257c0d976dac9fa9ae1ef63fb530e57c461313e01b3bbc728fcbcc4f75df",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -11352,7 +11352,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "ff04d074a5bc884292acda6bde913aaf7fcf5c28563cea6823fa71dfbbe876e4",
+      "source_digest": "0d3882e86d7e89915572dc79d2d68d6a31dfa44281fd1dc16c579439c92f2435",
       "owner": "benchmark-maintainers",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -11385,7 +11385,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "1712fca3c82579b105985e46bbfd95c029b6f81ca93b8cbcbb1980ffe04cb69e",
+      "source_digest": "b555815cdd4d9f8b395f7c7277ab73efbe7595a3174b6fac4c763f9d1bcb091e",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -11410,7 +11410,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "db5783b896f03f9a8b4bff806b5683b8016a0fd1eff242d1fc9f194af543bb9c",
+      "source_digest": "e716bfd47c96c67619bae74b73506acea5dea20e03ee934db6d169640accd7a8",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -11435,7 +11435,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "5539ebafc70533f8866130dd6a6153b804771527e175cabae5526aac6584cce8",
+      "source_digest": "e8486410d49576e23c5476309eb6c79a853693c9d111b2033baf927d8bc61e58",
       "owner": "benchmark-maintainers",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -11461,7 +11461,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "20edcc8d21ded5f0ea4ac7493cbf6a23c8771178b224c9db958e5d2dfbff414f",
+      "source_digest": "4e8d58e4a11e83dd98c06ae03ea7ea80e18d3587e0dadbe9dc77bc703a9f8d05",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -11486,7 +11486,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "afe8e5fd1336f9342578be747514ebc0e1aff322f8dedb798dd854c7b9efaa7f",
+      "source_digest": "0a1ed2b97d52236b7567c56dec802ee443a7ae71c3ac623cc27fd366a1f31dd8",
       "owner": "test-infrastructure",
       "detail_status": "process-lifecycle-out-of-scope",
       "cwd_shape": "repository-root",
@@ -11532,7 +11532,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "08b38a168976cd1950819fd577c1820c09efce9f0c3cebf2cce42b2a8455d7b9"
+      "source_digest": "f4d3d30aecfa2d1b8101ed8d298a33bf82cda2ba13ba46cffb77251593c1faac"
     },
     {
       "argv_shape": [
@@ -11559,7 +11559,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "03849b29a3d19d1ffafd6f4563235143164dde67f70b5ddef1b6822554937a20"
+      "source_digest": "da21704ef3fdea904d7c85bfb2d391ff1a322d46b3199e1d1bc551bb5592d3d5"
     },
     {
       "argv_shape": [
@@ -11592,7 +11592,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "7332f62a4160553e86399411117a770c634de7c2fd63b918b6518ce66166a4aa"
+      "source_digest": "160d4d4a049a37b9267d9d58a9cfd53fc96f0b234d3a9c62798cad8695fde7dc"
     },
     {
       "argv_shape": [
@@ -11619,7 +11619,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "1ec137e57ece494d88287a278eb8ff5b45d66079182b8dc8933c54bb9e9bdaab"
+      "source_digest": "e5800fafd218a7eee50f529e17c474bc9d06934a937fc3533773b91d7a9ee2a1"
     },
     {
       "owner": "build-composition",
@@ -11652,7 +11652,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "7332f62a4160553e86399411117a770c634de7c2fd63b918b6518ce66166a4aa"
+      "source_digest": "160d4d4a049a37b9267d9d58a9cfd53fc96f0b234d3a9c62798cad8695fde7dc"
     },
     {
       "owner": "test-infrastructure",
@@ -11677,7 +11677,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "dbe57e57540a7a881b2b3dba0de6c099d45a8af29b3fd0c35c98e3e00c55ec0e"
+      "source_digest": "9c0d22a673961a969c4d1608e79159c5a4adcfe9686c9190daa2a0e54bfae1ac"
     },
     {
       "owner": "test-infrastructure",
@@ -11705,7 +11705,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "e4a6e1cddcde68e4b06c96eda065928d52d5fef83076edaeba960a4ddbfc6432"
+      "source_digest": "7739086f0d58a9a248d07a1e21380f352cb3344aefdc51e8f5fe5e71ca594ce8"
     },
     {
       "owner": "test-infrastructure",
@@ -11733,7 +11733,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "fec8f1b22ac424c58bcad5c1ad6709a695d395ce9b9e0f73aba42457c63497e6"
+      "source_digest": "b71bc1f37a818e0d738f6aab0e549dd4ff98c7a964a5d5c1b2d7e22fbc13a0ee"
     },
     {
       "owner": "test-infrastructure",
@@ -11756,7 +11756,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "84fea4202c70228e3dd2004191e499e49ae973d712c8d6b1ab7c85b67f6d5907"
+      "source_digest": "3e6c4e827686a64d3679fef9c9866ae339158670c2413acd5355748692f08d95"
     },
     {
       "owner": "test-infrastructure",
@@ -11779,7 +11779,7 @@
         "ordinal": 2
       },
       "call": "b.addRunArtifact",
-      "source_digest": "2f793a0ccf328359302f5968699213e9a599a8760c2f0080555e728b4386ba37"
+      "source_digest": "cfc10ebb3d8b94c24d5d30c807ec11dfcaef60e5b8555a749bc741c72635b445"
     },
     {
       "owner": "test-infrastructure",
@@ -11802,7 +11802,7 @@
         "ordinal": 1
       },
       "call": "b.addRunArtifact",
-      "source_digest": "d375a300018b8e0f991de8793d05ffefef11279ac047c39f0e25dac13b065269"
+      "source_digest": "7a3d5eff518c38f9e5aec23f763d8b4ea07ec7c072d560a34f61f3d5e409ee96"
     },
     {
       "id": "launch:examples/zig/build.zig:build:run",
@@ -11927,7 +11927,7 @@
         "ordinal": 1
       },
       "call": "addObject",
-      "source_digest": "d7f068a1bb6a05f4b40f16f451ab1c56ab2995c48024fa76fdea69c5e12db1ed",
+      "source_digest": "3399dcd1d065e03104b343c3876e1d1d5949c58c34e7c8fd011fa7be22059e86",
       "guard_digest": "8e35ac79229b0d04a5063eff6a229c98a48eb7a33bc3aa2436a06371772a9acf"
     },
     {
@@ -11944,7 +11944,7 @@
         "ordinal": 1
       },
       "call": "linkLibrary",
-      "source_digest": "f018b3db484a7a6e76a637d5f859cb3e221ce0d1ec19ec47e7472d9fceef3854",
+      "source_digest": "97747f25c3cb625216ccf27cfa67a2bb83284a71d884a26677a2a66985e73e63",
       "guard_digest": "2f04ecf7faa3df35dc8104ee55cdc83870b31113321954a599dcab184ec69652",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
@@ -11962,7 +11962,7 @@
         "ordinal": 1
       },
       "call": "linkLibrary",
-      "source_digest": "f018b3db484a7a6e76a637d5f859cb3e221ce0d1ec19ec47e7472d9fceef3854",
+      "source_digest": "97747f25c3cb625216ccf27cfa67a2bb83284a71d884a26677a2a66985e73e63",
       "guard_digest": "48e6e5caeb31def4e779dfb2a319f9934acbfcab560c0379840e7d90322d1370",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
@@ -11980,7 +11980,7 @@
         "ordinal": 1
       },
       "call": "addObject",
-      "source_digest": "f82a4fda323c77e92e468d7296442382c331cc867149db80220cb296d6376b3b",
+      "source_digest": "e93df8ae28a7a67062f757ea9302de318fc3639b858d5646f97e10fdafe6c4b0",
       "guard_digest": "fc834116792b785779e6564d6b89af037209ccbfd3cb0faeece816dda4811ece"
     },
     {
@@ -11997,7 +11997,7 @@
         "ordinal": 1
       },
       "call": "addObject",
-      "source_digest": "e7fb2af9e6f0208de3f607f650772a70c376dd0430b964d9346963e4be9b4c72",
+      "source_digest": "563da8e252dcd3d518ef2b0199ef81218948df14bf965b5be3443d9822466877",
       "guard_digest": "a3be98158d484d40708665e52748d757bcfd6073d9f341fed38537a80e39933c"
     },
     {
@@ -12014,7 +12014,7 @@
         "ordinal": 1
       },
       "call": "addObject",
-      "source_digest": "e736ffdc803a1148e55c6ee4b35db654a1ab167fece49fa6c83bd0415b4ad215",
+      "source_digest": "6de3d3033f20b3498a3bfb0ae8b13a185f0d3211172934a2641d6e6f1895dc4c",
       "guard_digest": "bcc89d26ff5c1486ed0f64c2d43fc29f4b8bdeeebe4d9e1398ad9559ec868cf9"
     },
     {
@@ -12031,7 +12031,7 @@
         "ordinal": 1
       },
       "call": "addObject",
-      "source_digest": "14fa6bac50ba40fcad53aaad462b5c19e3dcdbee96c6fb9b8844a62f0e1cbdb3",
+      "source_digest": "dcc9cf06116a868da7844545cf6bbff36138d94916122ae22b0b98cbb5953387",
       "guard_digest": "d4348eae43b475539260a106082bbf24dfcbeb946270a10ddbbb76fca426a59e"
     },
     {
@@ -12048,7 +12048,7 @@
         "ordinal": 2
       },
       "call": "addObject",
-      "source_digest": "14fa6bac50ba40fcad53aaad462b5c19e3dcdbee96c6fb9b8844a62f0e1cbdb3",
+      "source_digest": "dcc9cf06116a868da7844545cf6bbff36138d94916122ae22b0b98cbb5953387",
       "guard_digest": "3b322970b27cb6fd95e4c9d930d9578a1644dbb5c9b0d569358b07f6f1617067"
     },
     {
@@ -12065,7 +12065,7 @@
         "ordinal": 3
       },
       "call": "addObject",
-      "source_digest": "941b57b73ec0574fe68df713d4614137df1ff416c11cb309aa109992b3bcc5f0",
+      "source_digest": "cc9caf8b547cb50051443df4766f175d2fdcf4d34f2b8fe4a51b43d3fea666b1",
       "guard_digest": "25a5bffeb9066b1af8bac2f5ed6e8231a636e2133f23c6f16e3a2eba48ef504b"
     },
     {
@@ -12082,7 +12082,7 @@
         "ordinal": 1
       },
       "call": "addObject",
-      "source_digest": "095a9101f89c3c136068a0b1aa1f1df26c55dca698cb3706bf5fe21b03251a00",
+      "source_digest": "fe0964f3525fab572ef4cb77136e0b61263283c5474f5a3d9374b97b210aed49",
       "guard_digest": "7692c46acd81c5430d84a24ff99d00be7410cb7b40c9fc066d0ba0a4f0fba256"
     },
     {
@@ -12099,7 +12099,7 @@
         "ordinal": 4
       },
       "call": "addObject",
-      "source_digest": "c76754d9b36d0a3d323a4dde810b3ec943d1314e03c241c5269119a9a32f78c7",
+      "source_digest": "edfea077fdba2e8a0b804b457724c3d43dadc1642a680c14ddf61a9ec4371cca",
       "guard_digest": "d77ad889571eac09774a793c073b26144751a5727a2cbd90df8d029b084ca3af"
     },
     {
@@ -12116,7 +12116,7 @@
         "ordinal": 2
       },
       "call": "addObject",
-      "source_digest": "381ba2069bd4497e4f6bf3e855d92da06f89a639534d818f1420bf821ad8c2bf",
+      "source_digest": "27f395fc38553a572f950fb17fc422177cec9b6cb3c7b8ab2248522e248be4e4",
       "guard_digest": "5c7e926ba18a58930a7a46713cc739f3cf5d9a22e9bfe6da3c27377cd643f552"
     },
     {
@@ -12129,7 +12129,7 @@
         "ordinal": 1
       },
       "call": "addObject",
-      "source_digest": "b323454f6c091a37b0a38a0d412e5725d460e75e82c02d9f3bd04088237e2d71",
+      "source_digest": "9b8d1aecbd099f021f4a8920bd9aa3b5744f3c30b4686e1543240a065a5888a5",
       "owner": "build-composition",
       "consumer": "structured_object_test_mod",
       "provider": "structured_isolated_test_library",
@@ -12150,7 +12150,7 @@
         "ordinal": 1
       },
       "call": "addObject",
-      "source_digest": "f82a4fda323c77e92e468d7296442382c331cc867149db80220cb296d6376b3b",
+      "source_digest": "e93df8ae28a7a67062f757ea9302de318fc3639b858d5646f97e10fdafe6c4b0",
       "guard_digest": "a6953c46c0670658673d4ae28d7a5d6933dc1d78fa175a39ed1d4ac6d468907c"
     },
     {
@@ -12167,7 +12167,7 @@
         "ordinal": 3
       },
       "call": "addObject",
-      "source_digest": "fa5e91a95c33aba2f223ee33364a6fdaf2b998be2da989b13b472c4f002fce81",
+      "source_digest": "b254dcf013ba3488dc5dc407d525411339e00315626369ba2f7ab8bb94a51b17",
       "guard_digest": "b40169a1ba2aff5f87e373c99b1f1db402e30876925cd1973c36b91b19ccab4a"
     },
     {
@@ -12184,7 +12184,7 @@
         "ordinal": 1
       },
       "call": "addObject",
-      "source_digest": "fa5d33542b93dd4b976ab278bf0f5dc59906ad30a7860664a240193c2d939c50",
+      "source_digest": "f23379a18aebdcdce1923a751e4ea249a7969537b25cf3c461c7b79954cd7faa",
       "guard_digest": "488a3322f0f4cfb31934862dff0ec038f224826b9454aec927fdc5063b12c481"
     },
     {
@@ -12201,7 +12201,7 @@
         "ordinal": 4
       },
       "call": "addObject",
-      "source_digest": "999a7df85e94c0c0b9c63d8153680c85edae35870fbd720ecee58fef829fe6ce",
+      "source_digest": "9b15b5335d0da05795fdff43de589943fdf999e1d05deb9e019cbfc88de64c30",
       "guard_digest": "77b66f8920e1781916f489ac983d544ac7079c444cbeb377e8fd40f5e1e52db7"
     },
     {
@@ -12218,7 +12218,7 @@
         "ordinal": 2
       },
       "call": "addObject",
-      "source_digest": "1688430b28ebbef7ab5f07d76367b9fa133af8e3893954f692d459de7b51956c",
+      "source_digest": "93d7cdd316e77d6d0be81952f9a5e963d129acd2b08b11b3a6746503d5fcac39",
       "guard_digest": "84eb1ef1ebe955640fce7f0930c645ab0b5cada000514e06ad8aa7bac2f53ebf"
     },
     {
@@ -12235,7 +12235,7 @@
         "ordinal": 5
       },
       "call": "addObject",
-      "source_digest": "2d9b6747f033ba8cc3ae5535bdbebe661191a13ee4c600e80d9876cb5587ba51",
+      "source_digest": "d53462d9be0dcf9fd309885ab8ffccde3860ea2171771a3cded8507d34eac514",
       "guard_digest": "c989f54e55ea50be08e7cdabbce3e00310c87446893aebf04fd8716a254eed25"
     },
     {
@@ -12252,7 +12252,7 @@
         "ordinal": 3
       },
       "call": "addObject",
-      "source_digest": "941b57b73ec0574fe68df713d4614137df1ff416c11cb309aa109992b3bcc5f0",
+      "source_digest": "cc9caf8b547cb50051443df4766f175d2fdcf4d34f2b8fe4a51b43d3fea666b1",
       "guard_digest": "9b39808fdbc4f0c5df314549b54a5fad77c378e3302b7220a9a6f4ea5d2d631f"
     },
     {
@@ -12269,7 +12269,7 @@
         "ordinal": 1
       },
       "call": "addObject",
-      "source_digest": "095a9101f89c3c136068a0b1aa1f1df26c55dca698cb3706bf5fe21b03251a00",
+      "source_digest": "fe0964f3525fab572ef4cb77136e0b61263283c5474f5a3d9374b97b210aed49",
       "guard_digest": "fe633b034e12a28f6d55b1516c393342702a3d50ef2f9f3d49d931e695467b35"
     },
     {
@@ -12286,7 +12286,7 @@
         "ordinal": 4
       },
       "call": "addObject",
-      "source_digest": "c76754d9b36d0a3d323a4dde810b3ec943d1314e03c241c5269119a9a32f78c7",
+      "source_digest": "edfea077fdba2e8a0b804b457724c3d43dadc1642a680c14ddf61a9ec4371cca",
       "guard_digest": "1912cf216c57967c99cc7e817210d4bd94e8ef80aefea704c9948d575b435b90"
     },
     {
@@ -12303,7 +12303,7 @@
         "ordinal": 2
       },
       "call": "addObject",
-      "source_digest": "381ba2069bd4497e4f6bf3e855d92da06f89a639534d818f1420bf821ad8c2bf",
+      "source_digest": "27f395fc38553a572f950fb17fc422177cec9b6cb3c7b8ab2248522e248be4e4",
       "guard_digest": "704315c3fc07465d8d768f39e93cf63e14881ca6c92ef8b2466d0a3e80fb2a1f"
     },
     {
@@ -12320,7 +12320,7 @@
         "ordinal": 1
       },
       "call": "linkLibrary",
-      "source_digest": "a547dcafd65720fef9555456895ba73ea719963461994a72e5e8bdc1d5bb5039",
+      "source_digest": "64dd2555c6b6c5c9f0c6093187057abd8ab1b1de28426054db18bdd1f0845111",
       "guard_digest": "533bc2e8705a5660d04c7367b26ef82c5daac6461b2fd3881e3cd95dba75b9ad"
     },
     {
@@ -12335,7 +12335,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "7d07d6b0ae7f711a6408b252560561df34e35d2bf45c963a028d486fe627c672"
+      "source_digest": "2a3c1a00f4621af65bd968c1bd749e5775fba6e4539aa92527779f6e771148bb"
     },
     {
       "id": "option:build.zig:build:bench-accelerate",
@@ -12347,7 +12347,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "decff4d19b93f3f586528d6388db4117cfe2dc3f2711dd12f424d529341bccc5",
+      "source_digest": "a2b87ca5386f92b7aeabe9f0af901487b351814cbfba8fbd9896d542f64c8a81",
       "owner": "build-composition",
       "observation_role": "source declaration for option surfaces"
     },
@@ -12361,7 +12361,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "424519afc3b870709cf4d7c0f67760a092708176beacc6c39217bf71f6a0200a",
+      "source_digest": "287aa3aa02e572a6031978f0ef97e0f998a13c25245e7e6f70747ac5fa984eeb",
       "owner": "build-composition",
       "observation_role": "source declaration for option surfaces"
     },
@@ -12375,7 +12375,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "4785167f5cb17fce0e951094b9b8b1f7378cdbd476855c4ee8c020952e028d81",
+      "source_digest": "a6a68842bbb60e9595da2603496e599eb98d8980d5b0f197e5b81a43bd9b5a24",
       "owner": "build-composition",
       "observation_role": "source declaration for option surfaces"
     },
@@ -12389,7 +12389,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "9b7b11e81431b891fe191d1b1bb529153282ece0ece590ec683338501c58bfaf",
+      "source_digest": "24527c0157a4e6862caeb3705c7a701cdea5d0e7bf49e69b44409023a3421030",
       "owner": "build-composition",
       "observation_role": "source declaration for option surfaces"
     },
@@ -12404,7 +12404,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "d9a147993789a89d75d174fd44b709349431a86ca6eadfc0c18aa3460e0982e9"
+      "source_digest": "44e2286c378e7e3bb7f397308b496ade0b97989f41b8436b16ccf863a49be0c0"
     },
     {
       "owner": "build-composition",
@@ -12418,7 +12418,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "5b2173b2897d06edb0fb5a9321e33b5a9939ae531dbee0268b7bdc2dc08ca940",
+      "source_digest": "6b82e483e2d72c795f98aec20b8dfe9cae3e4909ecad166d38c20dcbca9ce15b",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -12432,7 +12432,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "df2535943db822fae43fcfbd36185d0b72dc47d1c03edbcf7313c57be1403514"
+      "source_digest": "441631515f26ac6af374f9c70d460a369a851d54ba821aec55a69f1ebeaa996f"
     },
     {
       "owner": "build-composition",
@@ -12446,7 +12446,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "eac3963a97c0e18bf8b95e0e1a9dd76ac37d3103ebdd89a27c5a44ae42c8d1f9",
+      "source_digest": "d771417503887a542d6c8c04615cd56f984852f3655cf09c85cbfbdc93b38874",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -12461,7 +12461,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "037798b6558dab10504a120f4173c32745039524a4cd47d635ca1c6007b12fc0",
+      "source_digest": "8a9bc10a763e854828dc8f7e542c10926c9f904e18bf6f48080d8ef18ad4e877",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -12476,7 +12476,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "1ae2514599659df2f954030cd676fccc6a7cc39eb0fecf20b4d8ff0ea013e2cf",
+      "source_digest": "76eeb37799a18e79d2306cc88c4d6d192ee2bbcc171d28ee8f9a977a7ef60f8b",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -12489,7 +12489,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "8d0a3b948eb59a2d27f3c3703055944ed85d98f91ba6c1eb07cdbb6606d92320",
+      "source_digest": "dfa91dca41ecc221386cf52d6d9557116f3e641e9088f1cdac0d0421dccac914",
       "owner": "build-composition",
       "observation_role": "source declaration for option surfaces"
     },
@@ -12504,7 +12504,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "6a1d8b3396786b3cac67002fe71c337ad5f5ee9e5f4da41a099e9afce86d0f54"
+      "source_digest": "0f3e6f1560f3100b79f081c50e4b6720c7e735c65ca9826e6755d1e3a343cf1e"
     },
     {
       "owner": "build-composition",
@@ -12517,7 +12517,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "a5759131ab594df00958400efab7f74b07ffe40ced292926f17e1eca36421e17"
+      "source_digest": "e71240dbc8a0b8c80cd193a6585118bb50ab0cc4c940344cbd7b467e5a051541"
     },
     {
       "owner": "build-composition",
@@ -12530,7 +12530,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "c6b3e9ec4ed2a353f3031f4a1abcbfc34f280b2d2e3f786c8ba38b4625a20f5e"
+      "source_digest": "9ed5c3569b899066c0199cda9197e87f84e55bfecd8afc1a1ffdb5848c9e1a42"
     },
     {
       "owner": "build-composition",
@@ -12543,7 +12543,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "3345efb244336faaec75436c28d4ed860a6d2bae9fbb1b86aefd6b11b87e5086"
+      "source_digest": "51954695587b2419a3aa7b77c9cf17361db705cdd165a02c4e9036a59906615f"
     },
     {
       "owner": "build-composition",
@@ -12556,7 +12556,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "51b6f48a82577688dd0e37360d8079f874a17b9e1d4f8888c38ba733400a5ba0"
+      "source_digest": "14b7c4606aeb31d3fb1671b58f2f45811a5a36f7ecbf4d446cf777ca99a7a632"
     },
     {
       "id": "option:build.zig:build:host-tool-smoke",
@@ -12568,7 +12568,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "fcdcf7079999ea7ed95b918335bbca731b82f38b55a36f4af3620c1adc74ae9d",
+      "source_digest": "f7556fdd84df068895d25ebc5da5a17506a9bfff6a40d48fecb0042c241897fd",
       "owner": "build-composition",
       "observation_role": "source declaration for option surfaces"
     },
@@ -12583,7 +12583,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "b6b87d5d6b5efcf98445a9887e97664e8734ac6e84eee6c09cfa09c1b2d060f0"
+      "source_digest": "24919bf7f6971a59f87f5362f0dbfdf6b511058fab0d6c8d557b33fdd5516257"
     },
     {
       "owner": "build-composition",
@@ -12596,7 +12596,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "eeb2af8da33a9e816cf353b7bbcba4e3accf3b033a23c3d46d83321a666a6ba0"
+      "source_digest": "3fcd1b56e515b5a2ca2a48604a9c49373791cc7d44279882233f9010c6cd5700"
     },
     {
       "owner": "build-composition",
@@ -12609,7 +12609,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "9939b454881a3a1554e2b72a85beda8c4adc1f94d3cb046f545a7f7d38469bb2"
+      "source_digest": "96802107a1b2fd9da478966fd88f227fe3e38271fe84b74a7175ecc06fa0660f"
     },
     {
       "owner": "build-composition",
@@ -12622,7 +12622,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "602b094c57d502bc83a48e5c76b3bb3a08ab02522c1077c9787775735d3e93b8"
+      "source_digest": "f2a9b4e655622b4032308a903a9b596d6a0f5f0552fc35863764a6695b7b6809"
     },
     {
       "owner": "build-composition",
@@ -12635,7 +12635,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "8944af51ad067fe4e506a8c22c9455e19be85701a1c04d2c8bf30c6dc7a029af"
+      "source_digest": "6f19084d65b39375c519a6ae5f1ec7f16382023eb84438238a93e8b2be2b53cf"
     },
     {
       "owner": "build-composition",
@@ -12648,7 +12648,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "fdbfd63967d821af0d2f093829299e5ab542e7e46a408d7974de7be4227bb5ad"
+      "source_digest": "621abe50ee9da0baa603ccbdbb860c3ccc68acd88952a8aafbf0f30513665e45"
     },
     {
       "owner": "build-composition",
@@ -12661,7 +12661,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "e04073fed8eedaa7355409bd53d9ab7b651bb53e82c762f6ca420ac3e5afa721"
+      "source_digest": "f8af6b4b4eb6c0077515c3b841b262e86db1ab94c1a779a12f4b1d20d586014c"
     },
     {
       "owner": "build-composition",
@@ -12674,7 +12674,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "51b21c3e22c4758a07a9ac8fcedf00630c27aa5c676a8a0bd37902e1d7f3f789"
+      "source_digest": "1ac1daebae8697519c7a9aa62f6ec10b0b5ac7df28584ef4c2616b6b18ca8ed4"
     },
     {
       "owner": "build-composition",
@@ -12687,7 +12687,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "38079f83d213f3e8e5b08c7a70985b714a5db9f7550cd2714cdce50e336e6f95"
+      "source_digest": "7d9cbd1751f7197def9e464534bca87773093f62c0da84beb6ebbb0c40d3d730"
     },
     {
       "owner": "build-composition",
@@ -12700,7 +12700,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "a0e82d5512f6527e730dcccccdf49e9d75cdd3051e342c7cb1b1885597ec715b"
+      "source_digest": "7139ac66bfc6673f5c59156f5002bca2a745edfb1a231f6184fa98d5a4b666b2"
     },
     {
       "owner": "build-composition",
@@ -12713,7 +12713,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "29e48be4450ee3cec335e529a7c22c3e9576d9d7f874692ac788fac4896f3859"
+      "source_digest": "85456c13e9a2f089752ded5d38e6cfba051c732413d178e7af34e9301ef344ae"
     },
     {
       "owner": "build-composition",
@@ -12726,7 +12726,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "36a7e58f2d7d6859791739092788bb5ce4f715758f8657aec94d58f6a7a1835c"
+      "source_digest": "6ae36dc1f56944e1adecd99e3d49af04e73bab0a8460410c44871fe5442b1ec9"
     },
     {
       "owner": "build-composition",
@@ -12739,7 +12739,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "452e8df2fc237ae2c24f17b63ced90ce6c25cab56f5b2ed1926d382d8ad7ada2"
+      "source_digest": "0ec62dfb00062425968cd0c53dace1b7009135572afc3d9ab31e2e9931d07390"
     },
     {
       "owner": "build-composition",
@@ -12752,7 +12752,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "7fc3e3d78099d361f1e46d11c4719184b119882cfab4a3d3441076b80d3d1289"
+      "source_digest": "5691786f5dac9f7a6e2fd47ec29201fe47689e103422877b812bdd22b3cf38c9"
     },
     {
       "owner": "build-composition",
@@ -12765,7 +12765,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "a49d5c9ea1e1962254073d99ecdb97c0ad72ad09b768b799b6effb8ffab7c481"
+      "source_digest": "49c6ea1590cb736063a177dede57b181fa1bc3dbfbaec4ff4fecf7c5dd71899f"
     },
     {
       "id": "option:build.zig:build:level1-fixed-candidates",
@@ -12777,7 +12777,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "5232ac651b3f1d3e6741fd97077d230e591dcc15174f1c25d725d86730049118",
+      "source_digest": "94bfc8c945782dd062979e1f60abd38ab18d5efa35154d5203763dc854ce92a4",
       "owner": "build-composition",
       "observation_role": "source declaration for option surfaces"
     },
@@ -12791,7 +12791,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "20b742403cc3bf9469033940a4ee26763d3be8af34ec7b21736afe967bc5608c",
+      "source_digest": "6de0722bbfd03a3496ad35c06cc84a18d6ccffa01079414eea2c7763b9e17108",
       "owner": "build-composition",
       "observation_role": "source declaration for option surfaces"
     },
@@ -12805,7 +12805,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "5a494279bf84b1ddc5d36b75ff4b3be0c6addc1916f81b91df2cc427a1dd3d0d",
+      "source_digest": "9715a7cbd412902449257d7b6bb0a130d7c809e96adbbbe5ee220b186aa372e4",
       "owner": "build-composition",
       "observation_role": "source declaration for option surfaces"
     },
@@ -12819,7 +12819,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "596a33eb7bd3b974072aee0101550a46dd243fa79fb6a9f8b7882d73ed6ee8e5",
+      "source_digest": "f638e76cc095b605ce0709aeed4276de146152d4e968cc6bce8c46d39fb4787d",
       "owner": "build-composition",
       "observation_role": "source declaration for option surfaces"
     },
@@ -12833,7 +12833,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "b27e5f3c7efde72413148f55c2d7b5c927becdede3dcfa8efc89ab903691cb12",
+      "source_digest": "ed29fad342a4b33aa24bca1ee5905e0d41907cc980f1ca0535e4746652eb07d1",
       "owner": "build-composition",
       "observation_role": "source declaration for option surfaces"
     },
@@ -12848,7 +12848,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "c7c5ba1393cf9022eb6b629b3387c6564c6abd52c1ccd1bcd620a7a01c9ea0a1"
+      "source_digest": "f640b685f5f395b363db20001a00704961142a1f70fbcc5d008719a00dae2037"
     },
     {
       "owner": "build-composition",
@@ -12861,7 +12861,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "4d2ffb0d25e1864951b10a795a299fea754eb7ac7c18309571d0852bf74bb39b"
+      "source_digest": "71ce0153f589ef2b4186c48bc16301d9642a1e28724ebb09558a774de16bb629"
     },
     {
       "id": "option:build.zig:build:optimize",
@@ -12873,7 +12873,7 @@
         "ordinal": 1
       },
       "call": "b.standardOptimizeOption",
-      "source_digest": "a359130d0bbcec635271a5652a4cc6a26bb9d9d72d8aeac00bf9d614abce3398",
+      "source_digest": "ffdf23fd5c6dd8f59b2c1b854c578f71cd6073b56e477d379196f6c0afbb8fac",
       "owner": "build-composition",
       "observation_role": "source declaration for option surfaces"
     },
@@ -12888,7 +12888,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "16fbbf1b61bce6f6b146d52669eca61a59ad5e3cea38922d4e888521572678fc"
+      "source_digest": "2c60b1202f6a2a2da5eb57a6ac7baa29ace393b8505e6a3f22a3b5daaee3400b"
     },
     {
       "owner": "build-composition",
@@ -12901,7 +12901,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "6053cd50f500317fa17ad576662852c639e34ad5c308bced3bd3cfc048996f68"
+      "source_digest": "eb6b1a88424aa403bb2ed724581e30f4ec2d36d6f014eb0e731f1b48b81c53f3"
     },
     {
       "owner": "build-composition",
@@ -12914,7 +12914,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "bf13a06773180a5842c34e5b1aab05c1d6af1b6c748c956b4e1341c7d4896a9c"
+      "source_digest": "fc5846dd338318a60159c11963010c69566009e98e584b8f7d78971fe336e08c"
     },
     {
       "owner": "build-composition",
@@ -12927,7 +12927,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "6712cdc9b7bc6070511e3c76e65c6eff6bf5eef1e4072e77cda1c5cdee9f507a"
+      "source_digest": "71147134351fef84449359d6915a79176df8b3502c22ca5071dd86c1877e7945"
     },
     {
       "id": "option:build.zig:build:structured-object-baseline",
@@ -12939,7 +12939,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "e216491f1d41653d70fcff3826c471068cd9c206fae1f3d421bd81c77f8bcb67",
+      "source_digest": "79bba363b82592d45a0c6b6a4986c81c125c35e92a45627513b8eb328cf7d44b",
       "owner": "build-composition",
       "observation_role": "source declaration for option surfaces"
     },
@@ -12953,7 +12953,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "770788d164980875a58ab0f37b2d719b4936819693f0957f6849122806400f31",
+      "source_digest": "202c6b14bb1b8e6e1f5b4bb1c11a946256c312288d9b463e64b1d5633a68018c",
       "owner": "build-composition",
       "observation_role": "source declaration for option surfaces"
     },
@@ -12969,7 +12969,7 @@
         "ordinal": 1
       },
       "call": "b.standardTargetOptionsQueryOnly",
-      "source_digest": "d6fdbfd038416e4b10594292879bbf8fc976d8a6d4d556aed7ca3dc44e693ea4"
+      "source_digest": "7c49b3d3baeb8088f54392369a7d205b69ab83364d1d3d22eb4d93c464ced3a2"
     },
     {
       "id": "option:build.zig:build:test-optimize",
@@ -12981,7 +12981,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "ac26d6d5684f4bcac611af287a3502cb6320b67d705cf76b6cfafad93bbcc163",
+      "source_digest": "dc161ed96e0d4467d84113e79070194940585b9480f77b9852b8f016bc4d6380",
       "owner": "build-composition",
       "observation_role": "source declaration for option surfaces"
     },
@@ -12996,7 +12996,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "edd0568550a4402983ead641883b113b01ac0c9a494132fcdbec22a6ae7a022b"
+      "source_digest": "079c9b16f1ee802edaf6d6202128ad5dfb53e572b67089836ef2fc97ba8123ff"
     },
     {
       "owner": "build-composition",
@@ -13009,7 +13009,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "de1b95e801d073f18be73796ad4ff7356dc99de29bb48077f0ad50dc645a76c8"
+      "source_digest": "b60623d55ece14a0a912ff68e8b1ac7140d961d9a2af8edf5a517e7736a9f5f0"
     },
     {
       "owner": "build-composition",
@@ -13022,7 +13022,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "5400c08de3bb4257fb25b2c4311880e74e08bc128b6d4b0662bb725e1fada349"
+      "source_digest": "2823dda69cc8f5b8b569bc6076a4af1b25b815f0d11d7ec08e4bf220848fb4e6"
     },
     {
       "owner": "build-composition",
@@ -13035,7 +13035,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "e4184d66d6fdd89411f9118ea0aed649518cded863457c3a6bac48e11eb9fed8"
+      "source_digest": "8d7ee8e8b344af1fe6d2e04a4e7451aefc6632270bb0dcab337cc28bad90feb4"
     },
     {
       "owner": "build-composition",
@@ -13048,7 +13048,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "0a9ba847ac5e261f813d08f05a5ba3ac2a25e0b8002ffcd17ea3ac1aa9e775f0"
+      "source_digest": "d22f4a60500c62d66910c1cc48ba3fe952aa51486708f3379bd85018607976df"
     },
     {
       "owner": "build-composition",
@@ -13061,7 +13061,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "f84ca048b172202eccc236c349e3f97a5fb3235c5ece16c12b4a92732761976d"
+      "source_digest": "ea8226a833934ccdc0f66989c4f8b86be71645be833d9e5d646ee3dac5d68671"
     },
     {
       "owner": "build-composition",
@@ -13074,7 +13074,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "74112156c7180a1264105e62cd8238d258c05f2684b32ef961b9314f0a7fb689"
+      "source_digest": "349b984f0f287b1be8e60089eff9a1f4c04c43c151707a33f50c4cc185ab3751"
     },
     {
       "owner": "build-composition",
@@ -13087,7 +13087,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "3d70d035766b953c7ae7a0753f7d0308a7d48effc4506109df63566e09d78050"
+      "source_digest": "ab4d50c696de3f81c6319594bbaff5c3cf2dea23bd226d2aeef36262a96586c0"
     },
     {
       "owner": "build-composition",
@@ -13100,7 +13100,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "103a76ab626d1108270356435635a59c103e61671d24c6123b100c470eb9e72a"
+      "source_digest": "6a05e315aac2fca02e0888af22280dd5ce536c8315adedcfc6d2fe9dde2c605c"
     },
     {
       "owner": "build-composition",
@@ -13113,7 +13113,7 @@
         "ordinal": 1
       },
       "call": "b.standardOptimizeOption",
-      "source_digest": "a359130d0bbcec635271a5652a4cc6a26bb9d9d72d8aeac00bf9d614abce3398"
+      "source_digest": "ffdf23fd5c6dd8f59b2c1b854c578f71cd6073b56e477d379196f6c0afbb8fac"
     },
     {
       "owner": "build-composition",
@@ -13126,7 +13126,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "6053cd50f500317fa17ad576662852c639e34ad5c308bced3bd3cfc048996f68"
+      "source_digest": "eb6b1a88424aa403bb2ed724581e30f4ec2d36d6f014eb0e731f1b48b81c53f3"
     },
     {
       "owner": "build-composition",
@@ -13139,7 +13139,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "05da5367bf3d0334f2e07fc2afbb8f061da7bf9a852c6019660fcbc58386b73c"
+      "source_digest": "afc14235d624513d2c0b4e709172b2a6234c9e4c8b478d648b9c4ae3fc67af1b"
     },
     {
       "owner": "build-composition",
@@ -13152,7 +13152,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "50ff44bdc30efb4f3e3b412a417a0df464eb9321656aea7a0e80a1b76205e0e6"
+      "source_digest": "7007a0b7bc95c17ca99d98fee6d0fa5c7edd7ba009282560e31ec1bb919d2e59"
     },
     {
       "owner": "build-composition",
@@ -13165,7 +13165,7 @@
         "ordinal": 1
       },
       "call": "b.standardTargetOptions",
-      "source_digest": "91927eed39437c62797566a60842e9ea2b44c8e880d5f69b019b1195331159ea"
+      "source_digest": "b3b5ff68b25594eb33cb5c3d2527d0bd446f596e6f89df518a9d2b1377887111"
     },
     {
       "owner": "build-composition",
@@ -13178,7 +13178,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "a2e9a0f78f36ce61a86459c1dbd384092e2b77d11fa2fa3fcd98c289992cf076"
+      "source_digest": "cf06893bd5e985718804c6f8c66d57950dd6eeecf3be546dc905f11c9891b2f0"
     },
     {
       "owner": "build-composition",
@@ -13191,7 +13191,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "a0d126b21eb9ffdc260673861a3d6dce9ef0a17d384808a5bd31480afea9b91b"
+      "source_digest": "e977ed7f74057037a1e5b6e766f95b79a1b27f7c66bbe1034cfef9d3fb2882a5"
     },
     {
       "owner": "build-composition",
@@ -13204,7 +13204,7 @@
         "ordinal": 1
       },
       "call": "b.standardOptimizeOption",
-      "source_digest": "a359130d0bbcec635271a5652a4cc6a26bb9d9d72d8aeac00bf9d614abce3398"
+      "source_digest": "ffdf23fd5c6dd8f59b2c1b854c578f71cd6073b56e477d379196f6c0afbb8fac"
     },
     {
       "owner": "build-composition",
@@ -13217,7 +13217,7 @@
         "ordinal": 1
       },
       "call": "b.standardTargetOptions",
-      "source_digest": "91927eed39437c62797566a60842e9ea2b44c8e880d5f69b019b1195331159ea"
+      "source_digest": "b3b5ff68b25594eb33cb5c3d2527d0bd446f596e6f89df518a9d2b1377887111"
     },
     {
       "owner": "build-composition",
@@ -13230,7 +13230,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "be46d69d969ee8734447ff71aed2683f874b3d8999e525c73ffb349ecd0e1fac"
+      "source_digest": "32905804c5e25811465c0df435c6d74042d2ef4272042e74e18550042a902cd8"
     },
     {
       "owner": "build-composition",
@@ -13243,7 +13243,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "3d4d21e6ccda71941b8c54ab132c827fc70cf845870b8bd5e092492935bc4fb2"
+      "source_digest": "a308a9277636b5c68aac5f24951ebc37a904bc8f6060da595dacba1cf881bb95"
     },
     {
       "owner": "build-composition",
@@ -13480,7 +13480,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "73c97f35a113a2bbbe7b79e4654efc79a8a51a14f00417aaf26ef346e5d23c61"
+      "source_digest": "f1262ec180c44b40e14c63c94f05f73ba6ba36b6272333b38b12f06a843061da"
     },
     {
       "owner": "build-composition",
@@ -13505,7 +13505,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "05815c6338dadb17afb03fd907610a8ce1ebc675c50d50f7c9a1ec9ec4c13a4f"
+      "source_digest": "1fc10a3d0dbb393b4348e08664f2c15e1a418d5da595e6476f76aaf900bb756c"
     },
     {
       "id": "step:build.zig:build:bench",
@@ -13517,7 +13517,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "28ab0d3f3a65a6029eaf741ab18a3bd36ab8913cbc19f85f41d23b932de2c599",
+      "source_digest": "0513f5694ce98174546e1dfff15b91d7247d7216399a427f6898211aa7e057d4",
       "owner": "build-composition",
       "description": "Benchmark Zynum BLAS against Accelerate and OpenBLAS",
       "direct_dependencies": [
@@ -13542,7 +13542,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "edce8e96713b9b50fe302d1ed4e5b943a33e98b528c3ca65823451bca019f8e8",
+      "source_digest": "062abeed213d84bdfddbe151e8752e27335302b8cd2e4098743b4df3389aa77a",
       "owner": "build-composition",
       "description": "Sweep GEMM shapes and write CSV results",
       "direct_dependencies": [
@@ -13567,7 +13567,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "6a1d6f139e4c3a41dbb5c10598dd5cd3bb64f4a0a0b9933da460a0b428339223",
+      "source_digest": "1aeacfdc869c4e2ddb029aa973602b50ddf25a88f18199fe14cc9b8c040041de",
       "owner": "build-composition",
       "description": "Run reportable fresh-process GEMM sweep with correctness checks",
       "direct_dependencies": [
@@ -13592,7 +13592,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "9a781d75550cfa2e5b02e478d65ea35a7f6f9c59d759bc8269192ffb13bbf4b3",
+      "source_digest": "f1d8364fe462ba13ba5e2f11c88a4012777d9d99eb4ce434475366b2d8ffe031",
       "owner": "build-composition",
       "description": "Run the opt-in fresh-process SYRK/HERK comparator report",
       "direct_dependencies": [
@@ -13617,7 +13617,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "7571f76e01ff59a216d4e5cf09206ae3b6675d49ad3485a0672d0c2b9d4dbfb9",
+      "source_digest": "69d2cb0553cfb259798602321895630128c92ec3e1d2e30f4ecc5330bc074341",
       "owner": "build-composition",
       "description": "Run the opt-in fresh-process ROTG/ROTMG latency report",
       "direct_dependencies": [
@@ -13642,7 +13642,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "178d3a8f65d01a93a56fc2848721274ffbea77cb8395e025946f92ee61d8c7af",
+      "source_digest": "ac26839c42f92baf4b988bebada61988b7aedfe799e936a97b473903aba07932",
       "owner": "build-composition",
       "description": "Run the opt-in fresh-process SYMM/HEMM comparator report",
       "direct_dependencies": [
@@ -13667,7 +13667,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "0453b0355360142f434bd5ef27dd7041884c33b65bfe77a4d41dbbb8081c0fcf",
+      "source_digest": "ba905a356b171df8d4041192e295344dc5d2020261c0dc029a0fd75fb35cb9ae",
       "owner": "build-composition",
       "description": "Run the opt-in fresh-process TRMM/TRSM comparator report",
       "direct_dependencies": [
@@ -13692,7 +13692,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "be58afe266ad93d4cdd3cead49d9e78ab3de9392e2576c56e318f8f6cca6adee",
+      "source_digest": "ca4ae311544504924f9839509b3b6879ee1b9957bb7a22060106989a8f046ca9",
       "owner": "build-composition",
       "description": "Sweep representative BLAS Level 1/2 kernels",
       "direct_dependencies": [
@@ -13734,7 +13734,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "d8dbf1142c08a26cf87163f81d47419fb1a0734572e3a575b982478764fee658",
+      "source_digest": "b73c9fe4701aa10aa6887856196bc7995a8c7aac762029a315a7213370104c22",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -13764,7 +13764,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "64b46c9314304bad06cac701003e0f9c3896fb3205e1e1816e680d3333fb4cae"
+      "source_digest": "54328d98e214889083c4882a77e9fe5f9ddd4286b6b6c061c4e7cf8f35e4f13c"
     },
     {
       "owner": "build-composition",
@@ -13789,7 +13789,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "b10bb5ada145f6fbcda0205140e42bbcb54c4b57172672983b1abbcc7d821fb3",
+      "source_digest": "ee48c279a010201b0f6d6f5a31f5fd14c0ef7dffcb9d95299a9ac5a2b6fbeaa7",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -13819,7 +13819,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "376ca55c6a866aa6b4b327673f94d9cd5dbeec8fefecc74955418a88ed060370"
+      "source_digest": "2f807019e30c375b002b0eeb7017967625437941be310a6a14c5d9de6f6ff4de"
     },
     {
       "id": "step:build.zig:build:build-rank-k-probe",
@@ -13831,7 +13831,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "7e503786d4e90f1508a7b4425966845891c4e20a2c5a98e0f1b3fb63a10798a1",
+      "source_digest": "ecc363e6794e5a13d0f2c857d210ca61a552da125ae1ca38c768d466bbcb9892",
       "owner": "build-composition",
       "description": "Build the opt-in Level 3 rank-k probe",
       "direct_dependencies": [
@@ -13856,7 +13856,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "b4fea4fd5f7e167ae9d006911903d48cd09fd9fea9386c120c8bc2a570f404bb",
+      "source_digest": "fdfd1289c5ab3df1a9a33cb4632d892f13f12ed0f480d22b553cfb7baf9b74fb",
       "owner": "build-composition",
       "description": "Build the opt-in Level 1 ROTG/ROTMG latency probe",
       "direct_dependencies": [
@@ -13881,7 +13881,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "c9074a8246fbf311eb95e828062dd9dad59469fb54a5a0f2a722d181503e2fb9",
+      "source_digest": "9d04c384bb54a8fbd59230f417bc76818b967ec8183e873e20e2b0683b51693d",
       "owner": "build-composition",
       "description": "Build the opt-in Level 3 SYMM/HEMM probe",
       "direct_dependencies": [
@@ -13906,7 +13906,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "eff5119a00f35f0f20493891fbaa321389046399af7f3ea2dd585523fdba3a6d",
+      "source_digest": "443555b1a9084322294eb7dc1ff4702bd58da0ed35a183170ce6321350cd74f4",
       "owner": "build-composition",
       "description": "Build the opt-in Level 3 TRMM/TRSM probe",
       "direct_dependencies": [
@@ -13948,7 +13948,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "a46b4fa30a24815eff702dbc671a331ccb72ee2439217e37708b1f2a7afb05cb",
+      "source_digest": "6d4067ae50f67bb216a2bffcfc2e0f8181afee29507c79bbbb79aa4218f75d43",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -13974,7 +13974,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "bd9975a47993eba266ef485e17db4dad8d9379549686b721bddc883771b26aea"
+      "source_digest": "f1dcc1a085a6e639f426182b410ab477476deb65002c26c01f9335efa1124762"
     },
     {
       "owner": "build-composition",
@@ -13994,7 +13994,7 @@
         "ordinal": 1
       },
       "call": "b.addFail",
-      "source_digest": "342c511b6df1676563a98822b0e2d4127c90bdfd2e455c1139bab5d702f8f3e7",
+      "source_digest": "f021c62f3d4509f7c63e5cba28a89c03b7ea650e9ee299374ffaaa710fa80f2c",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -14015,7 +14015,7 @@
         "ordinal": 1
       },
       "call": "b.addFail",
-      "source_digest": "bdf1664cb14227773bc10c8aca3451760f2a8a5ebeefe5ba1c75e08d2b506015",
+      "source_digest": "360f75b75899fa2c7e29b56ce5c6b3b4f9d0c9640228a195e53bbcffcac92077",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -14036,7 +14036,7 @@
         "ordinal": 1
       },
       "call": "b.addFail",
-      "source_digest": "d7423fd2fa3be3c36de0e7d7f781c2fe42f63d8f919f7353fc6e3e38f5de417e"
+      "source_digest": "88fd3cc79c0f26949d9608708f663ad0e38e90f406c4e542cf5828b78953d761"
     },
     {
       "owner": "build-composition",
@@ -14061,7 +14061,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "85748ff394ae5c2dfd33e0b3067f798dd39a0ae3d35a67da5f7cff70bf8d5222",
+      "source_digest": "3e2c4529fedfcd8bd358e7b1fb474c8e7ba71c4c12e2cad3c4ab0cbd525df9af",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -14074,7 +14074,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "ebccef8e8525783dc3f61766ab988cb8ad0c6091b31241797fb1a00eaa60672f",
+      "source_digest": "a73dd3dcd6dfb7eb4ccb1385522f9909109c7a696ce032116d394499efae0a9c",
       "owner": "build-composition",
       "description": "Regenerate Zynum BLAS CBLAS and BLAS/Fortran compatibility headers/modules",
       "direct_dependencies": [
@@ -14099,7 +14099,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "1259180c4e49f8252bb3d70502e19fdbc18022223850fd42e323497ca6b1c525",
+      "source_digest": "9fc681f12c33c69304c1e0bbe3f39d0febe7ebb0adf8accb350d1bcf5d48ca04",
       "owner": "build-composition",
       "description": "Regenerate the normalized BLAS kernel coverage artifact",
       "direct_dependencies": [
@@ -14132,7 +14132,7 @@
         "ordinal": 1
       },
       "call": "b.addFail",
-      "source_digest": "ecc0548e0f65b0851fbdd035ec9332f6ec4b0d81d9c74fce99cf5a65cce8f291"
+      "source_digest": "7e65a641e8eed0b0a920e132b707132a39cc5e7893062f250082a6b6164e67d0"
     },
     {
       "aggregate_condition": "not-applicable",
@@ -14152,7 +14152,7 @@
         "ordinal": 1
       },
       "call": "b.addFail",
-      "source_digest": "3cb378379280377aacce14a9608031f3bea2cb9c0315efb5cdbaa1b586c9f0e6"
+      "source_digest": "e34d3b210228c57a85700f4e8734b01230b95efbc5653f31ce26bdb94cf6a9e9"
     },
     {
       "id": "step:build.zig:build:install",
@@ -14374,7 +14374,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "d3c5408027cbdfb98570b781c06ba35b57c1e49e9447fab4119652c9f98428e1"
+      "source_digest": "c6dbd2d84bde897cb0c6696ea154812977c865470ad9813dc361d535d3ec0693"
     },
     {
       "owner": "build-composition",
@@ -14423,7 +14423,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "2dc8a6d0b4f497b97e3f1f0be5f0e89341626529b2d8946fa3db389def9ae342",
+      "source_digest": "37c9af5409bb2429130cb262a187d7a16a6df45b8ed684b20e69278d9cebac27",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -14473,7 +14473,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "c58b5f6be8eb463ff5bc0f5b587a49acfd02ad0146d4c826325304870effd4d6"
+      "source_digest": "1797f36b97d00044c59cf7982bb292afed6fc7f598c3caf544dd87da95f53a0e"
     },
     {
       "aggregate_condition": "not-applicable",
@@ -14538,7 +14538,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "67aa2d1cf1b489c9d2ac0963ff90e812a366b96da457846281d140617f2c84a2"
+      "source_digest": "12a00776572913bb578168f8b105e378ee2e9565f753f9a3b78983dec51dd1f9"
     },
     {
       "aggregate_condition": "not-applicable",
@@ -14651,7 +14651,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "5d9a028fd8bb55534e8b10f887ae27b975dbcb9d2b5ef4a02483cb8074dd1c85"
+      "source_digest": "1ff962fd057b0ba33904b861377bd60729b7a9a31de91a60b509ee9fbc759c1b"
     },
     {
       "owner": "build-composition",
@@ -14684,7 +14684,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "855030ad9c308a2b1c6510b772c0957b0936575955ee7429d4dd260069b8c0e9"
+      "source_digest": "ee5d61f54df2d001388215405f9dc438d6499da6a5e298207f232c47be42f011"
     },
     {
       "aggregate_condition": "not-applicable",
@@ -14729,7 +14729,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "559f53375a8add69cc7cab660629c7939210897ebd12fad8a8d9413f046ddbdb"
+      "source_digest": "8c076cba92f1805f0960bd275964e95b35c390183ef00066f6f4ee6537262ff0"
     },
     {
       "aggregate_condition": "not-applicable",
@@ -14774,7 +14774,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "f18068c79429e184e02a9652e2f950988841e78dbe9a3e951b3c57ce10da2fef"
+      "source_digest": "c1006bf03c07dad65e4f0a3a957b949998764c857f894b7a515e64b5409ef03c"
     },
     {
       "owner": "build-composition",
@@ -14794,7 +14794,7 @@
         "ordinal": 1
       },
       "call": "b.addFail",
-      "source_digest": "7788e1b378d6d03dcf0856d4d2f57ac14ca9c702ce0dc772c253361007d4a828"
+      "source_digest": "5607470d88ed8f925d8e08de00b5074fa29344dd0146c03425336e3f57dbd356"
     },
     {
       "owner": "build-composition",
@@ -14814,7 +14814,7 @@
         "ordinal": 1
       },
       "call": "b.addFail",
-      "source_digest": "607ff0444328d058d862ce29df96c02ee8903bf2cdf585b3aab04e260441a208"
+      "source_digest": "db517c97478ed4c9d9585aca6f042ffa0e89d27912670d7b6c2095648aebd452"
     },
     {
       "aggregate_condition": "not-applicable",
@@ -14834,7 +14834,7 @@
         "ordinal": 1
       },
       "call": "b.addFail",
-      "source_digest": "4bd1b8353684e2f5afa7bb84a4b6cfbee43626a5f52c71853fbed61506d3af5c"
+      "source_digest": "88db1646b3fcd37b82b9b05d615e4fc496b6c5bb9cfa369b08b9ef3b38224571"
     },
     {
       "aggregate_condition": "not-applicable",
@@ -14854,7 +14854,7 @@
         "ordinal": 1
       },
       "call": "b.addFail",
-      "source_digest": "fea76f32116015a7c3e4fc9080ae1eb29c05c69be6dc6b0715c083c568f1d500"
+      "source_digest": "0e81e7f1fe836d9a9b47257e8c7a164092721ace054968f32ba6a9fb937e9dd0"
     },
     {
       "id": "step:build.zig:build:test",
@@ -14866,7 +14866,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "37da6a477381d2ec2ae03ac1ade99e115392b3e5817df30061b8762a94ff93f6",
+      "source_digest": "62b42038481157de981e2514826ae2cea599f86814030841393fd1ada84d7865",
       "owner": "build-composition",
       "description": "Run correctness tests",
       "direct_dependencies": [
@@ -15019,7 +15019,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "ecc7e936ea640234de75c558e2d441f042aec27bec0dceaf16d84244d4509ffd",
+      "source_digest": "20d35d3c4e42d4308ee2f01df6493f22938ef9bfff891a9ba028b1614c49b5d3",
       "owner": "build-composition",
       "description": "Run fresh-artifact parity parser and verifier tests",
       "direct_dependencies": [
@@ -15044,7 +15044,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "5476315a35d1f80aef634f1f09f57e66a4f336c7eeca8c90932a709fdf1123d1",
+      "source_digest": "914a40c71bf92ab1ab928562fd5e6763473d3b1de70eed8d7c2e5daaa52c4294",
       "owner": "build-composition",
       "description": "Run whole-artifact ABI baseline observer tests",
       "direct_dependencies": [
@@ -15069,7 +15069,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "9b96852ef0e3412ca7a3a7c9ed9c1bfb226f0cbbb1959ccf2b604298ceee7c26",
+      "source_digest": "8ee533643583ba1dc2ac743bf4043b2d51053c6e371404ceece1c8ccd4b2b247",
       "owner": "build-composition",
       "description": "Validate the repository build and launch inventory",
       "direct_dependencies": [
@@ -15107,7 +15107,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "05838ceb51db709fd3feea57b22348db9566eba99680d12587c60cd0da6b28ce"
+      "source_digest": "55844764d9ea9ed4d1f81bf8ecb127f43cb6c0b543d38f4d8637ba718761c7a2"
     },
     {
       "owner": "build-composition",
@@ -15140,7 +15140,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "d396e4ca87b2db97423e2cbb9534f56ae2bcd88273cee3a018ac448efc248639",
+      "source_digest": "cf2b632bd373ba52c5ecf0539fcddc78647b131bff919e448d7908f879936419",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -15166,7 +15166,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "7b26aa2ca75299ba43f2b1cf15bccab1959eaa34c5be4f55c006deab7f780b28"
+      "source_digest": "68c3f4596e17c625ddcd8dd961d6c47e9a269180e982b3136ee0ad7faaedd169"
     },
     {
       "owner": "test-infrastructure",
@@ -15191,7 +15191,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "749ec6ff43c825d7213cde8a1ae582e49934550fc411319b0ed6faa19073f6f7"
+      "source_digest": "bfeaea584091442756107b3eb57e9ddb1cdb569679f19e5325aa133625937a48"
     },
     {
       "owner": "build-composition",
@@ -15220,7 +15220,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "49ad6d5d2ca27a4e071e3d45110c99e3c3638daf1e52c481b40d296b42fa8797",
+      "source_digest": "2a6f82ca9b4a3059e44f4269dc93ec5eb013872c93b7fdd226fc097f8937a661",
       "checked_abi_contract_sha256": "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
     },
     {
@@ -15246,7 +15246,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "8a62ef16d8e9392d377ebb1cbaa3e69aa17a0f33ead0950bba25f8c16e52c419"
+      "source_digest": "6fdf80f94ff92239c6b7a58416e37f889d01278d34cb3f272f74e0a5b96b8139"
     },
     {
       "owner": "build-composition",
@@ -15283,7 +15283,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "7345985db0f7fe9c33e0d9166c93be73fafb84de46031204ed56f7b41d400d0c"
+      "source_digest": "de9273544a784489965fd0b96e263b66ca5ff56978139c509cce6e37c2759299"
     },
     {
       "owner": "build-composition",
@@ -15303,7 +15303,7 @@
         "ordinal": 1
       },
       "call": "b.addFail",
-      "source_digest": "4f3115ab9a69dd02e4b44aaafc8f0be8a2f35c0b1ee00cc89cf0144ea4f8ec82"
+      "source_digest": "e64ab6095db5ddc693932e5b931f0742dd2cbb63f344eac11ec00afe2bd827a9"
     },
     {
       "owner": "build-composition",
@@ -15328,7 +15328,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "f84a3f7492ad110e9d2ae32303f8006b598af9470a2c74c2d5dba167e820ab0f"
+      "source_digest": "bb28dc4b4791e8230ab0a1fe1b9195d1da2e3235732187bc688efc2745b604bf"
     },
     {
       "owner": "test-infrastructure",
@@ -15353,7 +15353,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "832f5ee87c912383ec927a48d625b79ecd32531fe7bf357eab740750ec0d4f60"
+      "source_digest": "024badcfb31fd7f2db0c25dd98f1505bb24a66702865246cf8af4ddfa0df7ce8"
     },
     {
       "id": "step:build.zig:build:test-gemm-registry",
@@ -15365,7 +15365,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "d1ae449f946bb1a4d5f8e8371ca33333eaaeb6a5ee726f3b80273d6eeb2838c7",
+      "source_digest": "aa5ca7ab2c85a8ed690d20236f10a6ff2c09f52e2ed359639c1dc24de37d145a",
       "owner": "build-composition",
       "description": "Run real GEMM registry and forced-path correctness tests",
       "direct_dependencies": [
@@ -15431,7 +15431,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "2f3979784a7bc5daa001bcfdcf80e902ceaa166d967f977f508ea7e259b627c7"
+      "source_digest": "50c61687dae89716d99ee11218e3a17fcfbde646d4c1a1949bafb48172ce6e3b"
     },
     {
       "owner": "build-composition",
@@ -15449,7 +15449,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "46677c98c104baeacf5109a551d74f80617e89b735b9b5f043fe69fc6f8ee628",
+      "source_digest": "a3a8ff26270c551e3f0c7d7ee1653e8dda8d44375e6d7c98ecd9332b6cac0b83",
       "step_role": "test-inventory-enumerator-run",
       "direct_dependencies": [
         {
@@ -15639,7 +15639,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "02c007d466f736d38d46abec32e300ee2f283a8f2695245a451016523253509c",
+      "source_digest": "1edb08e083a8a36bcce422749810f136806ebd2f2eca4a9af709c889abe3519d",
       "step_role": "test-inventory-enumerator-link",
       "direct_dependencies": [
         {
@@ -15672,7 +15672,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "b7c1db104c2425205bbb3ae9d7b1ec3b629f7f81db6686587ace2bbf1a67a675",
+      "source_digest": "f6a11f135dc1bd7be1a0760b8dcea6aa18ef7a310634aad4c6f055e21891a0cd",
       "step_role": "windows-native-test-inventory-compile-link-smoke",
       "direct_dependencies": [
         {
@@ -15722,7 +15722,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "14ba01378ce365680b0847ba12fe2e2bf2f89cd22eabbb6a513f68b607a7cd23"
+      "source_digest": "059ab35acc4d80305792d81566a8f6d71914464533647a8aecac5138884bff4f"
     },
     {
       "aggregate_condition": "not-applicable",
@@ -15747,7 +15747,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "edf00956a6cfcf2d74b160fc12d8cb45401f631b0d8b4531b8d6384028e2922b"
+      "source_digest": "5609a5aaf09e6f8a01bcc818261d17b150c4e2fad9c3b8fa6fef5b1b731132c2"
     },
     {
       "aggregate_condition": "not-applicable",
@@ -15772,7 +15772,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "5dfa091186aea764e9c49aeed975f2fe68ee53ec3bce2eb8e254abb6f49cc7a3"
+      "source_digest": "00d9ecfdcc60c201f0e75321f7697b5b04938984acf5c90247b3ab480eb67df7"
     },
     {
       "owner": "test-infrastructure",
@@ -15801,7 +15801,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "754d14001a16d29094cf15151eb9f6c8bac18464cbdca7b0ae6b59552960f8b2"
+      "source_digest": "4282539763797460e766987bd5b82e4ca7a87a3d17d9e28ca257200c5d1c3f35"
     },
     {
       "aggregate_condition": "not-applicable",
@@ -15826,7 +15826,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "61fb21029664347a5f2abffc2bdb1297a4405a0dd3f80433a6c0a42626a7633f"
+      "source_digest": "f13d2366cd6e536896a5b58b4c7c40674b1cdbc03007283f35d11aa1214fdecc"
     },
     {
       "owner": "test-infrastructure",
@@ -15855,7 +15855,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "cd7b1439e105021b589ef13228b508308518e9737e99db283c8254835342dd2f"
+      "source_digest": "2652396542048ba70706d3c4761a6158929f6580e60efe182437816218c9c0b7"
     },
     {
       "aggregate_condition": "not-applicable",
@@ -15880,7 +15880,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "cde1fce025f41636bd2ae164b7e0da44c611aa7b7d61901b75b05c19623e77ff"
+      "source_digest": "22f115d1a4448c3118621c69f5926c5c39a7d046dab5275719f5ce0af935e893"
     },
     {
       "aggregate_condition": "not-applicable",
@@ -15905,7 +15905,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "c8e0cf2874f456b33e95d702846fca6023dfd4578ebdfc2e60f6bdafacdc9b16"
+      "source_digest": "058d66019ceb2e709a2893f7e40df24d797de88b384b681da13430017e5f4ac5"
     },
     {
       "aggregate_condition": "not-applicable",
@@ -15930,7 +15930,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "59ffe01967e14e3a1270dbac62a31e38b138f260845b5828103ac71908d9102e"
+      "source_digest": "fdced83bf5ae2d6345783d1a1100dabc171a4322e27fc4ca4670a285fc46df38"
     },
     {
       "owner": "test-infrastructure",
@@ -15955,7 +15955,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "964bdc9059da045320040f2087fe23e8d7be642a6e720e6b88b53033b86e1516"
+      "source_digest": "cbd618d75330e12dd7c1321c9bfd98343251eb79d344224c2c8637be670fabcf"
     },
     {
       "owner": "test-infrastructure",
@@ -15980,7 +15980,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "5fe91f530aeffe6447f057750083ec5ba445a47732585c4008a5ba957a10f9bf"
+      "source_digest": "f1a85b0e1879644bc77e4ba0cae6dedd3411e0a6b7a196c753c5a4f3c388f009"
     },
     {
       "aggregate_condition": "not-applicable",
@@ -16005,7 +16005,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "f409281a9617e465076b1bc7801a57306babe38d3c798d7afbbc6876f86f6f33"
+      "source_digest": "21c20cddbad42f29df0b663888c924c58eee3474d330bf7db2193e6ea10aaeac"
     },
     {
       "aggregate_condition": "not-applicable",
@@ -16030,7 +16030,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "f7498943160d366ce6334a26e39fe7ea72e42951a671dddc7c3f7159284db741"
+      "source_digest": "bf49e0c7fbee099423dc98ec2819cf34f901b73055275001c62ba2c2592d7496"
     },
     {
       "aggregate_condition": "not-applicable",
@@ -16055,7 +16055,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "0fbe31bc478e5f5eb8c2f45ed2359de4c2586cf324ca8c658110eef37f4195f3"
+      "source_digest": "2f4b81b5a37d167b97892328d272b39d7896c1fdf81c8077ef1921a465fe5458"
     },
     {
       "aggregate_condition": "not-applicable",
@@ -16080,7 +16080,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "3c24423d753203378e70f8cf04fba2fa84726a6edbd36c79297e925f610b8838"
+      "source_digest": "1a1dcb1748bc0577a4e4bbf506d3e859e5ee9560a4ba179ed551d0df08b1a540"
     },
     {
       "aggregate_condition": "not-applicable",
@@ -16105,7 +16105,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "f994c79b847327454b69ca926189b50563234475f150151b1f189b6526fec0fb"
+      "source_digest": "a6c2a05f35d4d9e12d1636623c9e6dc02e1914fa68b809cc2732815069b42e89"
     },
     {
       "id": "step:build.zig:build:test-level1-registry",
@@ -16117,7 +16117,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "fdd15bf54e52f65379b094d7f00d0a861ba252e8ca673872c4e9a22fcc6561e6",
+      "source_digest": "6f7454c0659267f225c12be7b4eedd3844481eaf8738a92d5036a04ef03fd298",
       "owner": "build-composition",
       "description": "Run Level 1 registry and forced-path correctness tests",
       "direct_dependencies": [
@@ -16142,7 +16142,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "f86571b2e25aa43c22c3a09de03e8ca7dfc3dc80d602facfda593c14baacf5e8",
+      "source_digest": "111092ab08f82cf388f7c77ab896c1db06916f510db651660f37791c56a3254b",
       "owner": "build-composition",
       "description": "Run isolated Level 1 stride-two bridge tests",
       "direct_dependencies": [
@@ -16167,7 +16167,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "3a2ffed83b50c5081d308693ac2342a1c770e7d2a8045b2d57edbf52e673e57b",
+      "source_digest": "f08f3416a289a77ac11292206b1ce2bbfbb3d6277c8ca217cb06bcb2aaf353d6",
       "owner": "build-composition",
       "description": "Run compact packed/banded registry and forced-path tests",
       "direct_dependencies": [
@@ -16208,7 +16208,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "23cf23b8b9de5f80e4b159b29b26eea7a20eb5e4e7c99d1378ea4245c05c2353",
+      "source_digest": "9502d509eb53b1a97d5da10b864a80ea85fd20cbf6bce40915b6a82c165a0f17",
       "owner": "build-composition",
       "description": "Run Level 2 fused-body registry and forced-path tests",
       "direct_dependencies": [
@@ -16246,7 +16246,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "ae7332a4a211b0002d7b159fc0f8f1929e6910e6b3e53b026ed3f4252f8b641c"
+      "source_digest": "0e754bcec282133a211c3613bcf114b60434b214397f51bce9db2250f2a34fc8"
     },
     {
       "owner": "build-composition",
@@ -16275,7 +16275,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "446d2e33d34b8ac771a36a3b7902d573fea65d4ba1ed82d83a6c56bae602862f"
+      "source_digest": "07e480bef42707b96a7f5337ace74bd475169a40e49a77d83efc17f42e4c42e2"
     },
     {
       "owner": "build-composition",
@@ -16293,7 +16293,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "d52bffa848d0272ab16a0519e74a621a0766ad684491b292d460af476e85e8d0",
+      "source_digest": "cc3a909da048e34fd76634b2cd18fd0399a1be2ff7c11ae2f9b42ebeed33054d",
       "step_role": "native-feature-correctness-only",
       "direct_dependencies": [
         {
@@ -16323,7 +16323,7 @@
         "ordinal": 1
       },
       "call": "b.addFail",
-      "source_digest": "bbd3f8c6e01afbbf671487136682427141450c772bff7dae71df5787f32ef307",
+      "source_digest": "b03337d81ee0a0ea8f61d19dceb637c41682cdeaa0102d9f197eaacdbc3c10b1",
       "step_role": "native-feature-fail-closed-guard",
       "guard_order": 3,
       "guard_condition": "build-host CPU features are not a superset of requested target CPU features",
@@ -16347,7 +16347,7 @@
         "ordinal": 1
       },
       "call": "b.addFail",
-      "source_digest": "9c5299ce40fd9ae6495154521ac1cf6b9a74893bc689f22f6aa3f5ab8dd13e97",
+      "source_digest": "964b3841905820537e16012daa1ece7d14a04b6d42cd9c300a2b354c5a6be5e7",
       "step_role": "native-feature-fail-closed-guard",
       "guard_order": 1,
       "guard_condition": "requested CPU model is baseline or determined by arch/OS",
@@ -16371,7 +16371,7 @@
         "ordinal": 1
       },
       "call": "b.addFail",
-      "source_digest": "966c0bd7f3e02ee8edf175baeade1eddc777f3f48f508b3995b1a0407e161ab5",
+      "source_digest": "db0ad1c8b7fd91a23dec00b71761c76492a7cbb97a15d3b7db610e5d11d521c1",
       "step_role": "native-feature-fail-closed-guard",
       "guard_order": 2,
       "guard_condition": "requested target arch, OS, ABI, or object format differs from the build host",
@@ -16402,7 +16402,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "87c4cef7dbcbd5193ba120329d18f25717e109ed21d0bd63fff24c2295a6a5fb"
+      "source_digest": "37eb0de7957785d1243114f8ff5cabf901d1c0309b18c7a63217ed48ce8d9010"
     },
     {
       "owner": "test-infrastructure",
@@ -16427,7 +16427,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "1a999587840adb35dff73bc5727bf0701c0955a6901c11ff1218d95e4f4c5881"
+      "source_digest": "56f6adb7d8577d3d58d521972e6616d64b2d695e3371a4579cf9d9432297f462"
     },
     {
       "id": "step:build.zig:build:test-public-api-contract",
@@ -16439,7 +16439,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "8553b55732c721101852458781f37fa642e39090d25da38ab23cf1e4643f0b7b",
+      "source_digest": "83418685a9f034bdac7073c5fa1ee33a61045591a6f6607101a34e4da23b09f9",
       "owner": "build-composition",
       "description": "Run exhaustive public Zig surface inventory and reflection contracts",
       "direct_dependencies": [
@@ -16486,7 +16486,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "f286f4dd564fe79f391b33feaf1a5b2f9f9af69636d0cfc55fe875c2abe1417e"
+      "source_digest": "ddc18cf254464f25d0222615d9c24a895fe0ba074784c5803b2ebbae37d61ea4"
     },
     {
       "owner": "build-composition",
@@ -16532,7 +16532,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "427bb580f7d3b36107cebba31f3dd33227473ac8cce37934515c73e4caccfb41"
+      "source_digest": "b6cd1aff1df97919b2b373707a6b15be206523ff887a84ba8bbe2b63cc6fa708"
     },
     {
       "owner": "build-composition",
@@ -16565,7 +16565,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "4de65ee910fcc186c83420b87df0475aa340f01bc877832c4938b3df8ef20e30"
+      "source_digest": "8cd3241bead459906ce84e18c20de3a0c6b6fee1d4fcf5a2752a8c80a75c8546"
     },
     {
       "id": "step:build.zig:build:test-structured-blocked",
@@ -16577,7 +16577,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "f8dc80efb3aa2ee5e30848f25ca227dd5c18f5f541dd56bb485dc4e89b0f61c4",
+      "source_digest": "a7662f999ac876d8e3ebe0cb44e834ea952d96a57a01e08bac5c8ce7aa29094b",
       "owner": "build-composition",
       "description": "Run blocked structured Level 3 packing and update tests",
       "direct_dependencies": [
@@ -16602,7 +16602,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "4c53609c1ea42cd41b8b33fbc71ecc87d9e256010620f5b5fd6814aea4cb4841",
+      "source_digest": "ae2ffc9c1ae24046a93434e36cc9b9a2af7f03c4e85810b7e8e2bfa7c47b8c76",
       "owner": "build-composition",
       "description": "Run isolated x86 structured Level 3 ABI and correctness tests",
       "direct_dependencies": [
@@ -16640,7 +16640,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "3c2950ae6d6aab51c7835fcf775bd1991f4defd22a049345cb7436a11322c5ee"
+      "source_digest": "f628b3673ac3e10f3937fe94618e8384664425ad5dc3dd00a103a04d3651bb7b"
     },
     {
       "owner": "test-infrastructure",
@@ -16669,7 +16669,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "f4b765756c7edad2fbbb60a4d6935200d99b2f968bd7cdc3bbd25a8ff83c53c2"
+      "source_digest": "213989875a57c7c6f0e84f6c818c0ad7e86b451a0c75b5cb3de537469c0f5b52"
     },
     {
       "owner": "build-composition",
@@ -16689,7 +16689,7 @@
         "ordinal": 1
       },
       "call": "b.addFail",
-      "source_digest": "63aa762a3cbeb3b77b75a0a01108022c28fa2964f421883bd137591789a86ed1"
+      "source_digest": "3a710330f12cde3d3a31e064e978d8869f3a65a582ef50b9ee1dee81002765ba"
     },
     {
       "id": "step:build.zig:build:uninstall",
@@ -16729,7 +16729,7 @@
         "ordinal": 1
       },
       "call": "b.addFail",
-      "source_digest": "8634283d66de7138d72f09f1f4ece973d88b8dd61f6a2adb7d70883021f9d092"
+      "source_digest": "5b18bb4079e282960fcc04ec52222952c85829368e8ef358bfecf71c4294c0a6"
     },
     {
       "owner": "build-composition",
@@ -16766,7 +16766,7 @@
         "ordinal": 1
       },
       "call": "b.addFail",
-      "source_digest": "7468313dae84ff637562380b73f739786ab41503a49729306f6a6b29598ffe6a"
+      "source_digest": "38911c8c793ca2276643a68ff5ac60743106b2e06397bd03d4a4480e38798447"
     },
     {
       "owner": "build-composition",
@@ -16784,7 +16784,7 @@
         "ordinal": 1
       },
       "call": "b.addFail",
-      "source_digest": "d3e4b2fb33c891602b5d540ae3ea88f2864799b3eb144c56d508a1235ca85bfa",
+      "source_digest": "b209543cfca3cdcecc39bec8b1628b4d5e3b62c0c0e6cc0e124c3abe34223850",
       "step_role": "unsupported-test-inventory-target-failure",
       "direct_dependencies": [],
       "error_message": "test inventory enumeration is unavailable for the requested target CPU profile"
@@ -16805,7 +16805,7 @@
         "ordinal": 1
       },
       "call": "b.addFail",
-      "source_digest": "d0244cbd866625e7a8d956ef69974bc4630fabb27e05e55ad63a3eefc078f870",
+      "source_digest": "bac80c2955b831d57dc9fa91806fbb98ae9588e9a40bd0090b5b68fa937f0c5b",
       "step_role": "unsupported-windows-native-inventory-link-failure",
       "direct_dependencies": [],
       "error_message": "test-inventory-link-windows-native-smoke requires an x86_64 Windows host and the exact x86_64-windows-gnu COFF target requested with -Dcpu=baseline and no CPU feature modifiers",
@@ -16835,7 +16835,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "493aa1b4a1c670847ca5a531a6e63e3a624029488c7729aa9c5d8a3bb0bfa4c1"
+      "source_digest": "978a01e5eb63e47b40e4bda391166b1dd14164bc32738d034535e34434859d4f"
     },
     {
       "owner": "test-infrastructure",
@@ -16861,7 +16861,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "5f897a6771e8f94cbb414b58a0f45b91c4aa8109edfe42dd66c6076f05ea832e"
+      "source_digest": "b08bd779472d234565404ffb09c04ce0ecddda69a30126894c007c31b8f41425"
     },
     {
       "owner": "test-infrastructure",
@@ -16887,7 +16887,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "df882338cfc5b56049b54cd211e0760f530e9c91d7e2d384919baf712b0b76bc"
+      "source_digest": "790ed5c67039cde64ab0f9817ece871d0045491a9ce3c11b203535a59747f97e"
     },
     {
       "owner": "test-infrastructure",
@@ -16913,7 +16913,7 @@
         "ordinal": 1
       },
       "call": "b.step",
-      "source_digest": "4954db494170bd8fa98c5c6655d8f6e90e956d487863420d97dac279b90ecd9f"
+      "source_digest": "2503c8d76800037979a578fe1a152fbb8b0dc08d959aeaae79ff57f70cfc7d6a"
     },
     {
       "id": "step:examples/zig/build.zig:build:install",

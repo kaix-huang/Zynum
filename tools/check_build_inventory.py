@@ -451,7 +451,7 @@ SOURCE_PROJECTION_FIELDS = (
     "conditional_link_guard_digests",
     "workflow_source_digests",
 )
-CURRENT_SOURCE_PROJECTION_SHA256 = '9c2c868a58262b04306bf0b21fd96fbfd9952d5396091f1d6a2c81dc77e83631'
+CURRENT_SOURCE_PROJECTION_SHA256 = '49cf1e74e0e9a434352bb16b8ec416f7069d699e3113dc31f78c88f46e37e845'
 NEXT_SOURCE_PROJECTION_SHA256 = None
 REVIEWED_TEST_INVENTORY_LOADER_CONTRACT_SHA256 = 'e381799bb0dd06c8ae937f89449868c2811d745048d1cadd18457da1ae911c7a'
 REVIEWED_TEST_INVENTORY_BOOTSTRAP_SHA256 = '33bfc25162a8e6f77f359dde8202e2812ba44295216e6cc4355d11cd626db7d2'
@@ -5210,7 +5210,7 @@ INJECTION_SOURCE_CLASSIFICATIONS += (
     {"path": "interfaces/production/build/cmake/ZynumConfig.cmake.in", "kind": "other-public-file", "owner": "build-composition", "class": "non-generated-source"},
     {"path": "interfaces/production/build/cmake/ZynumConfigVersion.cmake.in", "kind": "other-public-file", "owner": "build-composition", "class": "non-generated-source"},
 )
-INJECTION_HELPER_CONTRACT_SHA256 = {'translateProvider': 'b248eff7c405c20ca1c7a4e0041c37b176b9100f960f299e375792aa537e5f72', 'addNativeFacade': '1fbfddb74572b5a0dd4784004940f5e479ad1627062894a6bbb9a2217002df66', 'configureIntegrated': '8c2631e7ca5dd15b7949e9377c4983955b30a7bc7fa8a740be12a86efb4e879a', 'addPlatformLibrary': '72a73ee44e2ffdb81e42cf7c68e1758e7e51f6d8fbf20f935b13bf223b537ccb', 'configurePlatformCompilerRuntime': '54805d0de5547b72f6307170988f1199115f8d7020f23b72f3626950135102e7', 'headerIncludePath': 'e251242e158486b111384fcf75c35d06735d7546d326c1f28a6dd7671126e236', 'normalizeHeaderPath': '204ca243538d98fe227f28659ef2fa6806d23ff9534094261a0d918d5beb38b0', 'addHeterisResourceAdapter': '1ec9709f5c369f526a2fe941faed61b0f0f8e228df365ef70e8fd38047d5fafd', 'configureResourcePortCore': 'c4a6b67643a731020e6ca31f2da88e19dc387280945dfd2898ddd175ab193c06', 'headerDataIncludePath': '93e6a3c02037e1f9d9b459d7c0a59e6434ce092be48a240cad9e68ad96311ad8', 'headerContractInputs': '0575d17ac76d1266eed0606b46caf86b7cd392f4a38b0eb4ae3f841c662989f6'}
+INJECTION_HELPER_CONTRACT_SHA256 = {'translateProvider': 'b248eff7c405c20ca1c7a4e0041c37b176b9100f960f299e375792aa537e5f72', 'addNativeFacade': '1fbfddb74572b5a0dd4784004940f5e479ad1627062894a6bbb9a2217002df66', 'configureIntegrated': '8c2631e7ca5dd15b7949e9377c4983955b30a7bc7fa8a740be12a86efb4e879a', 'addPlatformLibrary': '812a72a134664d7c6a2e0a7357ea6ee51a67e7e23e087bc1dd4711e85d92b2f1', 'configurePlatformCompilerRuntime': '54805d0de5547b72f6307170988f1199115f8d7020f23b72f3626950135102e7', 'headerIncludePath': 'e251242e158486b111384fcf75c35d06735d7546d326c1f28a6dd7671126e236', 'normalizeHeaderPath': '204ca243538d98fe227f28659ef2fa6806d23ff9534094261a0d918d5beb38b0', 'addHeterisResourceAdapter': '1ec9709f5c369f526a2fe941faed61b0f0f8e228df365ef70e8fd38047d5fafd', 'configureResourcePortCore': 'c4a6b67643a731020e6ca31f2da88e19dc387280945dfd2898ddd175ab193c06', 'headerDataIncludePath': '93e6a3c02037e1f9d9b459d7c0a59e6434ce092be48a240cad9e68ad96311ad8', 'headerContractInputs': '0575d17ac76d1266eed0606b46caf86b7cd392f4a38b0eb4ae3f841c662989f6'}
 INJECTION_PROFILE_PREFIX_SHA256 = '235105da6bcb6443f5e00bd74529f4f49054321b48ab6e241c481249a1d8288e'
 INJECTION_REFERENCE_TRAILER_SHA256 = 'be448bcc1c714a68a50b1383e6e5a81d3073dc6a3d2a145da8150e71c60bc526'
 

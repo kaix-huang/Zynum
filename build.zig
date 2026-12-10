@@ -3534,6 +3534,7 @@ fn configurePlatformCompilerRuntime(b: *std.Build, target: std.Build.ResolvedTar
 }
 
 fn addPlatformLibrary(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, heteris_headers: contract_headers.Headers, graph: ImplementationGraph, shared: bool, standalone: bool) *std.Build.Step.Compile {
+    const use_lld: ?bool = if (target.result.ofmt == .macho) null else true;
     const upstream = b.createModule(.{ .root_source_file = b.path("interfaces/production/public/zig/scientific_sources.zig"), .target = target, .optimize = optimize });
     upstream.addImport("zynum-core", graph.core);
     const translated = b.addTranslateC(.{ .root_source_file = b.path("integrations/heteris/include/zynum.h"), .target = target, .optimize = optimize });
@@ -3553,7 +3554,7 @@ fn addPlatformLibrary(b: *std.Build, target: std.Build.ResolvedTarget, optimize:
     main.addImport("heteris-provider-c", graph.provider_c.?);
     main.addImport("zynum-resource-heteris", graph.resource_adapter.?);
     main.addImport("zynum-build-options", graph.options);
-    const library = b.addLibrary(.{ .name = "zynum", .root_module = main, .linkage = if (shared) .dynamic else .static, .use_llvm = true, .use_lld = true });
+    const library = b.addLibrary(.{ .name = "zynum", .root_module = main, .linkage = if (shared) .dynamic else .static, .use_llvm = true, .use_lld = use_lld });
     configurePlatformCompilerRuntime(b, target, library);
     const installed = b.addInstallArtifact(library, .{});
     b.getInstallStep().dependOn(&installed.step);
@@ -3568,12 +3569,14 @@ fn addPlatformLibrary(b: *std.Build, target: std.Build.ResolvedTarget, optimize:
     if (standalone) {
         const module = b.createModule(.{ .root_source_file = b.path("integrations/heteris/src/standalone.zig"), .target = target, .optimize = optimize, .link_libc = true, .pic = true });
         module.addImport("zynum_c", adapter_c);
-        const provider = b.addLibrary(.{ .name = "zynum-standalone", .root_module = module, .linkage = if (shared) .dynamic else .static, .use_llvm = true, .use_lld = true });
+        const provider = b.addLibrary(.{ .name = "zynum-standalone", .root_module = module, .linkage = if (shared) .dynamic else .static, .use_llvm = true, .use_lld = use_lld });
         configurePlatformCompilerRuntime(b, target, provider);
+        // The required core archive already supplies the Mach-O UBSan runtime.
+        if (!shared and target.result.ofmt == .macho) provider.bundle_ubsan_rt = false;
         b.installArtifact(provider);
         b.installFile("integrations/heteris/include/zynum_standalone.h", "include/zynum_standalone.h");
     }
-    const tests = b.addTest(.{ .root_module = adapter, .use_llvm = true, .use_lld = true });
+    const tests = b.addTest(.{ .root_module = adapter, .use_llvm = true, .use_lld = use_lld });
     const run = b.addRunArtifact(tests);
     b.step("test-platform", "Run existing adapter tests in the root-owned graph").dependOn(&run.step);
     return library;
