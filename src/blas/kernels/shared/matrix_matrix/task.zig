@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
+const std = @import("std");
 const types = @import("../../../types.zig");
 const catalog = @import("catalog.zig");
 
@@ -48,6 +49,8 @@ pub const ExecutionPlan = struct {
     amx_pack: PackWorkspacePlan = .{},
 };
 
+pub const OrderedF64 = enum(u8) { disabled, skinny, transposed, wide_packed };
+
 pub fn Task(comptime T: type) type {
     return struct {
         m: usize,
@@ -66,6 +69,10 @@ pub fn Task(comptime T: type) type {
         allow_sme: bool = false,
         kernel: catalog.KernelId = .auto,
         execution: ExecutionPlan = .{},
+        /// Borrowed for this synchronous call; null retains legacy pack ownership.
+        scratch_allocator: ?std.mem.Allocator = null,
+        /// Admitted F64 workers may select the ordered native arithmetic path.
+        ordered_f64: OrderedF64 = .disabled,
     };
 }
 

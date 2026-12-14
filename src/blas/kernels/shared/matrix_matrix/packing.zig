@@ -62,6 +62,61 @@ fn packTransposedAF64(m: usize, k: usize, a: [*]const f64, lda: gemm_task.BlasIn
     }
 }
 
+/// For checked NT, stream a small full-width slab of physical B at a time.
+pub fn packNarrowTransposedBF64(rows: usize, columns: usize, b: [*]const f64, ldb: gemm_task.BlasInt, destination: []f64) void {
+    const row_block = 128;
+    var row: usize = 0;
+    while (row < rows) : (row += row_block) {
+        const extent = @min(row_block, rows - row);
+        packTransposedAF64(extent, columns, b + matIndex(ldb, 0, row), ldb, destination[row..], rows);
+    }
+}
+
+/// Transpose contiguous four-element vectors from physical A(K,M)
+/// into the same compact A(M,K) layout as the reference pack.
+fn packTransposedAF64Vec4Tile(m: usize, k: usize, a: [*]const f64, lda: gemm_task.BlasInt, destination: []f64, ld_out: usize) void {
+    var p: usize = 0;
+    while (p + 4 <= k) : (p += 4) {
+        const out = destination.ptr + p * ld_out;
+        var i: usize = 0;
+        while (i + 4 <= m) : (i += 4) {
+            const a0 = loadVector(f64, 4, a + matIndex(lda, p, i + 0));
+            const a1 = loadVector(f64, 4, a + matIndex(lda, p, i + 1));
+            const a2 = loadVector(f64, 4, a + matIndex(lda, p, i + 2));
+            const a3 = loadVector(f64, 4, a + matIndex(lda, p, i + 3));
+            const low0 = @shuffle(f64, a0, a1, @Vector(4, i32){ 0, ~@as(i32, 0), 2, ~@as(i32, 2) });
+            const high0 = @shuffle(f64, a0, a1, @Vector(4, i32){ 1, ~@as(i32, 1), 3, ~@as(i32, 3) });
+            const low1 = @shuffle(f64, a2, a3, @Vector(4, i32){ 0, ~@as(i32, 0), 2, ~@as(i32, 2) });
+            const high1 = @shuffle(f64, a2, a3, @Vector(4, i32){ 1, ~@as(i32, 1), 3, ~@as(i32, 3) });
+            storeVector(f64, 4, out + i, @shuffle(f64, low0, low1, @Vector(4, i32){ 0, 1, ~@as(i32, 0), ~@as(i32, 1) }));
+            storeVector(f64, 4, out + ld_out + i, @shuffle(f64, high0, high1, @Vector(4, i32){ 0, 1, ~@as(i32, 0), ~@as(i32, 1) }));
+            storeVector(f64, 4, out + 2 * ld_out + i, @shuffle(f64, low0, low1, @Vector(4, i32){ 2, 3, ~@as(i32, 2), ~@as(i32, 3) }));
+            storeVector(f64, 4, out + 3 * ld_out + i, @shuffle(f64, high0, high1, @Vector(4, i32){ 2, 3, ~@as(i32, 2), ~@as(i32, 3) }));
+        }
+        while (i < m) : (i += 1) {
+            const input = a + matIndex(lda, p, i);
+            inline for (0..4) |lane| out[lane * ld_out + i] = input[lane];
+        }
+    }
+    if (p < k) packTransposedAF64(m, k - p, a + p, lda, destination[p * ld_out ..], ld_out);
+}
+
+/// Reuse a small square portion of the source and destination when both
+/// dimensions span many cache lines. Both arrangements write the same bits.
+pub fn packTransposedAF64Vec4(m: usize, k: usize, a: [*]const f64, lda: gemm_task.BlasInt, destination: []f64) void {
+    const block = 32;
+    if (m < 64 or k < 64) return packTransposedAF64Vec4Tile(m, k, a, lda, destination, m);
+    var p: usize = 0;
+    while (p < k) : (p += block) {
+        const depth = @min(block, k - p);
+        var i: usize = 0;
+        while (i < m) : (i += block) {
+            const rows = @min(block, m - i);
+            packTransposedAF64Vec4Tile(rows, depth, a + matIndex(lda, p, i), lda, destination[p * m + i ..], m);
+        }
+    }
+}
+
 pub fn packTransposedA(comptime T: type, m: usize, k: usize, a: [*]const T, lda: gemm_task.BlasInt, a_pack: []T) void {
     if (@import("builtin").target.cpu.arch == .x86_64 and T == f64 and m >= 64 and k >= 1024) {
         // Bound simultaneous input/output pages and keep partial cache lines

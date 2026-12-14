@@ -45,6 +45,7 @@ fn config(comptime T: type, comptime tier: Tier) packed_simd.Config {
         .pack_tail_columns = true,
         .pack_a = tier == .avx2_fma,
         .k_block = if (tier == .avx2_fma) 256 else 0,
+        .large_direct_k = if (tier == .avx512f_fma) 128 else 0,
     };
 }
 
@@ -54,4 +55,10 @@ pub fn noTransRealF32For(comptime tier: Tier, task: gemm_task.Task(f32)) void {
 
 pub fn noTransRealF64For(comptime tier: Tier, task: gemm_task.Task(f64)) void {
     packed_simd.noTransReal(f64, config(f64, tier), task);
+}
+
+/// Checked transpose has already normalized the view. Use only the bounded
+/// packing route, independent of the legacy allocator and K-block policies.
+pub fn noTransRealF64CheckedPacked(comptime tier: Tier, task: gemm_task.Task(f64)) void {
+    packed_simd.checkedF64PackedB(config(f64, tier), task);
 }

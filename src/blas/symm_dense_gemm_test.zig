@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 const std = @import("std");
-const builtin = @import("builtin");
 
 const symmetric = @import("core/matrix_matrix/symmetric.zig");
-const dense_gemm = @import("core/matrix_matrix/symmetric_dense_gemm.zig");
+const dense_gemm = @import("core/matrix_matrix/structured_blocked.zig");
 const scalar = @import("core/shared/scalar.zig");
 
 const ComplexF32 = scalar.ComplexF32;
@@ -130,7 +129,7 @@ fn expectDenseGemmCase(comptime T: type, m: usize, n: usize, side: symmetric.Sid
     fillC(T, initial_c, ldc, n);
     @memcpy(actual, initial_c);
 
-    try std.testing.expect(dense_gemm.trySymm(T, side, uplo, @intCast(m), @intCast(n), alphaValue(T), a.ptr, @intCast(lda), b.ptr, @intCast(ldb), betaValue(T), actual.ptr, @intCast(ldc), herm));
+    try std.testing.expect(dense_gemm.trySymm(T, .{}, side, uplo, @intCast(m), @intCast(n), alphaValue(T), a.ptr, @intCast(lda), b.ptr, @intCast(ldb), betaValue(T), actual.ptr, @intCast(ldc), herm));
 
     for (0..n) |column| {
         for (0..m) |row| {
@@ -164,7 +163,7 @@ fn expectAlphaZeroCase(comptime T: type, beta: T) !void {
     fillC(T, &initial_c, ldc, n);
     @memcpy(actual[0..], initial_c[0..]);
 
-    try std.testing.expect(dense_gemm.trySymm(T, .left, .upper, @intCast(m), @intCast(n), scalar.zero(T), &a, @intCast(m), &b, @intCast(m), beta, &actual, @intCast(ldc), false));
+    try std.testing.expect(dense_gemm.trySymm(T, .{}, .left, .upper, @intCast(m), @intCast(n), scalar.zero(T), &a, @intCast(m), &b, @intCast(m), beta, &actual, @intCast(ldc), false));
     for (0..n) |column| {
         for (0..m) |row| {
             const expected = if (scalar.isZero(T, beta)) scalar.zero(T) else scalar.mul(T, beta, initial_c[matIndex(ldc, row, column)]);
@@ -208,7 +207,7 @@ fn expectDenseBetaZeroCase(comptime T: type, herm: bool) !void {
     }
     @memcpy(actual, initial_c);
 
-    try std.testing.expect(dense_gemm.trySymm(T, .right, .lower, @intCast(m), @intCast(n), alphaValue(T), a.ptr, @intCast(lda), b.ptr, @intCast(ldb), scalar.zero(T), actual.ptr, @intCast(ldc), herm));
+    try std.testing.expect(dense_gemm.trySymm(T, .{}, .right, .lower, @intCast(m), @intCast(n), alphaValue(T), a.ptr, @intCast(lda), b.ptr, @intCast(ldb), scalar.zero(T), actual.ptr, @intCast(ldc), herm));
     for (0..n) |column| {
         for (0..m) |row| {
             try expectApprox(T, scalar.mul(T, alphaValue(T), b[matIndex(ldb, row, column)]), actual[matIndex(ldc, row, column)]);
@@ -220,7 +219,6 @@ fn expectDenseBetaZeroCase(comptime T: type, herm: bool) !void {
 }
 
 test "dense GEMM SYMM preserves s d c z side uplo and leading dimensions" {
-    if (comptime builtin.target.cpu.arch != .x86_64) return error.SkipZigTest;
     try expectDenseGemmFamily(f32, false);
     try expectDenseGemmFamily(f64, false);
     try expectDenseGemmFamily(ComplexF32, false);
@@ -228,13 +226,11 @@ test "dense GEMM SYMM preserves s d c z side uplo and leading dimensions" {
 }
 
 test "dense GEMM HEMM ignores unstored values and imaginary diagonals" {
-    if (comptime builtin.target.cpu.arch != .x86_64) return error.SkipZigTest;
     try expectDenseGemmFamily(ComplexF32, true);
     try expectDenseGemmFamily(ComplexF64, true);
 }
 
 test "dense GEMM SYMM and HEMM cover tall and wide order-512 operands" {
-    if (comptime builtin.target.cpu.arch != .x86_64) return error.SkipZigTest;
     try expectDenseGemmCase(f32, 512, 128, .left, .lower, false);
     try expectDenseGemmCase(ComplexF64, 128, 512, .right, .upper, true);
 }
@@ -247,7 +243,6 @@ test "SYMM alpha zero scales C without reading A or B" {
 }
 
 test "dense GEMM beta zero does not read C" {
-    if (comptime builtin.target.cpu.arch != .x86_64) return error.SkipZigTest;
     inline for (.{ f32, f64, ComplexF32, ComplexF64 }) |T| try expectDenseBetaZeroCase(T, false);
     try expectDenseBetaZeroCase(ComplexF32, true);
     try expectDenseBetaZeroCase(ComplexF64, true);

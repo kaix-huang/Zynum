@@ -1,12 +1,18 @@
 # Zynum Examples
 
-These examples demonstrate the same matrix multiplication through the public Zig
-API, the CBLAS compatibility API, and the Fortran compatibility module. The Zig
-and Fortran examples use BLAS/Fortran column-major storage; the CBLAS example
-uses `CblasRowMajor`.
+Use these commands from the standalone package root. Choose the smallest example that exercises
+the interface you need.
 
-All commands below are intended to run from the repository root. The expected
-result is:
+| Task | Example | Command |
+| --- | --- | --- |
+| Inspect the explicit CPU context and checked matrix views | [Matrix multiplication](zig/matrix_multiply.zig) | `zig build example` |
+| Combine a polynomial filter, FFT and periodic solve | [Operator patterns](operator_patterns.zig) | `zig build example-patterns` |
+| Apply a Chebyshev series to a sparse matrix on a GPU | [Three-site chain](gpu_chebyshev.zig) | `zig build example-gpu` |
+| Measure a sequence of related CPU operations | [Numerical sequence](numerical_sequence.zig) | `zig build bench-sequence -Doptimize=fast` |
+
+See the [package guide](../README.md) for prerequisites and hardware-specific
+checks. The Zig and Fortran matrix examples use BLAS column-major storage.
+The CBLAS example uses `CblasRowMajor`. All three compute the same product.
 
 ```text
 C = A x B
@@ -16,7 +22,7 @@ C = A x B
 
 ## Zig Typed API
 
-`examples/zig/matrix_multiply.zig` uses `zynum.blas.matrixMultiply` with checked
+`examples/zig/matrix_multiply.zig` uses `zynum.dense.matrixMultiplyF64NN` with checked
 matrix views. The example has its own small Zig build file that consumes this
 repository as a local package dependency.
 

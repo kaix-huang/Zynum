@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 const std = @import("std");
-const fortran = @import("zynum_blas_fortran_compat").abi;
+const fortran = @import("zynum-blas-abi").fortran;
 const ref = @import("reference.zig");
 
 fn matIndex(lda: fortran.BlasInt, row: usize, col: usize) usize {

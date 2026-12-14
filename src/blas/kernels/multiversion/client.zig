@@ -83,10 +83,25 @@ fn entry(tier: Tier) Entry {
     return &zynum_internal_kernel_baseline;
 }
 
-pub fn call(comptime operation: protocol.Operation, comptime T: type, args: anytype) protocol.Result(operation, T) {
+fn callTier(tier: Tier, comptime operation: protocol.Operation, comptime T: type, args: anytype) protocol.Result(operation, T) {
     var packet: protocol.Packet(operation, T) = .{ .args = args, .result = undefined };
-    entry(selectedTier())(@backingInt(operation), @backingInt(protocol.scalarId(T)), &packet);
+    entry(tier)(@backingInt(operation), @backingInt(protocol.scalarId(T)), &packet);
     return packet.result;
+}
+
+pub fn call(comptime operation: protocol.Operation, comptime T: type, args: anytype) protocol.Result(operation, T) {
+    return callTier(selectedTier(), operation, T, args);
+}
+
+/// Try a void packet only when the existing CPU and OS resolver admits native
+/// x86 FMA. A false return means the packet and its buffers were untouched.
+pub fn callX86Fma(comptime operation: protocol.Operation, comptime T: type, args: anytype) bool {
+    if (comptime builtin.target.cpu.arch != .x86_64) return false;
+    const tier = selectedTier();
+    if (tier != .x86_avx2_fma and tier != .x86_avx512) return false;
+    if (comptime protocol.Result(operation, T) != void) @compileError("expected a void x86 FMA operation");
+    callTier(tier, operation, T, args);
+    return true;
 }
 
 pub fn activeCapability() catalog.IsaCapability {

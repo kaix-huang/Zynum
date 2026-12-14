@@ -202,8 +202,8 @@ fn detect() Capabilities {
         // auxv pointer is unset. Use libc's process auxv when libc is linked.
         const getauxval = if (builtin.link_libc) std.c.getauxval else std.os.linux.getauxval;
         return fromLinuxAarch64Hwcap(
-            getauxval(std.elf.AT_HWCAP),
-            getauxval(std.elf.AT_HWCAP2),
+            getauxval(std.elf.AT.HWCAP),
+            getauxval(std.elf.AT.HWCAP2),
         );
     }
     if (comptime builtin.target.os.tag == .macos) {
@@ -294,8 +294,8 @@ test "capability cache representation preserves empty and complete snapshots" {
     if (comptime builtin.target.cpu.arch == .aarch64 and builtin.target.os.tag == .linux and builtin.link_libc) {
         // This also checks the library-safe provider against libc directly.
         const expected = fromLinuxAarch64Hwcap(
-            std.c.getauxval(std.elf.AT_HWCAP),
-            std.c.getauxval(std.elf.AT_HWCAP2),
+            std.c.getauxval(std.elf.AT.HWCAP),
+            std.c.getauxval(std.elf.AT.HWCAP2),
         );
         try std.testing.expectEqualDeep(expected, detected());
     }

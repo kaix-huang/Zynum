@@ -3,7 +3,6 @@
 
 const std = @import("std");
 const triangular = @import("core/matrix_matrix/triangular.zig");
-const right_parallel = @import("core/matrix_matrix/triangular_right_parallel.zig");
 const scalar = @import("core/shared/scalar.zig");
 const core_pool = @import("core/execution/thread_pool.zig");
 const runtime = @import("runtime.zig");
@@ -230,7 +229,6 @@ fn expectPublicRightGateAllModes(comptime T: type) !void {
 
 test {
     std.testing.refAllDecls(triangular);
-    std.testing.refAllDecls(right_parallel);
 }
 
 test "current source left complex TRMM and TRSM satisfy every transpose and diagonal mode" {
