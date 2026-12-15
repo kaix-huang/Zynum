@@ -31,6 +31,12 @@ fn writeControl(control: Control) void {
             :
             : [value] "r" (control),
             : .{ .memory = true });
+    } else if (builtin.zig_backend == .stage2_x86_64) {
+        // The native assembler takes the memory operand directly.
+        asm volatile ("ldmxcsr %[value]"
+            :
+            : [value] "m" (control),
+            : .{ .memory = true });
     } else {
         asm volatile ("ldmxcsr (%[value])"
             :
