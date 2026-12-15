@@ -180,6 +180,110 @@ fn TileN(comptime T: type, comptime tile: Tile, comptime split: u32) type {
     };
 }
 
+// Map TileN's two XOR trees onto registers. At most 32 columns means
+// each input lane contributes a single FMA. Consecutive lanes still
+// read consecutive rows. Only the final levels cross thread boundaries.
+fn RegisterN(comptime T: type, comptime tree: shape.RegisterTree) type {
+    const lanes = @backingInt(tree);
+    const tile = shape.normalTile(T);
+    const groups = warp_size / tile.lane_rows;
+    const warps = tile.threads / warp_size;
+    const rows = warp_size / lanes;
+    const Index = tree.indexType(T);
+    comptime {
+        if (warps != 8 or (groups != 4 and groups != 8) or (lanes != 1 and lanes != 2 and lanes != 4))
+            @compileError("review the register reduction against the new GEMV tile");
+    }
+    return struct {
+        const Inputs = struct {
+            a: [*]const T,
+            x: [*]const T,
+            row: Index,
+            depth: u32,
+            lda: u32,
+            incx: u32,
+        };
+
+        inline fn fold(comptime len: u32, values: [len]T, comptime preserve_nan: bool) T {
+            @setFloatMode(.strict);
+            var s = values;
+            inline for (0..@ctz(len)) |level| {
+                const d = comptime len >> (level + 1);
+                inline for (0..d) |j| {
+                    const peer = s[j + d];
+                    s[j] = if (preserve_nan and std.math.isNan(peer)) peer else s[j] + peer;
+                }
+            }
+            return s[0];
+        }
+
+        inline fn partial(g: Inputs, first: Index, comptime full: bool, comptime preserve_nan: bool) T {
+            @setFloatMode(.strict);
+            var products: [groups]T = @splat(0);
+            inline for (0..groups) |j| {
+                const q = first + @as(Index, j);
+                if (full or q < g.depth) {
+                    const x = g.x[q * g.incx];
+                    products[j] = if (preserve_nan and std.math.isNan(x)) x + 0 else @mulAdd(T, g.a[g.row + q * g.lda], x, 0);
+                }
+            }
+            return fold(groups, products, preserve_nan);
+        }
+
+        inline fn subtree(g: Inputs, lane: Index, comptime bound: u32, comptime full: bool) T {
+            @setFloatMode(.strict);
+            const size = groups / lanes;
+            var sums: [size]T = @splat(0);
+            inline for (0..warps / lanes) |i| {
+                const start = @as(Index, i) * lanes * groups;
+                // Inactive warps contribute positive zero in the original tree.
+                sums[i % size] += if (start < bound) partial(g, start + lane * groups, full, false) else 0;
+            }
+            return fold(size, sums, false);
+        }
+
+        // PTXAS can exchange operands when it schedules independent loads.
+        // On binary64 only, replay exceptional rows with explicit NaN
+        // precedence to retain the original lane's sign and payload.
+        noinline fn nanRow(g: Inputs) T {
+            @setFloatMode(.strict);
+            var sums: [groups]T = @splat(0);
+            for (0..32 / groups) |i| {
+                const q: Index = @intCast(i * groups);
+                if (q >= g.depth) break;
+                sums[i] = 0 + partial(g, q, false, true);
+            }
+            return fold(groups, sums, true);
+        }
+
+        fn entry(a: [*]const T, x: [*]const T, y: [*]T, len: u32, depth: u32, lda: u32, incx: u32, incy: u32, alpha: T, beta: T) callconv(.nvptx_kernel) void {
+            @setEvalBranchQuota(20000);
+            @setFloatMode(.strict);
+            const thread = globalThread();
+            const row = thread / warp_size * rows + thread % rows;
+            const lane: Index = @intCast(thread % warp_size / rows);
+            const g: Inputs = .{ .a = a, .x = x, .row = @intCast(row), .depth = depth, .lda = lda, .incx = incx };
+            var sum: T = 0;
+            if (row < len) {
+                sum = if (lanes == 1)
+                    (if (depth <= 8) subtree(g, 0, 8, false) else subtree(g, 0, 16, false))
+                else if (depth == 32)
+                    subtree(g, lane, 32, true)
+                else
+                    subtree(g, lane, 32, false);
+            }
+            // Inactive lanes participate in every full-mask shuffle.
+            inline for (0..@ctz(lanes)) |i| sum += warp_ops.readXor(T, sum, warp_size >> (i + 1));
+            if (lane != 0 or row >= len) return;
+            if (T == f64 and std.math.isNan(sum)) {
+                @branchHint(.unlikely);
+                sum = nanRow(g);
+            }
+            Module(T).store(&y[row * incy], sum, alpha, beta);
+        }
+    };
+}
+
 fn FinishSplitN(comptime T: type, comptime parts: u32) type {
     return struct {
         fn entry(partials: [*]const T, y: [*]T, len: u32, incy: u32, alpha: T, beta: T) callconv(.nvptx_kernel) void {
@@ -233,6 +337,9 @@ comptime {
         }
         const vectorized = TileN(T, shape.packedTile(T), 1);
         @export(&vectorized.entry, .{ .name = name(T, .n_packed) });
+        for (shape.RegisterTree.variants(T)) |tree| {
+            @export(&RegisterN(T, tree).entry, .{ .name = tree.symbol(T) });
+        }
         for (std.enums.values(shape.SplitParts)) |split| {
             const parts = @backingInt(split);
             const plan = shape.splitPlan(T, split);

@@ -155,6 +155,7 @@ pub const Binding = struct {
         try requireCurrent(api, self.context);
         try geometry.validate(self.limits.grid, self.limits.threads);
         if (!signature.validateThreads(name, geometry.threads)) return error.InvalidLaunch;
+        if (!signature.validShape(name, geometry.grid, args)) return error.InvalidLaunch;
         const kernel = try self.entry(api, name);
         if (geometry.threads > kernel.threads) return error.InvalidLaunch;
         var copy = kernel_launch.materialize(args);

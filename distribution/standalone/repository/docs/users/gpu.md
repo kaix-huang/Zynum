@@ -75,6 +75,10 @@ contracts.
 The [signature catalog](../../src/gpu/signature.zig) fixes the argument order,
 widths and block size. The caller verifies addresses, lengths, strides,
 non-overlap and grid coverage. A successful launch confirms submission.
+For the register GEMV entries, the binding also rejects a depth above 16
+for `n_row` or 32 for `n_pair` and `n_quad`, an incompatible grid or an
+unrepresentable offset. The [launch plan](../../src/gpu/plan/gemv.zig)
+defines these specializations.
 Keep the API, context, stream, module and allocations live until completion.
 The binding never frees or synchronizes them. Only the module owner calls
 `cuda.unloadModule` after retiring all uses.

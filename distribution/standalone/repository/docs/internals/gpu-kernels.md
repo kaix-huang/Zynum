@@ -89,6 +89,16 @@ Otherwise it validates the input, checks the two substitutions and stores
 the result only after the group agrees on success. No workspace or
 synchronization with the host is needed between these calls.
 
+## Preserve the matrix-vector reduction order
+
+For up to 32 columns, each lane of the original `.tile_tree` has at most
+one product. [RegisterTree](../../src/gpu/plan/gemv.zig) assigns one, two
+or four lanes to each row. They fold the same subtrees locally, then
+exchange only the last partials with warp shuffles. Inactive lanes still
+participate. The kernel needs no shared memory or extra workspace.
+The [device test](../../test/gpu/device.zig) pads the same input to
+33 columns and compares the two paths bit for bit.
+
 ## Split a long matrix-vector product
 
 For a matrix with 513 rows and 3,073 columns, an eight-way split uses

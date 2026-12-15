@@ -84,6 +84,9 @@ fn borrowedAxpby(d: *Device, code: gpu.cuda.Image) !void {
         try t.expectEqual(@as(u32, 256), entry.threads);
         const src = try d.region(f64, x, x.len);
         const dst = try d.region(f64, y, y.len);
+        try t.expectError(error.InvalidLaunch, borrowed.launch("zynum_gpu_gemv_n_row_f64", .{ .grid = .{ 1, 1, 1 }, .threads = 128 }, .{
+            src.address, src.address, dst.address, @as(u32, 1), @as(u32, 17), @as(u32, 1), @as(u32, 1), @as(u32, 1), @as(f64, 1), @as(f64, 0),
+        }));
         try borrowed.launch(name, .{ .grid = .{ 1, 1, 1 }, .threads = entry.threads }, .{
             src.address, dst.address, @as(u64, x.len), @as(f64, 2), @as(f64, -1),
         });
@@ -445,6 +448,66 @@ fn gemvTiledOrder(comptime T: type, d: *Device) !void {
         try gpu.blas.gemv(T, d, shape, 1, a, x, 0, y);
         try d.read(y, &actual);
         try t.expectEqual(@as(T, 2), actual[0]);
+    }
+}
+
+// Padding to 33 columns forces the shared-memory implementation. Its
+// extra positive zeros leave the two reduction trees unchanged.
+fn gemvRegisterTree(comptime T: type, d: *Device, m: u32, depths: []const u32) !void {
+    const U = if (T == f32) u32 else u64;
+    const padded = 33;
+    const lda = m + 3;
+    const allocator = std.heap.page_allocator;
+    const matrix = try allocator.alloc(T, padded * lda);
+    defer allocator.free(matrix);
+    const expected = try allocator.alloc(T, m * 2);
+    defer allocator.free(expected);
+    const actual = try allocator.alloc(T, expected.len);
+    defer allocator.free(actual);
+    var vector: [padded * 3]T = @splat(std.math.nan(T));
+    const a = try d.alloc(T, matrix.len);
+    defer d.free(a) catch {};
+    const x = try d.alloc(T, vector.len);
+    defer d.free(x) catch {};
+    const y = try d.alloc(T, expected.len);
+    defer d.free(y) catch {};
+    const nan_bits: U = @bitCast(std.math.nan(T));
+    for (depths) |depth| {
+        @memset(matrix, std.math.nan(T));
+        for (0..padded) |q| {
+            vector[3 * q] = if (q < depth) @as(T, @floatFromInt(5 * q + 3)) / 71 else 1;
+            for (matrix[q * lda ..][0..m], 0..) |*v, i| {
+                v.* = if (q >= depth) 0 else switch (i % 31) {
+                    0 => -0.0,
+                    1 => @bitCast(@as(U, 1)),
+                    2 => @bitCast(nan_bits | @as(U, @intCast(q + 1))),
+                    3 => if (q % 2 == 0) std.math.inf(T) else -std.math.inf(T),
+                    4 => if (q == 1) @bitCast(nan_bits | 7) else -1.0,
+                    else => @as(T, @floatFromInt((19 * i + 47 * q) % 113)) / 37 - 1.5,
+                };
+            }
+        }
+        try d.write(a, matrix);
+        for ([_]T{ -0.0, 0.625, -1.0, 1.0 }) |beta| {
+            if (beta == -1 and depth > 1) vector[3] = -@as(T, @bitCast(nan_bits | 13));
+            if (beta == 1) {
+                // Exercise competing NaN signs and payloads in A and x.
+                for (0..depth) |q| vector[3 * q] = -@as(T, @bitCast(nan_bits | @as(U, @intCast(129 + q))));
+            }
+            try d.write(x, &vector);
+            for ([_]u32{ padded, depth }, [_][]T{ expected, actual }) |n, result| {
+                @memset(result, -73);
+                for (0..m) |i| result[2 * i] = if (beta == 0) std.math.nan(T) else 0.75;
+                try d.write(y, result);
+                const g = gpu.blas.Gemv{ .m = m, .n = n, .lda = lda, .incx = 3, .incy = 2, .reduction = .tile_tree };
+                try gpu.blas.gemv(T, d, g, -0.75, try a.slice(0, (n - 1) * lda + m), try x.slice(0, (n - 1) * 3 + 1), beta, y);
+                try d.read(y, result);
+            }
+            for (actual, expected, 0..) |got, want, i| {
+                if (i % 2 != 0) try t.expectEqual(@as(T, -73), got);
+                try t.expectEqual(@as(U, @bitCast(want)), @as(U, @bitCast(got)));
+            }
+        }
     }
 }
 
@@ -1235,7 +1298,7 @@ pub fn main(init: std.process.Init) !void {
         // Two unrolled iterations, a strided tail, and an incomplete tile.
         try gemvTest(T, &d, 9, 513, false);
         // Cross the short-index dispatch boundary on the same device.
-        if (T == f32) try gemvTest(T, &d, 8193, 3, false);
+        if (T == f32) try gemvTest(T, &d, 8193, 33, false);
         try gemvTest(T, &d, 7, 259, true);
         try gemvTest(T, &d, 261, 9, true);
         try gemvTest(T, &d, 34, 13, false);
@@ -1244,6 +1307,8 @@ pub fn main(init: std.process.Init) !void {
         try gemvOrder(T, &d);
         try gemvTiledOrder(T, &d);
         try gemvCancellation(T, &d);
+        try gemvRegisterTree(T, &d, 37, &.{ 1, 4, 7, 8, 9, 15, 16, 17, 25, 31, 32 });
+        try gemvRegisterTree(T, &d, 32769, &.{ 16, 17, 32 });
         print("{s} GEMV passed\n", .{@typeName(T)});
         if (T == f64) {
             try denseTest(T, &d, 37, 41, 17, .fp64_mma);
