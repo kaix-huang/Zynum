@@ -136,6 +136,13 @@ fn gemvImpl(comptime T: type, d: *Device, g: Gemv, alpha: T, a: Buffer(T), x: Bu
     }
     const args = .{ matrix.address, input.address, output.address, output_len, reduction_len, g.lda, g.incx, g.incy, alpha, beta };
     if (g.reduction == .tile_tree) {
+        const Tree = gemv_plan.RegisterTree;
+        if (Tree.choose(T, output_len, reduction_len, matrix_span, x_span)) |selected| {
+            inline for (comptime Tree.variants(T)) |tree| {
+                if (selected == tree) return mem.launch(d, tree.symbol(T), .{ mem.ceil(output_len, tree.blockRows()), 1, 1 }, tree.threads(), args);
+            }
+            unreachable;
+        }
         if (usePackedTile(T, g, matrix.address, matrix_span, x_span)) {
             const tile = comptime gemv_plan.packedTile(T);
             return mem.launch(d, gemv_plan.name(T, .n_packed), .{ mem.ceil(output_len, tile.blockRows()), 1, 1 }, tile.threads, args);
@@ -259,6 +266,25 @@ test "GEMV checks both input spans and the last unrolled guard before narrowing"
     try t.expect(useShortIndices(f32, 8192, 2048, 8192 * 2048, 2048));
     try t.expect(!useShortIndices(f32, 8193, 2048, 8193 * 2048, 2048));
     try t.expect(!useShortIndices(f64, 128, 128, 128 * 128, 128));
+
+    const Tree = gemv_plan.RegisterTree;
+    try t.expect(Tree.choose(f32, 8192, 16, span, span) == .row);
+    try t.expect(Tree.choose(f32, 32767, 17, span, span) == .quad);
+    try t.expect(Tree.choose(f32, 32768, 32, span, span) == .pair);
+    try t.expect(Tree.choose(f32, 1, 16, span + 1, 16) == null);
+    try t.expect(Tree.choose(f32, 1, 17, span, span + 1) == null);
+    try t.expect(Tree.choose(f64, 1, 8, span + 1, span + 1) == .row);
+    try t.expect(Tree.choose(f64, 16383, 9, span, span) == .quad);
+    try t.expect(Tree.choose(f64, 16384, 16, span, span) == .row);
+    try t.expect(Tree.choose(f64, 16384, 17, span + 1, span) == null);
+    try t.expect(Tree.choose(f64, 1, 33, 33, 33) == null);
+    try t.expect(Tree.choose(f64, 1, 0, 0, 0) == null);
+    inline for (.{ f32, f64 }) |T| {
+        inline for (comptime Tree.variants(T)) |tree| {
+            try t.expectEqual(tree.threads(), tree.blockRows() * @backingInt(tree));
+            try t.expectEqual(0, tree.threads() % 32);
+        }
+    }
 }
 
 test "packed GEMV requires aligned complete rows and a representable last element" {

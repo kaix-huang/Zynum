@@ -39,6 +39,7 @@ const Catalog = struct {
         self.add(gemv.name(T, .n_tile), gemv.normalTile(T).threads, args);
         self.add(gemv.name(T, .n_packed), gemv.packedTile(T).threads, args);
         if (T == f32) self.add(gemv.name(T, .n_tile32), gemv.shortTile().threads, args);
+        for (gemv.RegisterTree.variants(T)) |tree| self.add(tree.symbol(T), tree.threads(), args);
         for (std.enums.values(gemv.SplitParts)) |part| {
             const plan = gemv.splitPlan(T, part);
             self.add(plan.partial, plan.tile.threads, &.{ u64, u64, u64, u32, u32, u32, u32 });
@@ -126,6 +127,17 @@ pub fn validateThreads(comptime name: [:0]const u8, threads: u32) bool {
     return threads == entry.threads;
 }
 
+/// Dispatch only shape checks that are specific to an image specialization.
+pub fn validShape(comptime name: [:0]const u8, grid: [3]u32, args: anytype) bool {
+    inline for (.{ f32, f64 }) |T| {
+        inline for (comptime gemv.RegisterTree.variants(T)) |tree| {
+            if (comptime std.mem.eql(u8, name, tree.symbol(T)))
+                return tree.validLaunch(T, grid, args);
+        }
+    }
+    return true;
+}
+
 test "raw CUDA launches require exact entry, widths, order and block size" {
     comptime {
         @setEvalBranchQuota(2_000_000);
@@ -145,4 +157,23 @@ test "raw CUDA launches require exact entry, widths, order and block size" {
     try expect(!comptime matches(entry, struct { [*]f32, u64, u64, f32, f32 }));
     try expect(validateThreads(name, 256));
     try expect(!validateThreads(name, 128));
+
+    const row = "zynum_gpu_gemv_n_row_f64";
+    const quad = "zynum_gpu_gemv_n_quad_f64";
+    const args: struct { u64, u64, u64, u32, u32, u32, u32, u32, f64, f64 } = .{ 8, 16, 24, 129, 16, 130, 1, 2, 1, 0 };
+    try expect(validShape(row, .{ 2, 1, 1 }, args));
+    try expect(!validShape(row, .{ 1, 1, 1 }, args));
+    try expect(!validShape(row, .{ 2, 2, 1 }, args));
+    var invalid = args;
+    invalid[4] = 17;
+    try expect(!validShape(row, .{ 2, 1, 1 }, invalid));
+    invalid[4] = 65;
+    try expect(!validShape(row, .{ 2, 1, 1 }, invalid));
+    invalid = args;
+    invalid[5] = std.math.maxInt(u32);
+    try expect(validShape(row, .{ 2, 1, 1 }, invalid));
+    try expect(!validShape(quad, .{ 5, 1, 1 }, invalid));
+    invalid = args;
+    invalid[7] = 0;
+    try expect(!validShape(row, .{ 2, 1, 1 }, invalid));
 }
