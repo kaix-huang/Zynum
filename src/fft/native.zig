@@ -70,26 +70,7 @@ fn fill(comptime C: type, length: usize, roots: []C) void {
     }
 }
 
-fn allFinite(comptime C: type, values: []const C) bool {
-    const R = @FieldType(C, "re");
-    const U = if (R == f32) u32 else u64;
-    const native_lanes = std.simd.suggestVectorLength(U) orelse 1;
-    const lanes = @max(native_lanes, 8);
-    const Vector = @Vector(lanes, U);
-    const mask: Vector = @splat(@bitCast(std.math.inf(R)));
-    // Complex storage has two contiguous components. Test both fields
-    // without making one data-dependent branch per component.
-    const block = lanes / 2;
-    var i: usize = 0;
-    if (comptime native_lanes >= 2 and lanes % 2 == 0) {
-        while (values.len - i >= block) : (i += block) {
-            const words: *align(@alignOf(C)) const Vector = @ptrCast(values.ptr + i);
-            if (@reduce(.Or, (words.* & mask) == mask)) return false;
-        }
-    }
-    for (values[i..]) |value| if (!complex.finite(C, value)) return false;
-    return true;
-}
+pub const allFinite = @import("../numerics/floating_point.zig").allFinite;
 
 /// A native-width complex FFT for positive lengths with prime factors up to
 /// 13. C is ComplexF32 or ComplexF64. Choose ComplexPlan explicitly for

@@ -10,6 +10,7 @@
 
 const aarch64_asimd = @import("../../arch/aarch64/matrix_matrix/asimd.zig");
 const aarch64_sme = @import("../../arch/aarch64/matrix_matrix/sme.zig");
+const ordered_sme = @import("../../arch/aarch64/matrix_matrix/sme_ordered.zig");
 const aarch64_sve2 = @import("../../arch/aarch64/matrix_matrix/sve2.zig");
 const catalog = @import("catalog.zig");
 const basic = @import("generic/basic.zig");
@@ -147,13 +148,25 @@ pub fn runF32(task: gemm_task.Task(f32)) void {
 pub fn runF64(task: gemm_task.Task(f64)) void {
     switch (executorRoute(task.kernel)) {
         .auto, .generic_f64_4x4 => {
+            if (comptime ordered_sme.enabled) {
+                if (task.ordered_f64 == .sme_checked) {
+                    if (ordered_sme.executeProven(task)) return;
+                    return basic.f64x8x4(task);
+                }
+            }
             if (comptime x86_64_simd.tierAvailable(.avx2_fma)) {
                 const lanes = if (comptime x86_64_simd.tierAvailable(.avx512f_fma)) 8 else 4;
                 if (task.ordered_f64 == .transposed) return basic.f64SkinnyTransposed(lanes, task);
+                if (task.ordered_f64 == .checked_panel) {
+                    if (!basic.finiteRegisterPanel(task)) return generic.noTransRealF64(task);
+                    // Two groups of eight columns spill on AVX2. Six leave
+                    // room for both input vectors and a broadcast.
+                    return basic.f64WidePanel(lanes, if (lanes == 4) 6 else 8, task);
+                }
                 if (task.ordered_f64 == .wide_packed) {
                     // Repacking B costs more than the register kernel saves
-                    // for short row panels. Transposition is already complete.
-                    if (task.m < 96) return basic.f64WideTransposed(lanes, task);
+                    // for short row panels. Both inputs are already in NN order.
+                    if (task.m < 96) return basic.f64WidePanel(lanes, 8, task);
                     const tier: x86_64_simd.Tier = if (comptime x86_64_simd.tierAvailable(.avx512f_fma)) .avx512f_fma else .avx2_fma;
                     return x86_64_simd.noTransRealF64CheckedPacked(tier, task);
                 }

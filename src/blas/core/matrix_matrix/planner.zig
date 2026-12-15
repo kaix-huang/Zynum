@@ -14,7 +14,9 @@ const execution_api = @import("zynum-execution");
 const generic = @import("../../kernels/shared/matrix_matrix/generic.zig");
 const basic_gemm = @import("../../kernels/shared/matrix_matrix/generic/basic.zig");
 const aarch64_features = @import("../../kernels/arch/aarch64/features.zig");
+const ordered_sme = @import("../../kernels/arch/aarch64/matrix_matrix/sme_ordered.zig");
 const real_scale = @import("real_scale.zig");
+const isZeroEncoding = @import("../shared/scalar.zig").isZeroEncoding;
 
 const BlasInt = types.BlasInt;
 const parallel_work_threshold: usize = 192 * 192 * 192;
@@ -447,12 +449,22 @@ pub fn workerAllowsOrderedFma() bool {
     return (mxcsr & control_mask) == default_controls;
 }
 
-fn workerHasDefaultFpcr() bool {
+pub fn workerHasDefaultFpcr() bool {
     // Arm stores exception status separately in FPSR. Reading FPCR checks
     // arithmetic controls without clearing flags or changing the environment.
     return 0 == asm volatile ("mrs %[control], fpcr"
         : [control] "=r" (-> u64),
     );
+}
+
+fn workerHasOrderedSme() bool {
+    if (comptime @import("zynum-build-options").dynamic_dispatch) {
+        return switch (@import("../../kernels/multiversion/client.zig").selectedTier()) {
+            .aarch64_sme2, .aarch64_sme2p1 => true,
+            else => false,
+        };
+    }
+    return aarch64_features.has_sme_f64f64;
 }
 
 fn explicitF64Task(comptime transposed: bool) execution_api.TaskFn {
@@ -476,6 +488,8 @@ fn explicitF64Task(comptime transposed: bool) execution_api.TaskFn {
                         selected.ordered_f64 = .wide_packed;
                     } else if (!transposed and task.m >= 96 and columns >= 32 and task.k >= 32) {
                         selected.ordered_f64 = .wide_packed;
+                    } else if (!transposed and task.m >= 16 and task.m < 96 and columns > 16) {
+                        selected.ordered_f64 = .checked_panel;
                     } else if (task.m >= 16 and columns <= 16) {
                         selected.ordered_f64 = .skinny;
                     }
@@ -485,8 +499,14 @@ fn explicitF64Task(comptime transposed: bool) execution_api.TaskFn {
             if (comptime builtin.target.os.tag == .macos and aarch64_features.has_asimd) {
                 // Keep the unblocked register tile in the measured small and
                 // medium contraction range. Long contractions use the usual kernel.
-                if (task.m >= 24 and columns >= 12 and task.k >= 16 and task.k <= 512 and workerHasDefaultFpcr())
+                if (task.m >= 24 and columns >= 12 and task.k >= 16 and task.k <= 512 and workerHasDefaultFpcr()) {
+                    if (!transposed and workerHasOrderedSme() and ordered_sme.prepare(task)) {
+                        var selected = task;
+                        selected.ordered_f64 = .sme_checked;
+                        return gemm_kernels.noTransRealF64(selected);
+                    }
                     return basic_gemm.f64x8x4(task);
+                }
             }
             generic.noTransRealF64(task);
         }
@@ -514,12 +534,13 @@ fn submitNoTransF64Explicit(comptime transposed: bool, operation: *const executi
     const task_count = std.math.mul(usize, column_tasks, row_tasks) catch return error.ExtentOverflow;
     var tasks = try resources.acquireScratch(gemm_kernels.Task(f64), task_count, report);
     defer tasks.release(report);
+    const scale_only = k == 0 or isZeroEncoding(f64, alpha);
     for (tasks.values, 0..) |*task, index| {
         const rows = splitRows(m, index / column_tasks, row_tasks);
         const columns = alignedColumnSplit(n, index % column_tasks, column_tasks, 1);
         // Scaling-only calls may have empty A/B storage. Do not derive even an
         // unused offset pointer from that storage.
-        const task_a = if (k == 0 or alpha == 0) a else a + rows.m0;
+        const task_a = if (scale_only) a else a + rows.m0;
         task.* = taskFromParts(f64, rows.m1 - rows.m0, columns.n0, columns.n1, k, alpha, task_a, lda, b, ldb, .no_trans, beta, c + rows.m0, ldc, .{
             .kernel = .generic_f64_4x4,
             .execution = .{ .selected_kernel = .generic_f64_4x4, .fallback_kernel = .generic_f64_4x4 },
@@ -550,7 +571,7 @@ pub fn transposedAF64Explicit(operation: *const execution_api.Operation, m_: Bla
     report.* = .{};
     if (m_ < 0 or n_ < 0 or k_ < 0) return error.ExtentOverflow;
     // Preserve NN empty/scaling behavior without reading or packing A/B.
-    if (m_ == 0 or n_ == 0 or k_ == 0 or alpha == 0)
+    if (m_ == 0 or n_ == 0 or k_ == 0 or isZeroEncoding(f64, alpha))
         return noTransF64Explicit(operation, m_, n_, k_, alpha, a, lda, b, ldb, beta, c, ldc, report);
     const resources = execution_api.admittedResources(operation);
     if (resources.maxThreads() == 0) return error.Unsupported;
@@ -606,7 +627,7 @@ const ExplicitTransposedBF64Task = struct {
 pub fn transposedBF64Explicit(operation: *const execution_api.Operation, m_: BlasInt, n_: BlasInt, k_: BlasInt, alpha: f64, a: [*]const f64, lda: BlasInt, b: [*]const f64, ldb: BlasInt, beta: f64, c: [*]f64, ldc: BlasInt, report: *execution_api.CallReport) execution_api.ExecutionError!void {
     report.* = .{};
     if (m_ < 0 or n_ < 0 or k_ < 0) return error.ExtentOverflow;
-    if (m_ == 0 or n_ == 0 or k_ == 0 or alpha == 0)
+    if (m_ == 0 or n_ == 0 or k_ == 0 or isZeroEncoding(f64, alpha))
         return noTransF64Explicit(operation, m_, n_, k_, alpha, a, lda, b, ldb, beta, c, ldc, report);
     const resources = execution_api.admittedResources(operation);
     if (resources.maxThreads() == 0) return error.Unsupported;

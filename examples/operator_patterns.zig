@@ -86,6 +86,70 @@ fn periodicExample(context: *zynum.execution.Context) !void {
     std.debug.print("Removed mean = {d}, residual L2 = {e}\n", .{ report.rhs_mean, report.residual_l2 });
 }
 
+fn chainExample(context: *zynum.execution.Context) !void {
+    // A tridiagonal Dirichlet Laplacian. The sparse action, LU and Cholesky
+    // all refer to the same operator on three interior sites.
+    const Plan = zynum.explicit.PreparedCsrVector(f64, i32);
+    const source: Plan.Source = .{
+        .row_count = 3,
+        .column_count = 3,
+        .row_offsets = &.{ 0, 2, 5, 7 },
+        .column_indices = &.{ 0, 1, 0, 1, 2, 1, 2 },
+        .values = &.{ 2, -1, -1, 2, -1, -1, 2 },
+    };
+    var buffer: [512]u8 = undefined;
+    var storage = std.heap.FixedBufferAllocator.init(&buffer);
+    const plan = try Plan.create(storage.allocator(), source);
+    defer plan.destroy();
+    const laplacian = try plan.asOperator();
+    const scaled = Action.affine(&laplacian, -0.5, 1);
+    const filter = Action.scaledChebyshev(&scaled, &.{ 0, 0, 1 });
+    const x = [_]f64{ 1, 2, 3 };
+    var work: [36]f64 = undefined;
+    var filtered: [3]f64 = undefined;
+    try filter.apply(context, &x, &filtered, work[0..try filter.workspaceElements()]);
+    if (!std.mem.eql(f64, &filtered, &.{ 1, 0, -1 })) return error.UnexpectedPolynomial;
+
+    // Form b = A x through the prepared action and recover x by each route.
+    var rhs: [3]f64 = undefined;
+    try laplacian.apply(context, &x, &rhs, work[0..try laplacian.workspaceElements()]);
+    const fa = zynum.dense.factorization;
+    var report: zynum.execution.CallReport = .{};
+    inline for (.{ true, false }) |use_lu| {
+        var coefficients = [_]f64{ 2, -1, 0, -1, 2, -1, 0, -1, 2 };
+        var solution = rhs;
+        const a = try zynum.dense.matrix(f64, &coefficients, .{ .row_count = 3, .column_count = 3 });
+        const b = try zynum.dense.matrix(f64, &solution, .{ .row_count = 3, .column_count = 1 });
+        if (use_lu) {
+            var pivots: [3]fa.Pivot = undefined;
+            if (try fa.luFactorize(context, f64, a, &pivots, &report) != 0) return error.SingularMatrix;
+            if (try fa.luSolve(context, f64, a.asConst(), &pivots, b, &report) != 0) return error.SolveFailed;
+        } else {
+            if (try fa.choleskyFactorize(context, f64, a, .lower, &report) != 0) return error.CholeskyFailed;
+            if (try fa.choleskySolve(context, f64, a.asConst(), b, .lower, &report) != 0) return error.SolveFailed;
+
+            // Use the same factor as an exact right preconditioner for the
+            // sparse operator. No entries of the inverse are formed.
+            const inverse = try fa.CholeskyInverse(f64).init(a.asConst(), .lower);
+            const preconditioner = try inverse.asOperator();
+            var iterative: [3]f64 = undefined;
+            const required = try laplacian.bicgstabWorkspace(&preconditioner);
+            const solved = try laplacian.bicgstab(context, &rhs, &iterative, .{
+                .max_iterations = 3,
+                .relative_tolerance = 1e-12,
+                .preconditioner = &preconditioner,
+            }, work[0..required]);
+            if (solved.status != .converged) return error.IterativeSolveFailed;
+            for (iterative, solution) |got, want| {
+                if (!(@abs(got - want) < 1e-12)) return error.UnexpectedSolution;
+            }
+            std.debug.print("Preconditioned chain residual L2 = {e}\n", .{solved.residual_norm});
+        }
+        for (solution, x) |got, want| if (!(@abs(got - want) < 1e-12)) return error.UnexpectedSolution;
+    }
+    std.debug.print("Chain filter = {any}, LU and Cholesky recover {any}\n", .{ filtered, x });
+}
+
 pub fn main() !void {
     var empty: [0]u8 = .{};
     var backing = std.heap.FixedBufferAllocator.init(&empty);
@@ -118,6 +182,7 @@ pub fn main() !void {
     try difference.apply(&context, &input, &result, workspace[0..try difference.workspaceElements()]);
     if (!std.mem.eql(f64, &result, &.{ 0, 0, 0 })) return error.DifferentPolynomial;
     try krylovExample(&context, &matrix);
+    try chainExample(&context);
 
     // A callback may run a numerical primitive too. F²/N reverses indices
     // modulo N for this unnormalized complex Fourier transform.

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 test {
+    _ = @import("blas/explicit_c128_test.zig");
     _ = @import("blas/gemm_registry_test.zig");
     _ = @import("blas/level1_registry_test.zig");
     _ = @import("blas/level2_compact_registry_test.zig");

@@ -7,16 +7,13 @@ const execution = @import("zynum-execution");
 const default_owner = execution;
 const execution_owner = execution.owner;
 const options = @import("zynum-build-options");
+const referenceResources = @import("reference_resources.zig").referenceResources;
 pub const max_tasks = execution.max_tasks;
 pub const TaskFn = execution.TaskFn;
 pub const WorkerCacheDomain = execution.WorkerCacheDomain;
 pub const AdmittedCallResources = execution.AdmittedCallResources;
 pub const admittedResources = execution.admittedResources;
 pub const CallResources = execution.CallResources;
-fn referenceResources() execution.reference.ReferenceCallResources {
-    if (comptime !options.reference_compat) @compileError("legacy scheduling requires reference_compat");
-    return .legacy_default;
-}
 pub fn taskCount(items: usize, minimum: usize) usize {
     return referenceResources().taskCount(items, minimum);
 }

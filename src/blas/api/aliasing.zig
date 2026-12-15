@@ -1,28 +1,27 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-const std = @import("std");
+const storage = @import("../../numerics/storage.zig");
 const views = @import("views.zig");
 
+// Returned by public range queries. Keep its Zig type identity stable.
 const ByteRange = struct {
     start: usize,
     end: usize,
 
-    fn isEmpty(self: ByteRange) bool {
-        return self.start == self.end;
+    fn asStorage(self: ByteRange) storage.ByteRange {
+        return .{ .start = self.start, .end = self.end };
     }
 };
 
 fn byteRange(ptr: anytype, len: usize, comptime T: type) views.Error!ByteRange {
-    const start = @intFromPtr(ptr);
-    const byte_len = std.math.mul(usize, len, @sizeOf(T)) catch return error.InvalidLength;
-    const end = std.math.add(usize, start, byte_len) catch return error.InvalidLength;
-    return .{ .start = start, .end = end };
+    const bytes = storage.byteLength(len, @sizeOf(T)) catch return error.InvalidLength;
+    const range = storage.byteRange(@intFromPtr(ptr), bytes) catch return error.InvalidLength;
+    return .{ .start = range.start, .end = range.end };
 }
 
 fn rangesOverlap(first: ByteRange, second: ByteRange) bool {
-    if (first.isEmpty() or second.isEmpty()) return false;
-    return first.start < second.end and second.start < first.end;
+    return storage.overlaps(first.asStorage(), second.asStorage());
 }
 
 pub fn vectorsExactlyMatch(first: anytype, second: anytype) bool {

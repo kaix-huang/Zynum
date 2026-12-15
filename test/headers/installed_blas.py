@@ -1,0 +1,64 @@
+# Copyright (C) 2026 Zynum contributors
+# SPDX-License-Identifier: LGPL-3.0-or-later
+"""Link and execute native consumers using only the installed BLAS headers and archive."""
+
+import argparse
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def check(prefix: Path, require_fortran: bool) -> None:
+    include = prefix / "include"
+    manifest = include / "zynum/blas/abi_manifest.json"
+    api = json.loads(manifest.read_text(encoding="utf-8"))
+    if api["schema"] != 1 or api["blas_integer_abi"] != "LP64":
+        raise ValueError("Expected the Zynum LP64 BLAS manifest")
+    for family, count in (("fortran", 161), ("cblas", 150)):
+        entries = api[family]
+        if entries["export_count"] != count or len({r["name"] for r in entries["exports"]}) != count:
+            raise ValueError(f"Unexpected {family} export set")
+    archive = prefix / "lib/libzynum_blas.a"
+    suffix = "dylib" if sys.platform == "darwin" else "so"
+    shared = prefix / f"lib/libzynum_blas.{suffix}"
+    subprocess.run(
+        [sys.executable, "-B", "--", ROOT / "tools/check_abi_manifest.py",
+         "--manifest", manifest, "--static", archive, "--dynamic", shared],
+        check=True,
+    )
+    tests = [
+        ("c", ["cc", "-std=c11", ROOT / "test/headers/compat_headers_c_smoke.c"]),
+        ("cpp", ["c++", "-std=c++20", ROOT / "test/headers/compat_headers_cpp_smoke.cpp"]),
+        ("cpp-sdot", ["c++", "-std=c++20", ROOT / "test/abi/baseline/consumers/cpp_main.cpp"]),
+    ]
+    if compiler := shutil.which("gfortran"):
+        tests.append(("fortran", [
+            compiler, "-std=f2008", include / "zynum/blas/blas.f90",
+            ROOT / "test/headers/fortran_module_smoke.f90",
+        ]))
+    elif require_fortran:
+        raise RuntimeError("gfortran is required for this check")
+    else:
+        print("Skipped Fortran consumer because gfortran is unavailable")
+    with tempfile.TemporaryDirectory(prefix="zynum-installed-") as directory:
+        for name, command in tests:
+            exe = Path(directory) / name
+            subprocess.run(
+                [command[0], "-o", exe, *command[1:], "-I", include, archive, "-lm", "-pthread"],
+                cwd=directory, check=True,
+            )
+            subprocess.run([exe], cwd=directory, check=True)
+            print(f"Installed BLAS passed {name}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("prefix", type=Path)
+    parser.add_argument("--require-fortran", action="store_true")
+    args = parser.parse_args()
+    check(args.prefix.resolve(strict=True), args.require_fortran)

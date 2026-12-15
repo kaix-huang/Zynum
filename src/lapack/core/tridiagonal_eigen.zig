@@ -86,6 +86,24 @@ fn powerScale(comptime T: type, value: T, exponent: i32) T {
     return if (value == 0) value else std.math.ldexp(value, exponent);
 }
 
+/// A power-of-two normalization must not erase small matrix entries.
+/// A value that rounds up to the first normal also needs a round trip.
+pub inline fn scaleExact(value: f64, exponent: i32) ?f64 {
+    const out = powerScale(f64, value, exponent);
+    if (@abs(out) <= std.math.floatMin(f64) and powerScale(f64, out, -exponent) != value) return null;
+    return out;
+}
+
+/// A subnormal radius has too few significant bits to form a unit pair.
+/// Scaling both components by the same power of two preserves their ratio.
+pub inline fn unitPair(x: f64, y: f64, radius: f64) [2]f64 {
+    if (radius >= std.math.floatMin(f64)) return .{ x / radius, y / radius };
+    const a = x * 0x1p600;
+    const b = y * 0x1p600;
+    const r = trialHypot(a, b);
+    return .{ a / r, b / r };
+}
+
 fn restore(comptime T: type, d: []T, e: []T, exponent: i32) bool {
     var finite = true;
     for (d) |*x| {
@@ -121,12 +139,18 @@ pub fn solve(comptime T: type, d: []T, off_diagonal: []T, vectors: ?dense.Matrix
 /// optional NaN scan. Iterations remain bounded and INFO derives only from
 /// unconverged off-diagonals, not the checked API's finite-range status.
 pub fn solveWithContract(comptime T: type, d: []T, off_diagonal: []T, vectors: ?dense.Matrix(T), options: Options, comptime contract: Contract) Result {
-    return solveImpl(T, d, off_diagonal, vectors, options, contract, false, false);
+    return solveImpl(T, d, off_diagonal, vectors, options, contract, .scalar);
 }
 
 /// Private binary64 trial for a caller that independently certifies results.
 pub fn solveNativeTrial(d: []f64, e: []f64, z: dense.Matrix(f64), options: Options) Result {
-    return solveImpl(f64, d, e, z, options, .checked_finite, true, false);
+    return solveImpl(f64, d, e, z, options, .checked_finite, .certified_trial);
+}
+
+/// A native standard problem uses the same QL path with or without the
+/// basis. The checked generalized trial remains independently certified.
+pub fn solveNativeStandard(d: []f64, e: []f64, z: ?dense.Matrix(f64), options: Options) Result {
+    return solveImpl(f64, d, e, z, options, .checked_finite, .native_standard);
 }
 
 /// Skip compensated hypot within a range where the dominant square is
@@ -143,15 +167,20 @@ pub inline fn trialHypot(x: f64, y: f64) f64 {
 /// environment. Defer a short chain of adjacent rotations and replay each
 /// lane in their original order, retaining the shared column in a register.
 pub fn solveRealBatched(d: []f64, e: []f64, z: dense.Matrix(f64), options: Options) Result {
-    return solveImpl(f64, d, e, z, options, .checked_finite, false, true);
+    return solveImpl(f64, d, e, z, options, .checked_finite, .batched);
 }
 
-fn solveImpl(comptime T: type, d: []T, off_diagonal: []T, vectors: ?dense.Matrix(T), options: Options, comptime contract: Contract, comptime trial: bool, comptime batched: bool) Result {
+const Kernel = enum { scalar, batched, certified_trial, native_standard };
+
+fn solveImpl(comptime T: type, d: []T, off_diagonal: []T, vectors: ?dense.Matrix(T), options: Options, comptime contract: Contract, comptime kernel: Kernel) Result {
     if (T != f32 and T != f64 and T != f128)
         @compileError("tridiagonal eigen supports f32/f64 and checked f128");
     if (T == f128 and contract != .checked_finite)
         @compileError("f128 tridiagonal eigen requires the checked contract");
     const W = arithmeticType(T);
+    const standard_native = kernel == .native_standard;
+    const trial = standard_native or kernel == .certified_trial;
+    const batched = standard_native or kernel == .batched;
     const n = d.len;
     const e = off_diagonal[0..n -| 1];
     if (comptime contract == .checked_finite) {
@@ -176,14 +205,24 @@ fn solveImpl(comptime T: type, d: []T, off_diagonal: []T, vectors: ?dense.Matrix
         for (d[start .. end + 1]) |x| largest = @max(largest, @abs(x));
         for (e[start..end]) |x| largest = @max(largest, @abs(x));
         const exponent = std.math.frexp(largest).exponent;
-        for (d[start .. end + 1]) |*x| x.* = powerScale(T, x.*, -exponent);
-        for (e[start..end]) |*x| x.* = powerScale(T, x.*, -exponent);
+        for ([_][]T{ d[start .. end + 1], e[start..end] }) |part| {
+            for (part) |*x| {
+                x.* = if (standard_native)
+                    scaleExact(x.*, -exponent) orelse return .{ .status = .range_limit, .iterations = iterations }
+                else
+                    powerScale(T, x.*, -exponent);
+            }
+        }
         var l = start;
         while (l <= end) {
             var m = l;
             while (m < end) : (m += 1) {
                 const threshold = eps * @sqrt(@abs(@as(W, d[m]))) * @sqrt(@abs(@as(W, d[m + 1])));
-                if (@abs(@as(W, e[m])) <= threshold) {
+                // Each connected block is normalized. If the relative
+                // criterion vanishes, stop when squaring the coupling
+                // would no longer give a normal binary64 number.
+                const cutoff = if (standard_native) @max(threshold, @sqrt(std.math.floatMin(f64))) else threshold;
+                if (@abs(@as(W, e[m])) <= cutoff) {
                     e[m] = 0;
                     break;
                 }
@@ -229,8 +268,14 @@ fn solveImpl(comptime T: type, d: []T, off_diagonal: []T, vectors: ?dense.Matrix
                     restart = true;
                     break;
                 }
-                s = f / radius_step;
-                c = g / radius_step;
+                if (standard_native) {
+                    const pair = unitPair(f, g, radius_step);
+                    s = pair[0];
+                    c = pair[1];
+                } else {
+                    s = f / radius_step;
+                    c = g / radius_step;
+                }
                 g = @as(W, d[i + 1]) - correction;
                 const step = (@as(W, d[i]) - g) * s + 2 * c * b;
                 correction = s * step;

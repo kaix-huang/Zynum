@@ -1,55 +1,35 @@
-# Contributing
+# Contributing to Zynum
 
-Contributions are distributed under the project's GNU LGPL-3.0-or-later
-license. Preserve SPDX notices, copyright lines, and source attribution when
-moving or adapting code. Use synthetic inputs for examples and test fixtures.
+Start with the [architecture](docs/architecture.md). Find the public contract
+that a change affects and include a regression test for it. Explain any
+change in precision, aliasing, workspace, lifetime or failure behavior.
+Follow the [Code of Conduct](CODE_OF_CONDUCT.md) and the
+[security policy](SECURITY.md).
 
-Use Zig 0.17.1. Exercise the baseline numerical contract in all three modes
-and run the standalone consumer from an external build prefix.
+Use the [contributor checks](docs/contributors/README.md) for the affected
+profiles, generators, installed consumers and device tests. State which checks
+ran on hardware. For a performance change, include a reproducible fixture,
+peer version and configuration, raw samples and an independent numerical
+check. The [measurement guide](docs/performance/README.md) separates setup
+costs from steady-state work.
+
+## Inspect public declarations
+
+The source classifier works from a checkout or an extracted archive.
+It checks the BLAS declarations against the generated headers and export
+lists, and records the CPU SDK and GPU declarations separately.
 
 ```sh
 build_root=$(mktemp -d)
-export ZIG_LOCAL_CACHE_DIR="$build_root/zig-local"
-export ZIG_GLOBAL_CACHE_DIR="$build_root/zig-global"
-for mode in Debug ReleaseSafe ReleaseFast; do
-  for profile in true false; do
-    zig build test -Dcpu=baseline -Ddispatch=dynamic \
-      -Dcompatibility="$profile" -Doptimize="$mode"
-  done
-done
-zig build example-patterns -Dcompatibility=false --release=fast
-zig build --build-file examples/zig/build.zig run -Doptimize=ReleaseFast
+zig build test-abi-observer
+python3 -B tools/observe_abi_baseline.py --source-only --root . \
+  --policy tools/abi_baseline_observation.json --output "$build_root/declarations.json"
 ```
 
-For compatibility changes, run the Linux CI compatibility step with a C11
-compiler, GNU Fortran and pkg-config. It compares all four installed
-declaration files with the generator output and checks the matrix result
-from both examples using each linkage after moving the install prefix.
-The default Zig tests also exercise BLAS, LAPACK and sparse operations
-through the combined module and the individual modules.
-
-For CPU SDK changes, run the [C11 reference suite](README.md#cpu-reference-workloads)
-against a relocated installation. The OpenBLAS preflight is optional.
-
-Discuss an interface's data layout, aliasing, workspace, lifetime, and
-failure behavior when it changes. Performance submissions should report the
-fixture, compiler, CPU, thread policy, raw samples, and independent numerical
-check. Follow the [Code of Conduct](CODE_OF_CONDUCT.md) and the
-[security policy](SECURITY.md).
-
-Compare like operations. Record whether plan creation, validation,
-normalization, input preservation and residual verification are timed.
-For a transform, report the direction, precision, shape and layout. For
-an iterative solve, include the achieved residual and stopping criterion.
-Keep correctness failures visible and exclude them from speed claims.
-
-## GPU changes
-
-Run `zig build test-gpu-host test-gpu-bench gpu-check gpu-bench-check`
-on a Linux host. Cross-compilation and host models verify parts of the
-implementation. Record device-test results separately. Include the
-driver version, GPU, layout, math mode and whether timings include host
-transfers or device synchronization. See the [GPU guide](docs/gpu.md).
+Use the installed-library checks for binary exports and linking. The
+observer retains a historical Zig 0.16.0 artifact policy for reproducibility.
+It rejects new binaries under that policy. A source report records no
+binary or consumer results.
 
 ## Source manifest
 

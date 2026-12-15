@@ -7,7 +7,7 @@
 //! agrees any local failure; only when all succeed does it compare the exact
 //! stage/index/control tuple. It returns the same failure on every participant.
 //! A nullable operation is borrowed only during the callback (admission may fail).
-const scalar = @import("../blas/core/shared/scalar.zig");
+const scalar = @import("../blas/scalar.zig");
 const execution = @import("zynum-execution");
 
 pub const Stage = enum(u32) {

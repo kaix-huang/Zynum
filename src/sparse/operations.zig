@@ -59,9 +59,7 @@ fn productColumn(comptime T: type, input_matrix: anytype, input: []const T, outp
     const I = @TypeOf(input_matrix).Index;
     const operand = csrOperand(T, input_matrix);
     if (comptime T == f32 or T == f64) {
-        if (operand.operation == .normal) {
-            return product.executeRealCsrVectorValidated(T, offsetType(@TypeOf(input_matrix)), I, operand, input, output, scale, result_scale);
-        }
+        return product.executeRealCsrVectorValidated(T, offsetType(@TypeOf(input_matrix)), I, operand, input, output, scale, result_scale);
     }
     product.executeValidated(T, offsetType(@TypeOf(input_matrix)), I, operand, input, output, scale, result_scale);
 }

@@ -8,11 +8,38 @@ change. Standard BLAS ABI compatibility is a core project goal.
 
 ## 0.1.x - Unreleased
 
+### Package layout
+
+- Move the installed CPU SDK project to [bindings/cpu](bindings/cpu).
+  Run `zig build --build-file bindings/cpu/build.zig` from the package root.
+- Move operation guides to [docs/users](docs/users/README.md) and group
+  [tests](test/README.md) and [benchmarks](bench/README.md) by workload.
+  The public Zig imports and existing build steps remain available.
+- Separate the optional [CUDA binding](docs/users/gpu.md#launch-on-an-existing-stream)
+  from standalone resource ownership. The GPU can load a matching PTX,
+  cubin or fatbin. Image verification checks the host argument types against
+  the emitted entry declarations.
+
 ### Standalone numerical library
 
 - Require Zig 0.17.1. The package remains at the beta version until a release.
 - Add typed BLAS, LAPACK, sparse, FFT, Poisson and eigensolver modules,
   matrix-free operator patterns and an optional CPU SDK.
+- Expose [checked LU and Cholesky](docs/users/linear-algebra.md#lu-and-cholesky) with caller
+  contexts in both Zig profiles. Process real LU and both Cholesky triangles in
+  panels while preserving pivot order and the partial factor on failure.
+  Share each factor across multiple right-hand sides in checked real solves.
+  Reuse a real Cholesky factor as an operator or a BiCGStab preconditioner.
+- Let a square prepared CSR plan serve directly as a polynomial or
+  Krylov operator. Preserve duplicate update order in transpose SpMV.
+- Add real [GPU matrix-vector products](docs/users/gpu.md#matrix-vector-products)
+  with explicit reduction policies, caller-supplied split workspace and a
+  composable dense matrix action.
+- Chain [GPU Cholesky factorization and solve](docs/users/gpu.md#batched-cholesky-solves)
+  on one stream. A failed system keeps its output intact and reports its own
+  status. Each system can have one to eight right-hand sides.
+- Limit temporary storage for large, shallow complex products in the
+  multithreaded compatibility path and vectorize native FFT finite checks.
 - Reuse unchanged local residual norms and preserve the binary128
   rounding order of F64 sums of squares.
 - Check explicit binary64 Hermitian QL trials against the original
@@ -20,12 +47,18 @@ change. Standard BLAS ABI compatibility is a core project goal.
   QL as the default for complex Hermitian-definite problems.
 - Verify all 311 BLAS entry points in the installed shared libraries
   and the Linux and macOS archives.
+- Restore the [ABI source classifier](CONTRIBUTING.md#inspect-public-declarations)
+  for both Git checkouts and extracted source archives.
 - Add explicit, caller-owned GPU execution on Linux x86-64 with Zig
   device kernels for SM 80 and newer. Device tests and benchmarks are
   separate from the CPU build.
-- Retain the historical [BLAS benchmark data](https://github.com/kaix-huang/Zynum/tree/68dedd42076024dfc46980519ec48763075be49c/bench)
-  and [earlier documentation](https://github.com/kaix-huang/Zynum/tree/68dedd42076024dfc46980519ec48763075be49c/docs)
-  at the previous public revision. Those measurements describe that revision.
+- Include the [CPU measurement tools and original BLAS results](docs/performance/README.md)
+  in the source package. Build the probes on demand with `bench-cpu-check`.
+  Add standalone [LAPACK and CSR workers](bench/modules/README.md).
+- Vectorize independent rows of explicit complex transpose and adjoint
+  products on x86-64 while preserving each dot product's arithmetic order.
+- Reduce the cost of strict residual checks in the direct periodic Poisson
+  solver while preserving the binary128 comparison result.
 - Reusable native FFT plans for positive dimensions with prime factors up
   to 13 and widened complex, real and multidimensional FFTs.
 - A direct F64 periodic Poisson plan with explicit mean removal and

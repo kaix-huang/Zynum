@@ -3,8 +3,24 @@
 
 //! Checked, widened arithmetic shared by polynomial recurrences. No owner.
 const std = @import("std");
-const S = @import("../blas/core/shared/scalar.zig");
+const S = @import("../blas/scalar.zig");
+const binary128 = @import("binary128.zig");
 
+pub const defaultWideControls = @import("floating_point.zig").defaultWideControls;
+pub const widenF64 = binary128.widenF64;
+pub const mulWideF64NearestEven = binary128.mulF64NearestEven;
+pub const narrowF64NearestEven = binary128.narrowF64NearestEven;
+pub const mulWideNearestEven = binary128.mulNearestEven;
+
+/// Keep special values and both-zero sums on the original operation.
+pub inline fn addWideNearestEven(a: f128, b: f128) f128 {
+    const ab: u127 = @truncate(@as(u128, @bitCast(a)));
+    const bb: u127 = @truncate(@as(u128, @bitCast(b)));
+    const nonfinite = @as(u127, 0x7fff) << 112;
+    if (bb == 0 and ab != 0 and ab < nonfinite) return a;
+    if (ab == 0 and bb != 0 and bb < nonfinite) return b;
+    return binary128.addNearestEven(a, b);
+}
 pub fn Wide(comptime T: type) type {
     return if (S.Real(T) == f32) f64 else f128;
 }

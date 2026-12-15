@@ -19,7 +19,8 @@ from dataclasses import dataclass
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = ("vector_unary", "vector_binary", "matrix_vector", "matrix_matrix", "transform")
+MODULES = ("vector_unary", "vector_binary", "matrix_vector", "matrix_matrix", "transform", "checked_dense")
+X86_ONLY_MODULES = {"transform", "checked_dense"}
 ADAPTER = re.compile(
     r'\n    if \(comptime @import\("zynum-build-options"\)\.dynamic_dispatch\) '
     r'return @import\("\.\./multiversion/client\.zig"\)\.call\([^\n]*\);'
@@ -180,7 +181,7 @@ pub fn packetLayout(comptime operation: Operation, comptime T: type) PacketLayou
 def object_source(functions: list[Function]) -> str:
     lines = [HEADER, 'const std = @import("std");', 'const options = @import("zynum-build-options");',
              'const protocol = @import("protocol.zig");', 'const types = @import("../../types.zig");',
-             'const transform_tier = std.mem.eql(u8, options.kernel_entry, "zynum_internal_kernel_x86_avx2_fma") or',
+             'const native_x86_tier = std.mem.eql(u8, options.kernel_entry, "zynum_internal_kernel_x86_avx2_fma") or',
              '    std.mem.eql(u8, options.kernel_entry, "zynum_internal_kernel_x86_avx512");']
     lines.extend(f"pub const zynum_{option} = options.{option};" for option in (
         "level1_sve_candidates", "level1_fixed_candidates", "level2_fixed_candidates", "level2_width_candidates",
@@ -190,7 +191,7 @@ def object_source(functions: list[Function]) -> str:
 fn execute(operation: u32, scalar_id: u32, raw_packet: *anyopaque) callconv(.c) void {
     switch (operation) {''']
     for function in functions:
-        tier_guard = "if (comptime transform_tier) " if function.module == "transform" else ""
+        tier_guard = "if (comptime native_x86_tier) " if function.module in X86_ONLY_MODULES else ""
         lines += [f"        @backingInt(protocol.Operation.{function.operation}) => {tier_guard}switch (scalar_id) {{"]
         for scalar_type in function.scalar_types:
             arguments = ".{T} ++ packet.args" if function.generic else "packet.args"
@@ -199,7 +200,7 @@ fn execute(operation: u32, scalar_id: u32, raw_packet: *anyopaque) callconv(.c) 
                       f"                const packet: *protocol.Packet(.{function.operation}, T) = @ptrCast(@alignCast(raw_packet));",
                       f"                packet.result = @call(.auto, {function.module}.{function.name}, {arguments});",
                       "            },"]
-        denied = ' else @panic("transform packet requires an admitted x86 FMA tier")' if tier_guard else ""
+        denied = ' else @panic("packet requires an admitted x86 FMA tier")' if tier_guard else ""
         lines += ['            else => @panic("invalid multiversion kernel scalar"),', "        }" + denied + ","]
     lines += ['        else => @panic("invalid multiversion kernel operation"),', "    }", "}", '''
 comptime {
@@ -218,9 +219,9 @@ def outputs() -> dict[Path, str]:
         source = ADAPTER.sub("", path.read_text())
         parsed = functions(module, source)
         all_functions.extend(parsed)
-        # Transform consumers keep size and floating-point admission at the
+        # Explicit consumers keep their admission policy at the
         # checked call site. The object still uses the generated packet ABI.
-        if module == "transform":
+        if module in X86_ONLY_MODULES:
             continue
         for function in reversed(parsed):
             arguments = ", ".join(name for name, _ in function.parameters)

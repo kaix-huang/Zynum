@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 const std = @import("std");
+const allFinite = @import("../numerics/floating_point.zig").allFinite;
 const storage = @import("../numerics/storage.zig");
 const views = @import("../blas/api/views.zig");
 
@@ -71,10 +72,12 @@ pub fn finiteMatrix(comptime T: type, value: anytype) Error!void {
     const columns: usize = @intCast(value.column_count);
     if (rows == 0 or columns == 0) return;
     const ld: usize = @intCast(value.leading_dimension);
-    for (0..columns) |column| {
-        for (0..rows) |row| {
-            if (!std.math.isFinite(@as(T, value.values[row + column * ld]))) return error.NonFiniteInput;
-        }
+    if (ld == rows) {
+        if (!allFinite(T, value.values[0 .. rows * columns])) return error.NonFiniteInput;
+        return;
+    }
+    for (0..columns) |j| {
+        if (!allFinite(T, value.values[j * ld ..][0..rows])) return error.NonFiniteInput;
     }
 }
 
@@ -89,16 +92,9 @@ pub fn finiteTriangle(comptime T: type, value: anytype, triangle: Triangle) Erro
     const ld: usize = @intCast(value.leading_dimension);
     // Validation order does not affect the error or mutation contract. Walk
     // the stored triangle contiguously instead of virtually transposing upper.
-    switch (triangle) {
-        .lower => for (0..n) |column| {
-            for (column..n) |row| {
-                if (!std.math.isFinite(@as(T, value.values[row + column * ld]))) return error.NonFiniteInput;
-            }
-        },
-        .upper => for (0..n) |column| {
-            for (0..column + 1) |row| {
-                if (!std.math.isFinite(@as(T, value.values[row + column * ld]))) return error.NonFiniteInput;
-            }
-        },
+    for (0..n) |j| {
+        const start = if (triangle == .lower) j else 0;
+        const end = if (triangle == .lower) n else j + 1;
+        if (!allFinite(T, value.values[j * ld + start .. j * ld + end])) return error.NonFiniteInput;
     }
 }

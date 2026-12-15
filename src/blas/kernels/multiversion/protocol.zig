@@ -98,8 +98,9 @@ pub const Operation = enum(u32) {
     transform_solveBatchedQl = 68,
     transform_hartleyAxis = 69,
     transform_checkEigenColumn = 70,
+    checked_dense_gemmC128 = 71,
 };
-pub const signature_sha256 = "e6b180e2ee0251a1a64ded255f58a50c2178b9e498d6d06c2ef6160121754856";
+pub const signature_sha256 = "c07e844241dac9f4c3c31665807ac45e3e72b84311e41b0a841919b0c03a9653";
 pub fn validScalar(comptime operation: Operation, comptime T: type) bool {
     return switch (operation) {
         .vector_unary_scalUnitReal => T == f32 or T == f64,
@@ -173,6 +174,7 @@ pub fn validScalar(comptime operation: Operation, comptime T: type) bool {
         .transform_solveBatchedQl => T == void,
         .transform_hartleyAxis => T == void,
         .transform_checkEigenColumn => T == void,
+        .checked_dense_gemmC128 => T == void,
     };
 }
 pub fn Result(comptime operation: Operation, comptime T: type) type {
@@ -249,6 +251,7 @@ pub fn Result(comptime operation: Operation, comptime T: type) type {
         .transform_solveBatchedQl => void,
         .transform_hartleyAxis => void,
         .transform_checkEigenColumn => void,
+        .checked_dense_gemmC128 => void,
     };
 }
 pub fn Args(comptime operation: Operation, comptime T: type) type {
@@ -325,6 +328,7 @@ pub fn Args(comptime operation: Operation, comptime T: type) type {
         .transform_solveBatchedQl => @Tuple(&.{*anyopaque}),
         .transform_hartleyAxis => @Tuple(&.{ []f64, []ComplexF64, []const ComplexF64, usize }),
         .transform_checkEigenColumn => @Tuple(&.{*anyopaque}),
+        .checked_dense_gemmC128 => @Tuple(&.{*anyopaque}),
     };
 }
 pub fn Packet(comptime operation: Operation, comptime T: type) type {

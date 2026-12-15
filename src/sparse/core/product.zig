@@ -76,12 +76,15 @@ pub fn executeValidated(comptime T: type, comptime O: type, comptime I: type, op
     executeLanes(T, O, I, 1, operand, .general, .{.{ .values = input, .length = input.len, .stride = 1 }}, .{.{ .values = output, .length = output.len, .stride = 1 }}, scale, result_scale);
 }
 
-/// Checked real zero-based contiguous CSR frontend. The caller has validated
-/// both the entire sparse view and the exact disjoint vector extents and
-/// selected the normal matrix orientation. Each row reduction follows
-/// stored entry order.
+/// Real zero-based contiguous CSR. The caller validates the sparse view and
+/// exact disjoint vector extents, and handles empty products and zero alpha.
+/// Normal gathers and transformed scatters preserve stored entry order at
+/// each result coordinate.
 pub fn executeRealCsrVectorValidated(comptime T: type, comptime O: type, comptime I: type, operand: pattern.Operand(T, O, I), input: []const T, output: []T, scale: T, result_scale: T) void {
     @setFloatMode(.strict);
+    if (operand.operation != .normal) {
+        return scatterRealCsrVector(T, O, I, operand, input, output, scale, result_scale);
+    }
     const offsets = operand.pattern.ranges.contiguous;
     const columns = operand.pattern.ordinals.ptr;
     const values = operand.values.ptr;
@@ -113,6 +116,38 @@ pub fn executeRealCsrVectorValidated(comptime T: type, comptime O: type, comptim
         const end: usize = @intCast(offsets[row + 1]);
         const sum = sparseRowTail(T, I, values, columns, input.ptr, first, end, 0);
         storeProduct(T, &output[row], scale * sum, result_scale);
+    }
+}
+
+// Keep scatter separate from the normal gather so its temporaries stay local.
+noinline fn scatterRealCsrVector(comptime T: type, comptime O: type, comptime I: type, operand: pattern.Operand(T, O, I), input: []const T, output: []T, scale: T, result_scale: T) void {
+    @setFloatMode(.strict);
+    scaleOutput(T, output, result_scale);
+    const columns = operand.pattern.ordinals.ptr;
+    const values = operand.values.ptr;
+    const results = output.ptr;
+    const grouped = canInterleaveSparseRows();
+    var entry: usize = 0;
+    for (operand.pattern.ranges.contiguous[1..], 0..) |end, row| {
+        const limit: usize = @intCast(end);
+        if (entry == limit) continue;
+        const sample = input.ptr[row];
+        // Compute four independent products under default controls, then
+        // scatter in stored order. Repeated columns must see prior updates.
+        while (grouped and limit - entry >= 4) : (entry += 4) {
+            const ordinals: [4]I = columns[entry..][0..4].*;
+            const V = @Vector(4, T);
+            const coefficients: V = values[entry..][0..4].*;
+            const deltas = @as(V, @splat(scale)) * (coefficients * @as(V, @splat(sample)));
+            inline for (0..4) |lane| {
+                const column: usize = @intCast(ordinals[lane]);
+                results[column] += deltas[lane];
+            }
+        }
+        while (entry < limit) : (entry += 1) {
+            const column: usize = @intCast(columns[entry]);
+            results[column] += scale * (values[entry] * sample);
+        }
     }
 }
 
@@ -210,6 +245,21 @@ pub fn executeRealCsrPanelValidated(comptime T: type, comptime O: type, comptime
 fn realCsrPanel(comptime T: type, comptime O: type, comptime I: type, comptime transpose: bool, operand: pattern.Operand(T, O, I), input: dense.ConstPanel(T), output: dense.Panel(T), scale: T, result_scale: T) void {
     const columns = output.shape.column_count;
     var first: usize = 0;
+    // Amortize index loads across small scatter destinations. Eight f64
+    // streams cost more than four on the measured x86-64 native path.
+    const wide = switch (builtin.target.cpu.arch) {
+        .aarch64 => true,
+        .x86_64 => T == f32,
+        else => false,
+    };
+    const tile_budget_bytes = 16 * 1024;
+    if (transpose and wide and columns >= 8 and
+        output.shape.row_count <= tile_budget_bytes / (8 * @sizeOf(T)) and canInterleaveSparseRows())
+    {
+        while (columns - first >= 8) : (first += 8) {
+            realCsrColumns(T, O, I, transpose, 8, operand, input, output, first, scale, result_scale);
+        }
+    }
     while (columns - first >= 4) : (first += 4) {
         realCsrColumns(T, O, I, transpose, 4, operand, input, output, first, scale, result_scale);
     }
@@ -218,6 +268,22 @@ fn realCsrPanel(comptime T: type, comptime O: type, comptime I: type, comptime t
         first += 2;
     }
     if (first != columns) realCsrColumns(T, O, I, transpose, 1, operand, input, output, first, scale, result_scale);
+}
+
+inline fn csrPairTerm(comptime T: type, comptime width: usize, operand: anytype, sources: [2][*]const T, entry: usize) @Vector(width, T) {
+    @setFloatMode(.strict);
+    const V = @Vector(width, T);
+    const column: usize = @intCast(operand.pattern.ordinals[entry]);
+    const x0 = sources[0][column];
+    const x1 = sources[1][column];
+    const pair: V = if (width == 4) .{ x0, x1, x0, x1 } else .{ x0, x1 };
+    // Make the duplicated inputs explicit to the optimizer. Discarding
+    // either pair before the multiplication can change floating-point flags.
+    const samples = if (width == 4) asm (""
+        : [out] "=x" (-> V),
+        : [in] "0" (pair),
+    ) else pair;
+    return @as(V, @splat(operand.values[entry])) * samples;
 }
 
 fn realCsrColumns(comptime T: type, comptime O: type, comptime I: type, comptime transpose: bool, comptime lanes: usize, operand: pattern.Operand(T, O, I), input: dense.ConstPanel(T), output: dense.Panel(T), first: usize, scale: T, result_scale: T) void {
@@ -240,17 +306,32 @@ fn realCsrColumns(comptime T: type, comptime O: type, comptime I: type, comptime
             while (entry < limit) : (entry += 1) {
                 const column: usize = @intCast(operand.pattern.ordinals[entry]);
                 const value = operand.values[entry];
-                inline for (0..lanes) |lane| destinations[lane][column] += scale * (value * samples[lane]);
+                if (lanes == 8) {
+                    const V = @Vector(lanes, T);
+                    const changes = @as(V, @splat(scale)) * (@as(V, @splat(value)) * @as(V, samples));
+                    inline for (0..lanes) |lane| destinations[lane][column] += changes[lane];
+                } else {
+                    inline for (0..lanes) |lane| destinations[lane][column] += scale * (value * samples[lane]);
+                }
             }
         } else if (lanes == 2) {
-            const V = @Vector(2, T);
-            var sum: V = @splat(0);
-            while (entry < limit) : (entry += 1) {
-                const column: usize = @intCast(operand.pattern.ordinals[entry]);
-                const x: V = .{ sources[0][column], sources[1][column] };
-                const a: V = @splat(operand.values[entry]);
-                sum += a * x;
+            // x86 multiplies all four f32 lanes. Duplicate the two samples
+            // so spare lanes cannot turn an infinite coefficient into Inf * 0.
+            const width = if (builtin.target.cpu.arch == .x86_64 and T == f32) 4 else 2;
+            var sum: @Vector(width, T) = @splat(0);
+            if (width == 4) {
+                while (limit - entry >= 4) : (entry += 4) {
+                    inline for (0..4) |j| sum += csrPairTerm(T, width, operand, sources, entry + j);
+                }
             }
+            while (entry < limit) : (entry += 1) {
+                sum += csrPairTerm(T, width, operand, sources, entry);
+            }
+            // Keep the high lanes live across the loop without a memory spill.
+            if (width == 4) asm volatile (""
+                :
+                : [lanes] "x" (sum),
+            );
             inline for (0..2) |lane| storeProduct(T, &destinations[lane][row], scale * sum[lane], result_scale);
         } else {
             var sums: [lanes]T = @splat(0);

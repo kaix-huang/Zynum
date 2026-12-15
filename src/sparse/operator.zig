@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-const operator = @import("../numerics/operator.zig");
+const operator = @import("../patterns/operator.zig");
 const execution = @import("zynum-execution");
 const operations = @import("operations.zig");
 const dense = @import("../numerics/dense.zig");

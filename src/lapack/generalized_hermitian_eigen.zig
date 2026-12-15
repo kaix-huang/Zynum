@@ -4,6 +4,7 @@
 //! Native full-spectrum complex Hermitian-definite solve and acceptance checks.
 const std = @import("std");
 const execution = @import("zynum-execution");
+const floating_point = @import("../numerics/floating_point.zig");
 const dense = @import("../numerics/dense.zig");
 const storage = @import("../numerics/storage.zig");
 const cx = @import("../numerics/complex.zig");
@@ -455,48 +456,10 @@ inline fn certifyWithOrder(args: Arguments, values: []const f64, vectors: dense.
 }
 
 fn withNearestControls(comptime T: type, comptime call: anytype, call_args: anytype) T {
-    return switch (@import("builtin").target.cpu.arch) {
-        .x86_64 => controls: {
-            var mxcsr: u32 = undefined;
-            asm volatile ("stmxcsr %[control]"
-                : [control] "=m" (mxcsr),
-                :
-                : .{ .memory = true });
-            if (mxcsr & 0xffc0 != 0x1f80) break :controls if (T == bool) false else null;
-            defer {
-                // The native x86 assembler takes a memory value. LLVM
-                // needs the address and an explicit dereference.
-                if (@import("builtin").zig_backend == .stage2_x86_64) {
-                    asm volatile ("ldmxcsr %[control]"
-                        :
-                        : [control] "m" (mxcsr),
-                        : .{ .memory = true });
-                } else {
-                    asm volatile ("ldmxcsr (%[control])"
-                        :
-                        : [control] "r" (&mxcsr),
-                        : .{ .memory = true });
-                }
-            }
-            break :controls @call(.auto, call, call_args);
-        },
-        .aarch64, .aarch64_be => controls: {
-            const fpcr = asm volatile ("mrs %[control], fpcr"
-                : [control] "=r" (-> u64),
-            );
-            if (fpcr != 0) break :controls if (T == bool) false else null;
-            const fpsr = asm volatile ("mrs %[status], fpsr"
-                : [status] "=r" (-> u64),
-                :
-                : .{ .memory = true });
-            defer asm volatile ("msr fpsr, %[status]"
-                :
-                : [status] "r" (fpsr),
-                : .{ .memory = true });
-            break :controls @call(.auto, call, call_args);
-        },
-        else => if (T == bool) false else null,
-    };
+    if (!floating_point.defaultControls()) return if (T == bool) false else null;
+    const saved = floating_point.Status.capture();
+    defer saved.restore();
+    return @call(.auto, call, call_args);
 }
 
 fn accuracyCertified(args: Arguments, values: []const f64, vectors: dense.ConstMatrix(C128), scratch: []Wide) bool {

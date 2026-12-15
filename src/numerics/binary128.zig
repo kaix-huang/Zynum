@@ -59,12 +59,19 @@ noinline fn roundSubnormal(sign: u128, product: Product, shift: i32) f128 {
 inline fn roundProduct(sign: u128, product: Product, exponent: i32) f128 {
     const leading: u7 = @intFromBool(product.high & (@as(u128, 1) << 97) != 0);
     const shift: u7 = fraction_bits + leading;
-    var biased = exponent + leading;
+    const biased = exponent + leading;
     if (biased <= 0) return roundSubnormal(sign, product, @as(i32, shift) + 1 - biased);
     if (biased >= exponent_mask) return @bitCast(sign | (@as(u128, exponent_mask) << fraction_bits));
-    const rounded = roundFromLow(product, shift);
-    if (rounded == hidden << 1) biased += 1;
-    return @bitCast(sign | (@as(u128, @intCast(biased)) << fraction_bits) | (rounded & fraction_mask));
+    // A product of two normal significands has its leading bit at 224
+    // or 225. Retain the top bits, one guard bit and a jammed low bit.
+    // Shifting to normalize must keep any discarded nonzero bit sticky.
+    const top = (product.high << 17) | (product.low >> 111);
+    const sticky: u128 = @intFromBool(product.low << 17 != 0);
+    const extended = ((top << 1) >> leading) | sticky;
+    const rounded = (extended + 1 + ((extended >> 2) & 1)) >> 2;
+    // Include the implicit leading one. A rounding carry advances the
+    // exponent, including the finite-to-infinity boundary.
+    return @bitCast(sign | ((@as(u128, @intCast(biased - 1)) << fraction_bits) + rounded));
 }
 
 const Finite = struct { significand: u128, exponent: i32 };
@@ -110,6 +117,21 @@ pub noinline fn mulNearestEven(a: f128, b: f128) f128 {
     return roundProduct(sign, product, @as(i32, ea) + @as(i32, eb) - exponent_bias);
 }
 
+// Align two significands with three extra bits for rounding. The low bit
+// also records whether any nonzero bit was lost to the right shift.
+inline fn alignedTerm(bits: u128, distance: u7) u128 {
+    const term = ((bits & fraction_mask) | hidden) << 3;
+    const aligned = term >> distance;
+    return aligned | @as(u128, @intFromBool(aligned << distance != term));
+}
+
+inline fn packSum(exponent: u15, sum: u128) u128 {
+    // Adding three rounds remainders 5...7 up. Add the low retained bit
+    // as well so the halfway remainder 4 always rounds to an even value.
+    const rounded = (sum + 3 + ((sum >> 3) & 1)) >> 3;
+    return (@as(u128, exponent - 1) << fraction_bits) + rounded;
+}
+
 /// Add two nonnegative finite binary128 normals or +0, with one nearest-even
 /// rounding. Each incoming square is at most 2^2048, so even a usize count
 /// of squares cannot approach binary128 overflow.
@@ -118,24 +140,118 @@ pub inline fn addSquares(a: u128, b: u128) u128 {
     const low = @min(a, b);
     if (low == 0) return high;
 
-    const high_exponent: u15 = @truncate(high >> 112);
-    const low_exponent: u15 = @truncate(low >> 112);
+    const high_exponent: u15 = @truncate(high >> fraction_bits);
+    const low_exponent: u15 = @truncate(low >> fraction_bits);
     const distance = high_exponent - low_exponent;
     // A gap of 114 exponents places even the largest smaller addend
     // strictly below half an ulp of the accumulator.
     if (distance >= 114) return high;
-    const shift: u7 = @intCast(distance);
-    const shifted_low = ((low & fraction_mask) | hidden) << 3;
-    const aligned = shifted_low >> shift;
-    const sticky: u128 = @intFromBool(aligned << shift != shifted_low);
-    var sum = (((high & fraction_mask) | hidden) << 3) + (aligned | sticky);
+    var sum = alignedTerm(high, 0) + alignedTerm(low, @intCast(distance));
     var exponent = high_exponent;
     if (sum >= hidden << 4) {
         sum = (sum >> 1) | (sum & 1);
         exponent += 1;
     }
-    const significand = sum >> 3;
-    const remainder = sum & 7;
-    const round_up: u128 = @intFromBool(remainder > 4 or (remainder == 4 and significand & 1 != 0));
-    return (@as(u128, exponent) << 112) + (significand - hidden) + round_up;
+    return packSum(exponent, sum);
+}
+
+/// Multiply a coefficient by a binary64 element at binary128 precision.
+/// The element's 53 significant bits occupy a single limb. Aligning its
+/// product by 60 bits lets us reuse the full-precision rounding path.
+pub inline fn mulF64NearestEven(coefficient: f128, element: f64) f128 {
+    const a: u128 = @bitCast(coefficient);
+    const b: u64 = @bitCast(element);
+    const ea: u15 = @truncate(a >> fraction_bits);
+    const eb: u11 = @truncate(b >> 52);
+    if (ea == 0 or ea == exponent_mask or eb == 0 or eb == 0x7ff) {
+        @branchHint(.unlikely);
+        return coefficient * element;
+    }
+
+    const leading = @as(u64, 1) << 52;
+    const b_sig = leading | (b & (leading - 1));
+    const a_high: u64 = @intCast(((a & fraction_mask) | hidden) >> 64);
+    const a_low: u64 = @truncate(a);
+    const low = @as(u128, a_low) * b_sig;
+    const high = @as(u128, a_high) * b_sig + (low >> 64);
+    const product = Product{
+        .low = (@as(u128, @as(u64, @truncate(low))) << 60) | (high << 124),
+        .high = high >> 4,
+    };
+    const sign = (a ^ (@as(u128, b) << 64)) & sign_mask;
+    return roundProduct(sign, product, @as(i32, ea) + @as(i32, eb) - 1023);
+}
+
+/// Nearest-even addition for software binary128 under default controls.
+/// Keep zero, subnormal, nonfinite and extreme exponents on the original
+/// path. A difference of two normals can lose up to 113 leading bits.
+/// The upper endpoint reserves room for both a carry and final rounding.
+pub noinline fn addNearestEven(a: f128, b: f128) f128 {
+    const ab: u128 = @bitCast(a);
+    const bb: u128 = @bitCast(b);
+    const ma = ab & ~sign_mask;
+    const mb = bb & ~sign_mask;
+    const high = @max(ma, mb);
+    const low = @min(ma, mb);
+    const sign = (if (ma >= mb) ab else bb) & sign_mask;
+    const he: u15 = @truncate(high >> fraction_bits);
+    const le: u15 = @truncate(low >> fraction_bits);
+    if (le == 0 or he <= 113 or he >= 0x7ffe) {
+        @branchHint(.unlikely);
+        return a + b;
+    }
+    // Below a power of two the spacing is half as large. At distance
+    // 114 an opposite-signed term can still change the rounded result.
+    const distance = he - le;
+    if (distance >= 115) return @bitCast(sign | high);
+    const x = alignedTerm(high, 0);
+    const term = alignedTerm(low, @intCast(distance));
+    var sum = if ((ab ^ bb) & sign_mask == 0) x + term else x - term;
+    if (sum == 0) return 0;
+
+    var exponent = he;
+    if (sum >= hidden << 4) {
+        sum = (sum >> 1) | (sum & 1);
+        exponent += 1;
+    } else if (sum < hidden << 3) {
+        // Close subtraction has exact alignment. A jammed low bit can
+        // move left by at most one place and stays below the half bit.
+        const left: u7 = @intCast(@clz(sum) - @clz(hidden << 3));
+        sum <<= left;
+        exponent -= left;
+    }
+    return @bitCast(sign | packSum(exponent, sum));
+}
+
+const extra_fraction_bits = fraction_bits - 52;
+const bias_offset = exponent_bias - 1023;
+
+/// Rebase normal binary64 values exactly. The compiler handles signed
+/// zeros, subnormals and special values.
+pub inline fn widenF64(value: f64) f128 {
+    const bits: u64 = @bitCast(value);
+    const e: u11 = @truncate(bits >> 52);
+    if (e == 0 or e == 0x7ff) {
+        @branchHint(.unlikely);
+        return value;
+    }
+    const sign = @as(u128, bits) << 64 & sign_mask;
+    const magnitude = @as(u128, bits & 0x7fff_ffff_ffff_ffff) << extra_fraction_bits;
+    return @bitCast(sign | (magnitude + (@as(u128, bias_offset) << fraction_bits)));
+}
+
+/// Round once while converting to binary64. Near the underflow and
+/// overflow boundaries keep the compiler's complete conversion path.
+pub inline fn narrowF64NearestEven(value: f128) f64 {
+    const bits: u128 = @bitCast(value);
+    const e: u15 = @truncate(bits >> fraction_bits);
+    if (e <= bias_offset or e >= bias_offset + 2046) {
+        @branchHint(.unlikely);
+        return @floatCast(value);
+    }
+    const magnitude = (bits & ~sign_mask) - (@as(u128, bias_offset) << fraction_bits);
+    const midpoint = @as(u128, 1) << (extra_fraction_bits - 1);
+    const rounded = (magnitude + (midpoint - 1) + ((magnitude >> extra_fraction_bits) & 1)) >> extra_fraction_bits;
+    const sign: u64 = @truncate((bits & sign_mask) >> 64);
+    return @bitCast(sign | @as(u64, @intCast(rounded)));
 }

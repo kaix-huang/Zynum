@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 const std = @import("std");
+const fp = @import("../numerics/floating_point.zig");
 
 // Fixed-width Zig vectors are portable; the compiler lowers them to the target.
 // Every lane performs one multiply and subtraction, without a horizontal sum.
@@ -25,13 +26,12 @@ pub fn subtractScaled(comptime T: type, destination: []T, source: []const T, sca
 pub fn subtractScaledFinite(comptime T: type, destination: []T, source: []const T, scale: T) bool {
     const Vector = @Vector(lanes, T);
     const coefficient: Vector = @splat(scale);
-    const largest: Vector = @splat(std.math.floatMax(T));
     var i: usize = 0;
     while (i + lanes <= destination.len) : (i += lanes) {
         const before: Vector = destination[i..][0..lanes].*;
         const column: Vector = source[i..][0..lanes].*;
         const after = before - column * coefficient;
-        if (!@reduce(.And, @abs(after) <= largest)) {
+        if (!fp.finiteVector(T, lanes, after)) {
             for (i..i + lanes) |k| {
                 const value = destination[k] - source[k] * scale;
                 if (!std.math.isFinite(value)) return false;

@@ -3,7 +3,7 @@
 
 //! Shared stable local reductions. No admission, allocation or communication.
 const std = @import("std");
-const scalar = @import("../blas/core/shared/scalar.zig");
+const scalar = @import("../blas/scalar.zig");
 const execution = @import("zynum-execution");
 const binary128 = @import("binary128.zig");
 const floating_point = @import("floating_point.zig");
@@ -41,6 +41,13 @@ pub fn localInner(comptime T: type, x: []const T, y: []const T) !T {
     if (x.len != y.len) return error.DimensionMismatch;
     try checkFinite(T, x);
     try checkFinite(T, y);
+    if (T == f64 and @import("builtin").target.cpu.arch == .aarch64 and floating_point.defaultWideControls()) {
+        var sum: f128 = 0;
+        for (x, y) |a, b| sum = binary128.addNearestEven(sum, arithmetic.multiplyF64Wide(a, b));
+        const value = binary128.narrowF64NearestEven(sum);
+        if (!std.math.isFinite(value)) return error.NonFiniteReduction;
+        return value;
+    }
     const W = wide(T);
     var re: W = 0;
     var im: W = 0;

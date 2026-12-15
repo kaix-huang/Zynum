@@ -96,17 +96,12 @@ pub fn Plan(comptime C: type) type {
                 try disjoint(borrowed, dest);
                 try disjoint(borrowed, scratch);
             }
-            if (checked) {
-                for (input[0..in_count]) |x| {
-                    const valid = if (In == R) std.math.isFinite(x) else complex.finite(C, x);
-                    if (!valid) return error.NonFiniteInput;
-                }
-            }
+            if (checked and !native.allFinite(In, input[0..in_count])) return error.NonFiniteInput;
             return s;
         }
 
         fn publish(grid: []const C, output: []C) Error!void {
-            for (grid) |x| if (!complex.finite(C, x)) return error.NonFiniteResult;
+            if (!native.allFinite(C, grid)) return error.NonFiniteResult;
             @memcpy(output[0..grid.len], grid);
         }
 
@@ -257,7 +252,7 @@ pub fn Plan(comptime C: type) type {
                 if (n % 2 == 0) src[n / 2] = .{ .re = a[n / 2].re, .im = if (b) |second| second[n / 2].re else 0 };
                 const result = work[row * n ..][0..n];
                 native.run(C, .backward, src, result, table);
-                for (result) |x| if (!complex.finite(C, x)) return error.NonFiniteResult;
+                if (!native.allFinite(C, result)) return error.NonFiniteResult;
                 remaining = row;
             }
             var row: usize = 0;

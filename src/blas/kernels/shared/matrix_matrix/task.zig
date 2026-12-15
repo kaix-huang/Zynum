@@ -49,7 +49,7 @@ pub const ExecutionPlan = struct {
     amx_pack: PackWorkspacePlan = .{},
 };
 
-pub const OrderedF64 = enum(u8) { disabled, skinny, transposed, wide_packed };
+pub const OrderedF64 = enum(u8) { disabled, skinny, transposed, wide_packed, sme_checked, checked_panel };
 
 pub fn Task(comptime T: type) type {
     return struct {

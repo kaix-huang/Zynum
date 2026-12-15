@@ -3,7 +3,7 @@
 
 //! Private fixtures only: imported by tests and the uninstalled lifecycle probe.
 const std = @import("std");
-const owner = @import("owner.zig");
+const contracts = @import("contracts.zig");
 
 var thread_limit: std.atomic.Value(usize) = .init(4);
 pub fn setThreads(n: usize) void {
@@ -16,7 +16,7 @@ fn helperCount(limit: usize) usize {
     return @min(limit, maxThreads() -| 1);
 }
 fn configureThread(_: ?usize) void {}
-pub const policy: owner.Policy = .{
+pub const policy: contracts.Policy = .{
     .max_threads = maxThreads,
     .helper_count = helperCount,
     .configure_thread = configureThread,

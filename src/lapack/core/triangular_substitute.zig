@@ -11,6 +11,7 @@
 //! and continues exceptional arithmetic under Zynum's explicit quotient rules.
 //! Neither policy is an API/ABI or vendor bit-equivalence claim.
 const std = @import("std");
+const panels = @import("real_solve_panel.zig");
 const dense = @import("../../numerics/dense.zig");
 const arithmetic = @import("../../numerics/complex.zig");
 const scalar = arithmetic.scalar;
@@ -136,7 +137,11 @@ pub fn solve(comptime T: type, factor: dense.ConstMatrix(T), rhs: dense.Matrix(T
             const diagonal = if (comptime scalar.isComplex(T)) factor.values[i + i * lda].re else factor.values[i + i * lda];
             if (!(diagonal > 0)) return i + 1;
         }
-        for (0..columns) |column| {
+        const first_column = if (comptime scalar.isComplex(T)) 0 else switch (triangle) {
+            .lower => panels.solvePrefix(T, factor, rhs, .lower, {}),
+            .upper => panels.solvePrefix(T, factor, rhs, .upper, {}),
+        };
+        for (first_column..columns) |column| {
             const x = rhs.values[column * ldb .. column * ldb + n];
             const first = if (comptime scalar.isComplex(T))
                 dotColumn(T, factor, x, triangle, .forward, contract)

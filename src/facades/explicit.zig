@@ -23,7 +23,7 @@ pub const execution = struct {
     pub const CallReport = core.explicit.CallReport;
 };
 
-/// Matrix views, products, and generalized eigensolvers.
+/// Matrix views, products, factorizations, and eigensolvers.
 pub const dense = struct {
     pub const ComplexF32 = core.ComplexF32;
     pub const ComplexF64 = core.ComplexF64;
@@ -44,7 +44,9 @@ pub const dense = struct {
     pub const matrixMultiplyC128TN = core.explicit.matrixMultiplyC128TN;
     pub const matrixMultiplyC128NC = core.explicit.matrixMultiplyC128NC;
 
-    pub const generalizedEigen = core.explicit.eigen;
+    pub const eigen = core.explicit.eigen;
+    pub const generalizedEigen = eigen;
+    pub const factorization = core.explicit.factorization;
 };
 
 /// Periodic finite-difference operators and solvers.
@@ -67,8 +69,8 @@ pub const spectral = struct {
 /// Checked widened transforms and preplanned native-precision complex FFTs.
 pub const fft = core.fft;
 
-/// Generalized real symmetric and complex Hermitian definite eigenproblems.
-pub const eigensolver = dense.generalizedEigen;
+/// Standard Hermitian and generalized symmetric or Hermitian eigenproblems.
+pub const eigensolver = dense.eigen;
 
 /// Periodic negative-Laplacian solves, with an explicit choice of algorithm.
 pub const poisson = struct {

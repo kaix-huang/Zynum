@@ -2236,6 +2236,82 @@ fn smeZaVectorStoreLoopAsm(
     });
 }
 
+fn smeOrderedPanel8x1LoadAAsm(comptime first: comptime_int, comptime address: []const u8) []const u8 {
+    comptime var text: []const u8 = "";
+    inline for (0..8) |stripe| {
+        text = text ++ std.fmt.comptimePrint("\nld1d {{ z{d}.d }}, p0/z, [{s}, #{d}, mul vl]", .{
+            first + stripe, address, stripe,
+        });
+    }
+    return text;
+}
+
+fn smeOrderedPanel8x1OuterAsm(comptime first: comptime_int, comptime b: comptime_int) []const u8 {
+    comptime var text: []const u8 = "";
+    inline for (0..8) |tile| text = text ++ smeStepFmopaAsm("d", tile, first + tile, b);
+    return text;
+}
+
+fn smeOrderedPanel8x1StoreAsm() []const u8 {
+    comptime var text: []const u8 = "\nmov x16, x10";
+    inline for (0..8) |tile| {
+        text = text ++ zaVectorStoreAsm("d", tile, "x16", "");
+        if (tile + 1 != 8) text = text ++ "\nadd x16, x16, x14";
+    }
+    return text;
+}
+
+/// Processes a whole number of eight-row-vector tiles against one packed B group.
+/// Eight ZA tiles reuse each B vector. The two K terms of each iteration
+/// reach every accumulator in order inside the ordered SME envelope.
+pub fn smeOrderedPanel8x1F64Asm() []const u8 {
+    return read_svl_x14 ++ ptrue("p0", "d") ++
+        \\
+        \\lsl x3, x3, #3
+        \\mov x7, #0
+        \\60:
+        \\cmp x7, x3
+        \\b.hs 67f
+        \\zero { za }
+        \\add x10, x0, x7
+        \\mov x11, x1
+        \\lsr x8, x4, #1
+        \\cbz x8, 63f
+        \\62:
+        \\add x16, x10, x5
+        \\ld1d { z8.d }, p0/z, [x11]
+        \\ld1d { z9.d }, p0/z, [x11, #1, mul vl]
+    ++ smeOrderedPanel8x1LoadAAsm(0, "x10") ++ smeOrderedPanel8x1LoadAAsm(16, "x16") ++
+        smeOrderedPanel8x1OuterAsm(0, 8) ++ smeOrderedPanel8x1OuterAsm(16, 9) ++
+        \\
+        \\add x10, x16, x5
+        \\add x11, x11, x14, lsl #1
+        \\subs x8, x8, #1
+        \\b.ne 62b
+        \\63:
+        \\tbz x4, #0, 65f
+        \\ld1d { z8.d }, p0/z, [x11]
+    ++ smeOrderedPanel8x1LoadAAsm(0, "x10") ++ smeOrderedPanel8x1OuterAsm(0, 8) ++
+        \\
+        \\65:
+        \\add x10, x2, x7
+        \\mov w12, #0
+        \\lsr x13, x14, #3
+        \\66:
+    ++ smeOrderedPanel8x1StoreAsm() ++
+        \\
+        \\add x10, x10, x6
+        \\add w12, w12, #1
+        \\subs x13, x13, #1
+        \\b.ne 66b
+        \\add x7, x7, x14, lsl #3
+        \\b 60b
+        \\67:
+        \\ret
+        \\
+    ;
+}
+
 fn smeGemmPanel2x2StoreAsm(comptime lane: []const u8, comptime start: []const u8, comptime loop: []const u8, comptime done: []const u8) []const u8 {
     return smeZaVectorStoreLoopAsm(lane, start, loop, done, .{
         .{ .za = 0, .base = "x10", .address_setup = "" },

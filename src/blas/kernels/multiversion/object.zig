@@ -7,7 +7,7 @@ const std = @import("std");
 const options = @import("zynum-build-options");
 const protocol = @import("protocol.zig");
 const types = @import("../../types.zig");
-const transform_tier = std.mem.eql(u8, options.kernel_entry, "zynum_internal_kernel_x86_avx2_fma") or
+const native_x86_tier = std.mem.eql(u8, options.kernel_entry, "zynum_internal_kernel_x86_avx2_fma") or
     std.mem.eql(u8, options.kernel_entry, "zynum_internal_kernel_x86_avx512");
 pub const zynum_level1_sve_candidates = options.level1_sve_candidates;
 pub const zynum_level1_fixed_candidates = options.level1_fixed_candidates;
@@ -18,6 +18,7 @@ const vector_binary = @import("../dispatch/vector_binary.zig");
 const matrix_vector = @import("../dispatch/matrix_vector.zig");
 const matrix_matrix = @import("../dispatch/matrix_matrix.zig");
 const transform = @import("../dispatch/transform.zig");
+const checked_dense = @import("../dispatch/checked_dense.zig");
 
 fn execute(operation: u32, scalar_id: u32, raw_packet: *anyopaque) callconv(.c) void {
     switch (operation) {
@@ -867,7 +868,7 @@ fn execute(operation: u32, scalar_id: u32, raw_packet: *anyopaque) callconv(.c) 
             },
             else => @panic("invalid multiversion kernel scalar"),
         },
-        @backingInt(protocol.Operation.transform_lineComplex) => if (comptime transform_tier) switch (scalar_id) {
+        @backingInt(protocol.Operation.transform_lineComplex) => if (comptime native_x86_tier) switch (scalar_id) {
             @backingInt(protocol.scalarId(types.ComplexF32)) => {
                 const T = types.ComplexF32;
                 const packet: *protocol.Packet(.transform_lineComplex, T) = @ptrCast(@alignCast(raw_packet));
@@ -879,31 +880,39 @@ fn execute(operation: u32, scalar_id: u32, raw_packet: *anyopaque) callconv(.c) 
                 packet.result = @call(.auto, transform.lineComplex, .{T} ++ packet.args);
             },
             else => @panic("invalid multiversion kernel scalar"),
-        } else @panic("transform packet requires an admitted x86 FMA tier"),
-        @backingInt(protocol.Operation.transform_solveBatchedQl) => if (comptime transform_tier) switch (scalar_id) {
+        } else @panic("packet requires an admitted x86 FMA tier"),
+        @backingInt(protocol.Operation.transform_solveBatchedQl) => if (comptime native_x86_tier) switch (scalar_id) {
             @backingInt(protocol.scalarId(void)) => {
                 const T = void;
                 const packet: *protocol.Packet(.transform_solveBatchedQl, T) = @ptrCast(@alignCast(raw_packet));
                 packet.result = @call(.auto, transform.solveBatchedQl, packet.args);
             },
             else => @panic("invalid multiversion kernel scalar"),
-        } else @panic("transform packet requires an admitted x86 FMA tier"),
-        @backingInt(protocol.Operation.transform_hartleyAxis) => if (comptime transform_tier) switch (scalar_id) {
+        } else @panic("packet requires an admitted x86 FMA tier"),
+        @backingInt(protocol.Operation.transform_hartleyAxis) => if (comptime native_x86_tier) switch (scalar_id) {
             @backingInt(protocol.scalarId(void)) => {
                 const T = void;
                 const packet: *protocol.Packet(.transform_hartleyAxis, T) = @ptrCast(@alignCast(raw_packet));
                 packet.result = @call(.auto, transform.hartleyAxis, packet.args);
             },
             else => @panic("invalid multiversion kernel scalar"),
-        } else @panic("transform packet requires an admitted x86 FMA tier"),
-        @backingInt(protocol.Operation.transform_checkEigenColumn) => if (comptime transform_tier) switch (scalar_id) {
+        } else @panic("packet requires an admitted x86 FMA tier"),
+        @backingInt(protocol.Operation.transform_checkEigenColumn) => if (comptime native_x86_tier) switch (scalar_id) {
             @backingInt(protocol.scalarId(void)) => {
                 const T = void;
                 const packet: *protocol.Packet(.transform_checkEigenColumn, T) = @ptrCast(@alignCast(raw_packet));
                 packet.result = @call(.auto, transform.checkEigenColumn, packet.args);
             },
             else => @panic("invalid multiversion kernel scalar"),
-        } else @panic("transform packet requires an admitted x86 FMA tier"),
+        } else @panic("packet requires an admitted x86 FMA tier"),
+        @backingInt(protocol.Operation.checked_dense_gemmC128) => if (comptime native_x86_tier) switch (scalar_id) {
+            @backingInt(protocol.scalarId(void)) => {
+                const T = void;
+                const packet: *protocol.Packet(.checked_dense_gemmC128, T) = @ptrCast(@alignCast(raw_packet));
+                packet.result = @call(.auto, checked_dense.gemmC128, packet.args);
+            },
+            else => @panic("invalid multiversion kernel scalar"),
+        } else @panic("packet requires an admitted x86 FMA tier"),
         else => @panic("invalid multiversion kernel operation"),
     }
 }

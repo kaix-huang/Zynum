@@ -3,6 +3,8 @@
 
 //! In-place binary64 Hartley axis on already checked, disjoint storage.
 const std = @import("std");
+const builtin = @import("builtin");
+const floating_point = @import("../numerics/floating_point.zig");
 const native = @import("native.zig");
 const C = @import("../blas/types.zig").ComplexF64;
 const column_width = native.columnWidth(C);
@@ -38,6 +40,43 @@ fn hartleyColumns(comptime width: usize, ptr: [*]f64, stride: usize, lines: []C,
         Columns.store(ptr + (n - k) * stride, .{ .re = a.re + a.im, .im = b.re + b.im });
     }
     if (n % 2 == 0) Columns.store(ptr + (n / 2) * stride, values[n / 2]);
+}
+
+const tile_length_limit = 64;
+// The wider ARM tile covers two 128-byte lines per row. The x86
+// widening case needs its own FFT lines, so keep its staging tile smaller.
+const tile_columns = if (builtin.target.cpu.arch.isAarch64()) 32 else 16;
+const tile_min_stride = 256;
+
+// Fill a bounded contiguous tile before doing any arithmetic. A caller with
+// the narrow workspace can use wider hardware without changing the plan
+// or growing caller storage. The integer proof protects the wider group from
+// exceptional FFT intermediates, including a nonfinite operand itself.
+// For the short power-of-two lines, each layer uses bounded plan roots and
+// a radix-two or radix-four butterfly, far from overflow with this bound.
+noinline fn tiledColumns(comptime width: usize, comptime widen: bool, ptr: [*]f64, stride: usize, borrowed_lines: []C, roots: []const C) bool {
+    const Words = @Vector(tile_columns, u64);
+    const limit: Words = @splat(@as(u64, @bitCast(@as(f64, 0x1p500))) << 1);
+    const n = roots.len + 1;
+    var tile: [tile_length_limit][tile_columns]f64 align(64) = undefined;
+    var maximum: Words = @splat(0);
+    for (tile[0..n], 0..) |*row, k| {
+        row.* = (ptr + k * stride)[0..tile_columns].*;
+        if (comptime widen) maximum = @max(maximum, @as(Words, @bitCast(row.*)) << @splat(1));
+    }
+    if (comptime widen) {
+        if (@reduce(.Or, maximum > limit)) return false;
+    }
+    var local_lines: [tile_length_limit * width]C align(64) = undefined;
+    const lines = if (widen) local_lines[0 .. n * width] else borrowed_lines;
+    const first: [*]f64 = @ptrCast(&tile);
+    for (0..tile_columns / (2 * width)) |group| {
+        hartleyColumns(width, first + group * (2 * width), tile_columns, lines, roots);
+    }
+    for (tile[0..n], 0..) |*row, k| {
+        (ptr + k * stride)[0..tile_columns].* = row.*;
+    }
+    return true;
 }
 
 const max_contiguous_batch = 64;
@@ -80,6 +119,8 @@ pub fn run(grid: []f64, lines: []C, table: []const C, stride: usize) void {
     const output = lines[n..][0..n];
     const line_count = grid.len / n;
     var line: usize = 0;
+    var widening_allowed = true;
+    const tile_axes = n >= 16 and n <= tile_length_limit and std.math.isPowerOfTwo(n) and stride >= tile_columns and floating_point.defaultControls();
     // Keep long x86 lines on their existing scalar entry, which can
     // dispatch to a different fused tier or select a planar layout.
     const batch_limit = if (@import("builtin").target.cpu.arch == .x86_64) 23 else max_contiguous_batch;
@@ -90,6 +131,36 @@ pub fn run(grid: []f64, lines: []C, table: []const C, stride: usize) void {
     while (line < line_count) {
         const i = (line / stride) * (n * stride) + (line % stride);
         const remaining = stride - line % stride;
+        if (tile_axes and remaining >= tile_columns) {
+            if (comptime column_width > 2 and native.Columns(C, column_width).fits_lines) {
+                if (capacity >= column_width and tile_columns >= 4 * column_width and stride >= tile_min_stride and
+                    tiledColumns(column_width, false, grid.ptr + i, stride, lines, table))
+                {
+                    line += tile_columns;
+                    continue;
+                }
+                // Large-stride phases already load short packed-real
+                // lines. Widen them with bounded storage when the public
+                // baseline plan supplied only two complex lines.
+                if (builtin.target.cpu.arch == .x86_64 and capacity < column_width and widening_allowed) {
+                    if (tiledColumns(column_width, true, grid.ptr + i, stride, lines, table)) {
+                        line += tile_columns;
+                        continue;
+                    }
+                    // Leave the rest of this axis on the original route
+                    // after encountering an out-of-range tile.
+                    widening_allowed = false;
+                }
+            }
+            if (comptime native.Columns(C, 2).fits_lines) {
+                if (column_width == 2 and stride >= tile_min_stride and
+                    tiledColumns(2, false, grid.ptr + i, stride, lines, table))
+                {
+                    line += tile_columns;
+                    continue;
+                }
+            }
+        }
         if (column_width > 2 and native.Columns(C, column_width).fits_lines and capacity >= column_width and remaining >= 2 * column_width) {
             hartleyColumns(column_width, grid.ptr + i, stride, lines, table);
             line += 2 * column_width;

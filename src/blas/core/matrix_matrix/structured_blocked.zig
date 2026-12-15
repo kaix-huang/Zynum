@@ -722,32 +722,14 @@ pub fn tryTrmmWithResources(comptime T: type, resources: CallResources, options:
     return trmmWorkspace(T, resources, options.block_size, side, uplo, trans, diag, m_, n_, alpha, a, lda, b, ldb, workspace);
 }
 
-fn allFinite(comptime T: type, values: []const T) bool {
-    const R = scalar.Real(T);
-    const components: usize = if (scalar.isComplex(T)) 2 else 1;
-    const width = 16 / @sizeOf(R);
-    const V = @Vector(width, R);
-    const raw: [*]const R = @ptrCast(values.ptr);
-    const count = values.len * components;
-    var i: usize = 0;
-    while (i + width <= count) : (i += width) {
-        const v = @as(*align(1) const V, @ptrCast(raw + i)).*;
-        if (!@reduce(.And, @abs(v) <= @as(V, @splat(std.math.floatMax(R))))) return false;
-    }
-    while (i < count) : (i += 1) {
-        if (!std.math.isFinite(raw[i])) return false;
-    }
-    return true;
-}
-
 /// Dense diagonal GEMM is safe for finite operands. For nonfinite operands,
 /// omitted triangular entries must not become actual zero multiplications.
 fn trmmDiagonalNonfinite(comptime T: type, side: Side, triangle: packing.Triangle, diag: Diag, rows: usize, cols: usize, diagonal: []const T, input: [*]const T, ldb: BlasInt, output: []T, accumulate: bool) bool {
     const order = if (side == .left) rows else cols;
-    var finite = allFinite(T, diagonal[0 .. order * order]);
+    var finite = scalar.allFinite(T, diagonal[0 .. order * order]);
     if (finite) {
         for (0..cols) |j| {
-            if (!allFinite(T, input[matIndex(ldb, 0, j) .. matIndex(ldb, 0, j) + rows])) {
+            if (!scalar.allFinite(T, input[matIndex(ldb, 0, j) .. matIndex(ldb, 0, j) + rows])) {
                 finite = false;
                 break;
             }

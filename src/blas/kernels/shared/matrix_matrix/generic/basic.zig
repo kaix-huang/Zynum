@@ -349,12 +349,34 @@ pub fn f64Skinny(comptime lanes: usize, task: gemm_task.Task(f64)) void {
     f64SkinnyTile(lanes, false, second);
 }
 
-/// Run an ordered register tile on each complete segment of a wide NN
-/// output after the checked transpose has materialized its compact input.
-pub fn f64WideTransposed(comptime lanes: usize, task: gemm_task.Task(f64)) void {
+// Different vector widths can select a different NaN payload for the
+// same FMA. Inspect only the logical entries, never the leading-dimension
+// padding or an output whose previous value is not an operand.
+fn finitePanel(data: [*]const f64, ld: BlasInt, rows: usize, columns: usize) bool {
+    const allFinite = scalar.allFinite;
+    if (ld == rows) return allFinite(f64, data[0 .. rows * columns]);
+    for (0..columns) |j| {
+        const column = data + matIndex(ld, 0, j);
+        if (!allFinite(f64, column[0..rows])) return false;
+    }
+    return true;
+}
+
+pub fn finiteRegisterPanel(task: gemm_task.Task(f64)) bool {
+    const columns = task.n1 - task.n0;
+    const std = @import("std");
+    if (!std.math.isFinite(task.alpha) or !std.math.isFinite(task.beta)) return false;
+    return finitePanel(task.a, task.lda, task.m, task.k) and
+        finitePanel(task.b + matIndex(task.ldb, 0, task.n0), task.ldb, task.k, columns) and
+        (task.beta == 0 or finitePanel(task.c + matIndex(task.ldc, 0, task.n0), task.ldc, task.m, columns));
+}
+
+/// Run register tiles directly on NN storage, including compact inputs
+/// already materialized by a checked transpose.
+pub fn f64WidePanel(comptime lanes: usize, comptime width: usize, task: gemm_task.Task(f64)) void {
     var sub = task;
     while (sub.n0 < task.n1) : (sub.n0 = sub.n1) {
-        sub.n1 = sub.n0 + @min(8, task.n1 - sub.n0);
+        sub.n1 = sub.n0 + @min(width, task.n1 - sub.n0);
         f64SkinnyTile(lanes, true, sub);
     }
 }
@@ -367,7 +389,7 @@ pub fn f64SkinnyTransposed(comptime lanes: usize, task: gemm_task.Task(f64)) voi
 /// No-pack column-major complex GEMM. A full block accumulates each
 /// component in ascending contraction order with two fused updates per step.
 /// Preserve scalar multiplication and addition for the remaining rows.
-fn CompactComplex(comptime T: type, comptime lanes: comptime_int, comptime packed_io: bool) type {
+pub fn CompactComplex(comptime T: type, comptime lanes: comptime_int, comptime packed_io: bool) type {
     const Real = scalar.Real(T);
     const V = @Vector(lanes, Real);
     if (packed_io and (@sizeOf(T) != 2 * @sizeOf(Real) or @offsetOf(T, "re") != 0 or @offsetOf(T, "im") != @sizeOf(Real)))

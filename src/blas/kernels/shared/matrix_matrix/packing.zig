@@ -182,21 +182,28 @@ pub noinline fn packBPanelF32x6NoTrans(task: gemm_task.Task(f32), j: usize, b_pa
     }
 }
 
-pub noinline fn packBPanelF64x8NoTrans(task: gemm_task.Task(f64), j: usize, b_pack: []f64) void {
+/// Transpose pairs of rows into a K-major panel. The input may start at
+/// an odd row or column, and the final row can be unpaired.
+pub noinline fn packBPanelF64NoTrans(comptime width: usize, task: gemm_task.Task(f64), j: usize, b_pack: []f64) void {
+    if (width == 0 or width % 2 != 0) @compileError("the packed column count must be positive and even");
     var p: usize = 0;
     while (p + 2 <= task.k) : (p += 2) {
-        inline for (0..4) |pair| {
+        inline for (0..width / 2) |pair| {
             const col = pair * 2;
             const v0 = loadVector(f64, 2, task.b + matIndex(task.ldb, p, j + col));
             const v1 = loadVector(f64, 2, task.b + matIndex(task.ldb, p, j + col + 1));
-            storeVector(f64, 2, b_pack.ptr + p * 8 + col, @shuffle(f64, v0, v1, @Vector(2, i32){ 0, ~@as(i32, 0) }));
-            storeVector(f64, 2, b_pack.ptr + (p + 1) * 8 + col, @shuffle(f64, v0, v1, @Vector(2, i32){ 1, ~@as(i32, 1) }));
+            storeVector(f64, 2, b_pack.ptr + p * width + col, @shuffle(f64, v0, v1, @Vector(2, i32){ 0, ~@as(i32, 0) }));
+            storeVector(f64, 2, b_pack.ptr + (p + 1) * width + col, @shuffle(f64, v0, v1, @Vector(2, i32){ 1, ~@as(i32, 1) }));
         }
     }
     while (p < task.k) : (p += 1) {
-        const base = p * 8;
-        inline for (0..8) |col| b_pack[base + col] = task.b[matIndex(task.ldb, p, j + col)];
+        const base = p * width;
+        inline for (0..width) |col| b_pack[base + col] = task.b[matIndex(task.ldb, p, j + col)];
     }
+}
+
+pub inline fn packBPanelF64x8NoTrans(task: gemm_task.Task(f64), j: usize, b_pack: []f64) void {
+    packBPanelF64NoTrans(8, task, j, b_pack);
 }
 
 pub inline fn packBPanel(comptime T: type, comptime panel_cols: usize, task: gemm_task.Task(T), j: usize, b_pack: []T) void {

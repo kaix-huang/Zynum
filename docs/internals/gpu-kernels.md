@@ -1,0 +1,146 @@
+# Writing a GPU kernel in Zig
+
+Start with the [public contract](../users/gpu.md). Describe the active spans,
+arithmetic order, scratch space and effect of a failed operation before
+choosing the number of threads. The host validates ownership and launches
+on the caller's stream. The device code owns the arithmetic. Both import
+the same [plan definitions](../../src/gpu/plan) for the layout.
+
+Keep CUDA intrinsics in [kernels](../../src/gpu/kernels) and import new
+device code from [image.zig](../../src/gpu/image.zig). Declare the launch
+tuple in [signature.zig](../../src/gpu/signature.zig), reusing the plan's
+symbol and block dimensions. The [image test](../../test/gpu/image.zig)
+checks the compiled declarations against the host catalog in both directions.
+No host operation needs to import the device implementation.
+
+| Question | Where the answer lives |
+| --- | --- |
+| Which buffers can overlap? | [Device regions](../../src/gpu/standalone/device.zig) and the domain entry point in [BLAS](../../src/gpu/ops/blas.zig) or [LAPACK](../../src/gpu/ops/lapack.zig) |
+| Does a complete GEMM tile fit? | [Tile dimensions and coverage](../../src/gpu/plan/gemm_tile.zig) published by each kernel |
+| How many GEMV partial vectors fit in scratch? | [Split count and compile-time launch plan](../../src/gpu/plan/gemv.zig) |
+| How many transforms does an FFT block own? | [FFT specialization](../../src/gpu/plan/fft.zig) shared with the [host selector](../../src/gpu/ops/fft.zig) |
+| Which system and row does a thread own? | [Batch indexing](../../src/gpu/kernels/lapack/matrix_batch.zig) and the [solve layout](../../src/gpu/plan/solve.zig) |
+| Who must execute a collective? | [Warp groups](../../src/gpu/kernels/warp.zig) |
+| Which operations can compose? | [Actions and polynomial evaluation](../../src/gpu/ops/patterns.zig) |
+
+## Factor a batch
+
+The [Cholesky factorization](../../src/gpu/kernels/lapack/cholesky.zig) uses
+groups of 8, 16 or 32 lanes. Up to order 16, a lane keeps its entire
+row in registers. For larger systems it works on eight columns at
+a time. It applies the preceding columns in increasing order, then
+updates the rest of the panel after each pivot. These two loops share
+the same arithmetic order as a scalar left-looking factorization.
+
+At order 32, a full `f32` square has 1,024 entries. The `f64` path
+packs the triangle into 528 entries to keep the shared storage close
+to 4 KiB per system in either precision. In the packed layout,
+column `j` starts after `j × 32 − j × (j − 1) / 2` entries.
+The index of row `i` in that column is therefore
+`j × 32 + i − j × (j + 1) / 2`. Adjacent live lanes still address
+adjacent values. The entire factor stays private until the final
+pivot has succeeded.
+
+## Trace one pivot
+
+Consider solving `L Lᵀ X = B` at order 13 with three right-hand sides.
+The host picks the first fitting tile, 16 lanes and four columns.
+The same tile defines the kernel name and the device specialization.
+Eight systems fit in a 128-thread block. Within one system the first
+substitution step has the following layout, using zero-based coordinates.
+
+| Group lanes | Column of X | Rows at step 0 | Rows at step 2 |
+| --- | --- | --- | --- |
+| 0–3 | 0 | 0–3 | 8–11 |
+| 4–7 | 1 | 0–3 | 8–11 |
+| 8–11 | 2 | 0–3 | 8–11 |
+| 12–15 | Inactive | No RHS loads | No RHS loads |
+
+Lane 6 owns column 1 and rows 2, 6, 10 and 14. Its last row lies outside
+the matrix. At forward pivot 9 it reads the numerator from lane 5 and
+the diagonal from lane 9. Every lane in column 1 divides the same two
+operands. Lane 6 updates row 10 with one ordered fused multiply-add.
+Broadcasting both operands keeps the division on a common instruction
+path and preserves the requested precision. Lane 12 still loads row 12
+of the factor. The mapping for the factor depends only on the system
+order, independently of the number of right-hand sides.
+
+The [substitution loop](../../src/gpu/kernels/lapack/cholesky_solve.zig) shares
+one traversal between both directions. The direction selects the pivot
+order and the two factor indices at compile time. The diagonal lives in
+registers. One- and two-column tiles load the strict lower triangle
+directly. Wider tiles reuse that triangle in shared memory with one
+padding element per column to spread transposed accesses across banks.
+
+## Keep participation and output separate
+
+A group mask names physical lanes in one warp. `Group.read` accepts a
+group-relative source. `Group.ballot` returns group-relative bits, so
+the first set bit still identifies the first bad pivot when a system
+occupies the second half of a warp. All named lanes reach each collective,
+including lanes with no active row or column. Guard memory operations
+individually. When several groups stage factors in shared memory, the
+whole warp reaches one barrier before an absent or failed system can
+return. Those groups skip all operand loads and still join the barrier.
+
+A failed factorization can pass its status to the solve on the same
+stream. The solve skips that system without reading the factor or RHS.
+Otherwise it validates the input, checks the two substitutions and stores
+the result only after the group agrees on success. No workspace or
+synchronization with the host is needed between these calls.
+
+## Split a long matrix-vector product
+
+For a matrix with 513 rows and 3,073 columns, an eight-way split uses
+4,104 temporary elements. Partition `p` processes columns from
+`floor(3073 × p / 8)` up to, but excluding, `floor(3073 × (p + 1) / 8)`.
+It writes 513 partials starting at `513 × p`. The last block has one
+active row. Every lane still joins the reduction and the barrier.
+The finishing kernel sums the eight partials in partition order and
+applies the output scaling once.
+
+The public split count, the host launch and the two device exports
+share the same Zig enum. Its value gives the workspace multiplier.
+The compiler specializes the tile and both entry point names together.
+Changing the partition count changes the reduction order, so callers
+select it explicitly.
+
+## Choose an FFT launch
+
+The host first checks both layouts and the disjoint device spans. It
+chooses an algorithm using only the length, precision, batch and strides.
+The compile-time function `kernel(T, n, variant)` supplies the symbol,
+threads and transforms per block. Device exports use the same function.
+The inverse flag changes the sign of the phase without changing the grid.
+
+For 129 transforms of length 128, the register kernel owns four transforms
+per block. It needs 33 blocks. In the last block only one warp owns valid
+data. At length 16, two transforms share each warp. Lanes of absent
+transforms participate in every shuffle with zero input and skip stores.
+Keep these participation rules in the device code. The host only needs
+the number of transforms per block to round the grid up correctly.
+
+## Test a change
+
+1. Run `zig build test-gpu-host test-gpu-bench test-gpu-image gpu-kernels -Doptimize=fast`.
+   Test each layout with a full tile, both tails, and a partial final block.
+   Check the exported names against the selected launch shapes.
+2. Run `zig build test-gpu example-gpu -Doptimize=fast` on a compatible
+   device. Compare all output bytes, including padding and failed systems,
+   for changes that retain the evaluation order. For alternative reduction
+   orders also evaluate a high-precision reference or a scaled residual.
+3. Inspect register use, spills, shared memory, shuffles and branches in
+   the assembled kernel. A shorter loop can lose throughput when unrolling
+   reduces the number of resident warps. Recheck synchronization and
+   memory accesses with Compute Sanitizer after changing lane ownership.
+4. Measure repeated paired samples using [consistent timing boundaries](../performance/gpu.md).
+   Report the device, driver, precision, dimensions, leading dimensions
+   and batch sizes. Separate any copies required by an in-place peer
+   from the arithmetic. Include small launches and padded inputs.
+
+For additional background see NVIDIA's
+[warp shuffle contract](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-shfl-sync)
+and [memory access guidance](https://docs.nvidia.com/cuda/cuda-c-best-practices-guide/index.html).
+The [CUTLASS GEMM design](https://docs.nvidia.com/cutlass/latest/media/docs/cpp/gemm_api_3x.html)
+and [Triton blocked multiplication tutorial](https://triton-lang.org/main/getting-started/tutorials/03-matrix-multiplication.html)
+illustrate how layout and scheduling affect data reuse.

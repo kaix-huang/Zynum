@@ -51,6 +51,12 @@ pub fn choleskySolveAdmitted(operation: *const execution.context.Operation, comp
 pub fn luFactorize(comptime T: type, a: views.Matrix(T), pivots: []views.BlasInt) validation.Error!usize {
     var admission = execution.beginDefault();
     defer admission.end();
+    return luFactorizeAdmitted(&admission, T, a, pivots);
+}
+
+/// Borrow the caller's live operation for the full checked factorization.
+pub fn luFactorizeAdmitted(operation: *const execution.context.Operation, comptime T: type, a: views.Matrix(T), pivots: []views.BlasInt) validation.Error!usize {
+    _ = operation.borrowedContext();
     if (comptime isComplex(T)) return @import("complex_lu.zig").factorize(T, a, pivots);
     return @import("lu.zig").factorize(T, a, pivots);
 }
@@ -59,6 +65,12 @@ pub fn luFactorize(comptime T: type, a: views.Matrix(T), pivots: []views.BlasInt
 pub fn luSolve(comptime T: type, factor: views.ConstMatrix(T), pivots: []const views.BlasInt, rhs: views.Matrix(T)) validation.Error!usize {
     var admission = execution.beginDefault();
     defer admission.end();
+    return luSolveAdmitted(&admission, T, factor, pivots, rhs);
+}
+
+/// Keep factor and pivot validation under the caller's existing admission.
+pub fn luSolveAdmitted(operation: *const execution.context.Operation, comptime T: type, factor: views.ConstMatrix(T), pivots: []const views.BlasInt, rhs: views.Matrix(T)) validation.Error!usize {
+    _ = operation.borrowedContext();
     if (comptime isComplex(T)) return @import("complex_lu.zig").solve(T, factor, pivots, rhs);
     return @import("lu.zig").solve(T, factor, pivots, rhs);
 }

@@ -114,7 +114,7 @@ jobs:
           scratch=$(mktemp -d "$RUNNER_TEMP/cpu-sdk.XXXXXXXX")
           original="$scratch/install"
           prefix="$scratch/relocated CPU SDK"
-          interface="$PWD/interfaces/production/public/cpu"
+          interface="$PWD/bindings/cpu"
           zig build --build-file "$interface/build.zig" -Dtarget=x86_64-linux-gnu.2.31 -Dcpu=baseline -Ddispatch=dynamic \
             -Dexplicit-core=true -Doptimize=ReleaseFast --prefix "$original"
           mv -- "$original" "$prefix"
@@ -158,7 +158,7 @@ jobs:
         run: |
           scratch=$(mktemp -d "$RUNNER_TEMP/cpu-sdk.XXXXXXXX")
           prefix="$scratch/relocated CPU SDK"
-          interface="$PWD/interfaces/production/public/cpu"
+          interface="$PWD/bindings/cpu"
           zig build --build-file "$interface/build.zig" -Dcpu=baseline -Ddispatch=dynamic \
             -Dexplicit-core=true -Doptimize=ReleaseFast --prefix "$scratch/install"
           mv "$scratch/install" "$prefix"
@@ -195,7 +195,7 @@ jobs:
           $scratch = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "cpu-sdk-$id")).FullName
           $original = Join-Path $scratch 'install'
           $prefix = Join-Path $scratch 'relocated CPU SDK'
-          $interface = Join-Path (Get-Location).Path 'interfaces/production/public/cpu'
+          $interface = Join-Path (Get-Location).Path 'bindings/cpu'
           zig build --build-file "$interface/build.zig" -Dtarget=x86_64-windows-gnu `
             -Dcpu=baseline -Ddispatch=dynamic -Dexplicit-core=true -Doptimize=ReleaseFast -Dstrip=true --prefix $original
           [IO.Directory]::Move($original, $prefix)
@@ -246,6 +246,41 @@ jobs:
           zig build example-patterns -Dcompatibility=false -Doptimize=ReleaseFast
           zig build --build-file examples/zig/build.zig run --release=fast
 
+  cpu-tooling:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.17.1
+          use-cache: false
+      - name: Keep build caches outside the source tree
+        run: |
+          echo "ZIG_GLOBAL_CACHE_DIR=$RUNNER_TEMP/zig-global" >> "$GITHUB_ENV"
+          echo "ZIG_LOCAL_CACHE_DIR=$RUNNER_TEMP/zig-local" >> "$GITHUB_ENV"
+      - name: Verify the clean source archive and generated interfaces
+        run: |
+          set -euo pipefail
+          zig build test-package-archive --summary all
+          zig build generate-headers generate-kernel-coverage check-multiversion
+          git diff --exit-code
+          sha256sum --check --strict --quiet SOURCE-SHA256SUMS
+      - name: Check CPU dispatch, BLAS probes and checked LAPACK and CSR workers
+        run: |
+          set -euo pipefail
+          zig build test-dynamic-dispatch test-bench-cpu bench-cpu-check test-bench-modules \
+            -Doptimize=ReleaseFast -Dcpu=baseline -Ddispatch=dynamic --summary all -j3
+          zig build test-structured-object test-level1-stride2-isolated test-level2-width-default-artifact \
+            -Doptimize=ReleaseFast -Dcpu=baseline --summary all -j3
+      - name: Run report tooling and native C, C++ and Fortran consumers
+        run: |
+          set -euo pipefail
+          command -v gfortran
+          zig build test-host-tool-smoke -Doptimize=ReleaseFast \
+            --prefix "$RUNNER_TEMP/installed blas" -j3 --summary all
+
   source-and-gpu:
     runs-on: ubuntu-24.04
     steps:
@@ -262,7 +297,8 @@ jobs:
           set -euo pipefail
           git ls-files -z -- ':!SOURCE-SHA256SUMS' | LC_ALL=C sort -z |
             xargs -0 sha256sum | diff -u SOURCE-SHA256SUMS -
-          zig fmt --check build.zig build.zig.zon src test bench examples tools
+          zig fmt --check build.zig build.zig.zon build src bindings test bench examples tools
+          python3 -B tools/check_layout.py
           python3 -B tools/generate_multiversion.py --check
       - name: Check GPU contracts and cross-compile the device suite
         env:
@@ -275,11 +311,11 @@ jobs:
   ci-gate:
     name: CI gate
     runs-on: ubuntu-24.04
-    needs: [numerical-contract, cpu-sdk-installed, arm-default-dispatch, source-and-gpu]
+    needs: [numerical-contract, cpu-sdk-installed, arm-default-dispatch, cpu-tooling, source-and-gpu]
     if: always()
     steps:
       - name: Require every check to succeed
         env:
           RESULTS: ${{ toJSON(needs.*.result) }}
         run: |
-          jq -e 'length == 4 and all(. == "success")' <<< "$RESULTS"
+          jq -e 'length == 5 and all(. == "success")' <<< "$RESULTS"

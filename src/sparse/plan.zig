@@ -6,6 +6,7 @@ const std = @import("std");
 const execution = @import("zynum-execution");
 const views = @import("views.zig");
 const product = @import("core/product.zig");
+const patterns = @import("../patterns/root.zig");
 const storage = @import("../numerics/storage.zig");
 
 const InitError = views.Error || std.mem.Allocator.Error;
@@ -119,6 +120,17 @@ pub fn PreparedCsrVector(comptime T: type, comptime I: type) type {
                 }
             }
         }
+
+        fn applyOperator(s: *const @This(), input: []const T, output: []T, _: []T) error{DimensionMismatch}!void {
+            // The public operator is a value. Recheck its advertised length
+            // against the immutable plan before entering the raw block loop.
+            if (input.len != s.columns or output.len != s.rows) return error.DimensionMismatch;
+            if (s.values.len == 0) {
+                @memset(output, 0);
+                return;
+            }
+            s.executeBlocks(input, output, 1, 0);
+        }
     };
 
     return opaque {
@@ -221,6 +233,16 @@ pub fn PreparedCsrVector(comptime T: type, comptime I: type) type {
         pub fn destroy(self: *const Self) void {
             const owned = self.state();
             owned.allocator.rawFree(owned.allocation, .of(u8), @returnAddress());
+        }
+
+        /// Borrow a square plan as a vector action for generic patterns. Keep
+        /// the plan alive through every use of the returned operator and any
+        /// composition that references it. The action needs no private
+        /// workspace and runs under the invoking pattern's admission.
+        pub fn asOperator(self: *const Self) error{DimensionMismatch}!patterns.Operator(T) {
+            const s = self.state();
+            if (s.rows != s.columns) return error.DimensionMismatch;
+            return patterns.Operator(T).fromCallbackWithStorage(State, s, s.rows, 0, s.allocation, State.applyOperator);
         }
 
         /// Validate fresh spans and admit one operation on the supplied context.
