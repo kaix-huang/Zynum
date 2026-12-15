@@ -575,17 +575,18 @@ pub const TensorPlan = struct {
         for (self.shape) |d| longest = @max(longest, d);
         const data = work[0..n];
         const line = work[n..][0..longest];
-        const scratch = work[n + longest ..];
+        var line_fft: LineTransform(C) = .{ .direction = direction, .scratch = work[n + longest ..] };
         var axis = self.shape.len;
         var stride: usize = 1;
         while (axis > 0) {
             axis -= 1;
             const d = self.shape[axis];
             const block = d * stride; // count() checked the complete product.
+            try line_fft.selectLength(d);
             for (0..n / block) |outer| for (0..stride) |inner| {
                 const offset = outer * block + inner;
                 for (0..d) |i| line[i] = data[offset + i * stride];
-                try transform(C, line[0..d], direction, scratch);
+                line_fft.execute(line[0..d]);
                 for (0..d) |i| data[offset + i * stride] = line[i];
             };
             stride = block;
@@ -600,12 +601,12 @@ pub const TensorPlan = struct {
         const n = try self.count();
         const used = try self.workspaceLength(C);
         if (input.len < n or output.len < n or work.len < used) return error.BufferTooSmall;
-        try self.shapeGuard(C, input[0..n], C, output[0..n], C, work[0..used]);
-        const ir = try byteRange(C, input[0..n]);
-        const orng = try byteRange(C, output[0..n]);
+        try self.shapeGuard(C, input, C, output, C, work);
+        const ir = try byteRange(C, input);
+        const orng = try byteRange(C, output);
         if (storage.overlaps(ir, orng) and (ir.start != orng.start or ir.end != orng.end)) return error.AliasingNotAllowed;
-        try noOverlap(C, input[0..n], WorkspaceScalar(C), work[0..used]);
-        try noOverlap(C, output[0..n], WorkspaceScalar(C), work[0..used]);
+        try noOverlap(C, input, WorkspaceScalar(C), work);
+        try noOverlap(C, output, WorkspaceScalar(C), work);
         if (comptime policy == .checked) for (input[0..n]) |x| if (!complex.finite(C, x)) return error.NonFiniteInput;
         for (work[0..n], input[0..n]) |*d, x| d.* = complex.widen(C, x);
         try self.run(C, work[0..used], direction);
@@ -621,10 +622,10 @@ pub const TensorPlan = struct {
         const k = try self.spectrumLength();
         const used = try self.workspaceLength(C);
         if (input.len < n or output.len < k or work.len < used) return error.BufferTooSmall;
-        try self.shapeGuard(R, input[0..n], C, output[0..k], C, work[0..used]);
-        try noOverlap(R, input[0..n], C, output[0..k]);
-        try noOverlap(R, input[0..n], WorkspaceScalar(C), work[0..used]);
-        try noOverlap(C, output[0..k], WorkspaceScalar(C), work[0..used]);
+        try self.shapeGuard(R, input, C, output, C, work);
+        try noOverlap(R, input, C, output);
+        try noOverlap(R, input, WorkspaceScalar(C), work);
+        try noOverlap(C, output, WorkspaceScalar(C), work);
         if (comptime policy == .checked) for (input[0..n]) |x| if (!std.math.isFinite(x)) return error.NonFiniteInput;
         for (work[0..n], input[0..n]) |*d, x| d.* = .{ .re = x, .im = 0 };
         try self.run(C, work[0..used], .forward);
@@ -646,13 +647,13 @@ pub const TensorPlan = struct {
         const k = try self.spectrumLength();
         const used = try self.workspaceLength(C);
         if (input.len < k or output.len < n or work.len < used) return error.BufferTooSmall;
-        try self.shapeGuard(C, input[0..k], R, output[0..n], C, work[0..used]);
+        try self.shapeGuard(C, input, R, output, C, work);
         // A 1D real inverse ignores the imaginary DC/Nyquist slots. Reuse
         // the exact existing numerical policy rather than multiplying them.
         if (self.shape.len <= 1) return (RealPlan{ .length = n }).backwardPolicy(C, input, output, work, policy);
-        try noOverlap(C, input[0..k], R, output[0..n]);
-        try noOverlap(C, input[0..k], WorkspaceScalar(C), work[0..used]);
-        try noOverlap(R, output[0..n], WorkspaceScalar(C), work[0..used]);
+        try noOverlap(C, input, R, output);
+        try noOverlap(C, input, WorkspaceScalar(C), work);
+        try noOverlap(R, output, WorkspaceScalar(C), work);
         if (comptime policy == .checked) for (input[0..k]) |x| if (!complex.finite(C, x)) return error.NonFiniteInput;
         const width = self.rowWidth();
         const half = width / 2 + 1;
@@ -774,32 +775,70 @@ fn chirp(comptime C: type, j: usize, n: usize, direction: Direction) WorkspaceSc
     const sign: f64 = if (direction == .forward) -1 else 1;
     return phase(C, sign * std.math.pi * @as(f64, @floatFromInt(square)) / @as(f64, @floatFromInt(n)));
 }
+
+/// The second half of Bluestein scratch holds the transformed chirp for
+/// every line of the selected length and direction. The first line fills
+/// both halves with the same chirp evaluations. Later lines overwrite only
+/// the first half. Both the scratch borrow and the reuse are local to one
+/// public transform invocation.
+fn LineTransform(comptime C: type) type {
+    return struct {
+        const Self = @This();
+        direction: Direction,
+        scratch: []WorkspaceScalar(C),
+        length: usize = 0,
+        convolution: usize = 0,
+        kernel_ready: bool = false,
+
+        fn selectLength(self: *Self, length: usize) Error!void {
+            if (length != 0 and self.length == length) return;
+            self.convolution = try convolutionLength(length);
+            self.length = length;
+            self.kernel_ready = false;
+        }
+
+        fn execute(self: *Self, data: []WorkspaceScalar(C)) void {
+            const n = data.len;
+            std.debug.assert(n == self.length);
+            const m = self.convolution;
+            const direction = self.direction;
+            if (m == 0) {
+                radix(C, data, direction);
+                return;
+            }
+            const a = self.scratch[0..m];
+            const b = self.scratch[m..][0..m];
+            @memset(a[n..], .{ .re = 0, .im = 0 });
+            if (self.kernel_ready) {
+                for (data, 0..) |x, j| a[j] = mul(C, x, chirp(C, j, n, direction));
+                radix(C, a, .forward);
+            } else {
+                @memset(b, .{ .re = 0, .im = 0 });
+                for (data, 0..) |x, j| {
+                    const c = chirp(C, j, n, direction);
+                    a[j] = mul(C, x, c);
+                    b[j] = .{ .re = c.re, .im = -c.im };
+                    if (j != 0) b[m - j] = b[j];
+                }
+                radix(C, a, .forward);
+                radix(C, b, .forward);
+                self.kernel_ready = true;
+            }
+            for (a, b) |*x, y| x.* = mul(C, x.*, y);
+            radix(C, a, .backward);
+            const scale: complex.Wide(C) = @floatFromInt(m);
+            for (data, 0..) |*x, j| {
+                const v = mul(C, a[j], chirp(C, j, n, direction));
+                x.* = .{ .re = v.re / scale, .im = v.im / scale };
+            }
+        }
+    };
+}
+
 fn transform(comptime C: type, data: []WorkspaceScalar(C), direction: Direction, scratch: []WorkspaceScalar(C)) Error!void {
-    const n = data.len;
-    const m = try convolutionLength(n);
-    if (m == 0) {
-        radix(C, data, direction);
-        return;
-    }
-    const a = scratch[0..m];
-    const b = scratch[m..][0..m];
-    @memset(a, .{ .re = 0, .im = 0 });
-    @memset(b, .{ .re = 0, .im = 0 });
-    for (0..n) |j| {
-        const c = chirp(C, j, n, direction);
-        a[j] = mul(C, data[j], c);
-        b[j] = .{ .re = c.re, .im = -c.im };
-        if (j != 0) b[m - j] = b[j];
-    }
-    radix(C, a, .forward);
-    radix(C, b, .forward);
-    for (a, b) |*x, y| x.* = mul(C, x.*, y);
-    radix(C, a, .backward);
-    const scale: complex.Wide(C) = @floatFromInt(m);
-    for (data, 0..) |*x, j| {
-        const v = mul(C, a[j], chirp(C, j, n, direction));
-        x.* = .{ .re = v.re / scale, .im = v.im / scale };
-    }
+    var line_fft: LineTransform(C) = .{ .direction = direction, .scratch = scratch };
+    try line_fft.selectLength(data.len);
+    line_fft.execute(data);
 }
 
 pub const ComplexPlan = struct {
@@ -815,7 +854,7 @@ pub const ComplexPlan = struct {
         _ = try storage.byteLength(count, @sizeOf(WorkspaceScalar(C)));
         return count;
     }
-    /// Exact in-place operation is supported; partial overlap is rejected.
+    /// Only identical full slices are supported for in-place operation.
     /// Output and all tails are preserved on validation/numerical failure.
     pub fn execute(self: ComplexPlan, comptime C: type, input: []const C, output: []C, workspace: []WorkspaceScalar(C)) Error!void {
         return self.executePolicy(C, input, output, workspace, .checked);
@@ -824,11 +863,11 @@ pub const ComplexPlan = struct {
         const used = try self.workspaceLength(C);
         const n = self.length;
         if (input.len < n or output.len < n or workspace.len < used) return error.BufferTooSmall;
-        const ir = try byteRange(C, input[0..n]);
-        const orng = try byteRange(C, output[0..n]);
+        const ir = try byteRange(C, input);
+        const orng = try byteRange(C, output);
         if (storage.overlaps(ir, orng) and (ir.start != orng.start or ir.end != orng.end)) return error.AliasingNotAllowed;
-        try noOverlap(C, input[0..n], WorkspaceScalar(C), workspace[0..used]);
-        try noOverlap(C, output[0..n], WorkspaceScalar(C), workspace[0..used]);
+        try noOverlap(C, input, WorkspaceScalar(C), workspace);
+        try noOverlap(C, output, WorkspaceScalar(C), workspace);
         if (comptime value_policy == .checked) for (input[0..n]) |x| if (!complex.finite(C, x)) return error.NonFiniteInput;
         const data = workspace[0..n];
         for (data, input[0..n]) |*d, x| d.* = complex.widen(C, x);
@@ -859,9 +898,9 @@ pub const RealPlan = struct {
         const k = self.spectrumLength();
         const used = try self.workspaceLength(C);
         if (input.len < n or output.len < k or work.len < used) return error.BufferTooSmall;
-        try noOverlap(R, input[0..n], C, output[0..k]);
-        try noOverlap(R, input[0..n], WorkspaceScalar(C), work[0..used]);
-        try noOverlap(C, output[0..k], WorkspaceScalar(C), work[0..used]);
+        try noOverlap(R, input, C, output);
+        try noOverlap(R, input, WorkspaceScalar(C), work);
+        try noOverlap(C, output, WorkspaceScalar(C), work);
         if (comptime value_policy == .checked) for (input[0..n]) |x| if (!std.math.isFinite(x)) return error.NonFiniteInput;
         const data = work[0..n];
         for (data, input[0..n]) |*d, x| d.* = .{ .re = x, .im = 0 };
@@ -878,9 +917,9 @@ pub const RealPlan = struct {
         const k = self.spectrumLength();
         const used = try self.workspaceLength(C);
         if (input.len < k or output.len < n or work.len < used) return error.BufferTooSmall;
-        try noOverlap(C, input[0..k], R, output[0..n]);
-        try noOverlap(C, input[0..k], WorkspaceScalar(C), work[0..used]);
-        try noOverlap(R, output[0..n], WorkspaceScalar(C), work[0..used]);
+        try noOverlap(C, input, R, output);
+        try noOverlap(C, input, WorkspaceScalar(C), work);
+        try noOverlap(R, output, WorkspaceScalar(C), work);
         if (comptime value_policy == .checked) for (input[0..k]) |x| if (!complex.finite(C, x)) return error.NonFiniteInput;
         const data = work[0..n];
         for (0..n) |j| {
@@ -975,19 +1014,22 @@ pub const VolumePlan = struct {
         const longest = @max(nz, @max(ny, nx));
         const data = work[0..total];
         const line = work[total..][0..longest];
-        const scratch = work[total + longest ..];
+        var line_fft: LineTransform(C) = .{ .direction = direction, .scratch = work[total + longest ..] };
+        try line_fft.selectLength(nx);
         for (0..nz) |z| for (0..ny) |y| {
             const start = nx * (y + ny * z);
-            try transform(C, data[start..][0..nx], direction, scratch);
+            line_fft.execute(data[start..][0..nx]);
         };
+        try line_fft.selectLength(ny);
         for (0..nz) |z| for (0..nx) |x| {
             for (0..ny) |y| line[y] = data[x + nx * (y + ny * z)];
-            try transform(C, line[0..ny], direction, scratch);
+            line_fft.execute(line[0..ny]);
             for (0..ny) |y| data[x + nx * (y + ny * z)] = line[y];
         };
+        try line_fft.selectLength(nz);
         for (0..ny) |y| for (0..nx) |x| {
             for (0..nz) |z| line[z] = data[x + nx * (y + ny * z)];
-            try transform(C, line[0..nz], direction, scratch);
+            line_fft.execute(line[0..nz]);
             for (0..nz) |z| data[x + nx * (y + ny * z)] = line[z];
         };
     }
@@ -998,11 +1040,11 @@ pub const VolumePlan = struct {
         const n = try self.count();
         const used = try self.workspaceLength(C);
         if (input.len < n or output.len < n or work.len < used) return error.BufferTooSmall;
-        const ir = try byteRange(C, input[0..n]);
-        const orng = try byteRange(C, output[0..n]);
+        const ir = try byteRange(C, input);
+        const orng = try byteRange(C, output);
         if (storage.overlaps(ir, orng) and (ir.start != orng.start or ir.end != orng.end)) return error.AliasingNotAllowed;
-        try noOverlap(C, input[0..n], WorkspaceScalar(C), work[0..used]);
-        try noOverlap(C, output[0..n], WorkspaceScalar(C), work[0..used]);
+        try noOverlap(C, input, WorkspaceScalar(C), work);
+        try noOverlap(C, output, WorkspaceScalar(C), work);
         if (comptime value_policy == .checked) for (input[0..n]) |x| if (!complex.finite(C, x)) return error.NonFiniteInput;
         for (work[0..n], input[0..n]) |*d, x| d.* = complex.widen(C, x);
         try self.run(C, work[0..used], direction);
@@ -1020,9 +1062,9 @@ pub const VolumePlan = struct {
         const nx = self.shape[2];
         const hx = nx / 2 + 1;
         if (input.len < n or output.len < k or work.len < used) return error.BufferTooSmall;
-        try noOverlap(R, input[0..n], C, output[0..k]);
-        try noOverlap(R, input[0..n], WorkspaceScalar(C), work[0..used]);
-        try noOverlap(C, output[0..k], WorkspaceScalar(C), work[0..used]);
+        try noOverlap(R, input, C, output);
+        try noOverlap(R, input, WorkspaceScalar(C), work);
+        try noOverlap(C, output, WorkspaceScalar(C), work);
         if (comptime value_policy == .checked) for (input[0..n]) |x| if (!std.math.isFinite(x)) return error.NonFiniteInput;
         for (work[0..n], input[0..n]) |*d, x| d.* = .{ .re = x, .im = 0 };
         try self.run(C, work[0..used], .forward);
@@ -1043,9 +1085,9 @@ pub const VolumePlan = struct {
         const nx = self.shape[2];
         const hx = nx / 2 + 1;
         if (input.len < k or output.len < n or work.len < used) return error.BufferTooSmall;
-        try noOverlap(C, input[0..k], R, output[0..n]);
-        try noOverlap(C, input[0..k], WorkspaceScalar(C), work[0..used]);
-        try noOverlap(R, output[0..n], WorkspaceScalar(C), work[0..used]);
+        try noOverlap(C, input, R, output);
+        try noOverlap(C, input, WorkspaceScalar(C), work);
+        try noOverlap(R, output, WorkspaceScalar(C), work);
         if (comptime value_policy == .checked) for (input[0..k]) |x| if (!complex.finite(C, x)) return error.NonFiniteInput;
         for (0..nz) |z| for (0..ny) |y| for (0..nx) |x| {
             const mirror = x >= hx;

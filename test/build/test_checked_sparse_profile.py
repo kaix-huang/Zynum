@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
 """Reject malformed additive profiles before any external formatter executes."""
 import copy
+from hashlib import sha256
 import tempfile
 from pathlib import Path
 import sys
@@ -78,34 +79,49 @@ class ReviewedSparseSourceTests(unittest.TestCase):
     def test_current_reviewed_sources(self):
         from checked_sparse_sources import verify_sources
         sources = verify_sources()['sha256']
-        self.assertEqual(len(sources), 21)
+        self.assertEqual(25, len(sources))
         self.assertIn('tools/checked_complex_wire.py', sources)
-        self.assertIn('src/numerics/operator.zig', sources)
+        self.assertIn('src/patterns/operator.zig', sources)
+        self.assertIn('src/blas/scalar.zig', sources)
+        self.assertIn('src/blas/types.zig', sources)
+        self.assertIn('src/numerics/floating_point.zig', sources)
+        self.assertIn('src/sparse/plan.zig', sources)
         self.assertIn('src/sparse/operator.zig', sources)
 
     def test_missing_and_changed_sources_reject_before_formatter(self):
-        from checked_sparse_sources import ROOT, REVIEWED_SOURCES, verify_sources
+        import checked_sparse_sources as sources
+        # Use synthetic contents so only the deliberate mutation can cause drift.
+        fixture = {relative: f'fixture for {relative}\n'.encode()
+                   for relative in sources.REVIEWED_SOURCES}
+        reviewed = {relative: sha256(content).hexdigest()
+                    for relative, content in fixture.items()}
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for relative in REVIEWED_SOURCES:
+            for relative, content in fixture.items():
                 target = root / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes((ROOT / relative).read_bytes())
-            for relative in REVIEWED_SOURCES:
-                target = root / relative
-                original = target.read_bytes()
-                for changed in (False, True):
-                    with self.subTest(source=relative, changed=changed):
-                        if changed:
-                            target.write_bytes(original + b'\n// drift\n')
-                        else:
-                            target.unlink()
-                        with patch('generate_checked_sparse.verify_sources', side_effect=lambda: verify_sources(root)):
-                            with patch('generate_checked_sparse.subprocess.run') as formatter:
-                                with self.assertRaisesRegex(SparseProfileError, 'changed or missing'):
-                                    render_candidate(fresh(), 'must-not-execute')
-                                formatter.assert_not_called()
-                        target.write_bytes(original)
+                target.write_bytes(content)
+            with patch.object(sources, 'REVIEWED_SOURCES', reviewed), patch(
+                'generate_checked_sparse.verify_sources', side_effect=lambda: sources.verify_sources(root)
+            ):
+                self.assertEqual(sources.verify_sources(root)['sha256'], reviewed)
+                for relative, original in fixture.items():
+                    target = root / relative
+                    for changed in (False, True):
+                        with self.subTest(source=relative, changed=changed):
+                            if changed:
+                                target.write_bytes(original + b'\n// drift\n')
+                            else:
+                                target.unlink()
+                            try:
+                                with patch('generate_checked_sparse.subprocess.run') as formatter:
+                                    with self.assertRaises(SparseProfileError) as error:
+                                        render_candidate(fresh(), 'must-not-execute')
+                                    self.assertEqual(str(error.exception),
+                                                     f'Reviewed Sparse source changed or missing: {relative}')
+                                    formatter.assert_not_called()
+                            finally:
+                                target.write_bytes(original)
 
 
 class SparseGeneratorCommandTests(unittest.TestCase):

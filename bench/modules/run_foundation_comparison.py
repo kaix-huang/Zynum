@@ -26,6 +26,8 @@ import tempfile
 import tarfile
 from datetime import datetime, timezone
 
+from source_state import observe_source, source_path
+
 ROOT = Path(__file__).resolve().parents[2]
 DENSE = 'backend,kind,m,n,nrhs,uplo,lda,ldb,batch_calls,samples,median_ns,p95_ns,best_ns,scaled_residual,check,factor_unused_triangle_modified_max,batch_target_met,min_batch_ns,sample_ns'.split(',')
 SPARSE = 'backend,scalar,index_bits,rows,columns,pattern,transpose,rhs,pad,nnz,setup_kind,setup_ns,execution_kind,samples,batch_calls,min_batch_ns,batch_target_met,index_layout,best_ns,median_ns,p95_ns,max_ns,gflops,check,max_absolute_error,scaled_residual,padding,checksum,sample_ns'.split(',')
@@ -54,14 +56,6 @@ def identity(path, framework=False):
         require(framework and sys.platform == 'darwin' and str(path).startswith('/System/Library/Frameworks/'), f'missing artifact: {path}')
         result.update(sha256=None, hash_status='unavailable: OS framework may reside in dyld shared cache')
     return result
-
-
-def source_state():
-    names = capture('git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard').split('\0')
-    paths = {ROOT / name for name in names if name and Path(name).suffix in {'.zig', '.zon', '.py', '.c', '.h', '.json'}}
-    paths.update(Path(__file__).parent / name for name in ('lapack_sweep.zig', 'sparse_sweep.zig', 'accelerate_sparse_adapter.c', 'build.py', 'openblas_header_guard.c', 'accelerate_header_guard.c', 'README.md', Path(__file__).name))
-    return {'head': capture('git', 'rev-parse', 'HEAD'), 'status_porcelain': capture('git', 'status', '--porcelain=v1', '--untracked-files=all'),
-            'source_sha256': {str(p.relative_to(ROOT)): identity(p)['sha256'] for p in sorted(paths) if p.is_file()}}
 
 
 def cases(module, suite):
@@ -131,7 +125,7 @@ def validate(output, module, backend, case):
     else:
         require(row['padding'] == 'checked-ok', 'padding check failed')
         require(row['setup_kind'] == ('index_alloc_convert_and_csr_validate' if backend == 'zynum' else 'index_alloc_convert_64offset_32column'), 'setup scheme mismatch')
-        require(row['execution_kind'] == ('checked_public_api' if backend == 'zynum' else 'public_SparseMultiply_borrowed_adapter'), 'execution scheme mismatch')
+        require(row['execution_kind'] == ('checked_admitted_api' if backend == 'zynum' else 'public_SparseMultiply_borrowed_adapter'), 'execution scheme mismatch')
         require(row['index_layout'] == ('i32_offsets_i32_columns' if backend == 'zynum' else 'i64_offsets_i32_columns'), 'index scheme mismatch')
         require(int(row['nnz']) > 0 and int(row['setup_ns']) >= 0, 'invalid setup/nnz')
         numeric += ['max_ns', 'gflops', 'max_absolute_error', 'checksum']
@@ -217,7 +211,7 @@ def main():
     artifacts = {name: identity(getattr(args, name), name == 'accelerate') for name in artifact_names}
     build_manifest_path = args.build_manifest
     build_manifest = json.loads(build_manifest_path.read_text())
-    require(build_manifest.get('schema_version') == 1 and build_manifest.get('status') == 'complete', 'unsupported or incomplete build manifest')
+    require(build_manifest.get('schema_version') == 2 and build_manifest.get('status') == 'complete', 'unsupported or incomplete build manifest; rebuild the comparison workers')
     require(build_manifest['repository'] == str(ROOT), 'build manifest belongs to a different checkout; rebuild here')
     for name in ('openblas', 'accelerate'):
         if name in artifacts:
@@ -237,14 +231,16 @@ def main():
             archived_sources[member.name] = hashlib.sha256(archive.extractfile(member).read()).hexdigest()
         require(archived_sources == build_manifest['source_sha256'], 'source archive contents differ from recorded build')
     for path, digest in build_manifest['source_sha256'].items():
-        require(not Path(path).is_absolute() and '..' not in Path(path).parts, 'source manifest path must stay repository relative')
-        require(identity(ROOT / path)['sha256'] == digest, 'source differs from recorded build')
+        require(identity(source_path(ROOT, path))['sha256'] == digest, 'source differs from recorded build')
     require(str(Path(__file__).relative_to(ROOT)) in build_manifest['source_sha256'], 'controller missing from build source manifest')
     require(str(schedule_path.relative_to(ROOT)) in build_manifest['source_sha256'], 'shared scheduler missing from build source manifest')
+    for name in ('bench/modules/source_state.py', 'tools/repository_git.py'):
+        require(name in build_manifest['source_sha256'], 'source identity helper missing from build source manifest')
+    source = observe_source(ROOT, build_manifest['source_sha256'])
+    require(all(source['source_sha256'][name] == digest for name, digest in build_manifest['source_sha256'].items()), 'source changed while verifying build bindings')
     if args.verify_only:
         print(json.dumps({'status': 'build-bindings-verified', 'build_manifest': str(build_manifest_path), 'workers_executed': False}, sort_keys=True))
         return
-    source = source_state()
     args.output.parent.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=args.output.name + '.incomplete-', dir=args.output.parent))
     (stage / 'raw').mkdir()
@@ -252,7 +248,7 @@ def main():
     require(identity(stage / 'source-snapshot.tar.gz')['sha256'] == source_archive_identity['sha256'], 'source archive changed while copying')
     (stage / 'controller.py').write_bytes(Path(__file__).read_bytes())
     (stage / 'report_schedule.py').write_bytes(schedule_path.read_bytes())
-    metadata = dict(status='running', started_utc=datetime.now(timezone.utc).isoformat(), controller_argv=sys.argv, repository=str(ROOT), source=source, dirty=bool(source['status_porcelain']), artifacts=artifacts, schedule_source=identity(schedule_path), environment=ENV, thread_policy='Requested caps=1 for every backend; Zynum foundation currently serial. Caps are configuration, not measured thread counts.', operating_system=dict(uname=platform.uname()._asdict(), platform=platform.platform(), cpu_count=os.cpu_count()), suite=args.suite, limited=args.limit_cases is not None, cases=selected, process_repeats=REPEATS, inner_samples=30, timeout_seconds=300, scheduling='shared library_repeat_schedule interleaved; strictly serialized', build_identity_note='The explicit build manifest binds source archive, compiler/build commands, headers, libraries and binary hashes; source and Git state are recorded honestly, without a clean-HEAD claim.', ratio_definition='competitor median-of-process-medians / Zynum median-of-process-medians; >1 is a strict Zynum win; each case has equal log weight')
+    metadata = dict(status='running', started_utc=datetime.now(timezone.utc).isoformat(), controller_argv=sys.argv, repository=str(ROOT), source=source, dirty=source['dirty'], artifacts=artifacts, schedule_source=identity(schedule_path), environment=ENV, thread_policy='Requested caps=1 for each backend. Zynum workers own one explicit serial context and admit each measured call. Comparator caps are configuration, not measured thread counts.', operating_system=dict(uname=platform.uname()._asdict(), platform=platform.platform(), cpu_count=os.cpu_count()), suite=args.suite, limited=args.limit_cases is not None, cases=selected, process_repeats=REPEATS, inner_samples=30, timeout_seconds=300, scheduling='shared library_repeat_schedule interleaved; strictly serialized', build_identity_note='The explicit build manifest binds source archive, compiler/build commands, headers, libraries and binary hashes. Marker-free archives report unknown Git state.', ratio_definition='competitor median-of-process-medians / Zynum median-of-process-medians; >1 is a strict Zynum win; each case has equal log weight')
     records = []
     try:
         metadata['comparison_policy'] = dict(primary='Per case, fastest comparator with no observed timed storage violation; every selected case must have an eligible comparator. Upper Accelerate POTRF with changed unused elements is excluded; OpenBLAS remains eligible. Limited suites remain smoke runs.', secondary='Numerical-output-only summaries retain every comparator and all selected cases. Per-backend storage-checked subsets are separately labeled and never replace the full-case primary comparison.', lapack_check='numerics-padding-ok validates selected numerical output, factor diagonals and padding; it does not claim complete LAPACK storage conformance.', storage_deviation='Observed Accelerate upper POTRF can modify its unused lower triangle, contrary to LAPACK storage conventions. factor_unused_triangle_modified_max records the maximum count across factorization checks, including untimed POTRS factor setup. POTRS setup deviations do not exclude timed solves: complete factors/pivots remain immutable during solves. Zynum and all other operations retain strict unused-triangle preservation.', storage_references=['https://www.netlib.org/lapack/lug/node121.html', 'https://www.netlib.org/lapack/lug/node122.html'], equivalence_limit='No numerical or storage summary establishes full interface equivalence. All primary eligibility decisions use observed timed-operation storage behavior; untimed setup deviations remain disclosed.')
@@ -287,9 +283,7 @@ def main():
                     record['result'] = validate(stdout, module, backend, case)
                     records.append(record)
                     print(f'[{len(records)}] {stem} checked', file=sys.stderr, flush=True)
-        require(source_state() == source, 'source or Git state changed during measurement')
-        for path, digest in build_manifest['source_sha256'].items():
-            require(identity(ROOT / path)['sha256'] == digest, 'build source changed during measurement')
+        require(observe_source(ROOT, build_manifest['source_sha256']) == source, 'source or Git state changed during measurement')
         require(identity(build_manifest_path) == build_manifest_identity, 'build manifest changed during measurement')
         require(identity(source_archive_path) == source_archive_identity, 'source archive changed during measurement')
         require({name: identity(getattr(args, name), name == 'accelerate') for name in artifact_names} == artifacts, 'worker/library identity changed during measurement')

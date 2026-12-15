@@ -22,6 +22,7 @@ import posixpath
 import re
 import secrets
 import shlex
+import shutil
 import stat
 import subprocess
 import sys
@@ -75,45 +76,45 @@ LEGACY_WORKFLOW_MODE_COMMANDS = {
     "workflow-launch:.github/workflows/ci.yml:target-tests:test-releasefast-target": "zig build --release=fast test ${{ matrix.target_args }} -Dtest-optimize=fast -Dhost-tool-smoke=${{ matrix.host_tool_smoke }} --summary failures",
     "workflow-launch:.github/workflows/release.yml:artifacts:test": "zig build test ${{ matrix.target_args }} -Dtest-optimize=safe --summary failures",
 }
-_PYTHON_TOOLING_REVIEWED_SOURCE_SHA256 = (('bench/tools/test_benchmark_artifact_snapshot.py', 'eef6fb1aaf709f4720b2c16bb7bb9d932cccf95d93970d544c105c06113c8cc9'), ('bench/tools/test_benchmark_metadata.py', 'e273afdd1f2f0bf5af640b148fff5f6bc0028fe2dc5f4392f379f67b9b8eb030'), ('bench/tools/test_full_benchmark_report.py', '066421c364f32bc25f44687c55c3086902d2a30e2661af8bf1862dc8d7c34726'), ('bench/tools/test_gemm_sweep_tools.py', 'a5a319a8c561a9507b8d7fbd8635c0d86c21b5b886aef576bb3813625d1f53b4'), ('bench/tools/test_level1_report.py', '00f94923e2bae67768c3d21dc619fd26c307175b14ad5fbfbeddef15283851f8'), ('bench/tools/test_level2_report.py', '11672c3396566ad43b9443c8db50523135ff7cb721bb0af11f2222d1a8daabc1'), ('bench/tools/test_module_foundation.py', '00bf80368d1856cef7986b5848090685ccb4f66b81c24efab8586c356110b6df'), ('bench/tools/test_rank_k_report.py', 'ec91dc5e8f0a7927cc9d7afc7c19e2eb50aef4bad87c32f59a80088221e1c778'), ('bench/tools/test_report_comparison.py', '29514c5ced81ec8ca8e5665ccbead524c84098d3f04ec045a41d182a59bc7250'), ('bench/tools/test_report_plotters.py', '29cd8f5f8565fd46f82a5e6cacde3e44c8d74704615a4b52679ea4015c480a10'), ('bench/tools/test_report_publication.py', '521d5237d9c5f99d87f07e7305becd09b98d43b4a94d6f5457c1b4483de4a01c'), ('bench/tools/test_report_schedule.py', '4e008b60e2272bc8f09fd02676a164f5d25aa919dfd560a03f66530829ae2ae3'), ('bench/tools/test_rotg_latency_report.py', 'bbae21d0d23b5d839c857724405ae21fd8ddfcf9f9211880a020b5b5642ca558'), ('bench/tools/test_symm_report.py', '6ed521a556b1b3d7b13e01fe597b0ddb7337f3f5adcd3cc1ca42b8b7decc6103'), ('bench/tools/test_triangular_matrix_report.py', 'bbb65fe3765ed95bec6f6059e0b5decd968cbfb3afd36eefa1f24cc61deb524d'), ('bench/tools/test_windows_benchmark.py', 'ae57182bf5eb9746ba65ecc93a4db17054f983e40812d1c108bf82dee304d177'), ('bench/tools/test_windows_comparison.py', 'e25be7997b556bc0d9bacb887c885f06afb1a8ac45462efcfc20b7c282e8697e'), ('bench/tools/test_windows_comparison_plot.py', 'd5e0623582cb7b327ee8065fc79df17cf6631d195f06552f95c66d75d18b2b39'))
-_PYTHON_TOOLING_EXECUTION_SOURCE_SHA256 = (('bench/tools/test_benchmark_artifact_snapshot.py',
-  'eef6fb1aaf709f4720b2c16bb7bb9d932cccf95d93970d544c105c06113c8cc9'),
- ('bench/tools/test_benchmark_metadata.py',
-  'e273afdd1f2f0bf5af640b148fff5f6bc0028fe2dc5f4392f379f67b9b8eb030'),
- ('bench/tools/test_full_benchmark_report.py',
-  '066421c364f32bc25f44687c55c3086902d2a30e2661af8bf1862dc8d7c34726'),
- ('bench/tools/test_gemm_sweep_tools.py',
-  'a5a319a8c561a9507b8d7fbd8635c0d86c21b5b886aef576bb3813625d1f53b4'),
- ('bench/tools/test_level1_report.py',
-  '00f94923e2bae67768c3d21dc619fd26c307175b14ad5fbfbeddef15283851f8'),
- ('bench/tools/test_level2_report.py',
-  '11672c3396566ad43b9443c8db50523135ff7cb721bb0af11f2222d1a8daabc1'),
- ('bench/tools/test_rank_k_report.py',
-  'ec91dc5e8f0a7927cc9d7afc7c19e2eb50aef4bad87c32f59a80088221e1c778'),
- ('bench/tools/test_report_comparison.py',
-  '29514c5ced81ec8ca8e5665ccbead524c84098d3f04ec045a41d182a59bc7250'),
- ('bench/tools/test_report_plotters.py',
-  '29cd8f5f8565fd46f82a5e6cacde3e44c8d74704615a4b52679ea4015c480a10'),
- ('bench/tools/test_report_publication.py',
-  '521d5237d9c5f99d87f07e7305becd09b98d43b4a94d6f5457c1b4483de4a01c'),
- ('bench/tools/test_report_schedule.py',
-  '4e008b60e2272bc8f09fd02676a164f5d25aa919dfd560a03f66530829ae2ae3'),
- ('bench/tools/test_rotg_latency_report.py',
-  'bbae21d0d23b5d839c857724405ae21fd8ddfcf9f9211880a020b5b5642ca558'),
- ('bench/tools/test_symm_report.py',
-  '6ed521a556b1b3d7b13e01fe597b0ddb7337f3f5adcd3cc1ca42b8b7decc6103'),
- ('bench/tools/test_triangular_matrix_report.py',
-  'bbb65fe3765ed95bec6f6059e0b5decd968cbfb3afd36eefa1f24cc61deb524d'),
- ('bench/tools/test_windows_benchmark.py',
-  'ae57182bf5eb9746ba65ecc93a4db17054f983e40812d1c108bf82dee304d177'),
- ('bench/tools/test_windows_comparison.py',
-  'e25be7997b556bc0d9bacb887c885f06afb1a8ac45462efcfc20b7c282e8697e'),
- ('bench/tools/test_windows_comparison_plot.py',
-  'd5e0623582cb7b327ee8065fc79df17cf6631d195f06552f95c66d75d18b2b39'),
+_PYTHON_TOOLING_REVIEWED_SOURCE_SHA256 = (('test/bench/test_benchmark_artifact_snapshot.py', '76948bb12095188b83dfb236c36535c4f229e5af63e68ffcf9b103db27bf8ff3'), ('test/bench/test_benchmark_metadata.py', 'e45ee2c37907d7d00d47f51e4c75b7865abb0923ff029f3dc76d4a845254ac6b'), ('test/bench/test_full_benchmark_report.py', 'd716047ac6bc47fdeb3919ac0d44d1b381d9ef409600435fee50502ca6162a26'), ('test/bench/test_gemm_sweep_tools.py', '410924088cddd4476249c68c03c4f4439e59c1b2b9c16da76d70b2ed493097c4'), ('test/bench/test_level1_report.py', '9672d3921f650937a76bd5757cbad6a9a62cb2e0bbf843d16f95d36852ffadf8'), ('test/bench/test_level2_report.py', '516999bb6a7d7d51994f6b0aac01987a616b561f59a7aebade813aa1242afd36'), ('test/bench/test_module_foundation.py', 'cfca9a7ab82b291a9cef77f5272672a75123807fefc76e22c6bfb318f98d2d1b'), ('test/bench/test_rank_k_report.py', '659ce52e47a0f5879f6701316a4096caeb8ff658e1abd0899df134a4c14b7e79'), ('test/bench/test_report_comparison.py', '81eedb8db720b790e90f4d56d74dcd30316310fd710ace8292076b67603f2f8e'), ('test/bench/test_report_plotters.py', 'bd4e5df0bb1956a04eebb5bfdfe92422b5f62df088048158aaeb2fc7390b4477'), ('test/bench/test_report_publication.py', '35c12bd31990b836674601e7edbfa51599b13d3e08994daf0aebcbe0451ec68f'), ('test/bench/test_report_schedule.py', 'b8ba02c0d2cb115fc06fdf009a78d025904210325c9aae00b7d71f87b5caea22'), ('test/bench/test_rotg_latency_report.py', '4d361d43f3e72058ef1a1a36d014c803e9aaf73e0f29fb4bf99ed3ff8fb9a05b'), ('test/bench/test_symm_report.py', '953754fee6814aee3dd6fa776f89630e496e717f959015739d87b43f41e83da6'), ('test/bench/test_triangular_matrix_report.py', 'f9b937bd98236b100720f9a7133ccf0b93ce09c3825fb309445f761b561b9e60'), ('test/bench/test_windows_benchmark.py', '23355c860b55d90a213977494c2ee1f0844fcc3dc0ed225eb626d4014e12e8be'), ('test/bench/test_windows_comparison.py', '87b9f2feb079fdff5240321a08f089d90b67e8adf00f7d5a80df2eb578e4aa0f'), ('test/bench/test_windows_comparison_plot.py', '532f8408558ad3f7d58ed7010c8f0a8d1fcd5b0a225862f4249362672b6ab4b7'))
+_PYTHON_TOOLING_EXECUTION_SOURCE_SHA256 = (('test/bench/test_benchmark_artifact_snapshot.py',
+  '76948bb12095188b83dfb236c36535c4f229e5af63e68ffcf9b103db27bf8ff3'),
+ ('test/bench/test_benchmark_metadata.py',
+  'e45ee2c37907d7d00d47f51e4c75b7865abb0923ff029f3dc76d4a845254ac6b'),
+ ('test/bench/test_full_benchmark_report.py',
+  'd716047ac6bc47fdeb3919ac0d44d1b381d9ef409600435fee50502ca6162a26'),
+ ('test/bench/test_gemm_sweep_tools.py',
+  '410924088cddd4476249c68c03c4f4439e59c1b2b9c16da76d70b2ed493097c4'),
+ ('test/bench/test_level1_report.py',
+  '9672d3921f650937a76bd5757cbad6a9a62cb2e0bbf843d16f95d36852ffadf8'),
+ ('test/bench/test_level2_report.py',
+  '516999bb6a7d7d51994f6b0aac01987a616b561f59a7aebade813aa1242afd36'),
+ ('test/bench/test_rank_k_report.py',
+  '659ce52e47a0f5879f6701316a4096caeb8ff658e1abd0899df134a4c14b7e79'),
+ ('test/bench/test_report_comparison.py',
+  '81eedb8db720b790e90f4d56d74dcd30316310fd710ace8292076b67603f2f8e'),
+ ('test/bench/test_report_plotters.py',
+  'bd4e5df0bb1956a04eebb5bfdfe92422b5f62df088048158aaeb2fc7390b4477'),
+ ('test/bench/test_report_publication.py',
+  '35c12bd31990b836674601e7edbfa51599b13d3e08994daf0aebcbe0451ec68f'),
+ ('test/bench/test_report_schedule.py',
+  'b8ba02c0d2cb115fc06fdf009a78d025904210325c9aae00b7d71f87b5caea22'),
+ ('test/bench/test_rotg_latency_report.py',
+  '4d361d43f3e72058ef1a1a36d014c803e9aaf73e0f29fb4bf99ed3ff8fb9a05b'),
+ ('test/bench/test_symm_report.py',
+  '953754fee6814aee3dd6fa776f89630e496e717f959015739d87b43f41e83da6'),
+ ('test/bench/test_triangular_matrix_report.py',
+  'f9b937bd98236b100720f9a7133ccf0b93ce09c3825fb309445f761b561b9e60'),
+ ('test/bench/test_windows_benchmark.py',
+  '23355c860b55d90a213977494c2ee1f0844fcc3dc0ed225eb626d4014e12e8be'),
+ ('test/bench/test_windows_comparison.py',
+  '87b9f2feb079fdff5240321a08f089d90b67e8adf00f7d5a80df2eb578e4aa0f'),
+ ('test/bench/test_windows_comparison_plot.py',
+  '532f8408558ad3f7d58ed7010c8f0a8d1fcd5b0a225862f4249362672b6ab4b7'),
  ('bench/tools/benchmark_artifacts.py',
   '9d0cdbd974c97564e549582ddf540d07968f66ddf9abe34273daa618426d287b'),
  ('bench/tools/benchmark_metadata.py',
-  'd68efcaf8f1f7aa0a23e7e54f6f27fee3ac593c7c85a5060850350c68dc80dc9'),
+  'f2b4203d9eb43327fa53596f66e35faff1df35725a455ae73ab6172c8f5e80d4'),
  ('bench/tools/check_gemm_sweep.py',
   '14a53b9f0e3938e93bdcb37bbd819ea244474d74d274c4cfecb65227fdd5cbcd'),
  ('bench/tools/check_level1_report.py',
@@ -165,24 +166,26 @@ _PYTHON_TOOLING_EXECUTION_SOURCE_SHA256 = (('bench/tools/test_benchmark_artifact
   'c6ded4ba4595c49bcedb61145ca5bb69f2d175c5363e2dbd122db3509e22e908'),
  ('bench/tools/plot_windows_comparison.py',
   '496f6b52dd9934173703644caefda544cbc2dc3e0ecfecbd4489a4af450d2608'),
- ('bench/tools/test_module_foundation.py',
-  '00bf80368d1856cef7986b5848090685ccb4f66b81c24efab8586c356110b6df'),
+ ('test/bench/test_module_foundation.py',
+  'cfca9a7ab82b291a9cef77f5272672a75123807fefc76e22c6bfb318f98d2d1b'),
  ('bench/modules/run_foundation_comparison.py',
-  '7c1b40a964a86ee8bc8de026d1d1a7d0ddfd4b2198d574f3e1e6bbee79f6c48d'))
-_PYTHON_TOOLING_EXECUTION_MODULES = (('test_benchmark_artifact_snapshot', 'bench/tools/test_benchmark_artifact_snapshot.py'),
- ('test_benchmark_metadata', 'bench/tools/test_benchmark_metadata.py'),
- ('test_full_benchmark_report', 'bench/tools/test_full_benchmark_report.py'),
- ('test_gemm_sweep_tools', 'bench/tools/test_gemm_sweep_tools.py'),
- ('test_level1_report', 'bench/tools/test_level1_report.py'),
- ('test_level2_report', 'bench/tools/test_level2_report.py'),
- ('test_rank_k_report', 'bench/tools/test_rank_k_report.py'),
- ('test_report_comparison', 'bench/tools/test_report_comparison.py'),
- ('test_report_plotters', 'bench/tools/test_report_plotters.py'),
- ('test_report_publication', 'bench/tools/test_report_publication.py'),
- ('test_report_schedule', 'bench/tools/test_report_schedule.py'),
- ('test_rotg_latency_report', 'bench/tools/test_rotg_latency_report.py'),
- ('test_symm_report', 'bench/tools/test_symm_report.py'),
- ('test_triangular_matrix_report', 'bench/tools/test_triangular_matrix_report.py'),
+  '2e69228a8e6704fa15104ad7fb6bd986097b6b470089878db5f3a2a8fedb4679'),
+ ('bench/modules/source_state.py', '4779bba8ee29d67685c343a50b6591936176626568c4d2dc90b684a56f7fb0a5'),
+ ('bench/modules/build.py', '08bfc7c3f3a582fcdf62ee4283302007424690276b3d3ba4444d11a9ba3f7006'))
+_PYTHON_TOOLING_EXECUTION_MODULES = (('test_benchmark_artifact_snapshot', 'test/bench/test_benchmark_artifact_snapshot.py'),
+ ('test_benchmark_metadata', 'test/bench/test_benchmark_metadata.py'),
+ ('test_full_benchmark_report', 'test/bench/test_full_benchmark_report.py'),
+ ('test_gemm_sweep_tools', 'test/bench/test_gemm_sweep_tools.py'),
+ ('test_level1_report', 'test/bench/test_level1_report.py'),
+ ('test_level2_report', 'test/bench/test_level2_report.py'),
+ ('test_rank_k_report', 'test/bench/test_rank_k_report.py'),
+ ('test_report_comparison', 'test/bench/test_report_comparison.py'),
+ ('test_report_plotters', 'test/bench/test_report_plotters.py'),
+ ('test_report_publication', 'test/bench/test_report_publication.py'),
+ ('test_report_schedule', 'test/bench/test_report_schedule.py'),
+ ('test_rotg_latency_report', 'test/bench/test_rotg_latency_report.py'),
+ ('test_symm_report', 'test/bench/test_symm_report.py'),
+ ('test_triangular_matrix_report', 'test/bench/test_triangular_matrix_report.py'),
  ('benchmark_artifacts', 'bench/tools/benchmark_artifacts.py'),
  ('benchmark_metadata', 'bench/tools/benchmark_metadata.py'),
  ('check_gemm_sweep', 'bench/tools/check_gemm_sweep.py'),
@@ -210,16 +213,20 @@ _PYTHON_TOOLING_EXECUTION_MODULES = (('test_benchmark_artifact_snapshot', 'bench
  ('_zynum_benchmark_artifact_repository_snapshot', 'tools/repository_snapshot.py'),
  ('_zynum_benchmark_repository_snapshot', 'tools/repository_snapshot.py'),
  ('_zynum_report_repository_snapshot', 'tools/repository_snapshot.py'),
- ('test_windows_benchmark', 'bench/tools/test_windows_benchmark.py'),
- ('test_windows_comparison', 'bench/tools/test_windows_comparison.py'),
- ('test_windows_comparison_plot', 'bench/tools/test_windows_comparison_plot.py'),
+ ('test_windows_benchmark', 'test/bench/test_windows_benchmark.py'),
+ ('test_windows_comparison', 'test/bench/test_windows_comparison.py'),
+ ('test_windows_comparison_plot', 'test/bench/test_windows_comparison_plot.py'),
  ('run_windows_benchmark', 'bench/tools/run_windows_benchmark.py'),
  ('run_windows_comparison', 'bench/tools/run_windows_comparison.py'),
  ('plot_windows_comparison', 'bench/tools/plot_windows_comparison.py'),
- ('test_module_foundation', 'bench/tools/test_module_foundation.py'),
- ('module_controller', 'bench/modules/run_foundation_comparison.py'))
-_PYTHON_TOOLING_EXECUTION_MANIFEST_SHA256 = 'a93692aa549fb69542c6b11934c8209e04981396008f4f2948bccc7e83dee0c2'
-_PYTHON_TOOLING_RUNTIME_ORDER_SHA256 = '0a3701d5d563f58cf54e878af1b01a4ccf4591d773ccc4262f0d2ee7e0c1c191'
+ ('test_module_foundation', 'test/bench/test_module_foundation.py'),
+ ('module_run_foundation_comparison', 'bench/modules/run_foundation_comparison.py'),
+ ('source_state', 'bench/modules/source_state.py'),
+ ('_zynum_foundation_repository_git', 'tools/repository_git.py'),
+ ('module_build', 'bench/modules/build.py'),
+ ('foundation_report_schedule', 'bench/tools/report_schedule.py'))
+_PYTHON_TOOLING_EXECUTION_MANIFEST_SHA256 = 'c60025566ecc9bb84f41da62974df1fc918081ae3f3eb63e6b6892606883ec0c'
+_PYTHON_TOOLING_RUNTIME_ORDER_SHA256 = '39b312db0f3a1e022dd1902262ff64811ed39bbbb7b5cabad9824b289b1a3206'
 _PYTHON_TOOLING_CAPSULE_MAGIC = b"ZYNUM-PYTHON-CAPSULE-V1\0"
 _PYTHON_TOOLING_CAPSULE_MAX_BYTES = 16 * 1024 * 1024
 _PYTHON_TOOLING_TRUSTED_SUBPROCESS_RUN = subprocess.run
@@ -258,7 +265,7 @@ _PYTHON_TOOLING_BOOTSTRAP_SOURCE = (
     "root=frame().decode('utf-8')\n"
     "if not os.path.isabs(root): raise SystemExit(126)\n"
     "source_count=int.from_bytes(body[pos:pos+8],'big');pos+=8\n"
-    "if source_count!=47: raise SystemExit(127)\n"
+    "if source_count!=49: raise SystemExit(127)\n"
     "sources={}\n"
     "for _ in range(source_count):\n"
     " path=frame().decode('utf-8');digest=frame().decode('ascii');payload=frame()\n"
@@ -266,7 +273,7 @@ _PYTHON_TOOLING_BOOTSTRAP_SOURCE = (
     " if hashlib.sha256(payload).hexdigest()!=digest: raise SystemExit(129)\n"
     " sources[path]=(digest,payload)\n"
     "module_count=int.from_bytes(body[pos:pos+8],'big');pos+=8\n"
-    "if module_count!=49: raise SystemExit(130)\n"
+    "if module_count!=53: raise SystemExit(130)\n"
     "modules={}\n"
     "for _ in range(module_count):\n"
     " name=frame().decode('utf-8');path=frame().decode('utf-8')\n"
@@ -387,7 +394,7 @@ _PYTHON_TOOLING_BOOTSTRAP_SOURCE = (
     " if artifact is not None and getattr(artifact,'_FROZEN_SOURCE_RESOLVER',None) is not frozen_source: raise SystemExit(135)\n"
     "if mode=='probe': sys.stdout.write('zynum-capsule-target-ok|'+main.__name__+'|'+main.__file__+'|'+repr(sys.argv)+'|'+repr(sys.orig_argv)+'\\n')\n"
 )
-_PYTHON_TOOLING_BOOTSTRAP_SHA256 = '33bfc25162a8e6f77f359dde8202e2812ba44295216e6cc4355d11cd626db7d2'
+_PYTHON_TOOLING_BOOTSTRAP_SHA256 = '6b49306b5d886d51812f5e119a3c54f662c3668a81f6e0340cb33bce72cffc54'
 
 
 def _python_tooling_posix_capsule_probe(
@@ -440,6 +447,13 @@ def _python_tooling_windows_handle_runtime() -> Any:
 
 
 class _PythonToolingCapsuleLauncher:
+    # Keep the reviewed entry points inside the launcher's AST contract.
+    _offline_entrypoints = (
+        ("module_run_foundation_comparison", "bench/modules/run_foundation_comparison.py", "capture"),
+        ("module_run_foundation_comparison", "bench/modules/run_foundation_comparison.py", "main"),
+        ("module_build", "bench/modules/build.py", "main"),
+    )
+
     def __init__(self, closure: "_PythonExecutionClosure", capsule: bytes) -> None:
         closure.verify(require_complete=True)
         self._closure = closure
@@ -448,14 +462,8 @@ class _PythonToolingCapsuleLauncher:
         self._run_wrapper = self._run
         self._resolver_wrapper = self._resolve_frozen_source
         self._benchmark_module: types.ModuleType | None = None
-        offline_controller = closure.instances["module_controller"]
-        if offline_controller.source.inventory_path != "bench/modules/run_foundation_comparison.py":
-            raise InventoryError("Python tooling offline controller source is noncanonical")
-        self._offline_controller_codes = (
-            offline_controller.module.capture.__code__,
-            offline_controller.module.main.__code__,
-        )
-        if self._offline_controller_codes[0] is self._offline_controller_codes[1]:
+        self._offline_controller_codes = self._offline_codes()
+        if len({id(code) for code in self._offline_controller_codes}) != len(self._offline_entrypoints):
             raise InventoryError("Python tooling offline controller code identities changed")
         self._source_by_path = {
             str(source.source_path): source for source in closure.sources.values()
@@ -463,6 +471,15 @@ class _PythonToolingCapsuleLauncher:
         self._names_by_path: dict[str, list[str]] = {}
         for name, path in closure.module_paths.items():
             self._names_by_path.setdefault(path, []).append(name)
+
+    def _offline_codes(self) -> tuple[types.CodeType, ...]:
+        codes = []
+        for name, path, member in self._offline_entrypoints:
+            instance = self._closure.instances[name]
+            if instance.source.inventory_path != path:
+                raise InventoryError("Python tooling offline controller source is noncanonical")
+            codes.append(getattr(instance.module, member).__code__)
+        return tuple(codes)
 
     @property
     def run(self) -> Any:
@@ -603,8 +620,9 @@ class _PythonToolingCapsuleLauncher:
     def verify(self) -> None:
         if sys._getframe is not _PYTHON_TOOLING_TRUSTED_GETFRAME:
             raise InventoryError("Python tooling trusted caller identity primitive changed")
-        controller = self._closure.instances["module_controller"].module
-        if any(actual is not expected for actual, expected in zip((controller.capture.__code__, controller.main.__code__), self._offline_controller_codes, strict=True)):
+        if any(actual is not expected for actual, expected in zip(
+            self._offline_codes(), self._offline_controller_codes, strict=True,
+        )):
             raise InventoryError("Python tooling offline controller code identities changed")
         if subprocess.run is not self._run_wrapper:
             raise InventoryError("Python tooling subprocess launcher changed")
@@ -742,16 +760,16 @@ def _decode_python_tooling_execution_capsule(
         raise InventoryError("Python tooling execution capsule is invalid") from exc
     if (
         cursor != len(body)
-        or source_count != 47
-        or module_count != 49
+        or source_count != 49
+        or module_count != 53
         or tuple((path, digest) for path, digest, _ in sources)
         != _PYTHON_TOOLING_EXECUTION_SOURCE_SHA256
         or modules != _PYTHON_TOOLING_EXECUTION_MODULES
         or any(
             hashlib.sha256(data).hexdigest() != digest for _, digest, data in sources
         )
-        or len({path for path, _, _ in sources}) != 47
-        or len({name for name, _ in modules}) != 49
+        or len({path for path, _, _ in sources}) != 49
+        or len({name for name, _ in modules}) != 53
         or any(
             PurePosixPath(path).is_absolute() or ".." in PurePosixPath(path).parts
             for path, _, _ in sources
@@ -840,6 +858,7 @@ FROZEN_STATE = "frozen-compiler-enumeration"
 PENDING_STATE = "requires-native-enumeration"
 MAX_PROTOCOL_BYTES = 4 * 1024 * 1024
 MAX_INVENTORY_BYTES = 4 * 1024 * 1024
+MAX_TEST_LEDGER_BYTES = 5 * 1024 * 1024
 MAX_PROTOCOL_BLOCKS = 64
 MAX_PROTOCOL_TESTS_PER_BLOCK = 4096
 MAX_PROTOCOL_TOTAL_TESTS = MAX_PROTOCOL_BLOCKS * MAX_PROTOCOL_TESTS_PER_BLOCK
@@ -849,9 +868,9 @@ MAX_JSON_DEPTH = 128
 MAX_JSON_NODES = 262_144
 NATIVE_PROJECTION_SCHEMA_ID = "zynum-reviewed-native-test-projection-v1"
 NATIVE_PROJECTION_SCHEMA_VERSION = 1
-CURRENT_TEST_INVENTORY_SHA256 = 'da1f7eba4a11d63c3bc8973393134d96ba03d2c365b0256fe2e5d1867afd507f'
+CURRENT_TEST_INVENTORY_SHA256 = 'ab8c43bef75bf1467c1fc40894a2a34cf60a97a9e94686cfffed6f6819b346d7'
 NEXT_TEST_INVENTORY_SHA256 = None
-CURRENT_NATIVE_PROJECTION_SHA256 = '79d5461257c5225018a4ca28b18941262c723c86661d86771148ef91e027f94b'
+CURRENT_NATIVE_PROJECTION_SHA256 = 'b75ad0d29c08582102fefd937c2c7825d666b60a560c0b6d410de8aa6752f283'
 NEXT_NATIVE_PROJECTION_SHA256: str | None = None
 RETIRED_NATIVE_SECTION = "retired_native_observations"
 TOP_LEVEL_KEYS = {
@@ -887,6 +906,7 @@ PYTHON_SKIP_PREDICATE_IDS = frozenset(
         "python-skip-predicate:no-alternate-supplementary-group",
         "python-skip-predicate:no-setgid-inheritance",
         "python-skip-predicate:not-darwin",
+        "python-skip-predicate:git-unavailable",
         "python-skip-predicate:no-automatic-provenance-xattr",
         "python-skip-predicate:case-distinct-names",
         "python-skip-predicate:normalization-distinct-names",
@@ -917,6 +937,7 @@ PYTHON_DECORATOR_SKIP_PREDICATE_IDS = frozenset(
         "python-skip-predicate:symm-artifacts-unavailable",
         "python-skip-predicate:triangular-matrix-artifacts-unavailable",
         "python-skip-predicate:not-darwin",
+        "python-skip-predicate:git-unavailable",
     }
 )
 PYTHON_INVENTORY_PLATFORM_SKIP_KIND = "inventory-platform-applicability"
@@ -939,6 +960,10 @@ PYTHON_INVENTORY_PLATFORM_REASONS = {
     ),
 }
 PYTHON_SKIP_PREDICATE_SOURCE_BINDINGS = {
+    "python-skip-predicate:git-unavailable": (
+        "unittest.skipUnless",
+        "11cad09063f214207ff17b7fddd0c1dac0c2744067f4dd0810bebc658f1e6ea0",
+    ),
     "python-skip-predicate:accelerate-unavailable": (
         "unittest.skipUnless",
         "7db4bcf8bef7d89e9fe37c689c8f3a6d522cd4f32e2cc4a5a35b3013a57b1479",
@@ -1003,6 +1028,13 @@ PYTHON_SKIP_PREDICATE_SOURCE_BINDINGS = {
         PYTHON_INVENTORY_PLATFORM_SKIP_KIND,
         "bbe4c69d96a7c7fe9367432e1cba875b97dffee7bc7ae2fcac10dc10def0a1ce",
     ),
+}
+GIT_FIXTURE_SKIP = {
+    "test": "test/bench/test_module_foundation.py::ControllerTests.test_clean_checkout_binds_revision_and_inspects_dirty_bytes",
+    "reason": "Git checkout fixture requires Git",
+    "predicate_id": "python-skip-predicate:git-unavailable",
+    "skip_kind": "unittest.skipUnless",
+    "predicate_ast_sha256": PYTHON_SKIP_PREDICATE_SOURCE_BINDINGS["python-skip-predicate:git-unavailable"][1],
 }
 if set(PYTHON_SKIP_PREDICATE_SOURCE_BINDINGS) != set(PYTHON_SKIP_PREDICATE_IDS):
     raise RuntimeError("Python skip predicate source bindings are incomplete")
@@ -1087,6 +1119,9 @@ PYTHON_ROOTS = (
     {"id": "python-root:darwin-archive-repack-direct", "kind": "direct",
      "module_paths": ("test/build/test_repack_darwin_archive.py",), "launch_ids": (),
      "aggregate": False, "matrix": False},
+    {"id": "python-root:cpu-peer-comparison-direct", "kind": "direct",
+     "module_paths": ("test/peer/test_compare.py",), "launch_ids": (),
+     "aggregate": False, "matrix": False},
     {
         "id": "python-root:abi-baseline-discovery",
         "kind": "discovery",
@@ -1132,7 +1167,7 @@ PYTHON_ROOTS = (
         "launch_ids": (PYTHON_TOOLING_LAUNCH_ID,),
         "aggregate": True,
         "matrix": False,
-        "discovery_start": "bench/tools",
+        "discovery_start": "test/bench",
         "discovery_pattern": "test_*.py",
     },
     {
@@ -1328,7 +1363,7 @@ class _PythonExecutionClosure:
             PurePosixPath(path).stem
             for path in context.public_files.paths
             if path.endswith(".py")
-            and (path.startswith("bench/tools/") or path.startswith("tools/"))
+            and path.startswith(("bench/tools/", "test/bench/", "tools/"))
         )
 
     def verify(self, *, require_complete: bool = False) -> None:
@@ -1512,8 +1547,8 @@ def _canonical_inventory_bytes(inventory: dict[str, Any]) -> bytes:
     payload = (json.dumps(inventory, indent=2, ensure_ascii=False) + "\n").encode(
         "utf-8"
     )
-    if len(payload) > MAX_INVENTORY_BYTES:
-        raise InventoryError(f"candidate inventory exceeds {MAX_INVENTORY_BYTES} bytes")
+    if len(payload) > MAX_TEST_LEDGER_BYTES:
+        raise InventoryError(f"candidate inventory exceeds {MAX_TEST_LEDGER_BYTES} bytes")
     return payload
 
 
@@ -2372,8 +2407,9 @@ def _zig_source_closure(
                 raise InventoryError(f"{path}: unreviewed named Zig dependency: {imported} (owner {owner})")
             else:
                 candidate = posixpath.normpath((PurePosixPath(path).parent / imported).as_posix())
-                if candidate in public_paths:
-                    pending.append((owner, candidate))
+                # A missing relative import must reach the same file and
+                # snapshot checks as a named dependency.
+                pending.append((owner, candidate))
     if named_dependencies is not None:
         for owner, alias, provider in sorted(dependencies):
             path = _zig_module_source(provider, resource_graph)
@@ -2534,6 +2570,176 @@ def _native_source_closure(
                     raise InventoryError("native dependency source is missing: " + candidate)
                 pending.append((owner, candidate))
     return {path for _, path in visited}, sorted(receipts, key=lambda row: (row["attachment_owner"], row["alias"]))
+
+
+STANDALONE_GPU_HOST_ID = "correctness-root:standalone-gpu-host"
+GPU_BUILD_HELPER_SHA256 = "758787ee198164a30fe86d3c6465c8d67cae09979c003366404c1327496b3675"
+STANDALONE_PROFILE_TEST = "test/build/test_build_profiles.py"
+STANDALONE_PROFILE_SOURCE = "distribution/standalone/repository/" + STANDALONE_PROFILE_TEST
+STANDALONE_PROFILE_HOST_HELPER = "distribution/standalone/repository/build/host_checks.zig"
+STANDALONE_PROFILE_HOST_HELPER_SHA256 = "4177d98f42753f1660cb146d501b2e1eacced59bb6e0d32b299d1d7b3ea99172"
+
+
+STANDALONE_REPOSITORY = "distribution/standalone/repository/"
+STANDALONE_ZIG_TEST_ID = "correctness-root:standalone-zig-tests"
+STANDALONE_GPU_IMAGE_ID = "correctness-root:standalone-gpu-image"
+STANDALONE_ZIG_TEST_FILES = (
+    "bench/gpu/main.zig",
+    "src/blas/explicit_c128_test.zig",
+    "src/blas/symm_dense_gemm_test.zig",
+    "src/blas/triangular_parallel_test.zig",
+    "src/public_blas_tests.zig",
+    "test/abi/cblas_compat_test.zig",
+    "test/abi/compatibility.zig",
+    "test/abi/fortran_compat_test.zig",
+    "test/api/public_surface_contract_test.zig",
+    "test/api/public_surface_inventory.zig",
+    "test/api/zynum_blas_module_test.zig",
+    "test/api/zynum_test.zig",
+    "test/blas/binary128_product.zig",
+    "test/blas/edge/right_triangular_test.zig",
+    "test/blas/edge/root.zig",
+    "test/blas/edge/stride2_test.zig",
+    "test/execution/worker_controls.zig",
+    "test/fft/fft_cpu.zig",
+    "test/fft/transforms.zig",
+    "test/lapack/cholesky_panel.zig",
+    "test/lapack/eigen_proof.zig",
+    "test/lapack/factorization.zig",
+    "test/patterns/patterns.zig",
+    "test/poisson/fourier.zig",
+    "test/sparse/csr_cpu.zig",
+    "test/sparse/sparse_plan.zig",
+)
+STANDALONE_ZIG_TEST_HELPER_SHA256 = "623c34a40657126aa291a47fcf0f535d5b3091e94a16d5e0cb03a59dbee5f6cd"
+
+
+def _standalone_repository_files(context: Any) -> frozenset[str]:
+    stager = "tools/stage_standalone_source.py"
+    registry = [
+        statement.value
+        for statement in ast.parse(_cached_text(context, stager), filename=stager).body
+        if isinstance(statement, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "REPOSITORY_FILES"
+                for target in statement.targets)
+    ]
+    if len(registry) != 1:
+        raise InventoryError("standalone repository file registry changed")
+    files = ast.literal_eval(registry[0])
+    if type(files) is not tuple or files != tuple(sorted(set(files))):
+        raise InventoryError("standalone repository file registry is not unique and sorted")
+    return frozenset(files)
+
+
+def _standalone_zig_test_root(zig_text: dict[str, str], context: Any) -> dict[str, Any]:
+    """Bind the staged-only Zig fixtures to their package build entry."""
+    template = "distribution/standalone/build.zig.in"
+    helper = "build/tests.zig"
+    if not {*STANDALONE_ZIG_TEST_FILES, helper, "build/modules.zig"} <= _standalone_repository_files(context):
+        raise InventoryError("standalone Zig test staging entries changed")
+    caller = _cached_text(context, template)
+    edges = (
+        'const tests = @import("build/tests.zig");',
+        'const modules = @import("build/modules.zig");',
+        "tests.addContractSteps(b, module, options_module, execution, target, optimize)",
+        "const compat = modules.addCompatibility(b, core, target, optimize);",
+        "tests.addCompatibilityTests(b, test_step, compat, module, target, optimize);",
+        "tests.addPublicCompatibilityTests(b, test_step, compat, module, target, optimize);",
+        "tests.addAdditionalPublicBlasTests(b, compat.abi, module, target, optimize);",
+        "tests.addPublicKernelTests(b, core, target, optimize);",
+        "tests.addPublicSurfaceTests(b, module, compat.blas, target, optimize);",
+    )
+    if any(caller.count(edge) != 1 for edge in edges):
+        raise InventoryError("standalone Zig test build entry changed")
+    if hashlib.sha256(zig_text[STANDALONE_REPOSITORY + helper].encode()).hexdigest() != STANDALONE_ZIG_TEST_HELPER_SHA256:
+        raise InventoryError("standalone Zig test build helper requires review")
+    paths = tuple(STANDALONE_REPOSITORY + name for name in STANDALONE_ZIG_TEST_FILES)
+    if not all(path in zig_text for path in paths):
+        raise InventoryError("standalone Zig source declaration is missing")
+    return {
+        "id": STANDALONE_ZIG_TEST_ID, "language": "zig",
+        "physical_path": STANDALONE_REPOSITORY + helper, "build_template": template,
+        "build_helper_sha256": STANDALONE_ZIG_TEST_HELPER_SHA256,
+        "gpu_build_helper_sha256": GPU_BUILD_HELPER_SHA256,
+        "generated_source": {
+            "destination": "test/explicit.zig",
+            "template": "distribution/standalone/test/explicit.zig.in",
+            "authoritative_input": "test/api/public_surface_contract_test.zig",
+        },
+        "selector_steps": ["test", "test-public-api-contract", "test-public-kernels",
+                           "test-public-compat", "test-public-blas-edge", "test-gpu-bench"],
+        "guard": "staged package only",
+        "enumeration_source": "static-source-reachability-only", "native_inventory_evidence": False,
+        "source_reachability": sorted(paths), "named_dependency_sources": [],
+    }
+
+
+def _standalone_profile_root(context: Any) -> dict[str, Any]:
+    """Record the profile suite launched inside the staged checkout."""
+    template = "distribution/standalone/build.zig.in"
+    if not {STANDALONE_PROFILE_TEST, "build/host_checks.zig", "build/compatibility.zig"} <= _standalone_repository_files(context):
+        raise InventoryError("standalone profile staging entries changed")
+    assembly = _cached_text(context, STANDALONE_REPOSITORY + "build/compatibility.zig")
+    edge = '@import("host_checks.zig").add(b, target, libraries, headers, bench_tools);'
+    if (
+        assembly.count(edge) != 1
+        or _cached_text(context, template).count('@import("build/compatibility.zig").installBlas(') != 1
+    ):
+        raise InventoryError("standalone profile host-check entry changed")
+    helper = _cached_text(context, STANDALONE_PROFILE_HOST_HELPER)
+    if hashlib.sha256(helper.encode()).hexdigest() != STANDALONE_PROFILE_HOST_HELPER_SHA256:
+        raise InventoryError("standalone profile host-check helper requires review")
+    declarations = _python_tests(_cached_text(context, STANDALONE_PROFILE_SOURCE), STANDALONE_PROFILE_SOURCE)
+    if not declarations:
+        raise InventoryError("standalone profile suite has no static declarations")
+    return {
+        "id": "correctness-root:standalone-build-profiles", "language": "python",
+        "physical_path": STANDALONE_PROFILE_SOURCE, "staged_path": STANDALONE_PROFILE_TEST,
+        "build_template": template, "build_helper_sha256": STANDALONE_PROFILE_HOST_HELPER_SHA256,
+        "selector_step": "test-build-profiles", "guard": "staged package only",
+        "enumeration_source": "static-source-reachability-only", "native_inventory_evidence": False,
+        "declarations": declarations, "source_reachability": [STANDALONE_PROFILE_SOURCE],
+        "named_dependency_sources": [],
+    }
+
+
+def _standalone_gpu_host_root(zig_text: dict[str, str], context: Any) -> dict[str, Any]:
+    """Bind source-local host tests to the staged build, without native matrix claims."""
+    template = "distribution/standalone/build.zig.in"
+    source = _cached_text(context, template)
+    destination = "build/gpu.zig"
+    if (
+        destination not in _standalone_repository_files(context)
+        or source.count('@import("build/gpu.zig").add(b, target, optimize);') != 1
+    ):
+        raise InventoryError("standalone GPU build entry changed")
+    helper = _cached_text(context, STANDALONE_REPOSITORY + destination)
+    if hashlib.sha256(helper.encode()).hexdigest() != GPU_BUILD_HELPER_SHA256:
+        raise InventoryError("standalone GPU build helper requires review")
+    files = set(_cached_text(context, "distribution/standalone/source-files.txt").splitlines())
+    entry = "src/gpu/root.zig"
+    pending = [entry]
+    reached: set[str] = set()
+    while pending:
+        path = pending.pop()
+        if path in reached:
+            continue
+        if not path.startswith("src/gpu/") or path not in files or path not in zig_text:
+            raise InventoryError("unavailable standalone GPU host source: " + path)
+        reached.add(path)
+        for alias in _zig_imports(zig_text[path], path):
+            if alias in {"std", "builtin"}:
+                continue
+            if not alias.endswith(".zig"):
+                raise InventoryError("unexpected standalone GPU host dependency: " + alias)
+            pending.append(posixpath.normpath((PurePosixPath(path).parent / alias).as_posix()))
+    return {
+        "id": STANDALONE_GPU_HOST_ID, "language": "zig", "physical_path": entry,
+        "build_template": template, "build_helper_sha256": GPU_BUILD_HELPER_SHA256,
+        "selector_step": "test-gpu-host", "guard": "staged package only, no device required",
+        "enumeration_source": "static-source-reachability-only", "native_inventory_evidence": False,
+        "source_reachability": sorted(reached), "named_dependency_sources": [],
+    }
 
 
 def _heteris_adapter_source_closure(
@@ -2974,10 +3180,24 @@ def discover(
         "source_reachability": sorted(reached), "named_dependency_sources": receipts,
     })
 
+    correctness_only_roots.append(_standalone_gpu_host_root(zig_text, context))
+    image_source = "test/gpu/image.zig"
+    stage_paths = _cached_text(context, "distribution/standalone/source-files.txt").splitlines()
+    if image_source not in stage_paths or image_source not in zig_text:
+        raise InventoryError("standalone GPU image test source is unavailable")
+    correctness_only_roots.append({
+        "id": STANDALONE_GPU_IMAGE_ID, "language": "zig", "physical_path": image_source,
+        "build_template": "distribution/standalone/build.zig.in",
+        "build_helper_sha256": GPU_BUILD_HELPER_SHA256,
+        "selector_step": "test-gpu-image", "guard": "staged PTX image verification; no CUDA driver required",
+        "enumeration_source": "static-source-reachability-only", "native_inventory_evidence": False,
+        "source_reachability": [image_source], "named_dependency_sources": [],
+    })
+    correctness_only_roots.append(_standalone_zig_test_root(zig_text, context))
     # Track source declarations of the correctness-only root without adding native
     # protocol rows or manufacturing compiler-enumerated test names.
     for correctness_root in correctness_only_roots:
-        if correctness_root["id"] in {HETERIS_ADAPTER_ROOT_ID, "correctness-root:neutral-resource-core"} or correctness_root["id"].startswith("correctness-root:native-provider-"):
+        if correctness_root["id"] in {HETERIS_ADAPTER_ROOT_ID, "correctness-root:neutral-resource-core", STANDALONE_GPU_HOST_ID, STANDALONE_GPU_IMAGE_ID, STANDALONE_ZIG_TEST_ID} or correctness_root["id"].startswith("correctness-root:native-provider-"):
             for path in correctness_root["source_reachability"]:
                 if path in zig_declarations:
                     root_reach[path].append(correctness_root["id"])
@@ -3020,18 +3240,24 @@ def discover(
             }
         )
 
-    python_paths = sorted(
+    discovered_python_paths = sorted(
         path
         for path in context.public_files.paths
         if PurePosixPath(path).suffix == ".py"
         and PurePosixPath(path).name.startswith("test_")
     )
-    if len(python_paths) != 42:
+    if STANDALONE_PROFILE_SOURCE not in discovered_python_paths:
+        raise InventoryError("reviewed standalone profile test source is missing")
+    correctness_only_roots.append(_standalone_profile_root(context))
+    python_paths = [
+        path for path in discovered_python_paths if path != STANDALONE_PROFILE_SOURCE
+    ]
+    if len(python_paths) != 43:
         raise InventoryError(
-            f"expected exactly 42 Python test candidates, found {len(python_paths)}"
+            f"expected exactly 43 Python test candidates, found {len(python_paths)}"
         )
     benchmark_paths = tuple(
-        path for path in python_paths if path.startswith("bench/tools/")
+        path for path in python_paths if path.startswith("test/bench/")
     )
     if len(benchmark_paths) != 18:
         raise InventoryError(
@@ -3594,7 +3820,7 @@ def _prepare_inventory_refresh(
     native_slots = (CURRENT_NATIVE_PROJECTION_SHA256, NEXT_NATIVE_PROJECTION_SHA256)
     try:
         existing_snapshot = _read_regular_stable_snapshot(
-            inventory_path, MAX_INVENTORY_BYTES, "inventory for refresh"
+            inventory_path, MAX_TEST_LEDGER_BYTES, "inventory for refresh"
         )
         digest_error = _reviewed_inventory_bytes_error(
             existing_snapshot.bytes, require_current_only=bool(reopen_native_rows)
@@ -3639,13 +3865,45 @@ def _prepare_inventory_refresh(
         raise InventoryError("standalone reference requires source-derived refresh with unchanged native projection")
     if _reviewed_binary128_replay_source_refresh(existing, refreshed) and not source_only:
         raise InventoryError("binary128 replay refresh requires source-derived metadata without new native observations")
+    if _reviewed_standalone_patterns_source_refresh(existing, refreshed) and not source_only:
+        raise InventoryError("standalone transforms and patterns require source-only refresh with unchanged native observations")
+    if _reviewed_darwin_linker_source_refresh(existing, refreshed) and not source_only:
+        raise InventoryError("Darwin linker selection requires source-only refresh with unchanged native observations")
+    if _reviewed_eigen_proof_source_refresh(existing, refreshed) and not source_only:
+        raise InventoryError("ordered eigen proof and GPU host checks require a source-only refresh")
+    if _reviewed_gpu_host_source_refresh(existing, refreshed) and not source_only:
+        raise InventoryError("standalone GPU host tests require a source-only refresh")
+    if _reviewed_csr_plan_source_refresh(existing, refreshed) and not source_only:
+        raise InventoryError("CSR plan dependency changes require a source-only refresh")
+    if _reviewed_cpu_peer_source_refresh(existing, refreshed) and not source_only:
+        raise InventoryError("CPU peer comparison adds Python rows only and requires source-only refresh")
+    optimization_refresh = _reviewed_optimization_source_refresh(existing, refreshed)
+    if optimization_refresh and not source_only:
+        raise InventoryError("optimized kernels and their tooling require a source-only refresh")
     if _reviewed_f64_ql_source_refresh(existing, refreshed) and not source_only:
         raise InventoryError("F64 QL requires source-derived refresh with unchanged native projection")
     if _reviewed_generalized_eigen_source_refresh(existing, refreshed) and not source_only:
         raise InventoryError("generalized eigensolver source cut requires source-derived refresh with unchanged native projection")
     if _reviewed_header_install_source_refresh(existing, refreshed) and (not source_only or bindings or reopen_native_rows):
         raise InventoryError("header installation source cut permits only source-derived refresh with unchanged native projection")
+    if not source_only and _reviewed_standalone_declarations(existing, refreshed):
+        raise InventoryError("standalone declarations require source-only refresh")
+    architecture_refresh = _reviewed_architecture_source_refresh(existing, refreshed)
     refreshed["python_skip_contracts"] = existing["python_skip_contracts"]
+    if architecture_refresh:
+        if not source_only:
+            raise InventoryError("architecture path migration requires source-only refresh")
+        refreshed["python_skip_contracts"] = _relocated_python_skip_contracts(existing)
+    if optimization_refresh:
+        old_contract = existing["python_skip_contracts"][0]
+        entries = sorted(
+            [*old_contract["entries"], GIT_FIXTURE_SKIP],
+            key=lambda entry: (entry["test"], entry["reason"], entry["predicate_id"],
+                               entry["skip_kind"], entry["predicate_ast_sha256"]),
+        )
+        refreshed["python_skip_contracts"] = [
+            {**old_contract, "entries": entries, "count": len(entries), "digest": _fact_digest(entries)}
+        ]
     if RETIRED_NATIVE_SECTION in existing:
         refreshed[RETIRED_NATIVE_SECTION] = existing[RETIRED_NATIVE_SECTION]
 
@@ -3746,7 +4004,9 @@ def _prepare_inventory_refresh(
     _refresh_native_gaps(refreshed)
     refreshed["strict_summary"] = _section_summary(refreshed)
     if source_only:
-        _assert_source_only_native_unchanged(existing, refreshed)
+        _assert_source_only_native_unchanged(
+            existing, refreshed, architecture_migration=architecture_refresh
+        )
         if native_slots != (CURRENT_NATIVE_PROJECTION_SHA256, NEXT_NATIVE_PROJECTION_SHA256):
             raise InventoryError("source-only refresh changed reviewed native digest slots")
     if reopen_native_rows:
@@ -3867,7 +4127,7 @@ def refresh_reopen_native_rows(
 
 
 def _assert_source_only_native_unchanged(
-    previous: dict[str, Any], candidate: dict[str, Any]
+    previous: dict[str, Any], candidate: dict[str, Any], *, architecture_migration: bool = False,
 ) -> None:
     """Preserve historical native nameset expectations, never new qualification."""
     for field in ("environment_profiles", "test_enumeration_classes", "native_observation_bindings",
@@ -3879,12 +4139,25 @@ def _assert_source_only_native_unchanged(
     old_rows = {row["id"]: row for row in previous["test_mode_rows"]}
     new_rows = {row["id"]: row for row in candidate["test_mode_rows"]}
     if old_rows.keys() != new_rows.keys():
-        raise InventoryError("source-only refresh changed matrix row identities")
+        added = new_rows.keys() - old_rows.keys()
+        if not (
+            _reviewed_cpu_peer_source_refresh(previous, candidate)
+            and old_rows.keys() < new_rows.keys()
+            and len(added) == 12
+            and all(new_rows[key]["root_id"] == CPU_PEER_ROOT_ID for key in added)
+        ):
+            raise InventoryError("source-only refresh changed matrix row identities")
     for identifier, old in old_rows.items():
         new = new_rows[identifier]
         if old["root_id"].startswith("python-root:"):
-            # Only this foreign key is derived from actual Python declarations.
-            if {k: v for k, v in old.items() if k != "expected_test_set_id"} != {
+            expected = {k: v for k, v in old.items() if k != "expected_test_set_id"}
+            if (
+                architecture_migration
+                and old["root_id"] == PYTHON_TOOLING_ROOT_ID
+                and old["command_template"] == 'python3 -B -m unittest discover -s bench/tools -p "test_*.py"'
+            ):
+                expected["command_template"] = 'python3 -B -m unittest discover -s test/bench -p "test_*.py"'
+            if expected != {
                 k: v for k, v in new.items() if k != "expected_test_set_id"
             }:
                 raise InventoryError("source-only refresh changed Python row semantics: " + identifier)
@@ -3954,6 +4227,44 @@ def _privacy_errors(value: Any, path: str = "inventory") -> list[str]:
 def _validate_runner_source(context: Any) -> list[str]:
     path = "tools/test_inventory_runner.zig"
     text = _cached_text(context, path)
+    masked = BUILD_CHECKER._code_mask(text)
+    compact = BUILD_CHECKER._compact_zig_contract
+
+    def function_contract(name: str) -> str:
+        pattern = r"\b(?:pub\s+)?fn\s+" + re.escape(name) + r"\s*\("
+        matches = list(re.finditer(pattern, masked))
+        if len(matches) != 1:
+            return ""
+        match = matches[0]
+        opening = masked.find("{", match.end())
+        if opening < 0 or BUILD_CHECKER._zig_brace_depth(masked, 0, match.start()) != 0:
+            return ""
+        try:
+            closing = BUILD_CHECKER._matching_brace(masked, opening)
+        except BUILD_CHECKER.InventoryError:
+            return ""
+        return compact(text[match.start() : closing + 1])
+
+    resolver_contract = """
+        pub fn resolvedCanonicalBaselineCpu(io: Io, target: std.Target) !std.Target.Cpu {
+            var query = std.Target.Query.fromTarget(&target);
+            query.cpu_model = .baseline;
+            query.cpu_features_add = .empty;
+            query.cpu_features_sub = .empty;
+            return (try std.zig.system.resolveTargetQuery(io, query)).cpu;
+        }
+    """
+    environment_prefix = """
+        fn validateEnvironmentProfile(profile: *const EnvironmentProfile) !void {
+            if (!std.mem.eql(u8, profile.cpu, "baseline")) return error.InvalidEnvironmentCpu;
+            const baseline_cpu = try resolvedCanonicalBaselineCpu(runner_io, builtin.target);
+            if (builtin.target.cpu.model != baseline_cpu.model or
+                !builtin.target.cpu.features.eql(baseline_cpu.features))
+            {
+                return error.NonCanonicalBaselineCpu;
+            }
+            const expected =
+    """
     requirements = (
         '"zynum-test-inventory-v3"',
         "builtin.test_functions",
@@ -3971,8 +4282,6 @@ def _validate_runner_source(context: Any) -> list[str]:
         "resolved_cpu_model",
         "cpu_feature_policy",
         "canonical-baseline-resolved-features",
-        "std.Target.Cpu.baseline(builtin.target.cpu.arch, builtin.target.os)",
-        "builtin.target.cpu.features.eql(baseline_cpu.features)",
         "const frozen_size: usize = @intCast(before.size)",
         "file.readPositionalAll(runner_io, bytes, 0)",
         "file.readPositionalAll(runner_io, &growth_probe, before.size)",
@@ -3986,6 +4295,10 @@ def _validate_runner_source(context: Any) -> list[str]:
         for item in requirements
         if item not in text
     ]
+    if function_contract("resolvedCanonicalBaselineCpu") != compact(resolver_contract):
+        errors.append(f"{path}: canonical baseline resolver contract changed")
+    if not function_contract("validateEnvironmentProfile").startswith(compact(environment_prefix)):
+        errors.append(f"{path}: runner CPU attestation contract changed")
     if re.search(r"\.func\s*\(", text):
         errors.append(f"{path}: inventory runner must not execute test bodies")
     validation = text.find("const validation = try validateInventory")
@@ -4067,10 +4380,15 @@ def _validate_build_cpu_source(context: Any) -> list[str]:
     text = _cached_text(context, path)
     requirements = (
         "standardTargetOptionsQueryOnly",
+        'explicit_cpu = b.user_input_options.contains("cpu")',
+        "exact_baseline_request = explicit_cpu and !dynamic_dispatch",
         "target_query.cpu_model == .baseline",
         "target_query.cpu_features_add.isEmpty()",
         "target_query.cpu_features_sub.isEmpty()",
-        "std.Target.Cpu.baseline(",
+        '@import("tools/test_inventory_runner.zig")',
+        "inventory_runner.resolvedCanonicalBaselineCpu(b.graph.io, target.result)",
+        "target.result.cpu.model == expected_baseline_cpu.model",
+        "target.result.cpu.features.eql(expected_baseline_cpu.features)",
         "--inventory-environment",
     )
     errors = [
@@ -4080,7 +4398,7 @@ def _validate_build_cpu_source(context: Any) -> list[str]:
     ]
     if "target.result.cpu.model.features" in text:
         errors.append(
-            f"{path}: resolved CPU gate must compare against std.Target.Cpu.baseline"
+            f"{path}: resolved CPU gate must compare against Zig's resolved baseline"
         )
     return errors
 
@@ -4309,7 +4627,8 @@ def _validate_factory_projection(
 
 
 def _validate_python_skip_contracts(
-    root: Path, inventory: dict[str, Any], discovered: dict[str, Any]
+    root: Path, inventory: dict[str, Any], discovered: dict[str, Any],
+    *, pending_git_fixture: bool = False,
 ) -> list[str]:
     contracts = inventory.get("python_skip_contracts")
     if not isinstance(contracts, list) or len(contracts) != 1:
@@ -4449,6 +4768,15 @@ def _validate_python_skip_contracts(
         errors.append(f"python_skip_contracts source declaration failed: {exc}")
     else:
         source_facts = source_decorators | source_dynamic
+        if pending_git_fixture:
+            approved = _PythonSkipSourceFact(
+                _unittest_runtime_id(GIT_FIXTURE_SKIP["test"]),
+                GIT_FIXTURE_SKIP["reason"], GIT_FIXTURE_SKIP["skip_kind"],
+                GIT_FIXTURE_SKIP["predicate_ast_sha256"],
+            )
+            if approved not in source_facts:
+                errors.append("reviewed Git fixture skip declaration is missing")
+            source_facts = source_facts - {approved}
         inventory_facts = frozenset(
             _PythonSkipSourceFact(
                 _unittest_runtime_id(test_name),
@@ -4543,10 +4871,18 @@ def _validate_retired_native_observations(
 
 
 def _validate_runtime_bound_sections(
-    root: Path, inventory: dict[str, Any], discovered: dict[str, Any]
+    root: Path, inventory: dict[str, Any], discovered: dict[str, Any],
+    *, pending_git_fixture: bool = False,
+    architecture_discovery: dict[str, Any] | None = None,
 ) -> list[str]:
     errors: list[str] = []
-    errors.extend(_validate_python_skip_contracts(root, inventory, discovered))
+    if architecture_discovery is None:
+        errors.extend(_validate_python_skip_contracts(
+            root, inventory, discovered, pending_git_fixture=pending_git_fixture,
+        ))
+    else:
+        relocated = {**inventory, "python_skip_contracts": _relocated_python_skip_contracts(inventory)}
+        errors.extend(_validate_python_skip_contracts(root, relocated, architecture_discovery))
     roots = {row["id"]: row for row in discovered["test_roots"]}
     if inventory.get("test_enumeration_classes") != discovered.get(
         "test_enumeration_classes"
@@ -5196,10 +5532,171 @@ def _reviewed_binary128_replay_source_refresh(previous: dict[str, Any], current:
     )
 
 
+# The two standalone facades gain the same five source dependencies. No
+# test name, native observation, mode, or expected result is reclassified.
+def _reviewed_standalone_patterns_source_refresh(previous: dict[str, Any], current: dict[str, Any]) -> bool:
+    return (
+        hashlib.sha256(_canonical_inventory_bytes(previous)).hexdigest()
+        == "282a641274496a4e8415f6638713803ae7e3a9b444cafe29befa345bd3836083"
+        and _fact_digest(_host_assembly_source_facts(previous))
+        == "09fd2dd2ca66dfd4c303471caa481cc8e9edd455505d8f5b3987f744df22bbfd"
+        and _fact_digest(_host_assembly_source_facts(current))
+        == "500416bac0f0b465b5c87c2a4a291a7f4e02464b7e7eca4bd49e96d20b271331"
+    )
+
+
+# Only the build contracts for resource-port and integrated dependencies
+# changed. The test roots and the historical native results stay fixed.
+def _reviewed_darwin_linker_source_refresh(previous: dict[str, Any], current: dict[str, Any]) -> bool:
+    return (
+        hashlib.sha256(_canonical_inventory_bytes(previous)).hexdigest()
+        == "8f2d4d207c1606f1c86960b3f68ecdcd7abe815530f0c2126bc41749c1731c11"
+        and _fact_digest(_host_assembly_source_facts(previous))
+        == "500416bac0f0b465b5c87c2a4a291a7f4e02464b7e7eca4bd49e96d20b271331"
+        and _fact_digest(_host_assembly_source_facts(current))
+        == "c100f3cbffe6a38ca606cd9b68a86cca45cad90967a129ee3ddbc65d570351da"
+    )
+
+
+CPU_PEER_ROOT_ID = "python-root:cpu-peer-comparison-direct"
+
+
+def _reviewed_eigen_proof_source_refresh(previous: dict[str, Any], current: dict[str, Any]) -> bool:
+    # Extends the residual check closures with the ordered, batched
+    # implementation and binds the standalone benchmark host checks.
+    # Device qualification and native test enumeration stay independent.
+    return (
+        hashlib.sha256(_canonical_inventory_bytes(previous)).hexdigest() == "b5abd17a8e40f582008b8aec9f2a5f982eb9c78d5a28bfcd95e76d18484fe35c"
+        and hashlib.sha256(_canonical_inventory_bytes(current)).hexdigest() in {
+            "78be9a9c6e8999ebee9ad4bbcc611098bab5d16a287c0fac7112c7202bfc9e36",
+            "5219435dabeb9627516d1b15e6284a08afa731269c75142a5dcded6b654d5497",
+        }
+    )
+
+
+def _reviewed_gpu_host_source_refresh(previous: dict[str, Any], current: dict[str, Any]) -> bool:
+    # The Hartley axis extends existing closures. The new host test entry
+    # belongs only to the standalone build. Neither fact creates a platform
+    # compiler enumeration or evidence from a physical GPU run.
+    return (
+        hashlib.sha256(_canonical_inventory_bytes(previous)).hexdigest() == "da0d1cf60060cf73023cfcb62eacdf6d28a1ab15d8eabcba3e9133a0dd218120"
+        and hashlib.sha256(_canonical_inventory_bytes(current)).hexdigest() in {
+            "eee18fd32e50e74c5e837299bffc6dee070fd7e1f05f3c3eed2543634612d40f",
+            "b5abd17a8e40f582008b8aec9f2a5f982eb9c78d5a28bfcd95e76d18484fe35c",
+        }
+    )
+
+
+def _reviewed_csr_plan_source_refresh(previous: dict[str, Any], current: dict[str, Any]) -> bool:
+    # The prepared CSR plan and shared floating-point controls add only source
+    # reachability. Both exact outcomes retain the native ledger unchanged.
+    return (
+        hashlib.sha256(_canonical_inventory_bytes(previous)).hexdigest()
+        == "e9b8a7fcbe11da42131a2ecdffe8e38a38987b6d91dd04158b1acac191bb6818"
+        and hashlib.sha256(_canonical_inventory_bytes(current)).hexdigest() in {
+            "63be6ed15af77d21c1b5648855b68bccf9c7973a630bfc7a467bb78dec3cd937",
+            "da0d1cf60060cf73023cfcb62eacdf6d28a1ab15d8eabcba3e9133a0dd218120",
+        }
+    )
+
+
+def _reviewed_cpu_peer_source_refresh(previous: dict[str, Any], current: dict[str, Any]) -> bool:
+    # The floating-point controls dependency and one direct Python test root
+    # were reviewed together. Bind both raw discovery and the exact candidate
+    # with historical native observations restored. Neither admits other rows.
+    return (
+        hashlib.sha256(_canonical_inventory_bytes(previous)).hexdigest()
+        == "bf2931b34d92aabb85cfa2ca5affbad1fe91c6cc751521713e620c00595bbd0a"
+        and hashlib.sha256(_canonical_inventory_bytes(current)).hexdigest() in {
+            "84a1bd0920e3765747a6d589e123d381d2c68b2712957018791a8d05e0046fa4",
+            "e9b8a7fcbe11da42131a2ecdffe8e38a38987b6d91dd04158b1acac191bb6818",
+        }
+    )
+
+
+def _reviewed_optimization_source_refresh(previous: dict[str, Any], current: dict[str, Any]) -> bool:
+    # Exact source facts for the optimized CPU and GPU kernels, the
+    # staged-only profile suite, and expanded Python tooling fixtures.
+    # Neither the raw discovery nor the resulting inventory grants new
+    # native evidence. The source-only publisher retains the frozen ledger.
+    return (
+        hashlib.sha256(_canonical_inventory_bytes(previous)).hexdigest()
+        == "5219435dabeb9627516d1b15e6284a08afa731269c75142a5dcded6b654d5497"
+        and hashlib.sha256(_canonical_inventory_bytes(current)).hexdigest() in {
+            "1c799208d2e0bf8e2742083920261d27934c38ad746137abcfa23ff080e1fa08",
+            "ba7638cdfff2f0427660a2280472b47bfeb7e3ac2dd413e7f179d7fe0c4854d7",
+        }
+    )
+
+
+# Source paths and static Python names may move; the native projection is
+# retained byte-for-byte. The two exact facts gate this source-only transition.
+ARCHITECTURE_PREVIOUS_INVENTORY_SHA256 = "ed73f06a32ebbe6eaf8182e7df2801379b8ab905d5dfad2e171abef134d7e3b3"
+ARCHITECTURE_DISCOVERY_SHA256 = "31278472564afc477b18ee5a664c5fb5ecb9166405b1e0810bf8376a26984f3c"
+
+
+def _reviewed_architecture_source_refresh(
+    previous: dict[str, Any], current: dict[str, Any]
+) -> bool:
+    return (
+        hashlib.sha256(_canonical_inventory_bytes(previous)).hexdigest()
+        == ARCHITECTURE_PREVIOUS_INVENTORY_SHA256
+        and hashlib.sha256(_canonical_inventory_bytes(current)).hexdigest()
+        == ARCHITECTURE_DISCOVERY_SHA256
+    )
+
+
+# Pairs of prior inventory and raw discovery. Only standalone Zig declarations
+# may be stale when validating the base. Native expectations remain immutable.
+STANDALONE_DECLARATION_REFRESHES = frozenset({
+    (  # Active-column exception coverage for CSR panel tails.
+        "6dc23f6097f1aae5b5f466b20c62a3c3603cd901a58a9bdb457522f31db11987",
+        "f95d820ef026e4663f13a95150a4d00ad4422bd72490d77cae718baab34fbff5",
+    ),
+})
+
+
+def _reviewed_standalone_declarations(
+    previous: dict[str, Any], current: dict[str, Any]
+) -> bool:
+    return (
+        hashlib.sha256(_canonical_inventory_bytes(previous)).hexdigest(),
+        hashlib.sha256(_canonical_inventory_bytes(current)).hexdigest(),
+    ) in STANDALONE_DECLARATION_REFRESHES
+
+
+def _relocated_python_skip_contracts(inventory: dict[str, Any]) -> list[dict[str, Any]]:
+    relocated = []
+    for contract in inventory["python_skip_contracts"]:
+        entries = []
+        for entry in contract["entries"]:
+            path, delimiter, name = entry["test"].partition("::")
+            if not delimiter:
+                raise InventoryError("architecture source refresh requires a qualified skip identity")
+            destination = BUILD_CHECKER.ARCHITECTURE_PATH_MOVES.get(path, path)
+            entries.append({**entry, "test": f"{destination}::{name}"})
+        entries.sort(key=lambda entry: (
+            entry["test"], entry["reason"], entry["predicate_id"],
+            entry["skip_kind"], entry["predicate_ast_sha256"],
+        ))
+        relocated.append({**contract, "entries": entries, "digest": _fact_digest(entries)})
+    return relocated
+
+
 def _refresh_base_compatible_discovery(
     inventory: dict[str, Any], discovered: dict[str, Any]
 ) -> dict[str, Any]:
     """Reconstruct the only source-derived facts allowed to be stale at refresh."""
+    if _reviewed_architecture_source_refresh(inventory, discovered):
+        # Old schema, rows, native and retired bindings still pass their normal
+        # validation; this only reconstructs the exact prior source facts.
+        compatible = dict(discovered)
+        for field in (
+            "test_roots", "correctness_only_roots", "zig_test_files", "python_test_modules",
+            "expected_test_sets", "test_mode_rows", "known_gaps",
+        ):
+            compatible[field] = inventory[field]
+        return compatible
     host_assembly_migration = _reviewed_host_assembly_source_refresh(
         _fact_digest(_host_assembly_source_facts(inventory)), discovered)
     tn_oracle_migration = _reviewed_tn_oracle_source_refresh(
@@ -5221,6 +5718,23 @@ def _refresh_base_compatible_discovery(
     standalone_reference_migration = _reviewed_standalone_reference_source_refresh(inventory, discovered)
     f64_ql_migration = _reviewed_f64_ql_source_refresh(inventory, discovered)
     binary128_migration = _reviewed_binary128_replay_source_refresh(inventory, discovered)
+    standalone_patterns_migration = _reviewed_standalone_patterns_source_refresh(inventory, discovered)
+    darwin_linker_migration = _reviewed_darwin_linker_source_refresh(inventory, discovered)
+    eigen_proof_migration = _reviewed_eigen_proof_source_refresh(inventory, discovered)
+    gpu_host_migration = _reviewed_gpu_host_source_refresh(inventory, discovered)
+    csr_plan_migration = _reviewed_csr_plan_source_refresh(inventory, discovered)
+    cpu_peer_migration = _reviewed_cpu_peer_source_refresh(inventory, discovered)
+    optimization_migration = _reviewed_optimization_source_refresh(inventory, discovered)
+    if cpu_peer_migration:
+        discovered = dict(discovered)
+        for field, key, identity in (
+            ("test_roots", "id", CPU_PEER_ROOT_ID),
+            ("python_test_modules", "id", "python-module:test/peer/test_compare.py"),
+            ("expected_test_sets", "root_id", CPU_PEER_ROOT_ID),
+            ("test_mode_rows", "root_id", CPU_PEER_ROOT_ID),
+        ):
+            discovered[field] = [row for row in discovered[field] if row[key] != identity]
+        discovered["matrix_row_contract"] = inventory["matrix_row_contract"]
     recorded_roots = inventory.get("test_roots")
     current_roots = discovered["test_roots"]
     if (
@@ -5242,6 +5756,8 @@ def _refresh_base_compatible_discovery(
             continue  # Only the exact reviewed QL source reachability changed.
         if binary128_migration and current.get("id", "").startswith("zig-root:"):
             continue  # Only the exact reviewed binary128 dependency changed.
+        if (standalone_patterns_migration or cpu_peer_migration or csr_plan_migration or gpu_host_migration or eigen_proof_migration or optimization_migration) and current.get("id", "").startswith("zig-root:"):
+            continue  # Exact old and new reachability and dependency records above.
         if tn_oracle_migration and recorded.get("id") == "zig-root:fortran-tests":
             continue  # Only this exact root gains the pure helper dependency.
         if periodic_laplacian_migration and recorded.get("id") in PERIODIC_LAPLACIAN_CHANGED_ROOT_IDS:
@@ -5463,15 +5979,20 @@ def _refresh_base_compatible_discovery(
              for row in inventory["zig_test_files"] if row["classification"] == "current-gap"],
             key=lambda gap: gap["id"],
         )
-    if tn_oracle_migration or periodic_laplacian_migration or native_spectral_migration or poisson_migration or c128_migration or f64_nt_migration:
+    if tn_oracle_migration or periodic_laplacian_migration or native_spectral_migration or poisson_migration or c128_migration or f64_nt_migration or gpu_host_migration or eigen_proof_migration:
         # Reconstruct the reviewed old source metadata for base validation only.
         # The candidate still comes from discover(); native-ledger immutability
         # and the original whole-file CURRENT/NEXT/publication gates remain.
         compatible["correctness_only_roots"] = inventory["correctness_only_roots"]
         compatible["zig_test_files"] = inventory["zig_test_files"]
-    if production_profile_migration or f64_ql_migration or binary128_migration:
+    if production_profile_migration or f64_ql_migration or binary128_migration or standalone_patterns_migration or darwin_linker_migration or cpu_peer_migration or csr_plan_migration:
         compatible["correctness_only_roots"] = inventory["correctness_only_roots"]
     compatible["python_test_modules"] = recorded_modules
+    if _reviewed_standalone_declarations(inventory, discovered):
+        compatible["zig_test_files"] = inventory["zig_test_files"]
+    if optimization_migration:
+        compatible["correctness_only_roots"] = inventory["correctness_only_roots"]
+        compatible["zig_test_files"] = inventory["zig_test_files"]
     compatible["expected_test_sets"] = derived_sets
     compatible["test_mode_rows"] = inventory["test_mode_rows"]
     recorded_workflow_bindings = inventory.get("workflow_mode_bindings")
@@ -5562,14 +6083,14 @@ def _validate_impl(
     try:
         filesystem_snapshot = (
             _read_regular_stable_snapshot(
-                inventory_path, MAX_INVENTORY_BYTES, "test inventory"
+                inventory_path, MAX_TEST_LEDGER_BYTES, "test inventory"
             )
             if _filesystem_snapshot is None
             else _filesystem_snapshot
         )
-        if _inventory_bytes is not None and len(_inventory_bytes) > MAX_INVENTORY_BYTES:
+        if _inventory_bytes is not None and len(_inventory_bytes) > MAX_TEST_LEDGER_BYTES:
             raise InventoryError(
-                f"candidate inventory exceeds {MAX_INVENTORY_BYTES} bytes"
+                f"candidate inventory exceeds {MAX_TEST_LEDGER_BYTES} bytes"
             )
         reviewed_bytes = (
             filesystem_snapshot.bytes if _inventory_bytes is None else _inventory_bytes
@@ -5639,6 +6160,10 @@ def _validate_impl(
         errors.append(native_projection_error)
     try:
         expected = discover(root, inventory_path, _context=context)
+        pending_git_fixture = _refresh_base and _reviewed_optimization_source_refresh(inventory, expected)
+        architecture_discovery = (
+            expected if _refresh_base and _reviewed_architecture_source_refresh(inventory, expected) else None
+        )
         if _refresh_base:
             expected = _refresh_base_compatible_discovery(inventory, expected)
     except (
@@ -5667,7 +6192,10 @@ def _validate_impl(
             errors.append(
                 f"{section} must exactly match independently discovered facts"
             )
-    errors.extend(_validate_runtime_bound_sections(root, inventory, expected))
+    errors.extend(_validate_runtime_bound_sections(
+        root, inventory, expected, pending_git_fixture=pending_git_fixture,
+        architecture_discovery=architecture_discovery,
+    ))
     try:
         build_inventory = _load_build_inventory(context)
     except (
@@ -5812,7 +6340,7 @@ def _claim_and_remove_inventory_temporary(
                 not stat.S_ISREG(before.st_mode)
                 or (before.st_dev, before.st_ino) != expected_identity
                 or before.st_size < 0
-                or before.st_size > MAX_INVENTORY_BYTES
+                or before.st_size > MAX_TEST_LEDGER_BYTES
             ):
                 return REPOSITORY_SNAPSHOT.ClaimVerification.FOREIGN
             chunks: list[bytes] = []
@@ -5905,8 +6433,8 @@ def _publish_inventory_atomic(
     has no portable pathname compare-and-swap primitive, so this is deliberately
     an optimistic reverify immediately before a same-directory replacement.
     """
-    if len(candidate_bytes) > MAX_INVENTORY_BYTES:
-        raise InventoryError(f"candidate inventory exceeds {MAX_INVENTORY_BYTES} bytes")
+    if len(candidate_bytes) > MAX_TEST_LEDGER_BYTES:
+        raise InventoryError(f"candidate inventory exceeds {MAX_TEST_LEDGER_BYTES} bytes")
     digest_error = _reviewed_inventory_bytes_error(candidate_bytes)
     if digest_error is not None:
         raise InventoryError(digest_error)
@@ -5997,7 +6525,7 @@ def _publish_inventory_atomic(
             raise InventoryError("inventory publication temporary identity is missing")
         temporary_snapshot = _read_regular_stable_snapshot(
             temporary_name,
-            MAX_INVENTORY_BYTES,
+            MAX_TEST_LEDGER_BYTES,
             "inventory publication temporary",
             directory_fd=directory_descriptor,
         )
@@ -6014,7 +6542,7 @@ def _publish_inventory_atomic(
 
         observed_snapshot = _read_regular_stable_snapshot(
             inventory_path.name,
-            MAX_INVENTORY_BYTES,
+            MAX_TEST_LEDGER_BYTES,
             "inventory publication target",
             directory_fd=directory_descriptor,
         )
@@ -7605,9 +8133,9 @@ def _freeze_python_tooling_execution_closure(
     instance_manifest = _PYTHON_TOOLING_EXECUTION_MODULES
     if (
         type(source_manifest) is not tuple
-        or len(source_manifest) != 47
+        or len(source_manifest) != 49
         or type(instance_manifest) is not tuple
-        or len(instance_manifest) != 49
+        or len(instance_manifest) != 53
         or tuple(module_paths)
         != tuple(path for path, _ in _PYTHON_TOOLING_REVIEWED_SOURCE_SHA256)
     ):
@@ -7835,8 +8363,10 @@ def _python_tooling_live_repo_import_candidate(
     search_roots = (
         closure.lexical_root,
         closure.lexical_root / "bench/tools",
+        closure.lexical_root / "test/bench",
         closure.root,
         closure.root / "bench/tools",
+        closure.root / "test/bench",
     )
     suffixes = (".py", *importlib.machinery.EXTENSION_SUFFIXES)
     for base in search_roots:
@@ -8015,8 +8545,8 @@ _PYTHON_TOOLING_PYTHON_SUBPROCESS_SITES = frozenset(
         ("bench/tools/run_windows_benchmark.py", 56, "subprocess.run"),
         ("bench/tools/run_windows_benchmark.py", 154, "subprocess.run"),
         *(
-            ("bench/tools/test_level2_report.py", line, "subprocess.run")
-            for line in (454, 1583, 1650, 1714, 1826, 1877, 2370, 2420, 2469, 2522)
+            ("test/bench/test_level2_report.py", line, "subprocess.run")
+            for line in (456, 1585, 1652, 1716, 1828, 1879, 2372, 2422, 2471, 2524)
         ),
         ("bench/tools/run_level1_report.py", 894, "subprocess.run"),
         ("bench/tools/run_level2_report.py", 2879, "subprocess.run"),
@@ -8024,8 +8554,9 @@ _PYTHON_TOOLING_PYTHON_SUBPROCESS_SITES = frozenset(
 )
 _PYTHON_TOOLING_OFFLINE_ONLY_SUBPROCESS_SITES = frozenset(
     {
-        ("bench/modules/run_foundation_comparison.py", 43, "subprocess.run"),
-        ("bench/modules/run_foundation_comparison.py", 274, "subprocess.run"),
+        ("bench/modules/run_foundation_comparison.py", 45, "subprocess.run"),
+        ("bench/modules/run_foundation_comparison.py", 270, "subprocess.run"),
+        ("bench/modules/build.py", 120, "subprocess.run"),
     }
 )
 
@@ -8033,16 +8564,19 @@ _PYTHON_TOOLING_OFFLINE_ONLY_SUBPROCESS_SITES = frozenset(
 _PYTHON_TOOLING_NONPYTHON_SUBPROCESS_SITES = frozenset(
     {
         (
-            "bench/tools/test_benchmark_artifact_snapshot.py",
-            145,
+            "test/bench/test_benchmark_artifact_snapshot.py",
+            149,
             "os.posix_spawn",
         ),
-        ("bench/tools/test_benchmark_metadata.py", 29, "subprocess.run"),
-        ("bench/tools/test_rank_k_report.py", 1341, "subprocess.run"),
-        ("bench/tools/test_rotg_latency_report.py", 1295, "subprocess.run"),
-        ("bench/tools/test_symm_report.py", 1218, "subprocess.run"),
-        ("bench/tools/test_triangular_matrix_report.py", 1229, "subprocess.run"),
-        ("bench/tools/benchmark_metadata.py", 287, "subprocess.run"),
+        ("test/bench/test_benchmark_metadata.py", 34, "subprocess.run"),
+        ("test/bench/test_rank_k_report.py", 1343, "subprocess.run"),
+        ("test/bench/test_rotg_latency_report.py", 1297, "subprocess.run"),
+        ("test/bench/test_symm_report.py", 1220, "subprocess.run"),
+        ("test/bench/test_triangular_matrix_report.py", 1231, "subprocess.run"),
+        ("bench/tools/benchmark_metadata.py", 301, "subprocess.run"),
+        # The admitted fixture has a private temporary repository and runs
+        # only its pinned local Git setup and identity queries.
+        ("test/bench/test_module_foundation.py", 92, "subprocess.check_output"),
         ("bench/tools/run_gemm_sweep_isolated.py", 261, "subprocess.run"),
         ("bench/tools/run_gemm_sweep_isolated.py", 509, "subprocess.run"),
         ("bench/tools/run_level1_report.py", 445, "subprocess.run"),
@@ -8691,8 +9225,9 @@ def _python_windows_blas_source_audit(
         ),
         ("from", "unittest", 0, (("mock", None),)),
     }
-    if reviewed.inventory_path == "bench/tools/test_module_foundation.py":
+    if reviewed.inventory_path == "test/bench/test_module_foundation.py":
         allowed_import_shapes.add(("import", (("copy", None),)))
+        allowed_import_shapes.add(("import", (("re", None),)))
     allowed_sys_attributes = {
         "argv",
         "executable",
@@ -12097,6 +12632,7 @@ def _python_skip_predicates(
         and (sys.platform == "darwin" or triangular_blas().is_file())
     )
     predicates["python-skip-predicate:not-darwin"] = sys.platform != "darwin"
+    predicates["python-skip-predicate:git-unavailable"] = shutil.which("git") is None
     predicates["python-skip-predicate:artifact-snapshot-platform-unavailable"] = (
         _artifact_snapshot_platform_unavailable()
     )
@@ -12400,8 +12936,8 @@ def _python_tooling_runtime_order_projection(
                 )
     projection = tuple(runtime_ids)
     if (
-        len(projection) != 492
-        or len(set(projection)) != 492
+        len(projection) != 498
+        or len(set(projection)) != 498
         or _python_tooling_runtime_order_digest(projection)
         != _PYTHON_TOOLING_RUNTIME_ORDER_SHA256
     ):
@@ -14469,7 +15005,7 @@ def _run_python_tooling_root(
     if not root_id:
         raise InventoryError("Python tooling root ID must be nonempty")
     snapshot = _read_regular_stable_snapshot(
-        inventory_path, MAX_INVENTORY_BYTES, "test inventory"
+        inventory_path, MAX_TEST_LEDGER_BYTES, "test inventory"
     )
     digest_error = _reviewed_inventory_bytes_error(snapshot.bytes)
     if digest_error is not None:
@@ -15113,7 +15649,7 @@ def main(argv: list[str] | None = None) -> int:
     if validated_inventory is None:
         try:
             snapshot = _read_regular_stable_snapshot(
-                inventory, MAX_INVENTORY_BYTES, "test inventory"
+                inventory, MAX_TEST_LEDGER_BYTES, "test inventory"
             )
             if args.require_current_only:
                 slots_error = _current_only_slots_error()

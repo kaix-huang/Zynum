@@ -741,13 +741,3 @@ test "ordinary helper cleanup excludes caller and real inline allocation fallbac
         try std.testing.expectEqual(allocations.stats().accepted, allocations.stats().freed);
     }
 }
-
-// Explicitly discover the independent common lifetime tests in this existing
-// contract root; named dependencies alone do not enumerate their tests.
-comptime {
-    if (@import("builtin").is_test) _ = @import("context_test.zig");
-}
-
-comptime {
-    if (@import("builtin").is_test) _ = @import("context_scratch_test.zig");
-}

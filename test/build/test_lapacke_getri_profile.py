@@ -99,7 +99,7 @@ class GetriProfileTests(unittest.TestCase):
                 formatter.assert_not_called()
 
     def test_changed_actual_engine_or_numerical_kernel_reject_before_formatter(self):
-        for name in ('src/interop/lapacke_getri.zig', 'src/numerics/lu_inverse.zig'):
+        for name in ('src/interop/lapacke_getri.zig', 'src/lapack/inverse/lu_inverse.zig'):
             with self.subTest(path=name), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 for relative, _ in standard.SOURCE_DEPENDENCIES:

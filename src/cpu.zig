@@ -11,6 +11,7 @@ const storage = core.internal.numerics.Storage;
 const ComplexF64 = core.ComplexF64;
 
 comptime {
+    _ = @import("cpu_fourier.zig");
     if (core.lapack.PivotInt != core.BlasInt)
         @compileError("CPU matrix views and LAPACK must use the same index width");
     if (@sizeOf(ComplexF64) != 16 or @alignOf(ComplexF64) != 8)
@@ -519,7 +520,7 @@ const ChebyshevCallback = struct {
     }
 };
 
-fn chebyshev(comptime kind: spectral.Kind, input: abi.ConstMatrixView, output: abi.MatrixView, coefficients_or_orders: if (kind == .series) abi.ConstBufferView else i64, lower: f64, upper: f64, apply: ?ChebyshevApply, data: ?*anyopaque, workspace: abi.Workspace) !ChebyshevReport {
+fn chebyshev(comptime kind: spectral.Kind, comptime native_f64: bool, input: abi.ConstMatrixView, output: abi.MatrixView, coefficients_or_orders: if (kind == .series) abi.ConstBufferView else i64, lower: f64, upper: f64, apply: ?ChebyshevApply, data: ?*anyopaque, workspace: abi.Workspace) !ChebyshevReport {
     const callback = apply orelse return error.NullPointer;
     if (!std.math.isFinite(lower) or !std.math.isFinite(upper) or !(lower < upper)) return error.InvalidCoefficient;
     _ = try denseShape(input);
@@ -560,7 +561,9 @@ fn chebyshev(comptime kind: spectral.Kind, input: abi.ConstMatrixView, output: a
     var resources = explicit.SerialResources.init(allocator.allocator(), 0);
     var context = resources.initContext();
     var report: spectral.Report = .{};
-    const outcome = if (kind == .series) spectral.series(&context, .{
+    const run_series = if (native_f64) spectral.seriesNativeF64 else spectral.series;
+    const run_moments = if (native_f64) spectral.momentsNativeF64 else spectral.moments;
+    const outcome = if (kind == .series) run_series(&context, .{
         .input = source,
         .output = destination,
         .workspace = work,
@@ -568,7 +571,7 @@ fn chebyshev(comptime kind: spectral.Kind, input: abi.ConstMatrixView, output: a
         .lower = lower,
         .upper = upper,
         .operator = operator,
-    }, &report) else spectral.moments(&context, .{
+    }, &report) else run_moments(&context, .{
         .input = source,
         .output = destination,
         .workspace = work,
@@ -611,11 +614,19 @@ pub export fn zynum_spectral_chebyshev_requirements_f64_v1(kind: u32, rows: i64,
 }
 
 pub export fn zynum_spectral_chebyshev_series_f64_v1(input: abi.ConstMatrixView, output: abi.MatrixView, coefficients: abi.ConstBufferView, lower: f64, upper: f64, apply: ?ChebyshevApply, data: ?*anyopaque, workspace: abi.Workspace) callconv(.c) ChebyshevReport {
-    return chebyshev(.series, input, output, coefficients, lower, upper, apply, data, workspace) catch |err| .{ .status = abi.statusCode(err) };
+    return chebyshev(.series, false, input, output, coefficients, lower, upper, apply, data, workspace) catch |err| .{ .status = abi.statusCode(err) };
 }
 
 pub export fn zynum_spectral_chebyshev_moments_f64_v1(input: abi.ConstMatrixView, output: abi.MatrixView, orders: i64, lower: f64, upper: f64, apply: ?ChebyshevApply, data: ?*anyopaque, workspace: abi.Workspace) callconv(.c) ChebyshevReport {
-    return chebyshev(.moments, input, output, orders, lower, upper, apply, data, workspace) catch |err| .{ .status = abi.statusCode(err) };
+    return chebyshev(.moments, false, input, output, orders, lower, upper, apply, data, workspace) catch |err| .{ .status = abi.statusCode(err) };
+}
+
+pub export fn zynum_spectral_chebyshev_series_native_f64_v1(input: abi.ConstMatrixView, output: abi.MatrixView, coefficients: abi.ConstBufferView, lower: f64, upper: f64, apply: ?ChebyshevApply, data: ?*anyopaque, workspace: abi.Workspace) callconv(.c) ChebyshevReport {
+    return chebyshev(.series, true, input, output, coefficients, lower, upper, apply, data, workspace) catch |err| .{ .status = abi.statusCode(err) };
+}
+
+pub export fn zynum_spectral_chebyshev_moments_native_f64_v1(input: abi.ConstMatrixView, output: abi.MatrixView, orders: i64, lower: f64, upper: f64, apply: ?ChebyshevApply, data: ?*anyopaque, workspace: abi.Workspace) callconv(.c) ChebyshevReport {
+    return chebyshev(.moments, true, input, output, orders, lower, upper, apply, data, workspace) catch |err| .{ .status = abi.statusCode(err) };
 }
 
 pub export fn zynum_dense_gemm_f64_nn_v1(a: abi.ConstMatrixView, b: abi.ConstMatrixView, c: abi.MatrixView, alpha: f64, beta: f64, workspace: abi.Workspace) callconv(.c) abi.Status {

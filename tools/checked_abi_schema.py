@@ -133,6 +133,44 @@ def _binding_source_root():
     return Path(__file__).resolve().parents[1]
 
 
+# Approval data is separate from the plan builder. Neither the live sources
+# nor a freshly constructed candidate can authorize a new selection.
+_FINITE_REVIEW_SHA256 = '4cc49d8a8acefa5f3d25d5a30f97b0b6109098489e80648fd2c1dc481f6a246d'
+
+
+def reviewed_generation(family, target):
+    """Read the pinned generation review shared by both finite interfaces."""
+    path = _binding_source_root() / 'interface_reviews/finite-generation-v2.json'
+    try:
+        raw = path.read_bytes()
+    except OSError as error:
+        raise ProfileError(f'Cannot read finite generation review: {path.name}') from error
+    require(hashlib.sha256(raw).hexdigest() == _FINITE_REVIEW_SHA256,
+            'Finite generation review changed')
+    review = json.loads(raw)
+    require(review['schema'] == 'zynum-finite-generation-review-v2'
+            and review['scope'] == 'finite-callable-generation-only'
+            and review['target'] == target and family in review['families'],
+            'Unreviewed finite generation scope')
+    group = review['families'][family]
+    common = review['common_sources']
+    extra = group['additional_sources']
+    require(common.keys().isdisjoint(extra), 'Repeated finite source')
+    sources = tuple(sorted({**common, **extra}.items()))
+    envelope = group['source_envelope_sha256']
+    require(_binding_digest(sources) == envelope, 'Finite source envelope changed')
+    selections = {}
+    for profile, plans in group['plans'].items():
+        for name, digest in plans.items():
+            selections[profile, name, target] = {
+                'id': f"{review['id']}-{profile}-{name}",
+                'profile': profile, 'set': name, 'target': target,
+                'scope': review['scope'], 'plan_sha256': digest,
+                'source_envelope_sha256': envelope, 'review_sha256': _FINITE_REVIEW_SHA256,
+            }
+    return sources, envelope, _binding_freeze(selections)
+
+
 def _binding_routine_contract(operation):
     """Independent closed validation shapes, not a data-table passthrough."""
     layout = (('matrix_layout', 'c_int', 'layout', 0, False),)

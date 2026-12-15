@@ -5,29 +5,31 @@
 comptime {
     // The direct numerical test root owns these sources in this module.
     _ = @import("blas/runtime.zig");
-    _ = @import("numerics/residual_filter_test.zig");
-    _ = @import("numerics/pattern_operator_test.zig");
+    _ = @import("patterns/residual_filter_test.zig");
+    _ = @import("patterns/pattern_operator_test.zig");
     _ = @import("interop/feast_test.zig");
-    _ = @import("numerics/contour_eigensolver_test.zig");
-    _ = @import("numerics/rank_reduced_ritz_test.zig");
-    _ = @import("numerics/contour_quadrature_test.zig");
-    _ = @import("numerics/rational_filter_test.zig");
-    _ = @import("numerics/bicgstab_test.zig");
+    _ = @import("eigensolver/contour_eigensolver_test.zig");
+    _ = @import("eigensolver/rank_reduced_ritz_test.zig");
+    _ = @import("eigensolver/contour_quadrature_test.zig");
+    _ = @import("patterns/rational_filter_test.zig");
+    _ = @import("patterns/bicgstab_test.zig");
     _ = @import("numerics/exact_f64_summary_test.zig");
-    _ = @import("numerics/subspace_projection_test.zig");
-    _ = @import("numerics/series_set_test.zig");
-    _ = @import("numerics/normalized_chebyshev_test.zig");
+    _ = @import("patterns/subspace_projection_test.zig");
+    _ = @import("patterns/series_set_test.zig");
+    _ = @import("patterns/normalized_chebyshev_test.zig");
     _ = @import("fft/core_test.zig");
     _ = @import("numerics/dense.zig");
-    _ = @import("numerics/triangular_ieee_test.zig");
-    _ = @import("numerics/triangular_inverse_test.zig");
-    _ = @import("numerics/triangular_inverse_range_test.zig");
-    _ = @import("numerics/lu_inverse_test.zig");
-    _ = @import("numerics/lu_inverse_range_test.zig");
-    _ = @import("numerics/cholesky_inverse_test.zig");
-    _ = @import("numerics/cholesky_inverse_range_test.zig");
+    _ = @import("lapack/inverse/triangular_ieee_test.zig");
+    _ = @import("lapack/inverse/triangular_inverse_test.zig");
+    _ = @import("lapack/inverse/triangular_inverse_range_test.zig");
+    _ = @import("lapack/inverse/lu_inverse_test.zig");
+    _ = @import("lapack/inverse/lu_inverse_range_test.zig");
+    _ = @import("lapack/inverse/cholesky_inverse_test.zig");
+    _ = @import("lapack/inverse/cholesky_inverse_range_test.zig");
     _ = @import("lapack/core/cholesky.zig");
     _ = @import("sparse/pattern.zig");
+    // Exercise the BLAS adapters without relying on a matrix view to load them.
+    _ = @import("blas/core/execution/thread_pool.zig");
 }
 
 // Core and checked-boundary regressions share the internal contract test root.

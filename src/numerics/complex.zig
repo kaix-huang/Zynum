@@ -5,7 +5,7 @@
 //! These are widened computational leaves; no storage/API validation, allocation,
 //! kernel/backend dispatch, or ABI conversion is performed here.
 const std = @import("std");
-pub const scalar = @import("../blas/core/shared/scalar.zig");
+pub const scalar = @import("../blas/scalar.zig");
 
 pub fn expectComplex(comptime C: type) void {
     if (!scalar.isComplex(C)) @compileError("complex LAPACK requires ComplexF32 or ComplexF64");

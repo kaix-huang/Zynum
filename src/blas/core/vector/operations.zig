@@ -2961,8 +2961,21 @@ pub fn rscalWithResources(comptime T: type, resources: CallResources, n_: BlasIn
             if (parallelScalUnitRealWithResources(R, resources, real_n, alpha, real_x)) return;
             return scalUnitReal(R, real_n, alpha, real_x);
         }
+
+        // CSSCAL and ZDSCAL scale the real and imaginary components
+        // independently. Complex multiplication can turn 0 * Inf in
+        // a cross term into NaN and corrupt the other component.
+        @setFloatMode(.strict);
+        const n = toUsize(n_);
+        const sx = startIndex(n_, incx_);
+        for (0..n) |i| {
+            const p = ix(sx, i, incx_);
+            x[p].re *= alpha;
+            x[p].im *= alpha;
+        }
+    } else {
+        scalWithResources(T, resources, n_, alpha, x, incx_);
     }
-    scalWithResources(T, resources, n_, realScalar(T, alpha), x, incx_);
 }
 
 pub fn copy(comptime T: type, n_: BlasInt, x: [*]const T, incx_: BlasInt, y: [*]T, incy_: BlasInt) void {

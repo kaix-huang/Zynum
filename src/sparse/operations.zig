@@ -57,7 +57,11 @@ fn csrOperand(comptime T: type, input_matrix: anytype) pattern.Operand(T, offset
 
 fn productColumn(comptime T: type, input_matrix: anytype, input: []const T, output: []T, scale: T, result_scale: T) void {
     const I = @TypeOf(input_matrix).Index;
-    product.executeValidated(T, offsetType(@TypeOf(input_matrix)), I, csrOperand(T, input_matrix), input, output, scale, result_scale);
+    const operand = csrOperand(T, input_matrix);
+    if (comptime T == f32 or T == f64) {
+        return product.executeRealCsrVectorValidated(T, offsetType(@TypeOf(input_matrix)), I, operand, input, output, scale, result_scale);
+    }
+    product.executeValidated(T, offsetType(@TypeOf(input_matrix)), I, operand, input, output, scale, result_scale);
 }
 
 /// Compute `result_vector = product_scale * op(matrix) * input_vector +
@@ -119,7 +123,7 @@ pub fn matrixVectorMultiplyAdmitted(operation: *const execution.context.Operatio
 ///
 /// Validation costs O(rows + nnz) once per call, independently of the number of
 /// dense columns. Numerical execution reuses sparse entries across blocks of
-/// two dense columns and handles a remaining column serially; construction
+/// dense columns and handles any remaining columns serially; construction
 /// costs are separate and there is no allocation or worker pool.
 pub fn matrixMultiply(arguments: anytype) Error!void {
     var operation = execution.beginDefault();
@@ -155,5 +159,14 @@ pub fn matrixMultiplyAdmitted(operation: *const execution.context.Operation, arg
     try ensureDisjoint(output_range, try byteRange(T, input_panel.values[0..right_length]));
     try checkSparseAliasing(T, output_range, left);
     const I = @TypeOf(left).Index;
-    product.executePanelValidated(T, offsetType(@TypeOf(left)), I, csrOperand(T, left), .general, input_panel, output_panel, product_scale, result_scale);
+    const operand = csrOperand(T, left);
+    if (comptime T == f32 or T == f64) {
+        if (input_panel.shape.layout == .column_major and output_panel.shape.layout == .column_major and
+            left.values.len != 0 and output_panel.shape.column_count != 0 and !scalar.isZero(T, product_scale))
+        {
+            product.executeRealCsrPanelValidated(T, offsetType(@TypeOf(left)), I, operand, input_panel, output_panel, product_scale, result_scale);
+            return;
+        }
+    }
+    product.executePanelValidated(T, offsetType(@TypeOf(left)), I, operand, .general, input_panel, output_panel, product_scale, result_scale);
 }

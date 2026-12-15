@@ -131,8 +131,13 @@ fn namespaceForRole(comptime Root: type, comptime role: inventory.NamespaceRole)
         .explicit => Root.explicit,
         .execution => Root.execution,
         .dense => Root.dense,
+        .factorization => Root.dense.factorization,
         .grid => Root.grid,
         .spectral => Root.spectral,
+        .fft => Root.fft,
+        .poisson => Root.poisson,
+        .eigensolver => Root.eigensolver,
+        .patterns => Root.patterns,
         .types => Root.types,
         .runtime => Root.runtime,
         .api => Root.api,
@@ -146,7 +151,10 @@ fn expectSurfaceInventory(comptime wanted: inventory.Surface, comptime Root: typ
     inline for (inventory.namespaces) |entry| {
         if (entry.surface == wanted) {
             const Namespace = namespaceForRole(Root, entry.role);
-            try expectExactDeclarations(Namespace, entry.public_declarations);
+            expectExactDeclarations(Namespace, entry.public_declarations) catch |err| {
+                std.debug.print("Public declaration mismatch in {s} ({s})\n", .{ entry.namespace_path, entry.source_path });
+                return err;
+            };
             try std.testing.expect(!@hasDecl(Namespace, "shutdown"));
         }
     }
@@ -206,6 +214,10 @@ fn isForwardedNamespace(comptime name: []const u8) bool {
         std.mem.eql(u8, name, "dense") or
         std.mem.eql(u8, name, "grid") or
         std.mem.eql(u8, name, "spectral") or
+        std.mem.eql(u8, name, "fft") or
+        std.mem.eql(u8, name, "poisson") or
+        std.mem.eql(u8, name, "eigensolver") or
+        std.mem.eql(u8, name, "patterns") or
         std.mem.eql(u8, name, "types") or
         std.mem.eql(u8, name, "runtime") or
         std.mem.eql(u8, name, "api") or
@@ -223,6 +235,10 @@ fn canonicalForwardedNamespace(comptime CanonicalFacade: type, comptime name: []
     if (std.mem.eql(u8, name, "dense")) return surface.dense;
     if (std.mem.eql(u8, name, "grid")) return surface.grid;
     if (std.mem.eql(u8, name, "spectral")) return surface.spectral;
+    if (std.mem.eql(u8, name, "fft")) return surface.fft;
+    if (std.mem.eql(u8, name, "poisson")) return surface.poisson;
+    if (std.mem.eql(u8, name, "eigensolver")) return surface.eigensolver;
+    if (std.mem.eql(u8, name, "patterns")) return surface.patterns;
     if (std.mem.eql(u8, name, "types")) return CanonicalFacade.types;
     if (std.mem.eql(u8, name, "runtime")) return CanonicalFacade.runtime;
     if (std.mem.eql(u8, name, "api")) return CanonicalFacade.api;
@@ -1632,9 +1648,49 @@ fn expectTopLevelFlatAliases() !void {
     expectType(Blas.runtime, surface.runtime);
     expectType(Blas.api, surface.api);
     expectType(surface.explicit.SerialResources, surface.execution.SerialResources);
-    expectType(surface.explicit.eigen, surface.dense.generalizedEigen);
+    expectType(surface.explicit.factorization, surface.dense.factorization);
+    expectType(surface.explicit.eigen, surface.dense.eigen);
+    expectType(surface.dense.eigen, surface.dense.generalizedEigen);
     expectType(surface.explicit.PeriodicSolveF64, surface.grid.PeriodicPoissonF64);
     expectType(surface.explicit.spectral, surface.spectral.chebyshev);
+    expectType(surface.spectral.chebyshev, surface.patterns.chebyshev);
+    expectType(surface.dense.generalizedEigen, surface.eigensolver);
+    inline for (.{
+        "PeriodicPoissonF64",
+        "PeriodicPoissonRequirementsF64",
+        "PeriodicPoissonReportF64",
+    }) |name| expectType(@field(surface.grid, name), @field(surface.poisson, name));
+    inline for (.{
+        "periodicPoissonRequirementsF64",
+        "periodicPoissonF64",
+        "periodicPoissonWithInitialF64",
+    }) |name| {
+        expectType(@TypeOf(@field(surface.grid, name)), @TypeOf(@field(surface.poisson, name)));
+        try std.testing.expect(&@field(surface.grid, name) == &@field(surface.poisson, name));
+    }
+    try expectGenericFunction(surface.patterns.Operator, type, &.{.{ .param_type = type, .is_generic = false }});
+    try expectGenericFunction(surface.fft.WorkspaceScalar, type, &.{.{ .param_type = type, .is_generic = false }});
+    try expectGenericFunction(surface.fft.NativePlan, type, &.{.{ .param_type = type, .is_generic = false }});
+    try expectGenericFunction(surface.fft.NativeTensorPlan, type, &.{.{ .param_type = type, .is_generic = false }});
+    try expectExactErrorSet(surface.fft.Error, &.{
+        "SizeOverflow",
+        "InvalidLength",
+        "BufferTooSmall",
+        "AliasingNotAllowed",
+        "NonFiniteInput",
+        "NonFiniteResult",
+        "UnsupportedFactor",
+    });
+    const FourierPlan = surface.poisson.FourierPlanF64;
+    const init = @typeInfo(@TypeOf(FourierPlan.init)).@"fn";
+    const init_params = .{ [3]usize, [3]f64, []surface.ComplexF64, []f64 };
+    try std.testing.expectEqual(init_params.len, init.param_types.len);
+    inline for (init_params, 0..) |T, index| expectType(T, init.param_types[index].?);
+    expectType(FourierPlan, @typeInfo(init.return_type.?).error_union.payload);
+    try expectEnum(surface.fft.Direction, u1, &.{
+        .{ .name = "forward", .value = 0 },
+        .{ .name = "backward", .value = 1 },
+    });
     inline for (.{ f32, f64, Blas.ComplexF32, Blas.ComplexF64 }) |T| {
         expectType(Blas.ConstVector(T), surface.ConstVector(T));
         expectType(Blas.Vector(T), surface.Vector(T));
@@ -1770,6 +1826,95 @@ fn expectExplicitF64QlScaling(context: *surface.explicit.Context, report: *surfa
     try std.testing.expectEqual(@as(usize, 0), snapshot.resource_pins);
 }
 
+fn expectCertifiedHermitianNative() !void {
+    const Explicit = surface.explicit;
+    const Complex = surface.ComplexF64;
+    // Leave one residual row after the supported two- or four-lane batches.
+    const n = 17;
+    const ld = n + 3;
+    const zero: Complex = .{ .re = 0, .im = 0 };
+    const canary: Complex = .{ .re = 99, .im = -99 };
+    const phase = [_]Complex{
+        .{ .re = 1, .im = 0 },  .{ .re = 0, .im = 1 },
+        .{ .re = -1, .im = 0 }, .{ .re = 0, .im = -1 },
+    };
+    var h: [n * ld]Complex = @splat(canary);
+    var metric: [n * ld]Complex = @splat(canary);
+    var vectors: [n * ld]Complex = @splat(canary);
+    var values: [n + 1]f64 = @splat(99);
+
+    // Q is a phased Householder reflector. H=D Q Lambda Q^H D and
+    // metric=D^2 have strictly separated eigenvalues 1 through n.
+    for (0..n) |j| {
+        @memset(metric[j * ld ..][0..n], zero);
+        const dj: f64 = @floatFromInt(1 + j % 2);
+        metric[j + j * ld].re = dj * dj;
+        for (j..n) |i| {
+            const di: f64 = @floatFromInt(1 + i % 2);
+            const pair: f64 = @floatFromInt(i + j + 2);
+            const diagonal: f64 = if (i == j) @floatFromInt(i + 1) else 0;
+            const entry = di * dj * (diagonal + 2 * (@as(f64, n + 1) - pair) / n);
+            const p = phase[(i + 4 - j % 4) % 4];
+            const lower: Complex = .{ .re = p.re * entry, .im = if (i == j) 0 else p.im * entry };
+            h[i + j * ld] = lower;
+            if (i != j) h[j + i * ld] = .{ .re = lower.re, .im = -lower.im };
+        }
+    }
+
+    const workspace = try Explicit.eigen.hermitianC128Workspace(n);
+    var resources = Explicit.SerialResources.init(std.testing.allocator, workspace.bytes);
+    var context = resources.initContext();
+    var report: Explicit.CallReport = .{};
+    defer {
+        _ = context.requestClose();
+        std.testing.expectEqual(.closed, context.tryProgressClose(&report)) catch unreachable;
+    }
+    const result = try Explicit.eigen.hermitianC128QlCertified(&context, .{
+        .matrix = .{ .values = &h, .row_count = n, .column_count = n, .leading_dimension = ld },
+        .metric = .{ .values = &metric, .row_count = n, .column_count = n, .leading_dimension = ld },
+        .eigenvalues = &values,
+        .eigenvectors = .{ .values = &vectors, .row_count = n, .column_count = n, .leading_dimension = ld },
+    }, &report);
+    try std.testing.expectEqual(.converged, result.result.status);
+    try std.testing.expectEqual(.complete, report.output);
+
+    const native_controls = switch (@import("builtin").target.cpu.arch) {
+        .x86_64 => control: {
+            var mxcsr: u32 = undefined;
+            asm volatile ("stmxcsr %[value]"
+                : [value] "=m" (mxcsr),
+                :
+                : .{ .memory = true });
+            break :control mxcsr & 0xffc0 == 0x1f80;
+        },
+        .aarch64, .aarch64_be => control: {
+            const fpcr = asm volatile ("mrs %[value], fpcr"
+                : [value] "=r" (-> u64),
+            );
+            break :control fpcr == 0;
+        },
+        else => false,
+    };
+    try std.testing.expectEqual(if (native_controls) @as(@TypeOf(result.path), .certified_binary64) else .binary128, result.path);
+
+    try std.testing.expectEqual(@as(f64, 99), values[n]);
+    for (0..n) |j| {
+        const eigenvalue: f64 = @floatFromInt(j + 1);
+        try std.testing.expectApproxEqAbs(eigenvalue, values[j], 1e-11);
+        var overlap = zero;
+        for (0..n) |i| {
+            const magnitude: f64 = (if (i == j) @as(f64, 1) else 0) - 2 / @as(f64, n);
+            const di: f64 = @floatFromInt(1 + i % 2);
+            const p = phase[i % 4];
+            const x = vectors[i + j * ld];
+            overlap.re += magnitude * di * (p.re * x.re + p.im * x.im);
+            overlap.im += magnitude * di * (p.re * x.im - p.im * x.re);
+        }
+        try std.testing.expectApproxEqAbs(@as(f64, 1), overlap.re * overlap.re + overlap.im * overlap.im, 1e-10);
+        for (vectors[j * ld + n ..][0 .. ld - n]) |entry| try std.testing.expectEqual(canary, entry);
+    }
+}
+
 fn expectExplicitSolvers(context: *surface.explicit.Context, report: *surface.explicit.CallReport) !void {
     const Explicit = surface.explicit;
     const grid: Explicit.PeriodicSolveF64 = .{
@@ -1833,9 +1978,9 @@ fn expectExplicitSolvers(context: *surface.explicit.Context, report: *surface.ex
 
     const eigen_decls = std.meta.declarations(Explicit.eigen);
     const expected_decls = .{
-        "SymmetricF64",           "SymmetricF64Ql", "HermitianC128",         "HermitianC128Ql", "WorkspaceRequirement",
-        "symmetricF64",           "symmetricF64Ql", "symmetricF64Workspace", "hermitianC128",   "hermitianC128Ql",
-        "hermitianC128Workspace",
+        "SymmetricF64",           "SymmetricF64Ql",           "HermitianC128",         "HermitianC128Ql",     "WorkspaceRequirement",
+        "symmetricF64",           "symmetricF64Ql",           "symmetricF64Workspace", "hermitianC128",       "hermitianC128Ql",
+        "hermitianC128Workspace", "hermitianC128QlCertified", "HermitianC128Native",   "hermitianC128Native", "hermitianC128NativeWorkspace",
     };
     try std.testing.expectEqual(expected_decls.len, eigen_decls.len);
     inline for (expected_decls) |name| try std.testing.expect(@hasDecl(Explicit.eigen, name));
@@ -1885,6 +2030,23 @@ fn expectExplicitSolvers(context: *surface.explicit.Context, report: *surface.ex
     try std.testing.expectApproxEqAbs(@as(f64, 3), eigenvalues[1], 1e-12);
     try std.testing.expectEqual(canary, ql_vectors[2]);
     try std.testing.expectEqual(canary, ql_vectors[5]);
+
+    ql_args.metric.values = &.{ one, zero, zero, one };
+    ql_args.matrix.values = &.{ one, lower, upper, .{ .re = 1 + 0x1p-51, .im = 0 } };
+    const wide_near_zero = try Explicit.eigen.hermitianC128Ql(context, ql_args, report);
+    try std.testing.expectEqual(.converged, wide_near_zero.status);
+    try std.testing.expect(eigenvalues[0] > 0);
+    const expected_values = eigenvalues;
+    const expected_vectors = ql_vectors;
+    @memset(&eigenvalues, 99);
+    @memset(&ql_vectors, canary);
+    const guarded_near_zero = try Explicit.eigen.hermitianC128QlCertified(context, ql_args, report);
+    try std.testing.expectEqual(.converged, guarded_near_zero.result.status);
+    try std.testing.expectEqual(.binary128, guarded_near_zero.path);
+    try std.testing.expectEqual(wide_near_zero.iterations, guarded_near_zero.result.iterations);
+    try std.testing.expectEqualSlices(u8, std.mem.asBytes(&expected_values), std.mem.asBytes(&eigenvalues));
+    try std.testing.expectEqualSlices(u8, std.mem.asBytes(&expected_vectors), std.mem.asBytes(&ql_vectors));
+    try expectCertifiedHermitianNative();
 
     const Spectral = Explicit.spectral;
     const input: Explicit.ConstColumnMajorMatrix(f64) = .{
@@ -1983,6 +2145,7 @@ fn expectExplicitContract() !void {
     const GemmC128 = fn (*Explicit.Context, Explicit.MatrixProductC128, *Explicit.CallReport) NativeError!void;
     expectType(GemmC128, @TypeOf(Explicit.matrixMultiplyC128TN));
     expectType(GemmC128, @TypeOf(Explicit.matrixMultiplyC128NC));
+    expectType(fn (comptime T: type, comptime I: type) type, @TypeOf(Explicit.PreparedCsrVector));
     try expectStruct(Explicit.PeriodicLaplacianF64, .auto, &.{
         .{ .name = "shape", .field_type = [3]usize },
         .{ .name = "input", .field_type = []const f64 },
@@ -2031,10 +2194,10 @@ fn expectExplicitContract() !void {
 
 test "inventory is a complete three-surface partition with numerical modules" {
     @setEvalBranchQuota(1_000_000);
-    try std.testing.expectEqual(@as(usize, 28), inventory.namespaces.len);
+    try std.testing.expectEqual(@as(usize, 33), inventory.namespaces.len);
     try std.testing.expectEqual(@as(usize, 15), inventory.signature_closure.len);
-    try std.testing.expectEqual(@as(usize, 99), inventory.owner_declarations.len);
-    try std.testing.expectEqual(@as(usize, 218), inventory.facade_forwarding.len);
+    try std.testing.expectEqual(@as(usize, 143), inventory.owner_declarations.len);
+    try std.testing.expectEqual(@as(usize, 222), inventory.facade_forwarding.len);
     inline for (inventory.namespaces, 0..) |entry, index| {
         try std.testing.expect(entry.namespace_path.len != 0);
         try std.testing.expect(entry.owner_namespace.len != 0);
@@ -2053,7 +2216,7 @@ test "inventory is a complete three-surface partition with numerical modules" {
         inline for (inventory.namespaces) |entry| {
             if (entry.surface == wanted_surface) surface_count += 1;
         }
-        try std.testing.expectEqual(@as(usize, if (wanted_surface == .zynum) 14 else 7), surface_count);
+        try std.testing.expectEqual(@as(usize, if (wanted_surface == .zynum) 19 else 7), surface_count);
 
         inline for (std.meta.tags(inventory.NamespaceRole)) |wanted_role| {
             var role_count: usize = 0;
@@ -2061,7 +2224,7 @@ test "inventory is a complete three-surface partition with numerical modules" {
                 if (entry.surface == wanted_surface and entry.role == wanted_role) role_count += 1;
             }
             const top_level_only = switch (wanted_role) {
-                .lapack, .sparse, .explicit, .execution, .dense, .grid, .spectral => true,
+                .lapack, .sparse, .explicit, .execution, .dense, .factorization, .grid, .spectral, .fft, .poisson, .eigensolver, .patterns => true,
                 else => false,
             };
             const expected_role_count: usize = if (top_level_only and wanted_surface != .zynum) 0 else 1;
@@ -2075,6 +2238,11 @@ test "inventory is a complete three-surface partition with numerical modules" {
     try expectOwnerRows("blas.api.aliasing", inventory.aliasing_declarations);
     try expectOwnerRows("blas.api.operations", inventory.operations_declarations);
     try expectOwnerRows("zynum.explicit", inventory.explicit_declarations);
+    try expectOwnerRows("zynum.explicit.factorization", inventory.factorization_declarations);
+    try expectOwnerRows("zynum.fft", inventory.fft_declarations);
+    try expectOwnerRows("zynum.poisson", inventory.poisson_declarations);
+    try expectOwnerRows("zynum.explicit.eigen", inventory.eigensolver_declarations);
+    try expectOwnerRows("zynum.patterns", inventory.patterns_declarations);
     try expectRecordedOwnerContract("blas.types", "complexF32", "fn (re: f32, im: f32) ComplexF32", &.{ "result.re = re", "result.im = im" });
     try expectRecordedOwnerContract("blas.types", "complexF64", "fn (re: f64, im: f64) ComplexF64", &.{ "result.re = re", "result.im = im" });
     try expectRecordedOwnerContract("blas.api.views", "optionField", "fn (options: anytype, comptime name: []const u8, fallback: anytype) @TypeOf(fallback)", &.{ "runtime generic values", "name is comptime", "result type exactly @TypeOf(fallback)" });

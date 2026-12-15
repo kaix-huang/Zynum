@@ -127,7 +127,7 @@ New or changed candidates need:
 
 Cross-compilation proves that a tier builds; it does not establish native
 correctness or performance. See `docs/architecture.md`,
-`docs/common/benchmarking.md`, and the appropriate architecture note.
+`docs/performance/benchmarking.md`, and the appropriate architecture note.
 
 ## Pull Request Checklist
 

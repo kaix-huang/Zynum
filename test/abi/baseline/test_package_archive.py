@@ -35,7 +35,6 @@ _TRANSACTION_SEAM_TESTS = frozenset(
         "test_archive_rejects_regular_file_identity_change",
         "test_archive_rejects_same_inode_content_change_with_restored_metadata",
         "test_distribution_license_documents_are_complete_and_archivable",
-        "test_real_repository_archive_has_no_ignored_or_private_metadata",
     }
 )
 
@@ -4878,18 +4877,40 @@ class PackageArchiveTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "valid UTF-8"):
                 checker.package_files(root, ["payload"], repository=None)
 
+    def _assert_source_receipt(self, root: Path, files: checker.PackageSnapshot) -> None:
+        receipt = "SOURCE-SHA256SUMS"
+        members = {member.path: member.sha256 for member in files}
+        self.assertIn(receipt, members)
+        expected = "".join(
+            f"{members[path]}  {path}\n" for path in sorted(members) if path != receipt
+        ).encode("utf-8")
+        self.assertEqual(expected, (root / receipt).read_bytes())
+
     def test_real_repository_archive_has_no_ignored_or_private_metadata(self) -> None:
         with tempfile.TemporaryDirectory() as name:
             archive_path = Path(name) / "source.tar.gz"
             paths = checker.package_paths(ROOT / "build.zig.zon")
-            self.assertIn("bench/tools", paths)
-            self.assertIn(".github/workflows", paths)
-            self.assertNotIn(".local-docs", paths)
             files = checker.package_files(ROOT, paths)
-            checker.create_archive(ROOT, files, archive_path)
+            file_names = [member.path for member in files]
+            has_build_inventory = "tools/build_inventory.json" in file_names
+            standalone = "SOURCE-SHA256SUMS" in paths or not has_build_inventory
+            if standalone:
+                self._assert_source_receipt(ROOT, files)
+            if standalone and files.repository is not None:
+                publication = checker.publishable_package_files(ROOT, paths)
+                checker.create_archive(ROOT, publication, archive_path)
+            else:
+                # An unpacked archive has no HEAD; verify the inspection snapshot.
+                # The development tree can also contain uncommitted changes.
+                checker._test_only_materialize_archive_transaction(
+                    ROOT, files, archive_path
+                )
             with tarfile.open(archive_path, "r:gz") as archive:
                 members = archive.getmembers()
             names = [member.name for member in members]
+            self.assertEqual(file_names, names)
+            self.assertTrue(all(member.isfile() for member in members))
+            self.assertTrue(any(name.startswith(".github/workflows/") for name in names))
             self.assertFalse(any(".DS_Store" in name for name in names))
             self.assertFalse(
                 any("__pycache__" in name or name.endswith(".pyc") for name in names)
@@ -4920,7 +4941,12 @@ class PackageArchiveTests(unittest.TestCase):
             extracted_paths = checker.package_paths(extracted / "build.zig.zon")
             self.assertEqual(len(paths), len(extracted_paths))
             extracted_files = checker.package_files(extracted, extracted_paths)
-            self.assertEqual(names, [member.path for member in extracted_files])
+            self.assertEqual(
+                [(member.path, member.sha256) for member in files],
+                [(member.path, member.sha256) for member in extracted_files],
+            )
+            if standalone:
+                self._assert_source_receipt(extracted, extracted_files)
             expected_output = (
                 f"checked {len(paths)} package paths and {len(names)} files "
                 "(archive mode; repository omissions not checked)\n"
@@ -5008,21 +5034,22 @@ class PackageArchiveTests(unittest.TestCase):
                     if expected_stdout is not None:
                         self.assertEqual(expected_stdout, result.stdout)
 
-            extracted_checker_path = extracted / "tools/check_build_inventory.py"
-            extracted_spec = importlib.util.spec_from_file_location(
-                "extracted_build_inventory_checker", extracted_checker_path
-            )
-            self.assertIsNotNone(extracted_spec)
-            self.assertIsNotNone(extracted_spec.loader if extracted_spec else None)
-            extracted_checker = importlib.util.module_from_spec(extracted_spec)
-            assert extracted_spec and extracted_spec.loader
-            extracted_spec.loader.exec_module(extracted_checker)
-            self.assertEqual(
-                [],
-                extracted_checker.validate(
-                    extracted, extracted / "tools/build_inventory.json"
-                ),
-            )
+            if not standalone:
+                extracted_checker_path = extracted / "tools/check_build_inventory.py"
+                extracted_spec = importlib.util.spec_from_file_location(
+                    "extracted_build_inventory_checker", extracted_checker_path
+                )
+                self.assertIsNotNone(extracted_spec)
+                self.assertIsNotNone(extracted_spec.loader if extracted_spec else None)
+                extracted_checker = importlib.util.module_from_spec(extracted_spec)
+                assert extracted_spec and extracted_spec.loader
+                extracted_spec.loader.exec_module(extracted_checker)
+                self.assertEqual(
+                    [],
+                    extracted_checker.validate(
+                        extracted, extracted / "tools/build_inventory.json"
+                    ),
+                )
             with mock.patch.object(
                 sys,
                 "argv",

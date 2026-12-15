@@ -6,10 +6,11 @@ const std = @import("std");
 const execution = @import("zynum-execution");
 const dense = @import("../numerics/dense.zig");
 const storage = @import("../numerics/storage.zig");
-const triangular = @import("../numerics/triangular_ieee.zig");
+const triangular = @import("inverse/triangular_ieee.zig");
 const views = @import("../blas/api/views.zig");
 const factorization = @import("factorization.zig");
 const symmetric_eigen = @import("symmetric_eigen.zig");
+const multiplyF64Wide = @import("../numerics/recurrence_arithmetic.zig").multiplyF64Wide;
 const symmetric_tridiagonal = @import("core/symmetric_tridiagonal.zig");
 
 pub const ScratchExclusion = storage.ByteRange;
@@ -130,8 +131,7 @@ fn normBounds(matrix: dense.ConstMatrix(f64)) NormBounds {
         var column_squared: f128 = 0;
         const column = matrix.values[j * matrix.leading_dimension ..][0..matrix.row_count];
         for (column) |value| {
-            const widened: f128 = value;
-            column_squared += widened * widened;
+            column_squared += multiplyF64Wide(value, value);
         }
         frobenius_squared += column_squared;
         largest_column_squared = @max(largest_column_squared, column_squared);
@@ -141,11 +141,13 @@ fn normBounds(matrix: dense.ConstMatrix(f64)) NormBounds {
 
 fn dot(first: []const f64, second: []const f64) f128 {
     var total: f128 = 0;
-    for (first, second) |a, b| total += @as(f128, a) * @as(f128, b);
+    for (first, second) |a, b| total += multiplyF64Wide(a, b);
     return total;
 }
 
-const DotEstimate = struct { value: f64, absolute_sum: f64 };
+const proof = @import("core/eigen_proof.zig");
+const DotEstimate = proof.Estimate;
+const residualBoundSquared = proof.residualBoundSquared;
 
 fn ordinaryDot(first: []const f64, second: []const f64) DotEstimate {
     var value: f64 = 0;
@@ -156,6 +158,33 @@ fn ordinaryDot(first: []const f64, second: []const f64) DotEstimate {
         absolute_sum += @abs(product);
     }
     return .{ .value = value, .absolute_sum = absolute_sum };
+}
+
+const proof_lanes = @min(4, std.simd.suggestVectorLength(f64) orelse 1);
+const ProofVec = @Vector(proof_lanes, f64);
+const ProofDot = struct {
+    h_value: ProofVec = @splat(0),
+    h_absolute: ProofVec = @splat(0),
+    s_value: ProofVec = @splat(0),
+    s_absolute: ProofVec = @splat(0),
+};
+
+// Symmetry lets adjacent result rows load adjacent input values. Each lane
+// follows the same dot order as ordinaryDot, including the envelope sum.
+inline fn proofDots(args: Arguments, vector: []const f64, row: usize) ProofDot {
+    var dot_result: ProofDot = .{};
+    for (vector, 0..) |value, k| {
+        const x: ProofVec = @splat(value);
+        const h: ProofVec = args.h.values[k * args.h.leading_dimension + row ..][0..proof_lanes].*;
+        const s: ProofVec = args.s.values[k * args.s.leading_dimension + row ..][0..proof_lanes].*;
+        const hx = h * x;
+        const sx = s * x;
+        dot_result.h_value += hx;
+        dot_result.h_absolute += @abs(hx);
+        dot_result.s_value += sx;
+        dot_result.s_absolute += @abs(sx);
+    }
+    return dot_result;
 }
 
 fn boundedSquaredNorm(values: []const f64) ?f64 {
@@ -184,23 +213,68 @@ fn boundedMaxColumnNorm(matrix: dense.ConstMatrix(f64)) ?f64 {
 
 /// Check the executing thread's rounding and exception controls. The x86
 /// comparison leaves out the six sticky status bits.
-fn defaultFloatControls() bool {
-    return switch (@import("builtin").target.cpu.arch) {
-        .x86_64 => controls: {
-            var mxcsr: u32 = undefined;
-            asm volatile ("stmxcsr %[control]"
-                : [control] "=m" (mxcsr),
-            );
-            break :controls mxcsr & 0xffc0 == 0x1f80;
-        },
-        .aarch64, .aarch64_be => controls: {
-            const fpcr = asm volatile ("mrs %[control], fpcr"
-                : [control] "=r" (-> u64),
-            );
-            break :controls fpcr == 0;
-        },
-        else => false,
-    };
+const defaultFloatControls = @import("../numerics/floating_point.zig").defaultControls;
+
+const proof_width = proof.streams * proof_lanes;
+
+fn checkColumn(packet: *proof.Column) void {
+    if (comptime @import("builtin").target.cpu.arch == .x86_64 and proof_lanes == 2 and
+        @import("zynum-build-options").dynamic_dispatch)
+    {
+        const client = @import("../blas/kernels/multiversion/client.zig");
+        // At the boundary of the large proof, the two-register AVX2
+        // batches can cost more than the short baseline dot products.
+        if (packet.sy.len >= 68 or client.selectedTier() == .x86_avx512) {
+            if (client.callX86Fma(.transform_checkEigenColumn, void, .{packet})) return;
+        }
+    }
+    proof.check(proof_lanes, 1, 1, packet);
+}
+
+fn certifyLarge(args: Arguments, values: []const f64, vectors: []const f64, s_values: []f64, s_absolute: []f64, h_lower: f64, s_lower: f64) bool {
+    @setFloatMode(.strict);
+    const n = values.len;
+    const unit_roundoff: f64 = 0x1p-53;
+    // One product, the longer of the full and tail reductions, and their
+    // final addition. Count the horizontal sum as sequential.
+    const depth: f64 = @floatFromInt(2 + @max(n / proof_width + 2 + proof_lanes, n % proof_width));
+    const residual_error = 4 * (depth + 2) * unit_roundoff;
+    const gram_error = 4 * (2 * depth + 1) * unit_roundoff;
+    const residual_factor: f64 = @floatCast(0.25 * residual_tolerance);
+    const gram_factor: f64 = @floatCast(0.25 * orthogonality_tolerance);
+    var gram_squared: f64 = 0;
+    for (values, 0..) |lambda, j| {
+        const vector = vectors[j * n ..][0..n];
+        const vector_squared = boundedSquaredNorm(vector) orelse return false;
+        if (vector_squared == 0) return false;
+
+        const column_scale = (h_lower + @abs(lambda) * s_lower) * @sqrt(vector_squared);
+        var packet = proof.Column{
+            .h = args.h.values,
+            .ldh = args.h.leading_dimension,
+            .s = args.s.values,
+            .lds = args.s.leading_dimension,
+            .vectors = vectors,
+            .index = j,
+            .lambda = lambda,
+            .sy = s_values,
+            .sy_abs = s_absolute,
+            .residual_error = residual_error,
+            .gram_error = gram_error,
+            .residual_limit = residual_factor * column_scale,
+            .gram_squared = gram_squared,
+        };
+        checkColumn(&packet);
+        if (!packet.residual_passed) return false;
+        gram_squared = packet.gram_squared;
+        if (!(@sqrt(gram_squared) <= gram_factor)) return false;
+    }
+    return true;
+}
+
+fn certificateSizeSupported(n: usize) bool {
+    // Keep the normal-range and rounding budgets valid for all reductions.
+    return n <= 1024;
 }
 
 /// Certify the existing residual and metric-defect bounds with conservative
@@ -208,7 +282,7 @@ fn defaultFloatControls() bool {
 fn accuracyCertified(args: Arguments, values: []const f64, vectors: []const f64, scratch: []f128) bool {
     @setFloatMode(.strict);
     const n = values.len;
-    if (n > 64 or !defaultFloatControls()) return false;
+    if (!certificateSizeSupported(n) or !defaultFloatControls()) return false;
     _ = boundedSquaredNorm(values) orelse return false;
     _ = boundedSquaredNorm(vectors) orelse return false;
     const h_lower = boundedMaxColumnNorm(args.h) orelse return false;
@@ -229,25 +303,34 @@ fn accuracyCertified(args: Arguments, values: []const f64, vectors: []const f64,
     const words = std.mem.bytesAsSlice(f64, std.mem.sliceAsBytes(scratch));
     const s_values = words[0..n];
     const s_absolute = words[n..][0..n];
+    if (n > 64) return certifyLarge(args, values, vectors, s_values, s_absolute, h_lower, s_lower);
     for (values, 0..) |lambda, j| {
         const vector = vectors[j * n ..][0..n];
         const vector_squared = boundedSquaredNorm(vector) orelse return false;
         if (vector_squared == 0) return false;
 
         var residual_squared: f64 = 0;
-        for (s_values, s_absolute, 0..) |*sy, *sy_absolute, i| {
+        var start: usize = 0;
+        if (proof_lanes > 1 and n >= 16) {
+            while (start + proof_lanes <= n) : (start += proof_lanes) {
+                const batch = proofDots(args, vector, start);
+                inline for (0..proof_lanes) |lane| {
+                    s_values[start + lane] = batch.s_value[lane];
+                    s_absolute[start + lane] = batch.s_absolute[lane];
+                    const h: DotEstimate = .{ .value = batch.h_value[lane], .absolute_sum = batch.h_absolute[lane] };
+                    const s: DotEstimate = .{ .value = batch.s_value[lane], .absolute_sum = batch.s_absolute[lane] };
+                    residual_squared += residualBoundSquared(h, s, lambda, residual_error);
+                }
+            }
+        }
+        for (s_values[start..], s_absolute[start..], start..) |*sy, *sy_absolute, i| {
             const h_row = args.h.values[i * args.h.leading_dimension ..][0..n];
             const s_row = args.s.values[i * args.s.leading_dimension ..][0..n];
             const h = ordinaryDot(h_row, vector);
             const s = ordinaryDot(s_row, vector);
             sy.* = s.value;
             sy_absolute.* = s.absolute_sum;
-            const deviation = @abs(h.value - lambda * s.value);
-            const envelope = residual_error * (h.absolute_sum + @abs(lambda) * s.absolute_sum);
-            const upper_bound = deviation + envelope;
-            // Keep the square normal at the smallest nonzero bounds.
-            const floored = if (upper_bound == 0) 0 else @max(upper_bound, 0x1p-480);
-            residual_squared += floored * floored;
+            residual_squared += residualBoundSquared(h, s, lambda, residual_error);
         }
         // The largest column norms lower-bound the operator norms. The
         // residual margin covers rounding in the computed Euclidean norms.
@@ -319,6 +402,28 @@ fn accuracyMet(args: Arguments, values: []const f64, vectors: []const f64, s_tim
         @sqrt(orthogonality_squared) <= orthogonality_tolerance;
 }
 
+/// Access to the independent checks for already validated test fixtures.
+pub const testing = if (@import("builtin").is_test) struct {
+    pub const certified = accuracyCertified;
+    pub const wide = accuracyMet;
+    pub const sizeSupported = certificateSizeSupported;
+    pub const controlsSupported = defaultFloatControls;
+} else struct {};
+
+fn solveBatchedQl(packet: *symmetric_tridiagonal.NativePacket) void {
+    if (comptime @import("builtin").target.cpu.arch == .x86_64 and @import("zynum-build-options").dynamic_dispatch) {
+        const client = @import("../blas/kernels/multiversion/client.zig");
+        if (client.callX86Fma(.transform_solveBatchedQl, void, .{packet})) return;
+    }
+    packet.result = symmetric_tridiagonal.solveWithBatchedRotations(
+        packet.matrix,
+        packet.diagonal,
+        packet.work,
+        packet.vectors,
+        packet.options,
+    );
+}
+
 fn solveStaged(
     comptime algorithm: Algorithm,
     operation: *const execution.Operation,
@@ -350,12 +455,19 @@ fn solveStaged(
     // is symmetric up to rounding in the two triangular solves.
     const l = columnMajor(lower, n).asConst();
     const b = columnMajor(reduced, n);
-    triangular.solve(f64, l, b, .lower, .normal, .non_unit);
+    const use_batches = algorithm == .ql and n >= 16 and defaultFloatControls();
+    if (use_batches)
+        triangular.solveLowerF64Panels(l, b, .normal)
+    else
+        triangular.solve(f64, l, b, .lower, .normal, .non_unit);
     if (!allFinite(reduced)) return .{ .status = .nonfinite_arithmetic };
     for (0..n) |j| for (j + 1..n) |i| {
         std.mem.swap(f64, &reduced[i + j * n], &reduced[j + i * n]);
     };
-    triangular.solve(f64, l, b, .lower, .normal, .non_unit);
+    if (use_batches)
+        triangular.solveLowerF64Panels(l, b, .normal)
+    else
+        triangular.solve(f64, l, b, .lower, .normal, .non_unit);
     if (!allFinite(reduced)) return .{ .status = .nonfinite_arithmetic };
 
     for (0..n) |j| for (j + 1..n) |i| {
@@ -385,9 +497,18 @@ fn solveStaged(
             };
         },
         .ql => ql: {
-            const standard = symmetric_tridiagonal.solve(reduced, values, standard_work, columnMajor(vectors, n), .{
-                .max_iterations = max_iterations,
-            });
+            const columns = columnMajor(vectors, n);
+            const standard = if (use_batches) batched: {
+                var packet: symmetric_tridiagonal.NativePacket = .{
+                    .matrix = reduced,
+                    .diagonal = values,
+                    .work = standard_work,
+                    .vectors = columns,
+                    .options = .{ .max_iterations = max_iterations },
+                };
+                solveBatchedQl(&packet);
+                break :batched packet.result;
+            } else symmetric_tridiagonal.solve(reduced, values, standard_work, columns, .{ .max_iterations = max_iterations });
             break :ql .{
                 .status = switch (standard.status) {
                     .converged => .converged,
@@ -401,7 +522,10 @@ fn solveStaged(
     if (result.status != .converged) return result;
 
     // Backtransform the orthonormal eigenvectors to the S metric.
-    triangular.solve(f64, l, columnMajor(vectors, n), .lower, .transposed, .non_unit);
+    if (use_batches)
+        triangular.solveLowerF64Panels(l, columnMajor(vectors, n), .transposed)
+    else
+        triangular.solve(f64, l, columnMajor(vectors, n), .lower, .transposed, .non_unit);
     if (!allFinite(vectors)) {
         result.status = .nonfinite_arithmetic;
         return result;
@@ -425,10 +549,12 @@ fn solveStaged(
 /// finite, bit-symmetric real matrices. Both input matrices may share storage.
 /// The used writable spans (including inter-column padding) must be disjoint
 /// from each other and both inputs. Unused output padding and tails survive.
-/// One provider scratch lease stages the full result. Wide real accumulation
-/// verifies backward residual (1e-12) and metric orthogonality (1e-10) in the
-/// original problem, including extreme finite f64 scales. Numerical failure,
-/// extent/argument errors, and allocation rejection preserve both outputs.
+/// One provider scratch lease stages the full result and checks backward
+/// residual (1e-12) and metric orthogonality (1e-10) in the original problem.
+/// A conservative binary64 certificate can establish both bounds. Every
+/// inconclusive case receives the full binary128 verification. Numerical
+/// failure, invalid extents or arguments, and allocation rejection preserve
+/// both outputs.
 /// The caller owns admission; the solver returns with its scratch released.
 pub fn solveAdmitted(
     operation: *const execution.Operation,

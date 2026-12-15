@@ -22,8 +22,13 @@ pub const NamespaceRole = enum {
     explicit,
     execution,
     dense,
+    factorization,
     grid,
     spectral,
+    fft,
+    poisson,
+    eigensolver,
+    patterns,
     types,
     runtime,
     api,
@@ -39,8 +44,13 @@ pub const NamespaceId = enum {
     zynum_explicit,
     zynum_execution,
     zynum_dense,
+    zynum_factorization,
     zynum_grid,
     zynum_spectral,
+    zynum_fft,
+    zynum_poisson,
+    zynum_eigensolver,
+    zynum_patterns,
     zynum_types,
     zynum_runtime,
     zynum_api,
@@ -211,6 +221,10 @@ pub const zynum_root_declarations: []const []const u8 = &.{
     "dense",
     "grid",
     "spectral",
+    "fft",
+    "poisson",
+    "eigensolver",
+    "patterns",
     "BlasInt",
     "ComplexF32",
     "ComplexF64",
@@ -270,7 +284,20 @@ const dense_declarations: []const []const u8 = &.{
     "matrixMultiplyF64NT",
     "matrixMultiplyC128TN",
     "matrixMultiplyC128NC",
+    "eigen",
     "generalizedEigen",
+    "factorization",
+};
+
+pub const factorization_declarations: []const []const u8 = &.{
+    "Triangle",
+    "Pivot",
+    "Error",
+    "luFactorize",
+    "luSolve",
+    "choleskyFactorize",
+    "choleskySolve",
+    "CholeskyInverse",
 };
 
 const grid_declarations: []const []const u8 = &.{
@@ -288,6 +315,52 @@ const spectral_declarations: []const []const u8 = &.{
     "chebyshev",
 };
 
+pub const fft_declarations: []const []const u8 = &.{
+    "Direction",
+    "Error",
+    "WorkspaceScalar",
+    "ComplexPlan",
+    "RealPlan",
+    "TensorPlan",
+    "VolumePlan",
+    "NativePlan",
+    "NativeTensorPlan",
+};
+
+pub const poisson_declarations: []const []const u8 = &.{
+    "PeriodicPoissonF64",
+    "PeriodicPoissonRequirementsF64",
+    "PeriodicPoissonReportF64",
+    "periodicPoissonRequirementsF64",
+    "periodicPoissonF64",
+    "periodicPoissonWithInitialF64",
+    "FourierPlanF64",
+};
+
+pub const eigensolver_declarations: []const []const u8 = &.{
+    "WorkspaceRequirement",
+    "symmetricF64Workspace",
+    "hermitianC128Workspace",
+    "hermitianC128NativeWorkspace",
+    "HermitianC128Native",
+    "hermitianC128Native",
+    "SymmetricF64",
+    "SymmetricF64Ql",
+    "HermitianC128",
+    "HermitianC128Ql",
+    "symmetricF64",
+    "symmetricF64Ql",
+    "hermitianC128",
+    "hermitianC128Ql",
+    "hermitianC128QlCertified",
+};
+
+pub const patterns_declarations: []const []const u8 = &.{
+    "chebyshev",
+    "LayoutError",
+    "Operator",
+};
+
 pub const explicit_declarations: []const []const u8 = &.{
     "SerialResources",
     "ConcurrentResources",
@@ -302,6 +375,7 @@ pub const explicit_declarations: []const []const u8 = &.{
     "matrixMultiplyF64NT",
     "matrixMultiplyC128TN",
     "matrixMultiplyC128NC",
+    "PreparedCsrVector",
     "PeriodicLaplacianF64",
     "periodicLaplacianF64",
     "PeriodicSolveF64",
@@ -311,6 +385,7 @@ pub const explicit_declarations: []const []const u8 = &.{
     "periodicSolveF64",
     "periodicSolveWithInitialF64",
     "eigen",
+    "factorization",
     "spectral",
 };
 
@@ -390,6 +465,7 @@ pub const sparse_declarations: []const []const u8 = &.{
     "ConjugateGradientResult",
     "conjugateGradientWorkspaceLength",
     "conjugateGradient",
+    "PreparedCsrVector",
 };
 
 pub const zynum_blas_root_declarations: []const []const u8 = &.{
@@ -610,8 +686,13 @@ pub const namespaces = [_]Namespace{
     namespace(.zynum_explicit, .zynum, .explicit, "zynum.explicit", "zynum.explicit", "src/zynum.zig", "zynum.explicit -> src/zynum.zig", .namespace_alias, explicit_declarations),
     namespace(.zynum_execution, .zynum, .execution, "zynum.execution", "zynum.execution", "src/facades/explicit.zig", "zynum.execution -> src/facades/explicit.zig", .namespace_alias, execution_declarations),
     namespace(.zynum_dense, .zynum, .dense, "zynum.dense", "zynum.dense", "src/facades/explicit.zig", "zynum.dense -> src/facades/explicit.zig", .namespace_alias, dense_declarations),
+    namespace(.zynum_factorization, .zynum, .factorization, "zynum.dense.factorization", "zynum.explicit.factorization", "src/lapack/explicit_factorization.zig", "zynum.dense.factorization -> zynum.explicit.factorization", .transitive_namespace_alias, factorization_declarations),
     namespace(.zynum_grid, .zynum, .grid, "zynum.grid", "zynum.grid", "src/facades/explicit.zig", "zynum.grid -> src/facades/explicit.zig", .namespace_alias, grid_declarations),
     namespace(.zynum_spectral, .zynum, .spectral, "zynum.spectral", "zynum.spectral", "src/facades/explicit.zig", "zynum.spectral -> src/facades/explicit.zig", .namespace_alias, spectral_declarations),
+    namespace(.zynum_fft, .zynum, .fft, "zynum.fft", "zynum.fft", "src/fft/public.zig", "zynum.fft -> core.fft", .transitive_namespace_alias, fft_declarations),
+    namespace(.zynum_poisson, .zynum, .poisson, "zynum.poisson", "zynum.poisson", "src/facades/explicit.zig", "zynum.poisson -> src/facades/explicit.zig", .namespace_alias, poisson_declarations),
+    namespace(.zynum_eigensolver, .zynum, .eigensolver, "zynum.eigensolver", "zynum.explicit.eigen", "src/lapack/explicit_eigen.zig", "zynum.eigensolver -> zynum.dense.eigen -> zynum.explicit.eigen", .transitive_namespace_alias, eigensolver_declarations),
+    namespace(.zynum_patterns, .zynum, .patterns, "zynum.patterns", "zynum.patterns", "src/patterns/root.zig", "zynum.patterns -> core.patterns", .transitive_namespace_alias, patterns_declarations),
     namespace(.zynum_types, .zynum, .types, "zynum.types", "blas.types", "src/blas/types.zig", "zynum.types -> zynum.blas.types", .namespace_alias, types_declarations),
     namespace(.zynum_runtime, .zynum, .runtime, "zynum.runtime", "blas.runtime", "src/blas/runtime.zig", "zynum.runtime -> zynum.blas.runtime", .namespace_alias, runtime_declarations),
     namespace(.zynum_api, .zynum, .api, "zynum.api", "blas.api", "src/blas/api.zig", "zynum.api -> zynum.blas.api", .namespace_alias, api_declarations),
@@ -672,6 +753,7 @@ pub const owner_declarations = [_]OwnerDeclaration{
     owner("zynum.explicit", "matrixMultiplyF64NT", "src/zynum.zig", .function, "fn (*Context, MatrixProductF64, *CallReport) NativeError!void", "synchronous checked column-major real f64 product with a normal left operand and a transposed right operand"),
     owner("zynum.explicit", "matrixMultiplyC128TN", "src/zynum.zig", .function, "fn (*Context, MatrixProductC128, *CallReport) NativeError!void", "synchronous checked column-major complex f64 product with an ordinary transposed left operand and a normal right operand"),
     owner("zynum.explicit", "matrixMultiplyC128NC", "src/zynum.zig", .function, "fn (*Context, MatrixProductC128, *CallReport) NativeError!void", "synchronous checked column-major complex f64 product with a normal left operand and an adjoint right operand"),
+    owner("zynum.explicit", "PreparedCsrVector", "src/zynum.zig", .function, "fn (comptime T: type, comptime I: type) type", "explicitly allocated immutable real CSR matrix-vector plan"),
     owner("zynum.explicit", "PeriodicLaplacianF64", "src/zynum.zig", .type_alias, "const PeriodicLaplacianF64 = native_grid.PeriodicLaplacianF64", "three-dimensional periodic grid shape, input and output buffers, and inverse squared spacings"),
     owner("zynum.explicit", "periodicLaplacianF64", "src/zynum.zig", .function, "fn (*Context, PeriodicLaplacianF64, *CallReport) Error!void", "synchronous checked periodic-grid f64 operator on disjoint input and output storage"),
     owner("zynum.explicit", "PeriodicSolveF64", "src/zynum.zig", .type_alias, "const PeriodicSolveF64 = native_grid_solve.Problem", "periodic grid and convergence options for a zero-mean solution"),
@@ -680,8 +762,57 @@ pub const owner_declarations = [_]OwnerDeclaration{
     owner("zynum.explicit", "periodicSolveRequirementsF64", "src/zynum.zig", .function, "fn (PeriodicSolveF64) SizingError!PeriodicSolveRequirementsF64", "workspace sizing without admission or allocation"),
     owner("zynum.explicit", "periodicSolveF64", "src/zynum.zig", .function, "fn (*Context, PeriodicSolveF64, []const f64, []f64, []f64, *PeriodicSolveReportF64) Error!void", "synchronous solve with verified publication and caller-owned workspace"),
     owner("zynum.explicit", "periodicSolveWithInitialF64", "src/zynum.zig", .function, "fn (*Context, PeriodicSolveF64, []const f64, []const f64, []f64, []f64, *PeriodicSolveReportF64) Error!void", "synchronous solve with a projected initial grid, verified publication and caller-owned workspace"),
-    owner("zynum.explicit", "eigen", "src/zynum.zig", .namespace, "const eigen = @import(\"lapack/explicit_eigen.zig\")", "checked real and complex generalized-definite eigensolvers"),
-    owner("zynum.explicit", "spectral", "src/zynum.zig", .namespace, "const spectral = @import(\"numerics/explicit_spectral.zig\")", "checked Chebyshev series and raw moments"),
+    owner("zynum.explicit", "eigen", "src/zynum.zig", .namespace, "const eigen = @import(\"lapack/explicit_eigen.zig\")", "standard Hermitian and generalized-definite eigensolvers"),
+    owner("zynum.explicit", "factorization", "src/zynum.zig", .namespace, "const factorization = @import(\"lapack/explicit_factorization.zig\")", "checked LU and Cholesky operations"),
+    owner("zynum.explicit", "spectral", "src/zynum.zig", .namespace, "const spectral = @import(\"patterns/spectral/explicit.zig\")", "checked Chebyshev series and raw moments"),
+
+    owner("zynum.explicit.factorization", "Triangle", "src/lapack/explicit_factorization.zig", .type_alias, "const Triangle = validation.Triangle", "triangle containing the Cholesky factor"),
+    owner("zynum.explicit.factorization", "Pivot", "src/lapack/explicit_factorization.zig", .type_alias, "const Pivot = views.BlasInt", "zero-based LU swap destination"),
+    owner("zynum.explicit.factorization", "Error", "src/lapack/explicit_factorization.zig", .error_set, "const Error = validation.Error || error{ ExtentOverflow, ContextClosing, CounterOverflow }", "validation and operation admission errors"),
+    owner("zynum.explicit.factorization", "luFactorize", "src/lapack/explicit_factorization.zig", .generic_function, "fn (*Context, comptime T: type, Matrix(T), []Pivot, *CallReport) Error!usize", "in-place partial-pivot LU"),
+    owner("zynum.explicit.factorization", "luSolve", "src/lapack/explicit_factorization.zig", .generic_function, "fn (*Context, comptime T: type, ConstMatrix(T), []const Pivot, Matrix(T), *CallReport) Error!usize", "overwrite right-hand sides from square LU factors"),
+    owner("zynum.explicit.factorization", "choleskyFactorize", "src/lapack/explicit_factorization.zig", .generic_function, "fn (*Context, comptime T: type, Matrix(T), Triangle, *CallReport) Error!usize", "in-place selected-triangle Cholesky"),
+    owner("zynum.explicit.factorization", "choleskySolve", "src/lapack/explicit_factorization.zig", .generic_function, "fn (*Context, comptime T: type, ConstMatrix(T), Matrix(T), Triangle, *CallReport) Error!usize", "overwrite right-hand sides from a Cholesky factor"),
+    owner("zynum.explicit.factorization", "CholeskyInverse", "src/lapack/explicit_factorization.zig", .generic_function, "fn (comptime T: type) type", "borrow a real Cholesky factor as a reusable inverse action"),
+
+    owner("zynum.fft", "Direction", "src/fft/public.zig", .type_alias, "const Direction = core.Direction", "forward uses the negative exponential and backward the positive exponential"),
+    owner("zynum.fft", "Error", "src/fft/public.zig", .error_set, "const Error = @import(\"native.zig\").Error", "checked geometry, storage and finite-value errors including unsupported native transform lengths"),
+    owner("zynum.fft", "WorkspaceScalar", "src/fft/public.zig", .generic_function, "fn (comptime C: type) type", "widened scalar of caller-owned workspace for complex type C"),
+    owner("zynum.fft", "ComplexPlan", "src/fft/public.zig", .type_alias, "const ComplexPlan = core.ComplexPlan", "one-dimensional unnormalized complex transform with caller-owned workspace"),
+    owner("zynum.fft", "RealPlan", "src/fft/public.zig", .type_alias, "const RealPlan = core.RealPlan", "one-dimensional unnormalized real transform with caller-owned workspace"),
+    owner("zynum.fft", "TensorPlan", "src/fft/public.zig", .type_alias, "const TensorPlan = core.TensorPlan", "unnormalized transforms of contiguous row-major tensors"),
+    owner("zynum.fft", "VolumePlan", "src/fft/public.zig", .type_alias, "const VolumePlan = core.VolumePlan", "unnormalized transforms of contiguous three-dimensional grids"),
+    owner("zynum.fft", "NativePlan", "src/fft/public.zig", .generic_function, "fn (comptime C: type) type", "preplanned complex transform in the selected working precision with caller-owned storage"),
+    owner("zynum.fft", "NativeTensorPlan", "src/fft/public.zig", .generic_function, "fn (comptime C: type) type", "preplanned complex and real transforms of row-major tensors with caller-owned storage"),
+
+    owner("zynum.poisson", "PeriodicPoissonF64", "src/facades/explicit.zig", .type_alias, "const PeriodicPoissonF64 = grid.PeriodicPoissonF64", "same iterative Poisson contract as zynum.grid"),
+    owner("zynum.poisson", "PeriodicPoissonRequirementsF64", "src/facades/explicit.zig", .type_alias, "const PeriodicPoissonRequirementsF64 = grid.PeriodicPoissonRequirementsF64", "same iterative Poisson contract as zynum.grid"),
+    owner("zynum.poisson", "PeriodicPoissonReportF64", "src/facades/explicit.zig", .type_alias, "const PeriodicPoissonReportF64 = grid.PeriodicPoissonReportF64", "same iterative Poisson contract as zynum.grid"),
+    owner("zynum.poisson", "periodicPoissonRequirementsF64", "src/facades/explicit.zig", .function, "const periodicPoissonRequirementsF64 = grid.periodicPoissonRequirementsF64", "same iterative Poisson contract as zynum.grid"),
+    owner("zynum.poisson", "periodicPoissonF64", "src/facades/explicit.zig", .function, "const periodicPoissonF64 = grid.periodicPoissonF64", "same iterative Poisson contract as zynum.grid"),
+    owner("zynum.poisson", "periodicPoissonWithInitialF64", "src/facades/explicit.zig", .function, "const periodicPoissonWithInitialF64 = grid.periodicPoissonWithInitialF64", "same iterative Poisson contract as zynum.grid"),
+    owner("zynum.poisson", "FourierPlanF64", "src/facades/explicit.zig", .type_alias, "const FourierPlanF64 = core.periodic_fourier.Plan", "preplanned periodic finite-difference Poisson solve using caller-owned f64 storage"),
+
+    owner("zynum.explicit.eigen", "WorkspaceRequirement", "src/lapack/explicit_eigen.zig", .nominal_type, "struct { bytes: usize, alignment: usize }", "workspace size and alignment"),
+    owner("zynum.explicit.eigen", "symmetricF64Workspace", "src/lapack/explicit_eigen.zig", .function, "fn (order: usize) error{ExtentOverflow}!WorkspaceRequirement", "workspace for a real symmetric definite pencil"),
+    owner("zynum.explicit.eigen", "hermitianC128Workspace", "src/lapack/explicit_eigen.zig", .function, "fn (order: usize) error{ExtentOverflow, InvalidLength}!WorkspaceRequirement", "workspace for a complex Hermitian definite pencil"),
+    owner("zynum.explicit.eigen", "SymmetricF64", "src/lapack/explicit_eigen.zig", .nominal_type, "struct", "borrowed inputs and outputs for the symmetric Jacobi algorithm"),
+    owner("zynum.explicit.eigen", "SymmetricF64Ql", "src/lapack/explicit_eigen.zig", .nominal_type, "struct", "borrowed inputs and outputs for the symmetric tridiagonal QL algorithm"),
+    owner("zynum.explicit.eigen", "HermitianC128", "src/lapack/explicit_eigen.zig", .nominal_type, "struct", "borrowed inputs and outputs for the Hermitian Jacobi algorithm"),
+    owner("zynum.explicit.eigen", "HermitianC128Ql", "src/lapack/explicit_eigen.zig", .nominal_type, "struct", "borrowed inputs and outputs for the Hermitian tridiagonal QL algorithm"),
+    owner("zynum.explicit.eigen", "symmetricF64", "src/lapack/explicit_eigen.zig", .function, "fn (*Context, SymmetricF64, *CallReport) symmetric.Error!symmetric.Result", "checked generalized real symmetric Jacobi eigensolve"),
+    owner("zynum.explicit.eigen", "symmetricF64Ql", "src/lapack/explicit_eigen.zig", .function, "fn (*Context, SymmetricF64Ql, *CallReport) symmetric.Error!symmetric.QlResult", "checked generalized real symmetric tridiagonal QL eigensolve"),
+    owner("zynum.explicit.eigen", "hermitianC128", "src/lapack/explicit_eigen.zig", .function, "fn (*Context, HermitianC128, *CallReport) hermitian.Error!hermitian.Result", "checked generalized complex Hermitian Jacobi eigensolve"),
+    owner("zynum.explicit.eigen", "hermitianC128Ql", "src/lapack/explicit_eigen.zig", .function, "fn (*Context, HermitianC128Ql, *CallReport) hermitian.Error!hermitian.QlResult", "checked generalized complex Hermitian tridiagonal QL eigensolve"),
+    owner("zynum.explicit.eigen", "hermitianC128QlCertified", "src/lapack/explicit_eigen.zig", .function, "fn (*Context, HermitianC128Ql, *CallReport) hermitian.Error!hermitian.CertifiedQlResult", "opt-in native normwise certificate with disjoint signed spectral enclosures and widened QL fallback"),
+
+    owner("zynum.explicit.eigen", "hermitianC128NativeWorkspace", "src/lapack/explicit_eigen.zig", .function, "fn (order: usize, vectors: bool) error{ExtentOverflow}!WorkspaceRequirement", "standard Hermitian workspace with optional eigenvectors"),
+    owner("zynum.explicit.eigen", "HermitianC128Native", "src/lapack/explicit_eigen.zig", .nominal_type, "struct", "borrowed standard Hermitian matrix and outputs"),
+    owner("zynum.explicit.eigen", "hermitianC128Native", "src/lapack/explicit_eigen.zig", .function, "fn (*Context, HermitianC128Native, *CallReport) HermitianC128Native.Error!HermitianC128Native.Result", "standard Hermitian eigenvalues and optional eigenvectors"),
+
+    owner("zynum.patterns", "chebyshev", "src/patterns/root.zig", .namespace, "const chebyshev = @import(\"spectral/explicit.zig\")", "same interval-scaled F64 Chebyshev series and moments contract as zynum.spectral.chebyshev"),
+    owner("zynum.patterns", "LayoutError", "src/patterns/root.zig", .error_set, "const LayoutError = storage.Error || error{...}", "checked action shape, storage and plan-tree limits"),
+    owner("zynum.patterns", "Operator", "src/patterns/root.zig", .generic_function, "fn (comptime T: type) type", "composable borrowed square actions over f32, f64, ComplexF32 or ComplexF64"),
 
     owner("blas.types", "BlasInt", "src/blas/types.zig", .type_alias, "const BlasInt = i32", "signed 32-bit BLAS integer"),
     owner("blas.types", "ComplexF32", "src/blas/types.zig", .nominal_type, "extern struct { re: f32, im: f32 }", "two-component complex f32 ABI value"),
@@ -854,6 +985,10 @@ fn canonicalOwner(comptime namespace_path: []const u8, comptime name: []const u8
         if (std.mem.eql(u8, name, "execution")) return "zynum.execution";
         if (std.mem.eql(u8, name, "dense")) return "zynum.dense";
         if (std.mem.eql(u8, name, "grid")) return "zynum.grid";
+        if (std.mem.eql(u8, name, "fft")) return "zynum.fft";
+        if (std.mem.eql(u8, name, "poisson")) return "zynum.poisson";
+        if (std.mem.eql(u8, name, "eigensolver")) return "zynum.explicit.eigen";
+        if (std.mem.eql(u8, name, "patterns")) return "zynum.patterns";
         if (std.mem.eql(u8, name, "spectral")) return "zynum.spectral";
         if (std.mem.eql(u8, name, "types")) return "blas.types";
         if (std.mem.eql(u8, name, "runtime")) return "blas.runtime";
@@ -873,6 +1008,10 @@ fn forwardingClass(comptime name: []const u8) FacadeForwardingClass {
         std.mem.eql(u8, name, "execution") or
         std.mem.eql(u8, name, "dense") or
         std.mem.eql(u8, name, "grid") or
+        std.mem.eql(u8, name, "fft") or
+        std.mem.eql(u8, name, "poisson") or
+        std.mem.eql(u8, name, "eigensolver") or
+        std.mem.eql(u8, name, "patterns") or
         std.mem.eql(u8, name, "spectral") or
         std.mem.eql(u8, name, "types") or
         std.mem.eql(u8, name, "runtime") or

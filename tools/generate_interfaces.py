@@ -19,10 +19,6 @@ from checked_cholesky_profile import candidate as cholesky_candidate, PROFILE as
 from generate_checked_cholesky import render as cholesky_outputs
 import checked_sparse_profile
 from generate_checked_sparse import render_candidate as checked_sparse_outputs
-import standard_abi_bindings
-import standard_sparse_bindings
-from generate_lapacke_component import outputs as component_outputs
-from lapacke_components import COMPONENTS, PROFILES, TARGET
 from generate_fftw import render as fftw_outputs
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,13 +45,16 @@ def committed_outputs(families, zig):
         yield checked_sparse_outputs(checked_sparse_profile.candidate(
             checked_sparse_profile.PROFILE_ID, checked_sparse_profile.SET_ID,
             checked_sparse_profile.TARGET_ID), zig)
-    for family, module in (("lapacke", standard_abi_bindings),
-                           ("sparse", standard_sparse_bindings)):
-        if family not in families:
-            continue
-        for selection in sorted(module.GENERATION_ACCEPTANCES):
+    if "sparse" in families:
+        import standard_sparse_bindings
+        for selection in sorted(standard_sparse_bindings.GENERATION_ACCEPTANCES):
             yield subset_outputs(*selection, zig=zig)
     if "lapacke" in families:
+        import standard_abi_bindings
+        from generate_lapacke_component import outputs as component_outputs
+        from lapacke_components import COMPONENTS, PROFILES, TARGET
+        for selection in sorted(standard_abi_bindings.GENERATION_ACCEPTANCES):
+            yield subset_outputs(*selection, zig=zig)
         for profile in PROFILES:
             for component in COMPONENTS:
                 # Symmetric/driver components currently have an LP64 contract.

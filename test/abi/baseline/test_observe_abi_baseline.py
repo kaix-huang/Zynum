@@ -27,6 +27,7 @@ observer = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = observer
 SPEC.loader.exec_module(observer)
 FIXTURES = Path(__file__).with_name("fixtures")
+STANDALONE_SOURCE_PACKAGE = (ROOT / "SOURCE-SHA256SUMS").is_file()
 
 
 def arguments(**overrides: object) -> argparse.Namespace:
@@ -54,6 +55,16 @@ def policy() -> dict[str, object]:
 
 
 class PolicyTests(unittest.TestCase):
+    def test_historical_artifact_policy_rejects_newer_source_toolchain(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / "build.zig.zon"
+            manifest.write_text('.{\n    .minimum_zig_version = "0.17.1",\n}\n', encoding="utf-8")
+            with self.assertRaisesRegex(observer.ObservationError, "historical Zig 0.16.0"):
+                observer.require_artifact_source_toolchain(root)
+            manifest.write_text('.{\n    .minimum_zig_version = "0.16.0",\n}\n', encoding="utf-8")
+            observer.require_artifact_source_toolchain(root)
+
     def test_artifact_build_configuration_is_exact(self) -> None:
         value = policy()
         observer.validate_policy(value)
@@ -280,7 +291,7 @@ class PolicyTests(unittest.TestCase):
 class SourceTests(unittest.TestCase):
     def test_real_repository_counts_and_cross_map(self) -> None:
         declarations = observer.scan_repository_exports(ROOT)
-        self.assertEqual(476, len(declarations))
+        self.assertEqual(385 if STANDALONE_SOURCE_PACKAGE else 526, len(declarations))
         self.assertEqual(
             161,
             sum(
@@ -305,8 +316,8 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(
             16, sum(item["visibility"] == "hidden" for item in declarations)
         )
-        self.assertEqual(140, sum(item["category"] == "separate_checked_interface" for item in declarations))
-        self.assertEqual(1, sum(item["category"] == "test_probe" for item in declarations))
+        self.assertEqual(0 if STANDALONE_SOURCE_PACKAGE else 140, sum(item["category"] == "separate_checked_interface" for item in declarations))
+        self.assertEqual(0 if STANDALONE_SOURCE_PACKAGE else 1, sum(item["category"] == "test_probe" for item in declarations))
         self.assertEqual(
             [{
                 "source_path": "src/blas/reference_cache_hook.zig",
@@ -324,6 +335,51 @@ class SourceTests(unittest.TestCase):
             ],
         )
         public, hidden = observer.artifact_source_symbol_sets(declarations)
+        cpu = [item for item in declarations if item["category"] == "separate_cpu_interface"]
+        self.assertEqual(24, len(cpu))
+        self.assertTrue(all(item["callconv"] == "c" and item["visibility"] == "default" for item in cpu))
+        self.assertEqual(
+            {(path, name) for path, names in observer.CPU_SOURCE_EXPORTS.items() for name in names},
+            {(item["source_path"], item["exported_name"]) for item in cpu},
+        )
+        device = [
+            item for item in declarations if item["category"] == "separate_device_interface"
+        ]
+        self.assertEqual(26, len(device))
+        self.assertEqual(359 if STANDALONE_SOURCE_PACKAGE else 500, len(declarations) - len(device))
+        self.assertTrue(all(item["declaration_kind"] == "at_export" for item in device))
+        self.assertTrue(all(item["visibility"] == "default" for item in device))
+        generated = [item for item in device if item["exported_name"] == "not_observed"]
+        # The 512-point narrow FFT now uses the same compile-time name
+        # and launch geometry as its host selector.
+        self.assertEqual(19, len(generated))
+        self.assertIn("name(T, .n_tile32)", {item["name_expression"] for item in generated})
+        self.assertIn("name(T, .n_packed)", {item["name_expression"] for item in generated})
+        self.assertIn("fft.kernel(f32, 512, .narrow).name", {item["name_expression"] for item in generated})
+        self.assertTrue(all(item["name_expression"] and item["reason"] for item in generated))
+        device_names = {item["exported_name"] for item in device if item not in generated}
+        self.assertEqual(7, len(device_names))
+        self.assertTrue(device_names.isdisjoint(public | hidden))
+        self.assertEqual(
+            {(path, target, name) for path, sites in observer.DEVICE_EXPORT_SITES.items()
+             for target, name in sites},
+            {
+                (
+                    item["source_path"],
+                    "&" + item["source_target"],
+                    item.get("name_expression", json.dumps(item["exported_name"])),
+                )
+                for item in device
+            },
+        )
+        names = {item["exported_name"] for item in cpu}
+        self.assertTrue(names.isdisjoint(public | hidden))
+        spec = importlib.util.spec_from_file_location(
+            "_cpu_exports", ROOT / "bindings/cpu/export_names.py"
+        )
+        sdk = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sdk)
+        self.assertEqual(sdk.expected_exports(), names)
         self.assertNotIn("main", public)
         self.assertFalse(any(name.startswith("zynum_checked_") for name in public | hidden))
         self.assertIn("dgemm_", public)
@@ -349,6 +405,28 @@ class SourceTests(unittest.TestCase):
         self.assertTrue(
             all(item["manifest_mapping"] for item in projection["cross_reference"])
         )
+
+    def test_source_only_classification_runs_without_git_or_external_commands(self) -> None:
+        with mock.patch.object(observer, "run_command", side_effect=AssertionError("subprocess")):
+            observation = observer.source_classification(arguments())
+        self.assertEqual("zynum.abi-source-classification", observation["schema"]["name"])
+        self.assertEqual(311, observation["projection_counts"]["c_prototypes"])
+        self.assertEqual([], observation["projections"]["missing"])
+        self.assertNotIn("artifact_build_configuration", observation)
+        self.assertNotIn("artifacts", observation)
+        self.assertNotIn("git", observation)
+
+    def test_source_only_refuses_artifact_inputs_and_missing_sdk_source(self) -> None:
+        with self.assertRaisesRegex(observer.ObservationError, "cannot accept artifact"):
+            observer.source_classification(arguments(target=["aarch64-macos"]))
+        declarations = observer.scan_repository_exports(ROOT)
+        first_cpu = next(row for row in declarations if row["category"] == "separate_cpu_interface")
+        declarations.remove(first_cpu)
+        with (
+            mock.patch.object(observer, "scan_repository_exports", return_value=declarations),
+            self.assertRaisesRegex(observer.ObservationError, "reviewed set"),
+        ):
+            observer.source_classification(arguments())
 
     def test_synthetic_unknown_default_hidden_and_duplicate_sites(self) -> None:
         with tempfile.TemporaryDirectory() as name:
@@ -409,6 +487,10 @@ class SourceTests(unittest.TestCase):
             self.assertEqual("c", dynamic[0]["callconv"])
             self.assertEqual("unclassified", dynamic[1]["category"])
             self.assertEqual("unclassified", dynamic[2]["category"])
+            fft = "zynum_fft_execute_v1"
+            self.assertEqual("unclassified", observer.classify_symbol(fft, "src/cpu.zig", "default"))
+            self.assertEqual("unclassified", observer.classify_symbol(fft + "_extra", "src/cpu_fourier.zig", "default"))
+            self.assertEqual("unclassified", observer.classify_symbol(fft, "src/cpu_fourier.zig", "hidden"))
             checked = "zynum_checked_csr_spmm_complex_f64_i64_i32"
             self.assertEqual("separate_checked_interface", observer.classify_symbol(checked, "src/checked/sparse_exports.zig", "default"))
             self.assertEqual("unclassified", observer.classify_symbol(checked, "src/unreviewed.zig", "default"))
@@ -418,6 +500,62 @@ class SourceTests(unittest.TestCase):
             unknown["category"] = "unclassified"
             public, _ = observer.artifact_source_symbol_sets([unknown])
             self.assertEqual({"mystery"}, public)
+
+
+            device_source = source / "gpu"
+            device_source.mkdir(parents=True)
+            csr = device_source / "kernels/sparse/csr.zig"
+            csr.parent.mkdir(parents=True)
+            reviewed = '@export(&module.entry, .{ .name = v.name(T) });'
+            extra = (
+                reviewed,
+                '@export(&other, .{ .name = "dgemm_" });',
+                '@export(&module.entry, .{ .name = v.name(U) });',
+                '@export(&module.entry, .{ .name = v.name(T), .visibility = .hidden });',
+            )
+            for text in extra:
+                with self.subTest(extra_device_export=text):
+                    csr.write_text(reviewed + "\n" + text, encoding="utf-8")
+                    rows = observer.scan_zig_exports(device_source, root)
+                    self.assertEqual(
+                        ["separate_device_interface", "unclassified"],
+                        [row["category"] for row in rows],
+                    )
+                    self.assertEqual(("v.name(T)", "not_observed"),
+                                     (rows[0]["name_expression"], rows[0]["exported_name"]))
+                    self.assertEqual("not_observed", rows[1]["exported_name"])
+            for text in (
+                "// " + reviewed,
+                r'const example = "@export(&module.entry, .{ .name = v.name(T) });";',
+                r"\\ " + reviewed,
+                '@export(&module.fake, .{ .name = v.name(T) });',
+            ):
+                with self.subTest(replaced_device_export=text):
+                    csr.write_text(text + "\n", encoding="utf-8")
+                    with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                        observer.scan_zig_exports(device_source, root)
+            csr.write_text(reviewed + "\n", encoding="utf-8")
+            marker = device_source / "image.zig"
+            plain = "export fn zynum_gpu_module_v1() callconv(.nvptx_kernel) void {}"
+            marker.write_text(plain + "\n", encoding="utf-8")
+            self.assertEqual(1, len(observer.scan_zig_exports(device_source, root)))
+            for text in (
+                plain + "\n" + plain,
+                plain.replace(".nvptx_kernel", ".c"),
+                'export fn @"dgemm_"() callconv(.nvptx_kernel) void {}',
+                'pub export fn zynum_gpu_module_v1() callconv(.nvptx_kernel) void {}',
+            ):
+                with self.subTest(plain_device_export=text):
+                    marker.write_text(text + "\n", encoding="utf-8")
+                    with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                        observer.scan_zig_exports(device_source, root)
+            marker.write_text(plain + "\n", encoding="utf-8")
+            (source / "gpu/vulkan.zig").write_text(
+                "export fn newKernel() callconv(.spirv_kernel) void {}\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                observer.scan_zig_exports(source, root)
 
     def test_projection_preserves_type_and_fortran_details(self) -> None:
         projection, _, _ = observer.observe_projections(ROOT)
@@ -981,7 +1119,11 @@ class BoundaryTests(unittest.TestCase):
                 command for command in seen if command[:2] == ("zig", "build-exe")
             )
             self.assertIn("-Mroot=examples/zig/matrix_multiply.zig", command)
-            self.assertIn("-Mzynum=src/zynum.zig", command)
+            self.assertIn("-mcpu=baseline", command)
+            self.assertIn("-Mzynum=src/facades/explicit.zig", command)
+            self.assertIn("-Mzynum-core=src/zynum.zig", command)
+            self.assertIn("-Mzynum-execution=src/numerics/execution/root.zig", command)
+            self.assertIn("-Mzynum-numerics-resources=src/numerics/resources.zig", command)
             self.assertIn("--cache-dir", command)
             self.assertIn("--global-cache-dir", command)
             self.assertFalse(any("build.zig" in argument for argument in command))
@@ -1520,6 +1662,7 @@ class BoundaryTests(unittest.TestCase):
                 mock.patch.object(
                     observer, "observe_artifact", side_effect=(failed, missing)
                 ),
+                mock.patch.object(observer, "require_artifact_source_toolchain"),
                 self.assertRaisesRegex(
                     observer.ObservationError, "artifact_observations_complete"
                 ),
@@ -1788,6 +1931,11 @@ class DeterminismTests(unittest.TestCase):
 class CholeskyProductionDeclarationTests(unittest.TestCase):
     def test_relocated_decoder_admission_and_tests_retain_source_commitments(self):
         source_files = {row["path"]: row["sha256"] for row in observer.repository_source_commitment(ROOT)}
+        if STANDALONE_SOURCE_PACKAGE:
+            for path in ("src/lapack/core/cholesky.zig", "src/lapack/explicit_factorization.zig"):
+                self.assertEqual(observer.sha256_file(ROOT / path), source_files[path])
+            self.assertFalse(any(path.startswith("interfaces/production/adapters/c/cholesky/") for path in source_files))
+            return
         for name in ("decode.zig", "factor_solve.zig", "adapter_test.zig"):
             path = "interfaces/production/adapters/c/cholesky/" + name
             self.assertEqual(observer.sha256_file(ROOT/path), source_files[path])
@@ -1796,6 +1944,10 @@ class CholeskyProductionDeclarationTests(unittest.TestCase):
     def test_relocated_eight_cholesky_exports_remain_observed_outside_blas_set(self):
         declarations = observer.scan_repository_exports(ROOT)
         cholesky = [row for row in declarations if row["exported_name"].startswith("zynum_checked_cholesky_")]
+        if STANDALONE_SOURCE_PACKAGE:
+            self.assertEqual([], cholesky)
+            self.assertFalse((ROOT / "interfaces/production/public/c/cholesky").exists())
+            return
         expected = {"zynum_checked_cholesky_" + operation + "_" + scalar
                     for operation in ("factor", "solve")
                     for scalar in ("f32", "f64", "complex_f32", "complex_f64")}

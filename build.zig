@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 const std = @import("std");
+const bench_options = @import("build/bench_options.zig");
 const contract_headers = @import("interfaces/production/build/heteris_contract_headers.zig");
+const inventory_runner = @import("tools/test_inventory_runner.zig");
 
 const DispatchMode = enum { auto, dynamic, specialized };
 
@@ -19,37 +21,6 @@ const ProductionProfile = enum {
     level2_fixed_candidates,
     level2_width_candidates,
 };
-
-fn disabledBenchPath(path: []const u8) bool {
-    return path.len == 0 or std.mem.eql(u8, path, "none");
-}
-
-fn addOptionalBenchLibrary(run: *std.Build.Step.Run, flag: []const u8, explicit_path: ?[]const u8, default_path: ?[]const u8) void {
-    if (explicit_path) |path| {
-        if (disabledBenchPath(path)) return;
-        run.addArg(flag);
-        run.addArg(path);
-        return;
-    }
-    if (default_path) |path| {
-        run.addArg(flag);
-        run.addArg(path);
-    }
-}
-
-fn addOptionalIsolatedBenchLibrary(run: *std.Build.Step.Run, flag: []const u8, explicit_path: ?[]const u8, default_path: ?[]const u8) void {
-    if (explicit_path) |path| {
-        // The Python isolated runner has platform defaults; pass "none" through
-        // so callers can explicitly disable a comparator.
-        run.addArg(flag);
-        run.addArg(path);
-        return;
-    }
-    if (default_path) |path| {
-        run.addArg(flag);
-        run.addArg(path);
-    }
-}
 
 pub const FFTInterfaceProfile = enum { none, fftw3 };
 pub const OperatorInterfaceProfile = enum { none, zynum_v1 };
@@ -233,9 +204,12 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     const zynum_build_options_mod = zynum_build_options.createModule();
     const exact_baseline_request = explicit_cpu and !dynamic_dispatch and target_query.cpu_model == .baseline and
         target_query.cpu_features_add.isEmpty() and target_query.cpu_features_sub.isEmpty();
-    const expected_baseline_cpu = std.Target.Cpu.baseline(target.result.cpu.arch, target.result.os);
-    const resolved_cpu_matches_canonical_baseline = target.result.cpu.model == expected_baseline_cpu.model and
-        target.result.cpu.features.eql(expected_baseline_cpu.features);
+    const resolved_cpu_matches_canonical_baseline = if (exact_baseline_request) blk: {
+        const expected_baseline_cpu = inventory_runner.resolvedCanonicalBaselineCpu(b.graph.io, target.result) catch
+            @panic("cannot resolve the canonical test inventory baseline CPU");
+        break :blk target.result.cpu.model == expected_baseline_cpu.model and
+            target.result.cpu.features.eql(expected_baseline_cpu.features);
+    } else false;
     const inventory_profile: ?TestInventoryProfile = if (exact_baseline_request and
         resolved_cpu_matches_canonical_baseline and
         target.result.cpu.arch == .aarch64 and
@@ -1276,7 +1250,7 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     const execution_contract_tests = b.addTest(.{
         .name = "zynum-execution-contract-tests",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("src/numerics/execution/owner.zig"),
+            .root_source_file = b.path("src/numerics/execution/test_root.zig"),
             .target = target,
             .optimize = test_optimize,
             .link_libc = true,
@@ -2987,7 +2961,7 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     const bench = b.addExecutable(.{
         .name = "bench-zynum-blas",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("bench/bench.zig"),
+            .root_source_file = b.path("bench/blas/bench.zig"),
             .target = target,
             .optimize = optimize,
             .link_libc = true,
@@ -3002,10 +2976,13 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     const bench_accelerate = b.option([]const u8, "bench-accelerate", "Path to Accelerate for the bench step");
     const bench_mkl = b.option([]const u8, "bench-mkl", "Path to an MKL shared library exporting Fortran BLAS symbols for the bench step");
     const bench_aocl_blis = b.option([]const u8, "bench-aocl-blis", "Path to an AOCL-BLIS shared library exporting Fortran BLAS symbols for the bench step");
-    addOptionalBenchLibrary(run_bench, "--openblas", bench_openblas, if (target.result.os.tag == .macos) "/opt/homebrew/opt/openblas/lib/libopenblas.dylib" else null);
-    addOptionalBenchLibrary(run_bench, "--accelerate", bench_accelerate, if (target.result.os.tag == .macos) "/System/Library/Frameworks/Accelerate.framework/Accelerate" else null);
-    addOptionalBenchLibrary(run_bench, "--mkl", bench_mkl, null);
-    addOptionalBenchLibrary(run_bench, "--aocl-blis", bench_aocl_blis, null);
+    const comparators = (bench_options.Libraries{
+        .openblas = bench_openblas,
+        .accelerate = bench_accelerate,
+        .mkl = bench_mkl,
+        .aocl_blis = bench_aocl_blis,
+    }).withDefaults(b.graph, target);
+    comparators.addTo(run_bench, .probe);
     run_bench.addPassthruArgs();
     // The emitted library argument supplies the dependency; unrelated installed
     // probes and the static library are not prerequisites for a benchmark run.
@@ -3016,7 +2993,7 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     const gemm_sweep = b.addExecutable(.{
         .name = "gemm-sweep",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("bench/gemm_sweep.zig"),
+            .root_source_file = b.path("bench/blas/gemm_sweep.zig"),
             .target = target,
             .optimize = optimize,
             .link_libc = true,
@@ -3027,12 +3004,8 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     const run_gemm_sweep = b.addRunArtifact(gemm_sweep);
     run_gemm_sweep.addArg("--zynum-blas");
     run_gemm_sweep.addFileArg(lib.getEmittedBin());
-    run_gemm_sweep.addArg("--csv");
-    run_gemm_sweep.addFileArg2(b.graph.path(.install_prefix, "gemm_sweep.csv"), .{});
-    addOptionalBenchLibrary(run_gemm_sweep, "--openblas", bench_openblas, if (target.result.os.tag == .macos) "/opt/homebrew/opt/openblas/lib/libopenblas.dylib" else null);
-    addOptionalBenchLibrary(run_gemm_sweep, "--accelerate", bench_accelerate, if (target.result.os.tag == .macos) "/System/Library/Frameworks/Accelerate.framework/Accelerate" else null);
-    addOptionalBenchLibrary(run_gemm_sweep, "--mkl", bench_mkl, null);
-    addOptionalBenchLibrary(run_gemm_sweep, "--aocl-blis", bench_aocl_blis, null);
+    bench_options.addReportPath(b.graph, run_gemm_sweep, "gemm_sweep.csv");
+    comparators.addTo(run_gemm_sweep, .probe);
     run_gemm_sweep.addPassthruArgs();
     // Installing only the shared library also creates the selected output prefix
     // before the sweep opens its default CSV on a clean checkout.
@@ -3049,12 +3022,8 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     run_gemm_sweep_isolated.addFileArg(gemm_sweep.getEmittedBin());
     run_gemm_sweep_isolated.addArg("--zynum-blas");
     run_gemm_sweep_isolated.addFileArg(lib.getEmittedBin());
-    addOptionalIsolatedBenchLibrary(run_gemm_sweep_isolated, "--openblas", bench_openblas, if (target.result.os.tag == .macos) "/opt/homebrew/opt/openblas/lib/libopenblas.dylib" else null);
-    addOptionalIsolatedBenchLibrary(run_gemm_sweep_isolated, "--accelerate", bench_accelerate, if (target.result.os.tag == .macos) "/System/Library/Frameworks/Accelerate.framework/Accelerate" else null);
-    addOptionalIsolatedBenchLibrary(run_gemm_sweep_isolated, "--mkl", bench_mkl, null);
-    addOptionalIsolatedBenchLibrary(run_gemm_sweep_isolated, "--aocl-blis", bench_aocl_blis, null);
-    run_gemm_sweep_isolated.addArg("--csv");
-    run_gemm_sweep_isolated.addArg("zig-out/gemm_sweep_isolated.csv");
+    comparators.addTo(run_gemm_sweep_isolated, .python);
+    bench_options.addReportPath(b.graph, run_gemm_sweep_isolated, "gemm_sweep_isolated.csv");
     run_gemm_sweep_isolated.addArg("--process-repeats");
     run_gemm_sweep_isolated.addArg("2");
     run_gemm_sweep_isolated.addArg("--check");
@@ -3067,7 +3036,7 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     const vector_matrix_sweep = b.addExecutable(.{
         .name = "vector-matrix-sweep",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("bench/vector_matrix_sweep.zig"),
+            .root_source_file = b.path("bench/blas/vector_matrix_sweep.zig"),
             .target = target,
             .optimize = optimize,
             .link_libc = true,
@@ -3078,10 +3047,7 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     const run_vector_matrix_sweep = b.addRunArtifact(vector_matrix_sweep);
     run_vector_matrix_sweep.addArg("--zynum-blas");
     run_vector_matrix_sweep.addFileArg(lib.getEmittedBin());
-    addOptionalBenchLibrary(run_vector_matrix_sweep, "--openblas", bench_openblas, if (target.result.os.tag == .macos) "/opt/homebrew/opt/openblas/lib/libopenblas.dylib" else null);
-    addOptionalBenchLibrary(run_vector_matrix_sweep, "--accelerate", bench_accelerate, if (target.result.os.tag == .macos) "/System/Library/Frameworks/Accelerate.framework/Accelerate" else null);
-    addOptionalBenchLibrary(run_vector_matrix_sweep, "--mkl", bench_mkl, null);
-    addOptionalBenchLibrary(run_vector_matrix_sweep, "--aocl-blis", bench_aocl_blis, null);
+    comparators.addTo(run_vector_matrix_sweep, .probe);
     run_vector_matrix_sweep.addPassthruArgs();
 
     const vector_matrix_sweep_step = b.step("bench-vector-matrix-sweep", "Sweep representative BLAS Level 1/2 kernels");
@@ -3090,7 +3056,7 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     const rank_k_probe = b.addExecutable(.{
         .name = "rank-k-probe",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("bench/rank_k_probe.zig"),
+            .root_source_file = b.path("bench/blas/rank_k_probe.zig"),
             .target = target,
             .optimize = optimize,
             .link_libc = true,
@@ -3111,12 +3077,8 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     run_rank_k_report.addFileArg(rank_k_probe.getEmittedBin());
     run_rank_k_report.addArg("--zynum");
     run_rank_k_report.addFileArg(lib.getEmittedBin());
-    addOptionalIsolatedBenchLibrary(run_rank_k_report, "--openblas", bench_openblas, if (target.result.os.tag == .macos) "/opt/homebrew/opt/openblas/lib/libopenblas.dylib" else null);
-    addOptionalIsolatedBenchLibrary(run_rank_k_report, "--accelerate", bench_accelerate, if (target.result.os.tag == .macos) "/System/Library/Frameworks/Accelerate.framework/Accelerate" else null);
-    addOptionalIsolatedBenchLibrary(run_rank_k_report, "--mkl", bench_mkl, null);
-    addOptionalIsolatedBenchLibrary(run_rank_k_report, "--aocl-blis", bench_aocl_blis, null);
-    run_rank_k_report.addArg("--csv");
-    run_rank_k_report.addArg("zig-out/rank_k_report.csv");
+    comparators.addTo(run_rank_k_report, .python);
+    bench_options.addReportPath(b.graph, run_rank_k_report, "rank_k_report.csv");
     run_rank_k_report.addArg("--skip-missing");
     run_rank_k_report.addPassthruArgs();
 
@@ -3126,7 +3088,7 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     const symm_probe = b.addExecutable(.{
         .name = "symm-probe",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("bench/symm_probe.zig"),
+            .root_source_file = b.path("bench/blas/symm_probe.zig"),
             .target = target,
             .optimize = optimize,
             .link_libc = true,
@@ -3147,12 +3109,8 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     run_symm_report.addFileArg(symm_probe.getEmittedBin());
     run_symm_report.addArg("--zynum");
     run_symm_report.addFileArg(lib.getEmittedBin());
-    addOptionalIsolatedBenchLibrary(run_symm_report, "--openblas", bench_openblas, if (target.result.os.tag == .macos) "/opt/homebrew/opt/openblas/lib/libopenblas.dylib" else null);
-    addOptionalIsolatedBenchLibrary(run_symm_report, "--accelerate", bench_accelerate, if (target.result.os.tag == .macos) "/System/Library/Frameworks/Accelerate.framework/Accelerate" else null);
-    addOptionalIsolatedBenchLibrary(run_symm_report, "--mkl", bench_mkl, null);
-    addOptionalIsolatedBenchLibrary(run_symm_report, "--aocl-blis", bench_aocl_blis, null);
-    run_symm_report.addArg("--csv");
-    run_symm_report.addArg("zig-out/symm_report.csv");
+    comparators.addTo(run_symm_report, .python);
+    bench_options.addReportPath(b.graph, run_symm_report, "symm_report.csv");
     run_symm_report.addArg("--skip-missing");
     run_symm_report.addPassthruArgs();
 
@@ -3162,7 +3120,7 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     const triangular_matrix_probe = b.addExecutable(.{
         .name = "triangular-matrix-probe",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("bench/triangular_matrix_probe.zig"),
+            .root_source_file = b.path("bench/blas/triangular_matrix_probe.zig"),
             .target = target,
             .optimize = optimize,
             .link_libc = true,
@@ -3183,12 +3141,8 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     run_triangular_matrix_report.addFileArg(triangular_matrix_probe.getEmittedBin());
     run_triangular_matrix_report.addArg("--zynum");
     run_triangular_matrix_report.addFileArg(lib.getEmittedBin());
-    addOptionalIsolatedBenchLibrary(run_triangular_matrix_report, "--openblas", bench_openblas, if (target.result.os.tag == .macos) "/opt/homebrew/opt/openblas/lib/libopenblas.dylib" else null);
-    addOptionalIsolatedBenchLibrary(run_triangular_matrix_report, "--accelerate", bench_accelerate, if (target.result.os.tag == .macos) "/System/Library/Frameworks/Accelerate.framework/Accelerate" else null);
-    addOptionalIsolatedBenchLibrary(run_triangular_matrix_report, "--mkl", bench_mkl, null);
-    addOptionalIsolatedBenchLibrary(run_triangular_matrix_report, "--aocl-blis", bench_aocl_blis, null);
-    run_triangular_matrix_report.addArg("--csv");
-    run_triangular_matrix_report.addArg("zig-out/triangular_matrix_report.csv");
+    comparators.addTo(run_triangular_matrix_report, .python);
+    bench_options.addReportPath(b.graph, run_triangular_matrix_report, "triangular_matrix_report.csv");
     run_triangular_matrix_report.addArg("--skip-missing");
     run_triangular_matrix_report.addPassthruArgs();
 
@@ -3198,7 +3152,7 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     const rotg_latency_probe = b.addExecutable(.{
         .name = "rotg-latency-probe",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("bench/rotg_latency_probe.zig"),
+            .root_source_file = b.path("bench/blas/rotg_latency_probe.zig"),
             .target = target,
             .optimize = optimize,
             .link_libc = true,
@@ -3231,12 +3185,8 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     run_rotg_latency_report.addFileArg(rotg_latency_probe.getEmittedBin());
     run_rotg_latency_report.addArg("--zynum");
     run_rotg_latency_report.addFileArg(lib.getEmittedBin());
-    addOptionalIsolatedBenchLibrary(run_rotg_latency_report, "--openblas", bench_openblas, if (target.result.os.tag == .macos) "/opt/homebrew/opt/openblas/lib/libopenblas.dylib" else null);
-    addOptionalIsolatedBenchLibrary(run_rotg_latency_report, "--accelerate", bench_accelerate, if (target.result.os.tag == .macos) "/System/Library/Frameworks/Accelerate.framework/Accelerate" else null);
-    addOptionalIsolatedBenchLibrary(run_rotg_latency_report, "--mkl", bench_mkl, null);
-    addOptionalIsolatedBenchLibrary(run_rotg_latency_report, "--aocl-blis", bench_aocl_blis, null);
-    run_rotg_latency_report.addArg("--csv");
-    run_rotg_latency_report.addArg("zig-out/perf-report/rotg_latency_report.csv");
+    comparators.addTo(run_rotg_latency_report, .python);
+    bench_options.addReportPath(b.graph, run_rotg_latency_report, "perf-report/rotg_latency_report.csv");
     run_rotg_latency_report.addArg("--skip-missing");
     run_rotg_latency_report.addPassthruArgs();
 
@@ -3246,7 +3196,7 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     const level1_probe = b.addExecutable(.{
         .name = "level1-probe",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("bench/level1_probe.zig"),
+            .root_source_file = b.path("bench/blas/level1_probe.zig"),
             .target = target,
             .optimize = optimize,
             .link_libc = true,
@@ -3257,7 +3207,7 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     const dcopy_probe = b.addExecutable(.{
         .name = "dcopy-probe",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("bench/dcopy_probe.zig"),
+            .root_source_file = b.path("bench/blas/dcopy_probe.zig"),
             .target = target,
             .optimize = optimize,
             .link_libc = true,
@@ -3336,7 +3286,7 @@ fn buildKernelTiers(
         options.addOption(bool, "level2_fixed_candidates", level2_fixed);
         options.addOption(bool, "level2_width_candidates", level2_width);
         const module = b.createModule(.{
-            .root_source_file = b.path("src/blas/kernel_object_root.zig"),
+            .root_source_file = b.path("src/kernel_object_root.zig"),
             .target = b.resolveTargetQuery(query),
             .optimize = optimize,
             .link_libc = true,
@@ -3398,7 +3348,7 @@ fn configureResourcePortCore(b: *std.Build) void {
     const tests = b.createModule(.{ .root_source_file = b.path("test/resource_port_core.zig"), .target = target, .optimize = optimize });
     tests.addImport("zynum-core", core);
     tests.addImport("zynum-execution", execution);
-    const artifact = b.addTest(.{ .name = "zynum-neutral-resource-core", .root_module = tests, .use_llvm = true, .use_lld = true });
+    const artifact = b.addTest(.{ .name = "zynum-neutral-resource-core", .root_module = tests, .use_llvm = true, .use_lld = if (target.result.ofmt == .macho) null else true });
     b.step("test-resource-port-core", "Execute the single Core with an explicit pure Zig resource fixture and no external SDK").dependOn(&b.addRunArtifact(artifact).step);
 }
 
@@ -3489,6 +3439,14 @@ fn configureIntegrated(b: *std.Build, heteris_headers: contract_headers.Headers)
     complete.main_library = library;
     if (b.option([]const u8, "heteris-runtime-archive", "Explicit absolute prebuilt formal Runtime archive; only enables requested provider test targets")) |archive| {
         if (!std.fs.path.isAbsolute(archive)) @panic("heteris-runtime-archive must be an explicit absolute path");
+        // Match the production library's Mach-O linker. Darwin supplies the
+        // unwind runtime through libSystem and has no separate libgcc_s.
+        const apple = target.result.ofmt == .macho;
+        const use_lld: ?bool = if (apple) null else true;
+        const runtime_libraries: []const []const u8 = if (apple)
+            &.{ "m", "dl", "pthread" }
+        else
+            &.{ "gcc_s", "m", "dl", "pthread" };
         const math_module = b.createModule(.{ .root_source_file = b.path("src/native_provider_math_test.zig"), .target = target, .optimize = optimize, .link_libc = true });
         math_module.addImport("zynum-core", core);
         math_module.addImport("zynum-execution", execution);
@@ -3500,8 +3458,8 @@ fn configureIntegrated(b: *std.Build, heteris_headers: contract_headers.Headers)
         const periodic_test_reference = b.createModule(.{ .root_source_file = b.path("integrations/heteris/src/periodic_reference.zig"), .target = target, .optimize = optimize });
         math_module.addImport("periodic-test-reference", periodic_test_reference);
         math_module.addObjectFile(.{ .cwd_relative = archive });
-        for ([_][]const u8{ "gcc_s", "m", "dl", "pthread" }) |name| math_module.linkSystemLibrary(name, .{});
-        const math_tests = b.addTest(.{ .name = "zynum-native-provider-math-tests", .root_module = math_module, .use_llvm = true, .use_lld = true });
+        for (runtime_libraries) |name| math_module.linkSystemLibrary(name, .{});
+        const math_tests = b.addTest(.{ .name = "zynum-native-provider-math-tests", .root_module = math_module, .use_llvm = true, .use_lld = use_lld });
         b.step("test-native-provider-math", "Run original-Core explicit math tests against an explicitly supplied prebuilt Runtime").dependOn(&b.addRunArtifact(math_tests).step);
         const c_module = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true });
         c_module.addIncludePath(b.path("include"));
@@ -3509,8 +3467,8 @@ fn configureIntegrated(b: *std.Build, heteris_headers: contract_headers.Headers)
         c_module.addCSourceFile(.{ .file = b.path("integrations/heteris/tests/native_runtime.c"), .flags = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror", "-UNDEBUG" } });
         c_module.linkLibrary(library);
         c_module.addObjectFile(.{ .cwd_relative = archive });
-        for ([_][]const u8{ "gcc_s", "m", "dl", "pthread" }) |name| c_module.linkSystemLibrary(name, .{});
-        const c_tests = b.addExecutable(.{ .name = "zynum-native-runtime-c-tests", .root_module = c_module, .use_llvm = true, .use_lld = true });
+        for (runtime_libraries) |name| c_module.linkSystemLibrary(name, .{});
+        const c_tests = b.addExecutable(.{ .name = "zynum-native-runtime-c-tests", .root_module = c_module, .use_llvm = true, .use_lld = use_lld });
         b.step("test-native-runtime-c", "Run the native C API with an explicitly supplied formal Runtime").dependOn(&b.addRunArtifact(c_tests).step);
     }
     return complete;

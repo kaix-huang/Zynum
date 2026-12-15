@@ -3,10 +3,8 @@
 
 //! Top-level Zynum package facade.
 //!
-//! `zynum.blas`, `zynum.lapack`, and `zynum.sparse` expose numerical modules. The
-//! flat re-exports below keep the top-level package convenient for small Zig
-//! programs, but implementation and ABI-export details stay inside `blas.zig`
-//! and `blas/`.
+//! The public facades share a single instance of this implementation. The
+//! standalone package can also omit the legacy compatibility entry points.
 
 /// Zynum BLAS (`zynum-blas`) module namespace for consumers that import the top-level package.
 pub const blas = @import("blas.zig");
@@ -16,6 +14,11 @@ pub const lapack = @import("lapack.zig");
 
 /// Checked sparse storage and linear algebra.
 pub const sparse = @import("sparse.zig");
+
+/// Caller-owned Fourier transforms and composable numerical actions.
+pub const fft = @import("fft/public.zig");
+pub const patterns = @import("patterns/root.zig");
+pub const periodic_fourier = @import("poisson/periodic_fourier.zig");
 
 /// BLAS scalar, integer, and layout types re-exported for top-level convenience.
 pub const types = blas.types;
@@ -29,10 +32,10 @@ comptime {
 pub const api = blas.api;
 /// Explicit mathematical entrypoints, sharing this original Core.
 pub const native = @import("blas/api/native_operations.zig");
-pub const native_grid = @import("numerics/periodic_laplacian_native.zig");
-pub const native_grid_solve = @import("numerics/periodic_laplacian_solve_native.zig");
+pub const native_grid = @import("poisson/periodic_laplacian_native.zig");
+pub const native_grid_solve = @import("poisson/periodic_laplacian_solve_native.zig");
 pub const native_f64_summary = @import("numerics/exact_f64_summary.zig");
-pub const native_spectral = @import("numerics/spectral_native.zig");
+pub const native_spectral = @import("patterns/spectral/native.zig");
 
 /// Checked CPU operations with caller-selected execution resources.
 pub const explicit = struct {
@@ -51,6 +54,7 @@ pub const explicit = struct {
     pub const matrixMultiplyF64NT = native.matrixMultiplyF64NT;
     pub const matrixMultiplyC128TN = native.matrixMultiplyC128TN;
     pub const matrixMultiplyC128NC = native.matrixMultiplyC128NC;
+    pub const PreparedCsrVector = sparse.PreparedCsrVector;
     pub const PeriodicLaplacianF64 = native_grid.PeriodicLaplacianF64;
     pub const periodicLaplacianF64 = native_grid.periodicLaplacianF64;
     pub const PeriodicSolveF64 = native_grid_solve.Problem;
@@ -60,7 +64,8 @@ pub const explicit = struct {
     pub const periodicSolveF64 = native_grid_solve.solve;
     pub const periodicSolveWithInitialF64 = native_grid_solve.solveWithInitial;
     pub const eigen = @import("lapack/explicit_eigen.zig");
-    pub const spectral = @import("numerics/explicit_spectral.zig");
+    pub const factorization = @import("lapack/explicit_factorization.zig");
+    pub const spectral = @import("patterns/spectral/explicit.zig");
 };
 
 pub const BlasInt = blas.BlasInt;
@@ -121,34 +126,34 @@ pub const internal = struct {
     pub const numerics = struct {
         pub const FFT = @import("fft/managed.zig");
         pub const Hermitian = @import("lapack/hermitian_managed.zig");
-        pub const Operator = @import("numerics/operator.zig").Operator;
+        pub const Operator = @import("patterns/operator.zig").Operator;
         pub const Synchronization = @import("numerics/synchronization.zig");
-        pub const Chebyshev = @import("numerics/chebyshev.zig");
-        pub const NormalizedChebyshev = @import("numerics/normalized_chebyshev.zig");
-        pub const Lanczos = @import("numerics/lanczos.zig");
-        pub const SubspaceProjection = @import("numerics/subspace_projection.zig");
-        pub const BiCGStab = @import("numerics/bicgstab.zig");
-        pub const RationalFilter = @import("numerics/rational_filter.zig");
-        pub const ContourQuadrature = @import("numerics/contour_quadrature.zig");
-        pub const RankReducedRitz = @import("numerics/rank_reduced_ritz.zig");
-        pub const ContourEigensolver = @import("numerics/contour_eigensolver.zig");
+        pub const Chebyshev = @import("patterns/chebyshev.zig");
+        pub const NormalizedChebyshev = @import("patterns/normalized_chebyshev.zig");
+        pub const Lanczos = @import("patterns/lanczos.zig");
+        pub const SubspaceProjection = @import("patterns/subspace_projection.zig");
+        pub const BiCGStab = @import("patterns/bicgstab.zig");
+        pub const RationalFilter = @import("patterns/rational_filter.zig");
+        pub const ContourQuadrature = @import("eigensolver/contour_quadrature.zig");
+        pub const RankReducedRitz = @import("eigensolver/rank_reduced_ritz.zig");
+        pub const ContourEigensolver = @import("eigensolver/contour_eigensolver.zig");
         pub const Reductions = @import("numerics/reductions.zig");
-        pub const LanczosChain = @import("numerics/lanczos_chain.zig");
+        pub const LanczosChain = @import("patterns/lanczos_chain.zig");
         pub const Dense = @import("numerics/dense.zig");
         pub const Storage = @import("numerics/storage.zig");
         pub const Scalar = @import("blas/core/shared/scalar.zig");
-        pub const PeriodicLaplacian = @import("numerics/periodic_laplacian.zig");
-        pub const interval_recurrence = @import("numerics/spectral/interval_recurrence.zig");
+        pub const PeriodicLaplacian = @import("poisson/periodic_laplacian.zig");
+        pub const interval_recurrence = @import("patterns/spectral/interval_recurrence.zig");
         pub const RecurrenceArithmetic = @import("numerics/recurrence_arithmetic.zig");
         pub const Resources = @import("zynum-numerics-resources");
         pub const Execution = @import("zynum-execution");
         pub const RealCholesky = @import("lapack/core/cholesky.zig");
         pub const ComplexCholesky = @import("lapack/core/complex_cholesky.zig");
         pub const LU = @import("lapack/core/lu.zig");
-        pub const Triangular = @import("numerics/triangular_ieee.zig");
-        pub const TriangularInverse = @import("numerics/triangular_inverse.zig");
-        pub const LuInverse = @import("numerics/lu_inverse.zig");
-        pub const CholeskyInverse = @import("numerics/cholesky_inverse.zig");
+        pub const Triangular = @import("lapack/inverse/triangular_ieee.zig");
+        pub const TriangularInverse = @import("lapack/inverse/triangular_inverse.zig");
+        pub const LuInverse = @import("lapack/inverse/lu_inverse.zig");
+        pub const CholeskyInverse = @import("lapack/inverse/cholesky_inverse.zig");
         pub const BidiagonalSvd = @import("lapack/core/bidiagonal_svd.zig");
         pub const ComplexBidiagonal = @import("lapack/core/complex_bidiagonal.zig");
         pub const ComplexBidiagonalSvd = @import("lapack/core/complex_bidiagonal_svd.zig");
@@ -183,6 +188,8 @@ pub const internal = struct {
         pub const qrApplyQSideAdmitted = @import("lapack/qr.zig").applyQSideAdmitted;
         pub const choleskyFactorizeAdmitted = @import("lapack/factorization.zig").choleskyFactorizeAdmitted;
         pub const choleskySolveAdmitted = @import("lapack/factorization.zig").choleskySolveAdmitted;
+        pub const luFactorizeAdmitted = @import("lapack/factorization.zig").luFactorizeAdmitted;
+        pub const luSolveAdmitted = @import("lapack/factorization.zig").luSolveAdmitted;
     };
     pub const blas_pointer_kernels = @import("blas/core/pointer_kernels.zig");
     pub const testing = struct {

@@ -6,8 +6,8 @@
 //! `build.zig` uses this file as the root module for the shared and static
 //! compatibility libraries. Importing both ABI modules here keeps their
 //! `pub export` BLAS and CBLAS symbols reachable from the final artifact. Zig
-//! tests and module consumers should prefer the testable facades in
-//! `compat_fortran.zig` and `compat_cblas.zig`.
+//! tests and module consumers can use the ABI facades in
+//! `abi/fortran.zig` and `abi/cblas.zig`.
 
 const fortran = @import("zynum-blas-abi").fortran;
 const cblas = @import("zynum-blas-abi").cblas;

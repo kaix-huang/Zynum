@@ -1,31 +1,28 @@
-# User Guide
+# User guide
 
-This layer is for people evaluating or integrating Zynum. It avoids internal
-dispatch details unless they affect observable behavior.
+## Start here
 
-## Start Here
+Use the staged standalone package for a Zig, C or C++ application. It is
+independent of the external scientific SDK. From a full development checkout,
+follow the [staging guide](../standalone.md) and read the staged `docs/README.md`.
+The [public guide source](../../distribution/standalone/repository/docs/README.md)
+contains the same reader paths.
 
-| Goal | Read |
+| Need | Reference |
 | --- | --- |
-| Use Zynum as a standalone Zig, C, or C++ dependency | [Standalone guide](../standalone.md) |
-| Build the project and run a first program | [`../development_and_usage.md`](../development_and_usage.md) |
-| Use the Zig API | [`../development_and_usage.md#typed-zig-api`](../development_and_usage.md#typed-zig-api) |
-| Call BLAS from C, C++, or Fortran | [`../fortran_compatibility.md`](../fortran_compatibility.md) |
-| Run examples | [`../../examples/README.md`](../../examples/README.md) |
-| Understand beta stability | [`../../README.md#stability`](../../README.md#stability) |
-| See the planned module roadmap | [`../roadmap.md`](../roadmap.md) |
+| Add Zynum to a Zig project or select resources | [Public Zig guide source](../../distribution/standalone/repository/docs/users/README.md) |
+| Call dense, grid, Fourier or spectral operations through C | [CPU SDK](../standalone.md#cpu-c-interface) |
+| Link a conventional BLAS application | [Fortran and CBLAS ABI](fortran.md) |
+| Use an experimental checked or finite generated interface | [Interop in the development checkout](../interop/README.md) |
+| Use the external resource provider | [Heteris SDK integration](../native_runtime_provider.md) |
+| Start a native GPU session | [GPU guide source](../../distribution/standalone/repository/docs/users/gpu.md) |
 
-## User-Facing Contract
+## User-facing contract
 
-- `zynum` provides the `dense`, `grid`, `spectral.chebyshev`, and `execution`
-  namespaces in both standalone profiles.
-- The CPU C SDK installs `<zynum/cpu.h>` and `zynum_cpu`.
-- `zynum-blas` is the BLAS-only Zig package module.
-- The installed library is named `zynum_blas`.
-- Standard BLAS and CBLAS ABI symbols keep their conventional names.
-- `ZYNUM_MAXIMUM_THREADS` caps worker concurrency. Dynamic builds also support
-  `ZYNUM_MAX_ISA` for a safe instruction-set downgrade; see the architecture guide.
-
-Avoid depending on files under `src/blas/core/`, `src/blas/kernels/`, or
-`src/blas/core/matrix_matrix/` from downstream projects. Those are implementation details
-during the beta line.
+Use the published Zig module names and installed C headers. Explicit CPU
+operations borrow caller-selected execution resources. The default Zig
+profile additionally exposes the historical BLAS, LAPACK and sparse
+facades. The BLAS compatibility library keeps conventional CBLAS and
+Fortran symbols with the published calling conventions. Layout, stride,
+aliasing and workspace rules belong to each interface. Internal modules
+and dispatch thresholds can change during beta.

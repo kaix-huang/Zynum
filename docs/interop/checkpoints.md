@@ -2,6 +2,28 @@
 
 These dated records describe their original source, binaries and acceptance scope. They are retained for traceability and do not certify a later branch. See the [current scientific capability map](../scientific.md).
 
+## Replay a profile
+
+The private generators check exact source bytes before writing outputs.
+Use an archived Zynum revision to reproduce its acceptance tests.
+
+| Profile | Reviewed revision | Test under `test/build/` |
+| --- | --- | --- |
+| LAPACKE and standard Sparse | `252c86060b45e742bcc636f2da50c2b067c16183` | `test_lapacke_{getri,trtri,trtrs,posv,potri}_profile.py` for LAPACKE |
+| Checked Sparse | `c4be656a1ac18265ec901c3a438d446f750665a3` | `test_checked_sparse_profile.py` |
+
+From the Zynum checkout, extract the selected revision into a fresh directory.
+This example runs the Checked Sparse cases.
+
+```sh
+replay=$(mktemp -d)
+git archive c4be656a1ac18265ec901c3a438d446f750665a3 | tar -x -C "$replay"
+(cd "$replay" && python3 -B test/build/test_checked_sparse_profile.py)
+```
+
+For the current tree, review changed dependencies and qualify the selected
+interfaces independently. An archived pass applies only to its source.
+
 ## Accepted finite FFTW f32 checkpoint (2026-10-16)
 
 `-Dfft-f32=true` adds the 48-entry `fftw3.f32.abplas-v1` companion to an

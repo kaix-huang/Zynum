@@ -1,13 +1,22 @@
 # Code of Conduct
 
-Keep technical discussion respectful and focused on verifiable evidence.
-Harassment, personal attacks, discrimination, and sharing someone's private
-information without permission are unacceptable.
+Zynum contributors are expected to keep technical discussion respectful,
+focused, and evidence-based.
 
-Send conduct reports privately to the maintainers through the project's
-published moderation channel. Include the relevant context and any immediate
-safety concern. Maintainers will limit access to people who need the report
-to investigate or respond. Responses may include warnings, removal of
-content, or temporary or permanent participation restrictions.
+Unacceptable behavior includes harassment, personal attacks, repeated
+off-topic disruption, publishing private information, or intentionally
+misrepresenting benchmark or correctness results.
 
-Follow the [security policy](SECURITY.md) for vulnerability reports.
+Maintainers may moderate issues, discussions, pull requests, or other project
+spaces to protect the quality and safety of the community. Enforcement actions
+may include warnings, temporary restrictions, or removal from project spaces.
+
+Report conduct concerns privately by email to
+[kxhuang0@gmail.com](mailto:kxhuang0@gmail.com). Include the relevant URLs or
+context, the behavior involved, and any immediate safety concern. Reports will
+be handled confidentially and shared only with people needed to investigate and
+respond, except where disclosure is required by law or necessary to address an
+immediate safety risk.
+
+Security vulnerabilities are not conduct reports. Follow [SECURITY.md](SECURITY.md)
+and do not disclose vulnerability details in public issues or pull requests.

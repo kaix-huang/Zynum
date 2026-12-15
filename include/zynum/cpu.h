@@ -5,6 +5,7 @@
 #define ZYNUM_CPU_H
 
 #include <zynum/dense.h>
+#include <zynum/fourier.h>
 #include <zynum/grid.h>
 #include <zynum/spectral.h>
 

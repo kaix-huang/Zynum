@@ -10,9 +10,10 @@
 /* Operations are synchronous. The caller owns all declared buffers and
  * keeps them valid until the operation returns. Buffer lengths count elements
  * of the operation's scalar type. A null pointer is valid for an empty buffer.
- * Workspace lengths count bytes.
+ * zynum_workspace_v1 lengths count bytes. Operations taking typed buffer
+ * views for scratch specify their element counts and alignment separately.
  *
- * Workspace needs no special alignment and can be stack storage. Each call
+ * A zynum_workspace_v1 needs no special alignment and can be stack storage. Each call
  * has exclusive access to the entire declared workspace range, which must
  * be disjoint from all declared operands, including unused capacity and
  * padding. Scratch allocations may consume alignment padding. A call

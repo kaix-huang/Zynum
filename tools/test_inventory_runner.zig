@@ -7,8 +7,8 @@ const builtin = @import("builtin");
 
 const Io = std.Io;
 const runner_io: Io = Io.Threaded.global_single_threaded.io();
-const maximum_inventory_bytes = 4 * 1024 * 1024;
-const CURRENT_TEST_INVENTORY_SHA256: []const u8 = "da1f7eba4a11d63c3bc8973393134d96ba03d2c365b0256fe2e5d1867afd507f";
+const maximum_inventory_bytes = 5 * 1024 * 1024;
+const CURRENT_TEST_INVENTORY_SHA256: []const u8 = "ab8c43bef75bf1467c1fc40894a2a34cf60a97a9e94686cfffed6f6819b346d7";
 const NEXT_TEST_INVENTORY_SHA256: ?[]const u8 = null;
 
 const Inventory = struct {
@@ -477,9 +477,19 @@ fn findEnvironmentProfile(profiles: []const EnvironmentProfile, environment_id: 
     return result orelse error.MissingEnvironmentProfile;
 }
 
+pub fn resolvedCanonicalBaselineCpu(io: Io, target: std.Target) !std.Target.Cpu {
+    // Resolve a fresh baseline through Zig so target-specific feature adjustments
+    // apply to the reference CPU. Do not inherit modifiers from the actual CPU.
+    var query = std.Target.Query.fromTarget(&target);
+    query.cpu_model = .baseline;
+    query.cpu_features_add = .empty;
+    query.cpu_features_sub = .empty;
+    return (try std.zig.system.resolveTargetQuery(io, query)).cpu;
+}
+
 fn validateEnvironmentProfile(profile: *const EnvironmentProfile) !void {
     if (!std.mem.eql(u8, profile.cpu, "baseline")) return error.InvalidEnvironmentCpu;
-    const baseline_cpu = std.Target.Cpu.baseline(builtin.target.cpu.arch, builtin.target.os);
+    const baseline_cpu = try resolvedCanonicalBaselineCpu(runner_io, builtin.target);
     if (builtin.target.cpu.model != baseline_cpu.model or
         !builtin.target.cpu.features.eql(baseline_cpu.features))
     {

@@ -8,6 +8,7 @@
 //! Inputs remain readonly. Scratch is caller-owned, disjoint and may be overwritten.
 const std = @import("std");
 const exact = @import("../../numerics/binary128.zig");
+const tri = @import("tridiagonal_eigen.zig");
 const dense = @import("../../numerics/dense.zig");
 const storage = @import("../../numerics/storage.zig");
 const cx = @import("../../numerics/complex.zig");
@@ -361,6 +362,277 @@ pub fn solveGeneralizedWideQl(a: dense.ConstMatrix(C128), b: dense.ConstMatrix(C
         .max_iterations = max_iterations,
         .diagnostics = diagnostics,
     });
+}
+
+pub const NativeTrialComplex = cx.WideComplex(cx.scalar.ComplexF32);
+
+pub const NativeStandardError = Error || error{UnsupportedFloatingPointMode};
+pub const NativeStandardResult = tri.Result;
+
+/// One checked standard problem. Prepare reads only the chosen triangle and
+/// real diagonal, before the caller borrows any temporary memory. All backing
+/// slices remain live and the input is immutable through solve.
+pub const NativeStandard = struct {
+    matrix: dense.ConstMatrix(C128),
+    stored: Triangle,
+    eigenvalues: []f64,
+    eigenvectors: ?dense.Matrix(C128),
+    workspace_length: usize,
+    scale_exponent: i32,
+
+    pub fn prepare(
+        a: dense.ConstMatrix(C128),
+        triangle: Triangle,
+        eigenvalues: []f64,
+        vectors: ?dense.Matrix(C128),
+    ) NativeStandardError!NativeStandard {
+        @setFloatMode(.strict);
+        const n = a.row_count;
+        if (a.column_count != n) return error.DimensionMismatch;
+        _ = try a.check();
+        const count = try nativeStandardWorkspaceLength(n, vectors != null);
+        if (eigenvalues.len < n) return error.BufferTooSmall;
+        try validation.noOverlap(C128, a.values, f64, eigenvalues);
+        if (vectors) |z| {
+            if (z.row_count != n or z.column_count != n) return error.DimensionMismatch;
+            _ = try z.check();
+            try validation.noOverlap(C128, z.values, C128, a.values);
+            try validation.noOverlap(C128, z.values, f64, eigenvalues);
+        }
+        if (n != 0 and !@import("../../numerics/floating_point.zig").defaultControls())
+            return error.UnsupportedFloatingPointMode;
+        var largest: f64 = 0;
+        for (0..n) |j| {
+            const first = if (triangle == .lower) j else 0;
+            const limit = if (triangle == .lower) n else j + 1;
+            for (first..limit) |i| {
+                const z = get(C128, a, triangle, i, j);
+                if (!cx.finite(C128, z)) return error.NonFiniteInput;
+                largest = @max(largest, @max(@abs(z.re), @abs(z.im)));
+            }
+        }
+        const exponent = if (largest == 0) 0 else std.math.frexp(largest).exponent;
+        return .{
+            .matrix = a,
+            .stored = triangle,
+            .eigenvalues = eigenvalues,
+            .eigenvectors = vectors,
+            .workspace_length = count,
+            .scale_exponent = exponent,
+        };
+    }
+
+    pub fn solve(self: NativeStandard, workspace: []NativeTrialComplex, max_iterations: ?usize) Error!NativeStandardResult {
+        @setFloatMode(.strict);
+        const a = self.matrix;
+        const n = a.row_count;
+        if (workspace.len < self.workspace_length) return error.BufferTooSmall;
+        try validation.noOverlap(C128, a.values, NativeTrialComplex, workspace);
+        try validation.noOverlap(f64, self.eigenvalues, NativeTrialComplex, workspace);
+        const vectors = self.eigenvectors;
+        if (vectors) |z| try validation.noOverlap(C128, z.values, NativeTrialComplex, workspace);
+        if (n == 0) return .{ .status = .converged };
+        const work = workspace[0..self.workspace_length];
+        const values = self.eigenvalues[0..n];
+        const triangle = self.stored;
+        const exponent = self.scale_exponent;
+        const nn = n * n;
+        const h = work[0..nn];
+        const basis_end = if (vectors != null) 2 * nn else nn;
+        const q = work[nn..basis_end];
+        const scratch = work[basis_end..];
+        for (0..n) |j| {
+            const first = if (triangle == .lower) j else 0;
+            const limit = if (triangle == .lower) n else j + 1;
+            for (first..limit) |i| {
+                const z = get(C128, a, triangle, i, j);
+                const re = tri.scaleExact(z.re, -exponent) orelse return .{ .status = .range_limit };
+                const im = tri.scaleExact(z.im, -exponent) orelse return .{ .status = .range_limit };
+                const entry = NativeTrialComplex{ .re = re, .im = im };
+                h[i + j * n] = entry;
+                if (i != j) h[j + i * n] = conjugate(entry);
+            }
+        }
+        var result = LapackTridiagonal.solveNativeStandard(h, q, scratch, n, max_iterations, vectors != null);
+        if (result.status == .nonfinite_input) result.status = .range_limit;
+        if (result.status != .converged) return result;
+        // Stage the unscaled values in dead workspace before publishing either
+        // output. A true eigenvalue outside binary64 fails without a partial write.
+        for (scratch[0..n], 0..) |*entry, j| {
+            const unscaled = h[j + j * n].re;
+            const value = if (unscaled == 0) unscaled else std.math.ldexp(unscaled, exponent);
+            if (!std.math.isFinite(value) or (value == 0 and unscaled != 0)) return .{ .status = .range_limit, .iterations = result.iterations };
+            entry.re = value;
+        }
+        for (values, scratch[0..n]) |*out, entry| out.* = entry.re;
+        if (vectors) |z| for (0..n) |j| {
+            for (0..n) |i| {
+                const entry = q[i + j * n];
+                z.values[i + j * z.leading_dimension] = .{ .re = entry.re, .im = entry.im };
+            }
+        };
+        return result;
+    }
+};
+
+pub fn nativeStandardWorkspaceLength(n: usize, vectors: bool) error{InvalidLength}!usize {
+    const square = std.math.mul(usize, n, n) catch return error.InvalidLength;
+    const count = if (vectors)
+        std.math.mul(usize, square, 3) catch return error.InvalidLength
+    else blk: {
+        const panel = std.math.mul(usize, n, 2) catch return error.InvalidLength;
+        break :blk std.math.add(usize, square, panel) catch return error.InvalidLength;
+    };
+    const bytes = storage.byteLength(count, @sizeOf(NativeTrialComplex)) catch return error.InvalidLength;
+    if (bytes > std.math.maxInt(isize)) return error.InvalidLength;
+    return count;
+}
+
+const trial_complex_lanes = @max(1, @min(4, (std.simd.suggestVectorLength(f64) orelse 2) / 2));
+const TrialVector = @Vector(2 * trial_complex_lanes, f64);
+const TrialBits = @Vector(2 * trial_complex_lanes, u64);
+
+inline fn subtractTrialProduct(dst: []NativeTrialComplex, src: []const NativeTrialComplex, weight: NativeTrialComplex) void {
+    comptime {
+        if (@sizeOf(NativeTrialComplex) != 2 * @sizeOf(f64) or
+            @offsetOf(NativeTrialComplex, "re") != 0 or @offsetOf(NativeTrialComplex, "im") != @sizeOf(f64))
+            @compileError("The vectorized trial requires interleaved real and imaginary fields");
+    }
+    @setFloatMode(.strict);
+    const permutations: [2 * trial_complex_lanes]i32, const signs: [2 * trial_complex_lanes]u64 = comptime masks: {
+        var permutation: [2 * trial_complex_lanes]i32 = undefined;
+        var sign: [2 * trial_complex_lanes]u64 = undefined;
+        for (0..trial_complex_lanes) |lane| {
+            permutation[2 * lane] = 2 * lane + 1;
+            permutation[2 * lane + 1] = 2 * lane;
+            sign[2 * lane] = 1 << 63;
+            sign[2 * lane + 1] = 0;
+        }
+        break :masks .{ permutation, sign };
+    };
+    const real: TrialVector = @splat(weight.re);
+    const imag: TrialVector = @splat(weight.im);
+    const sign: TrialBits = signs;
+    var i: usize = 0;
+    while (i + trial_complex_lanes <= dst.len) : (i += trial_complex_lanes) {
+        const source: *align(@alignOf(NativeTrialComplex)) const TrialVector = @ptrCast(src.ptr + i);
+        const destination: *align(@alignOf(NativeTrialComplex)) TrialVector = @ptrCast(dst.ptr + i);
+        const components = source.*;
+        const re = components * real;
+        const im = @shuffle(f64, components, undefined, permutations) * imag;
+        const signed: TrialVector = @bitCast(@as(TrialBits, @bitCast(im)) ^ sign);
+        destination.* = destination.* - (re + signed);
+    }
+    for (dst[i..], src[i..]) |*a, b| a.* = subtract(a.*, product(b, weight));
+}
+
+fn transformNativeTrial(h: []NativeTrialComplex, l: []const NativeTrialComplex, tmp: []NativeTrialComplex, n: usize) void {
+    @setFloatMode(.strict);
+    // Left and right triangular solves keep each entry's original ascending
+    // product and subtraction sequence. Independent rows share contiguous
+    // SIMD operations. All three matrices are disjoint trial workspace.
+    for (0..n) |j| {
+        const panel = tmp[j * n ..][0..n];
+        @memcpy(panel, h[j * n ..][0..n]);
+        for (0..n) |k| {
+            const column = l[k * n ..][0..n];
+            panel[k] = scaled(panel[k], 1 / column[k].re);
+            subtractTrialProduct(panel[k + 1 ..], column[k + 1 ..], panel[k]);
+        }
+    }
+    for (0..n) |j| {
+        const panel = h[j * n ..][0..n];
+        @memcpy(panel, tmp[j * n ..][0..n]);
+        for (0..j) |k| {
+            subtractTrialProduct(panel, h[k * n ..][0..n], conjugate(l[j + k * n]));
+        }
+        const reciprocal = 1 / l[j + j * n].re;
+        for (panel) |*entry| entry.* = scaled(entry.*, reciprocal);
+    }
+    hermitianize(h, n);
+}
+
+fn nativeScale(matrix: dense.ConstMatrix(C128)) f64 {
+    var scale: f64 = 0;
+    for (0..matrix.column_count) |j| for (matrix.values[j * matrix.leading_dimension ..][0..matrix.row_count]) |value| {
+        scale = @max(scale, @max(@abs(value.re), @abs(value.im)));
+    };
+    return if (scale == 0) 1 else scale;
+}
+
+fn nativeLoad(input: dense.ConstMatrix(C128), destination: []NativeTrialComplex, scale_value: f64) void {
+    const n = input.row_count;
+    for (0..n) |j| for (j..n) |i| {
+        const value = input.values[i + j * input.leading_dimension];
+        const entry = NativeTrialComplex{ .re = value.re / scale_value, .im = if (i == j) 0 else value.im / scale_value };
+        destination[i + j * n] = entry;
+        if (i != j) destination[j + i * n] = conjugate(entry);
+    };
+}
+
+/// Private trial. The checked caller has already admitted bounded Hermitian
+/// matrices and disjoint scratch and staging. No trial output is public.
+pub fn solveGeneralizedNativeTrial(a: dense.ConstMatrix(C128), b: dense.ConstMatrix(C128), eigenvalues: []f64, vectors: dense.Matrix(C128), workspace: []NativeTrialComplex) ?usize {
+    @setFloatMode(.strict);
+    const n = a.row_count;
+    const nn = n * n;
+    const h = workspace[0..nn];
+    const v = workspace[nn .. 2 * nn];
+    const l = workspace[2 * nn .. 3 * nn];
+    const tmp = workspace[3 * nn .. 4 * nn];
+    const sa = nativeScale(a);
+    const sb = nativeScale(b);
+    nativeLoad(a, h, sa);
+    nativeLoad(b, l, sb);
+    if (cholesky(l, n, .checked_finite, false) != 0) return null;
+    const target = @import("builtin").target;
+    const tiled = switch (comptime target.cpu.arch) {
+        .x86_64 => n >= 24,
+        .aarch64 => target.os.tag == .macos and n >= 96,
+        else => false,
+    };
+    if (tiled) transformNativeTrial(h, l, tmp, n) else transform(h, l, tmp, n, .ax_lambda_bx);
+    var reduced_scale: f64 = 0;
+    for (h) |entry| {
+        if (!std.math.isFinite(entry.re) or !std.math.isFinite(entry.im)) return null;
+        reduced_scale = @max(reduced_scale, @max(@abs(entry.re), @abs(entry.im)));
+    }
+    if (reduced_scale == 0) reduced_scale = 1;
+    const inverse = 1 / reduced_scale;
+    if (!std.math.isFinite(inverse)) return null;
+    for (h) |*entry| entry.* = scaled(entry.*, inverse);
+    const result = LapackTridiagonal.solveNativeChecked(h, v, tmp, n, null);
+    if (result.status != .converged) return null;
+    for (0..n) |i| {
+        var smallest = i;
+        for (i + 1..n) |j| {
+            if (h[j + j * n].re < h[smallest + smallest * n].re) smallest = j;
+        }
+        if (smallest != i) {
+            std.mem.swap(NativeTrialComplex, &h[i + i * n], &h[smallest + smallest * n]);
+            for (0..n) |k| std.mem.swap(NativeTrialComplex, &v[k + i * n], &v[k + smallest * n]);
+        }
+    }
+    const unscale_vectors = 1 / @sqrt(sb);
+    const eigen_scale = sa / sb;
+    for (0..n) |j| {
+        var i = n;
+        while (i != 0) {
+            i -= 1;
+            var entry = v[i + j * n];
+            for (i + 1..n) |k| entry = subtract(entry, product(conjugate(l[k + i * n]), v[k + j * n]));
+            v[i + j * n] = scaled(entry, 1 / l[i + i * n].re);
+        }
+        const value = h[j + j * n].re * reduced_scale * eigen_scale;
+        if (!std.math.isFinite(value)) return null;
+        eigenvalues[j] = value;
+        for (0..n) |row| {
+            const entry = scaled(v[row + j * n], unscale_vectors);
+            if (!std.math.isFinite(entry.re) or !std.math.isFinite(entry.im)) return null;
+            vectors.values[row + j * vectors.leading_dimension] = .{ .re = entry.re, .im = entry.im };
+        }
+    }
+    return result.iterations;
 }
 
 fn solveImpl(comptime C: type, a: dense.ConstMatrix(C), b: ?dense.ConstMatrix(C), problem: Problem, triangle: Triangle, eigenvalues: []cx.scalar.Real(C), vectors: ?dense.Matrix(C), workspace: []WorkspaceScalar(C), options: Options, comptime contract: Contract, comptime wide_ql: bool, request: if (wide_ql) WideQlRequest else void) Error!Result {

@@ -15,7 +15,10 @@
 //! through batch_calls, min_batch_ns, and batch_target_met, never time floors.
 
 const std = @import("std");
-const lapack = @import("zynum-lapack");
+const zynum = @import("zynum-core");
+const lapack = zynum.lapack;
+const checked = zynum.internal.lapack_checked;
+const SerialContext = @import("serial_context.zig").SerialContext;
 const DynLib = @import("benchmark-dynamic-library").DynLib;
 const Int = i32;
 const sample_count = 30;
@@ -159,12 +162,12 @@ fn Adapter(comptime T: type) type {
             getrf: *const fn (*const Int, *const Int, [*]T, *const Int, [*]Int, *Int) callconv(.c) void,
             getrs: *const fn (*const u8, *const Int, *const Int, [*]const T, *const Int, [*]const Int, [*]T, *const Int, *Int) callconv(.c) void,
         };
-        functions: union(Backend) { zynum: void, openblas: Open, accelerate: Apple },
+        functions: union(Backend) { zynum: *zynum.explicit.Context, openblas: Open, accelerate: Apple },
         dyn: ?DynLib,
         options: Options,
 
-        fn init(options: Options) !Self {
-            if (options.backend == .zynum) return .{ .functions = .{ .zynum = {} }, .dyn = null, .options = options };
+        fn init(options: Options, context: ?*zynum.explicit.Context) !Self {
+            if (options.backend == .zynum) return .{ .functions = .{ .zynum = context.? }, .dyn = null, .options = options };
             var dyn = try DynLib.open(options.path.?);
             errdefer dyn.close();
             if (options.backend == .openblas) {
@@ -206,9 +209,14 @@ fn Adapter(comptime T: type) type {
             const lda: Int = @intCast(o.lda);
             var info: Int = 0;
             switch (self.functions) {
-                .zynum => {
+                .zynum => |context| {
+                    var operation = try context.begin();
+                    defer operation.end();
                     const view = lapack.Matrix(T){ .values = a, .row_count = m, .column_count = n, .leading_dimension = lda };
-                    info = @intCast(if (o.cholesky()) try lapack.choleskyFactorize(T, view, o.triangle()) else try lapack.luFactorize(T, view, pivots));
+                    info = @intCast(if (o.cholesky())
+                        try checked.choleskyFactorizeAdmitted(&operation, T, view, o.triangle())
+                    else
+                        try checked.luFactorizeAdmitted(&operation, T, view, pivots));
                 },
                 .openblas => |f| info = if (o.cholesky()) f.potrf(102, o.uplo, n, a.ptr, lda) else f.getrf(102, m, n, a.ptr, lda, pivots.ptr),
                 .accelerate => |f| if (o.cholesky()) f.potrf(&o.uplo, &n, a.ptr, &lda, &info) else f.getrf(&m, &n, a.ptr, &lda, pivots.ptr, &info),
@@ -228,10 +236,15 @@ fn Adapter(comptime T: type) type {
             const trans: u8 = 'N';
             var info: Int = 0;
             switch (self.functions) {
-                .zynum => {
+                .zynum => |context| {
+                    var operation = try context.begin();
+                    defer operation.end();
                     const a = lapack.ConstMatrix(T){ .values = factor, .row_count = n, .column_count = n, .leading_dimension = lda };
                     const b = lapack.Matrix(T){ .values = rhs, .row_count = n, .column_count = nrhs, .leading_dimension = ldb };
-                    info = @intCast(if (o.cholesky()) try lapack.choleskySolve(T, a, b, o.triangle()) else try lapack.luSolve(T, a, pivots, b));
+                    info = @intCast(if (o.cholesky())
+                        try checked.choleskySolveAdmitted(&operation, T, a, b, o.triangle())
+                    else
+                        try checked.luSolveAdmitted(&operation, T, a, pivots, b));
                 },
                 .openblas => |f| info = if (o.cholesky()) f.potrs(102, o.uplo, n, nrhs, factor.ptr, lda, rhs.ptr, ldb) else f.getrs(102, trans, n, nrhs, factor.ptr, lda, pivots.ptr, rhs.ptr, ldb),
                 .accelerate => |f| if (o.cholesky()) f.potrs(&o.uplo, &n, &nrhs, factor.ptr, &lda, rhs.ptr, &ldb, &info) else f.getrs(&trans, &n, &nrhs, factor.ptr, &lda, pivots.ptr, rhs.ptr, &ldb, &info),
@@ -532,7 +545,10 @@ fn run(comptime T: type, options: Options, io: std.Io) !Result {
     fillMatrix(T, o, original);
     @memcpy(factor, original);
     @memset(pivots, -1);
-    var adapter = try Adapter(T).init(o);
+    var serial: SerialContext = undefined;
+    const context = if (o.backend == .zynum) serial.init(allocator) else null;
+    defer if (context != null) serial.close();
+    var adapter = try Adapter(T).init(o, context);
     defer adapter.deinit();
     try adapter.factorize(factor, pivots);
     var unused_modified_max: usize = 0;

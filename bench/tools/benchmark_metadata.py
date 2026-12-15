@@ -41,7 +41,7 @@ _REPOSITORY_SNAPSHOT_SPEC.loader.exec_module(repository_snapshot)
 
 SCHEMA_VERSION = 2
 PUBLIC_PROJECTION_SCHEMA_VERSION = 1
-COVERAGE_SCHEMA_VERSION = 1
+COVERAGE_SCHEMA_VERSIONS = (1, 3)
 BUILD_DECLARATION_SCHEMA_VERSION = 1
 BUILD_OPTIMIZATIONS = ("debug", "safe", "fast", "small")
 MAX_CONTROL_ARTIFACT_BYTES = 16 * 1024 * 1024
@@ -86,6 +86,20 @@ COVERAGE_ENUM_FIELDS = {
         "none",
         "x86_64_amx",
     },
+}
+REGISTRY_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
+REGISTRY_COVERAGE_LEVELS = {
+    "level1": "level1",
+    "level2": "level2",
+    "real_gemm": "level3_gemm",
+    "complex_gemm": "level3_gemm",
+    "structured_level3": "level3_structured",
+}
+REGISTRY_LIFECYCLE_BINDINGS = {
+    "portable_fallback": {"bound_default", "unbound_default_eligible"},
+    "production": {"bound_default", "unbound_default_eligible"},
+    "experimental": {"unbound_experimental"},
+    "rejected": {"rejected_record"},
 }
 PUBLIC_CONTROLLERS = frozenset(
     {
@@ -721,9 +735,9 @@ def _coverage_document_stable_ids(document):
     if (
         not isinstance(schema_version, int)
         or isinstance(schema_version, bool)
-        or schema_version != COVERAGE_SCHEMA_VERSION
+        or schema_version not in COVERAGE_SCHEMA_VERSIONS
     ):
-        raise ValueError("schema_version must be {}".format(COVERAGE_SCHEMA_VERSION))
+        raise ValueError("schema_version must be 1 or 3")
     if (
         not isinstance(document.get("generator"), str)
         or not document["generator"].strip()
@@ -749,7 +763,7 @@ def _coverage_document_stable_ids(document):
     if not isinstance(entries, list):
         raise ValueError("entries must be an array")
 
-    stable_ids = []
+    stable_ids = {}
     expected_summary = {field: 0 for field in COVERAGE_SUMMARY_FIELDS}
     expected_summary["total"] = len(entries)
     for index, entry in enumerate(entries):
@@ -772,7 +786,7 @@ def _coverage_document_stable_ids(document):
         stable_id = entry["stable_id"]
         if stable_id in stable_ids:
             raise ValueError("duplicate stable_id {!r}".format(stable_id))
-        stable_ids.append(stable_id)
+        stable_ids[stable_id] = entry
 
         evidence = entry.get("evidence")
         if not isinstance(evidence, dict):
@@ -810,7 +824,139 @@ def _coverage_document_stable_ids(document):
                     field, summary[field], expected
                 )
             )
-    return stable_ids
+    if schema_version == 3:
+        return _registry_stable_ids(document, stable_ids)
+    return list(stable_ids)
+
+
+def _registry_stable_ids(document, coverage_entries):
+    baseline = document.get("registry_baseline")
+    if not isinstance(baseline, dict):
+        raise ValueError("registry_baseline must be an object")
+    entries = document.get("registry_entries")
+    if not isinstance(entries, list):
+        raise ValueError("registry_entries must be an array")
+
+    registry = {}
+    digest = hashlib.sha256()
+    expected = {
+        "total": len(entries),
+        "portable_fallback": 0,
+        "production": 0,
+        "experimental": 0,
+        "rejected": 0,
+        "fallback_edges": 0,
+        "maximum_fallback_depth": 0,
+        "unique_ids": True,
+        "legal_lifecycles": True,
+        "fallback_chains_terminate": True,
+        "bound_default": 0,
+        "unbound_default_eligible": 0,
+        "unbound_experimental": 0,
+        "rejected_records": 0,
+        "executor_binding_legal": True,
+        "real_gemm_executor_complete": True,
+        "complex_gemm_executor_complete": True,
+    }
+    for index, entry in enumerate(entries):
+        label = "registry_entries[{}]".format(index)
+        if not isinstance(entry, dict):
+            raise ValueError("{} must be an object".format(label))
+        for field in ("family", "lifecycle", "executor_binding", "stable_id"):
+            if not isinstance(entry.get(field), str):
+                raise ValueError("{}.{} must be a string".format(label, field))
+        family = entry["family"]
+        lifecycle = entry["lifecycle"]
+        binding = entry["executor_binding"]
+        stable_id = entry["stable_id"]
+        if family not in REGISTRY_COVERAGE_LEVELS:
+            raise ValueError("{}.family is unknown".format(label))
+        if binding not in REGISTRY_LIFECYCLE_BINDINGS.get(lifecycle, ()):
+            raise ValueError(
+                "{}.executor_binding contradicts its lifecycle".format(label)
+            )
+        if REGISTRY_ID_PATTERN.fullmatch(stable_id) is None:
+            raise ValueError("{}.stable_id must be a registry token".format(label))
+        if stable_id in registry:
+            raise ValueError("duplicate registry stable_id {!r}".format(stable_id))
+        if "fallback_id" not in entry:
+            raise ValueError("{}.fallback_id is required".format(label))
+        fallback = entry["fallback_id"]
+        if fallback is not None and (
+            not isinstance(fallback, str)
+            or REGISTRY_ID_PATTERN.fullmatch(fallback) is None
+        ):
+            raise ValueError(
+                "{}.fallback_id must be null or a registry token".format(label)
+            )
+        if (fallback is None) != (lifecycle == "portable_fallback"):
+            raise ValueError("{}.fallback_id contradicts its lifecycle".format(label))
+        coverage = coverage_entries.get(stable_id)
+        if coverage is not None and (
+            coverage["level"] != REGISTRY_COVERAGE_LEVELS[family]
+            or coverage["lifecycle"] != lifecycle
+            or coverage["availability"] in {"missing", "unsupported"}
+        ):
+            raise ValueError("{} contradicts its coverage entry".format(label))
+        registry[stable_id] = entry
+
+        expected[lifecycle] += 1
+        expected["rejected_records" if binding == "rejected_record" else binding] += 1
+        expected["fallback_edges"] += int(fallback is not None)
+        if family in ("real_gemm", "complex_gemm") and binding != "bound_default":
+            expected[family + "_executor_complete"] = False
+
+        # Match the byte projection in tools/generate_kernel_coverage.zig.
+        id_bytes = stable_id.encode("ascii")
+        fallback_bytes = (fallback or "").encode("ascii")
+        digest.update(family.encode("ascii"))
+        digest.update(len(id_bytes).to_bytes(8, "little"))
+        digest.update(id_bytes)
+        digest.update(lifecycle.encode("ascii"))
+        digest.update(len(fallback_bytes).to_bytes(8, "little"))
+        digest.update(fallback_bytes)
+        digest.update(binding.encode("ascii"))
+
+    depths = {}
+    for stable_id in registry:
+        chain = []
+        visited = set()
+        current = stable_id
+        while current is not None and current not in depths:
+            if current in visited:
+                raise ValueError(
+                    "fallback cycle for registry stable_id {!r}".format(stable_id)
+                )
+            visited.add(current)
+            chain.append(current)
+            entry = registry[current]
+            current = entry["fallback_id"]
+            if current is not None and (
+                current not in registry
+                or registry[current]["family"] != entry["family"]
+            ):
+                raise ValueError(
+                    "fallback target for registry stable_id {!r} is absent from its family".format(
+                        entry["stable_id"]
+                    )
+                )
+        depth = -1 if current is None else depths[current]
+        for item in reversed(chain):
+            depth += 1
+            depths[item] = depth
+
+    expected["maximum_fallback_depth"] = max(depths.values(), default=0)
+    expected["overall_executor_complete"] = (
+        expected["unbound_default_eligible"] == expected["unbound_experimental"] == 0
+    )
+    expected["stable_projection_sha256"] = digest.hexdigest()
+    for field, value in expected.items():
+        observed = baseline.get(field)
+        if type(observed) is not type(value) or observed != value:
+            raise ValueError(
+                "registry_baseline.{} contradicts registry_entries".format(field)
+            )
+    return list(registry)
 
 
 def coverage_snapshot(root=None):

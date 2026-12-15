@@ -17,8 +17,8 @@
 //! because callers can change its buffers between calls. Benchmarks of these
 //! public operations therefore include validation; construction is a separate
 //! setup cost and must be reported separately. SpMV execution costs O(rows +
-//! columns + nnz) at most. Serial SpMM reuses sparse entries across pairs of
-//! dense columns and handles an odd final column separately. Multiplication
+//! columns + nnz) at most. Serial SpMM reuses sparse entries across up to
+//! four real column-major right-hand sides and processes tails separately. Multiplication
 //! does not require workspace; explicit format conversion uses caller scratch.
 //!
 //! Output storage must not overlap any input storage, including CSR offsets and
@@ -71,3 +71,6 @@ pub const ConjugateGradientAccumulator = @import("sparse/cg.zig").Accumulator;
 pub const ConjugateGradientResult = @import("sparse/cg.zig").Result;
 pub const conjugateGradientWorkspaceLength = @import("sparse/cg.zig").conjugateGradientWorkspaceLength;
 pub const conjugateGradient = @import("sparse/cg.zig").conjugateGradient;
+
+/// Owned, immutable real CSR storage prepared for explicit vector execution.
+pub const PreparedCsrVector = @import("sparse/plan.zig").PreparedCsrVector;

@@ -1,6 +1,8 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
+//! Dense expansion candidate exercised by symm_dense_gemm_test.zig.
+//! Production routing lives in symmetric.zig.
 const std = @import("std");
 const builtin = @import("builtin");
 

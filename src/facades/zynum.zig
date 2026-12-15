@@ -9,6 +9,10 @@ pub const dense = domains.dense;
 pub const grid = domains.grid;
 pub const spectral = domains.spectral;
 pub const execution = domains.execution;
+pub const fft = domains.fft;
+pub const poisson = domains.poisson;
+pub const eigensolver = domains.eigensolver;
+pub const patterns = domains.patterns;
 
 pub const blas = core.blas;
 pub const lapack = core.lapack;

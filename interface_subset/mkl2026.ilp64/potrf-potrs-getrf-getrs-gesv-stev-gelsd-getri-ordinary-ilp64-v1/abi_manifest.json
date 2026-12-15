@@ -10690,51 +10690,55 @@
       ],
       [
         "src/blas/api.zig",
-        "b59ccc7f47b6bf8f5cec54cfe9e5175fbd140e01a971af73ad7dd1e08e686e95"
+        "3055469be20d16c13b7f21f76cf404d01fbfe45f64ee6659b393c2dbe8d0fdf9"
       ],
       [
         "src/blas/api/aliasing.zig",
-        "afc9b97831404ca4e251c26310929a1d5b47f09180cd68cb2592ec326fda5f57"
+        "f66c823789f33e032f9217970026377473f224bf3a0c75a08033353beedea638"
+      ],
+      [
+        "src/blas/api/native_operations.zig",
+        "5927cda8f8d7916748c66bdb5516010d981a4b420e6d77988e284fb01e2b341f"
       ],
       [
         "src/blas/api/operations.zig",
-        "3d4444f8549a13cbc37a487fa2498c40cbc6b92700d7d32df51928f843d0dd73"
+        "aad04da797d8fd36e1c5a96ecbd97d133f30d933a3a399c9121925d35df2c202"
       ],
       [
         "src/blas/api/views.zig",
-        "841ba3c76e6c6ef409c19e9ceb4660f8cea45f42519484ab4c83f92b24fb040d"
+        "105a9146ed48ce9de56ed86ba93ac8975c542752910949dbb8faa1987e57d4c6"
       ],
       [
-        "src/blas/core/checked.zig",
-        "268944365935d369dc125c00bb98cf953502826ac31e5b422d8a5f6ff34c7ac3"
-      ],
-      [
-        "src/blas/core/checked/operands.zig",
-        "2c50e747789a075d24ac5aad11379f51bf05332447059f6ed5d7b1bc2880a3f6"
-      ],
-      [
-        "src/blas/core/checked/operations.zig",
-        "19a0f23959ed3f7571b383610dceb20cb4bab2b8e7bcb083f46c1cc90cf76625"
+        "src/blas/core/execution/reference_resources.zig",
+        "5217b404defee195e60d6c4a5c86cdfcd6b4a74ea3532ef6777f2947b72cf4ae"
       ],
       [
         "src/blas/core/execution/thread_pool.zig",
-        "6e43d0d60202129453bfbd5bdd529443048ce01d7dd761208135779112108656"
+        "f3c95b12697092c6b7e619927b431a9b0fadf845f20f5c5dd485b874e9d00a91"
       ],
       [
         "src/blas/core/matrix_matrix.zig",
         "a87add0c06c2d393ed0621afee59fce1d870464bd2711aaf8c601a9ea52b9098"
       ],
       [
+        "src/blas/core/matrix_matrix/explicit_c128_kernel.zig",
+        "f96fbeb60bc40a77b0c6b327425279c811a8343b29a9638c7ef764ccb16419be"
+      ],
+      [
         "src/blas/core/matrix_matrix/gemm.zig",
-        "3c37270aa9db81b70f597e6d53f11b9b18c03dc6e05e1bb95957386f7bd58829"
+        "702082a2a480065b828145bd77f9950f2940c3e7afb6d35141440b146c978396"
       ],
       [
         "src/blas/core/matrix_matrix/planner.zig",
-        "ecc91fc40144ffd00c849be228927ecd5f0a0aac9aba252714ae7342a9b7eb6e"
+        "9bd908cb3236f0ebde8515c98f9a84cea969816cf3f8b8056b1e806fdc9ab8d8"
+      ],
+      [
+        "src/blas/core/matrix_matrix/real_scale.zig",
+        "82225152306698f2eb7d061b7a6f6e9b81cbd82db8c2b961feaf0f15ddd36761"
       ],
       [
         "src/blas/core/matrix_matrix/structured_blocked.zig",
-        "05aa3154f329dcf7a5266331cb1b7df6e845f77e4a96f303d2d87c99e240d4c5"
+        "8495118904b551c6e942efa24c3000b4606a0fcc2768dba4acb38096eeafa979"
       ],
       [
         "src/blas/core/matrix_matrix/symmetric.zig",
@@ -10773,16 +10777,28 @@
         "10bfd305adea0bbb9df52219af03b3a35dd9bb3fcc2215c6cbd6e15914d7f88c"
       ],
       [
+        "src/blas/core/operand_kernels.zig",
+        "f9caeec28ef3b79877d87c990ea7a3b1b716876626d0567a748ea14e681d060f"
+      ],
+      [
+        "src/blas/core/pointer_kernels.zig",
+        "99f3824b3f9be3a393624a219aeaf21bd711d7da2c6b9ed67b44ca4ef138fdcd"
+      ],
+      [
         "src/blas/core/shared/indexing.zig",
         "5e1cd0c92210d841abe76abb273bdd983f480f7def9c27d60055a57e9f68f932"
       ],
       [
         "src/blas/core/shared/scalar.zig",
-        "5f8d5c976681a934aebb718481ce2d421c724984be7726665a21552de6902f41"
+        "4ce46638ff060289b6d57084521e745ec942e6aa0fde935365518c48f820f28d"
       ],
       [
-        "src/blas/core/unchecked.zig",
-        "90b8f39995b1ad0b90f06fe2e6a84cfb503d25b870e19aced8ddbf90746eddc7"
+        "src/blas/core/structured/operands.zig",
+        "2c50e747789a075d24ac5aad11379f51bf05332447059f6ed5d7b1bc2880a3f6"
+      ],
+      [
+        "src/blas/core/structured/operations.zig",
+        "43586617fcdbd2ed185d5390aa75f98dc85b1096e1f5073d80d3d1874e00904c"
       ],
       [
         "src/blas/core/vector.zig",
@@ -10790,15 +10806,19 @@
       ],
       [
         "src/blas/core/vector/operations.zig",
-        "1d6c345c7809875858ca33fc05ff16a7b9bdfd264f9138370094777d3af6c8b7"
+        "770d6e559228aea51c3cf2b62112b8362b0ed7a4b3df25cc16747a3351f3f8a5"
       ],
       [
         "src/blas/hardware.zig",
-        "9f01696b38decc36225a3fc3fe8f7321f9cb3a845428b14014c9f3af5b0092db"
+        "3ce0b5cec03814005cdf70c566f8a67d7f67892036395170d0c842cc7a728b9b"
+      ],
+      [
+        "src/blas/hardware_metadata.zig",
+        "476d0e23f5301f348d063e54d025cff4a7905caaf28f463daf4e8e4f76ddc7ab"
       ],
       [
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
-        "196f4b32362e1445ab69969f92ecf2c50ada30205099f7804a4aa4f2ef3d4e1b"
+        "85fb4d937571d405c3afe943699cf9980185ce23bf2111eadd8fedef036576d9"
       ],
       [
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -10833,6 +10853,10 @@
         "963bcf844178b178bf515a8f25eb3e8c37e99f5c9dcd499b21eb67510ed3aca4"
       ],
       [
+        "src/blas/kernels/arch/aarch64/matrix_matrix/sme_ordered.zig",
+        "f252cdbf1b15d5748e7e24d5f6044aa30110d19422209204d701dfa8dfd4b508"
+      ],
+      [
         "src/blas/kernels/arch/aarch64/matrix_matrix/sve2.zig",
         "09b835c7eaaf9404e6a7edd49a43fb180b24bb3813d19463e11a032aaed5968c"
       ],
@@ -10858,7 +10882,7 @@
       ],
       [
         "src/blas/kernels/arch/x86_64/matrix_matrix/simd.zig",
-        "70a9f03c87b7deb9b870d87c5f5c2fd71f0d55f1a4f09e2054ef6ecc5e447907"
+        "54c01c2128cf2af6697d59fa9210d67d2582c0498f09b076c4df39aa7003209e"
       ],
       [
         "src/blas/kernels/arch/x86_64/matrix_vector.zig",
@@ -10886,7 +10910,7 @@
       ],
       [
         "src/blas/kernels/dispatch/matrix_matrix.zig",
-        "64e20d2855e1e2c19ba2be858464e8dc3ba0035d71163b9eb7112d73f2f81cdb"
+        "a8703db446ee3eaf9cde8b2dff9328c1ca242bda6263f5c96a012f9abc08568f"
       ],
       [
         "src/blas/kernels/dispatch/matrix_vector.zig",
@@ -10906,11 +10930,11 @@
       ],
       [
         "src/blas/kernels/isolated/structured_services_host.zig",
-        "19926a8c0c2c01c99fd71048241c342ce8be22d9be0970b8a95451273170d6f1"
+        "11d6451a4ee3390693e308b15a52254bc664f5ff79046ae7d67d27d178f0807a"
       ],
       [
         "src/blas/kernels/isolated/task_runtime_host.zig",
-        "760990e89b1fb5219f332f57bdd58a11932893fa5a68d53ac55646f508acf461"
+        "8cb0e00c73941447c6a75d671302797a69498f28a45f00919ebf5c7f40bd333d"
       ],
       [
         "src/blas/kernels/isolated/x86_64_compact_triangular_abi.zig",
@@ -10938,11 +10962,11 @@
       ],
       [
         "src/blas/kernels/multiversion/client.zig",
-        "4202cf803d36b28a8cbbf8f1e21605be99c96b46784f3b0c601fceb9bc2d52e5"
+        "e70aceabe4720a253a4ab84abbe1d37a8fcb98ba6e46ab7e52a235b530169d6a"
       ],
       [
         "src/blas/kernels/multiversion/protocol.zig",
-        "2a49bbe8146b39866dd0edb9ca97a2429affab9863facdf09fb410f96d857e75"
+        "0ee69acee81c3c878a93b5cc1364253c8f72c45133b04c06f398a2eb70411e8f"
       ],
       [
         "src/blas/kernels/shared/matrix_matrix/catalog.zig",
@@ -10958,7 +10982,7 @@
       ],
       [
         "src/blas/kernels/shared/matrix_matrix/executor.zig",
-        "fbf9ac80917f052325699da5d88fc53ac35e8b6070ad07db2be7f9ff3f328ee1"
+        "6c90013f8d6b4ff699ba9ae50a2ae0faa89429e8cc9c4a0e8ab5e5704b8be3d8"
       ],
       [
         "src/blas/kernels/shared/matrix_matrix/generic.zig",
@@ -10966,7 +10990,7 @@
       ],
       [
         "src/blas/kernels/shared/matrix_matrix/generic/basic.zig",
-        "bcf9b85b8725dd7759c083c127c7e538212f981a2fc67dc3f77820ecbc5307d1"
+        "e1b61f141c28dc5eaaa39eafce6b51b1f923d57c94df2276037eae18f76f1dc2"
       ],
       [
         "src/blas/kernels/shared/matrix_matrix/packed_params.zig",
@@ -10974,11 +10998,11 @@
       ],
       [
         "src/blas/kernels/shared/matrix_matrix/packed_simd.zig",
-        "0b3f94bf7f1df314380bd6abe25adc0ce768032cc7d2ab6e5752c4bd4aedbd55"
+        "7c83d9e5f5711d37a73096e2ee3d4fb1bc8729f03354797880df03d5468494bc"
       ],
       [
         "src/blas/kernels/shared/matrix_matrix/packing.zig",
-        "83d16beddfd87bc03441ed73a02e0b9fac80b95d632f85d4ee037d4de8da8b68"
+        "2777c51dfbf091442b7bb65c13a492d9aa4c221dc2ad3da85a036f0b22c6028c"
       ],
       [
         "src/blas/kernels/shared/matrix_matrix/structured_catalog.zig",
@@ -10990,11 +11014,11 @@
       ],
       [
         "src/blas/kernels/shared/matrix_matrix/task.zig",
-        "61835dc0efbea35fa0a91e6bc0d57a66b7fa3892e54d6f431a75047cbbe83aed"
+        "382b666105589a943f497227c6a5d8bd749291e856f79299f52dd106314d249c"
       ],
       [
         "src/blas/kernels/shared/matrix_matrix/tuning.zig",
-        "484ff19aaa59c8a7eaf3d2f99f9576d4d7d946faec19c8ee39a045072b100f73"
+        "bcfdf4b0ca41b804264fc6d8ae576d0690483b42a89cbb1041ef9f593657a584"
       ],
       [
         "src/blas/kernels/shared/matrix_vector/catalog.zig",
@@ -11033,20 +11057,56 @@
         "3884e55f8538f9da1f9facf21aa040f50e97fd6b55d779a7fe795f70c5d0ee84"
       ],
       [
+        "src/blas/reference_cache_hook.zig",
+        "e8112aa708c7c22aea9970a1894d3883699ca535da895b151eb8d437ebd7d733"
+      ],
+      [
         "src/blas/runtime.zig",
-        "b5cc8f7649a0ef60beb118d6412927040f8807efc958eea5d445f8d02d2a52a7"
+        "97793060d36be4af275cca336b3820f6f96b9c8639f8bf94821fd487a2270b8a"
+      ],
+      [
+        "src/blas/scalar.zig",
+        "ac38488eed31e01e9f26e3a2b024243e64b882f357abbcdfff17b60a03addafe"
       ],
       [
         "src/blas/types.zig",
         "a005dba016020d8dd55bb5e9d9bdf364912ab1c0108751b6d6275746e1c8c975"
       ],
       [
+        "src/eigensolver/contour_eigensolver.zig",
+        "802acbca0f6e7d6b702b62812d248d86fcbe2aec96370bb8f40da8b083ca9360"
+      ],
+      [
+        "src/eigensolver/contour_quadrature.zig",
+        "d67f19a525b713520e65cc4048b4cd6bce5016d73c5efdd6b98c6b157b7dbcdc"
+      ],
+      [
+        "src/eigensolver/rank_reduced_ritz.zig",
+        "2c72a997c80b67fd53099b8add6eb12c99291a5f99a9875a2d3d7f6096424fd3"
+      ],
+      [
         "src/fft/core.zig",
-        "d19ebc4d54a291ff090330dcd05b2e005c02bff491f9146f96b2eac1cbff49b7"
+        "4ae8ac8fc472c70ca2d1607043b7c6b39825388e385d6f6c976b94b1b403f9da"
+      ],
+      [
+        "src/fft/hartley_axis.zig",
+        "5b469a341ccd43ed85a16907ce6dec6c2148805ea06fcb48d6cbebd0e872c2ac"
       ],
       [
         "src/fft/managed.zig",
         "0c1dd153c5b5fc581337a2deee7b171e18a21f53e08e583bf799e83b059f1ec7"
+      ],
+      [
+        "src/fft/native.zig",
+        "15159b140020d0f3fada03255cb2a3bc6b324ff28278c14c7fcbf6bb409a0d91"
+      ],
+      [
+        "src/fft/native_tensor.zig",
+        "c960591097ad48de5ccbca809f8fd6cae945f6ffc9d66f01a1cc9718529d5b31"
+      ],
+      [
+        "src/fft/public.zig",
+        "c30771349f7d147ffec8bf9db8048d459d37409f774a75a96a27db46d97893a1"
       ],
       [
         "src/interop/lapacke_access.zig",
@@ -11218,11 +11278,11 @@
       ],
       [
         "src/lapack/cholesky.zig",
-        "a48a38af7211ea4a8c28f9ea10d48ba260d801ad6d0d035225542479695c0c5b"
+        "7bcbb02bf578e8d01b779c3c4ff74036969dd7f0896d1ddff50f6daf39e563a6"
       ],
       [
         "src/lapack/column_update.zig",
-        "604c8bc0300aec4fc932e8e5ed7ba2f7b023936f830781765bf61e51c63183dc"
+        "c239c92ff9306993e8d034136e00ce9fc45492cfb9fe28faa5aceb772e3708bc"
       ],
       [
         "src/lapack/complex_cholesky.zig",
@@ -11234,11 +11294,11 @@
       ],
       [
         "src/lapack/complex_qr.zig",
-        "33b81d0ea1ba9ce2e7d49058c63ae562d1413e914880c0b6234fec4a3f50fb17"
+        "b636f6440635486ce67ab111da56058aa9a98a5618ebe0511fe9948c342e937a"
       ],
       [
         "src/lapack/complex_support.zig",
-        "1833b1c10984342bffeea1d89f2b0b2751482b0ca734557067d237e54479c0be"
+        "ae30cddba65bf05f1604831309688342e83af1c3dae699bbeb6471826ca505fb"
       ],
       [
         "src/lapack/core/bidiagonal.zig",
@@ -11254,7 +11314,7 @@
       ],
       [
         "src/lapack/core/cholesky.zig",
-        "143c622e690209c30eb8327224334b960861f82d55623e785f96288281ae9450"
+        "aca5ec73420f37872210855e12eeb3eaafcbb0dd8ae2aaefd22fd076e9f8503c"
       ],
       [
         "src/lapack/core/cholesky_contract.zig",
@@ -11285,16 +11345,20 @@
         "1112422b9dc99ee4c92d17762867f6c8ce425c63e50463f803e9542f610743aa"
       ],
       [
+        "src/lapack/core/eigen_proof.zig",
+        "278d35fe7cf9c1d2974012a13a8e8f73cc7d1a199e98578090f2c83b4ff19a36"
+      ],
+      [
         "src/lapack/core/hermitian_eigen.zig",
-        "b157a5ebd001037f56af84efa378f5348bfd86f41b67187681f668701c94cd3c"
+        "80f300b53f14ea12042a759879847bd0566fbac7270f8044f3530e3ce72f12a7"
       ],
       [
         "src/lapack/core/hermitian_tridiagonal.zig",
-        "93e9ba3d944982076f0f6d5d981828fbd7e7a0eef14499f2d4bc7f07e2646f0e"
+        "196d7f972d639debb55c856eae264103a242b96bc87368be071eb20596b64b50"
       ],
       [
         "src/lapack/core/lu.zig",
-        "72966f206f0e1e3933b0acdb676b7fd581a0119bc571446dc972435d565b148a"
+        "91e4776e622fe33464e338e48dfe44eebcd4182d1cedccaf325016b34c8f5f01"
       ],
       [
         "src/lapack/core/minimum_norm.zig",
@@ -11302,35 +11366,75 @@
       ],
       [
         "src/lapack/core/orthonormal_completion.zig",
-        "f5b54381f80085bb8edf75e97eb3e66427fad3b18d1667ba259bc5990dfd32d4"
+        "46efe232ee9beb46c5c57f17aad2771bcab1b892d248a80982ab2b1af0cefe43"
       ],
       [
         "src/lapack/core/rank_least_squares.zig",
         "65c1f8b6b6a3feaae9cb80d37a4a4084d2549585cea66ef984c4733c5bcfecd9"
       ],
       [
+        "src/lapack/core/real_solve_panel.zig",
+        "047fefeaf0a64ed9a17e1a98d3a2152b744ba852cc1ffac1d9e74b4bdd69dc91"
+      ],
+      [
         "src/lapack/core/svd.zig",
         "ae0cf928a92f07ba0c874ac2005e8e63c9c8c1f742b23cb4d46d4d4db943f1fb"
       ],
       [
+        "src/lapack/core/symmetric_tridiagonal.zig",
+        "e8252b923c855e7e0caa8b1b8538060c9ce8ee1c291dab5dcc01a7cdcac4d93d"
+      ],
+      [
         "src/lapack/core/triangular_substitute.zig",
-        "1d56376fb9dfe34f35926c3a063a85127aa2389e95d5873d5a833556afdf548f"
+        "2ba45eb0d9e8c30793fdc6b188f4bd780a1612fe2809088b1435324678785757"
       ],
       [
         "src/lapack/core/tridiagonal_eigen.zig",
-        "3463241854a4c17b1444616916184c2b21c0114be943cede7113b5fa408f9330"
+        "bc9e57897109cfcbf2f6e16fa3a2f4b19a6d217bd45da2025b8e69920aeefb8c"
+      ],
+      [
+        "src/lapack/explicit_eigen.zig",
+        "5f17619ac804c8e8e7edc8c0ea1848ae9ed991c8662e659ef199a69e70a8a601"
+      ],
+      [
+        "src/lapack/explicit_factorization.zig",
+        "0ef6501e697b4b3c89e7c2fb9621f0a2a4de20382a4fcb1b32977fb1f9e413a6"
       ],
       [
         "src/lapack/factorization.zig",
-        "adb6801b4518d7a578e3cf8dd0363833cc651904302490fb258f5aa91f8324c0"
+        "03fc5a0bedad43466fb41eca69778e53403428e7fa5541e043a3f97678770e60"
       ],
       [
         "src/lapack/full_rank_least_squares.zig",
-        "bd2c3deeaadb8d45db1e8fd07579019b1d27edda07f3c7a08153d042be21bfe0"
+        "bda7603614231f121d2b181faeedac963d16ce3a538eda351c84d4362f1118ea"
+      ],
+      [
+        "src/lapack/generalized_hermitian_eigen.zig",
+        "fa364ead66cadc76ed296b05038da64f43c599c40d006d83a55df3f05b46d1b0"
+      ],
+      [
+        "src/lapack/generalized_symmetric_eigen.zig",
+        "67374020512085b5408a29725982e7c5c96ed899b34d7f979641acce400f26a0"
       ],
       [
         "src/lapack/hermitian_managed.zig",
         "1aa94eaa6f755b3064db2635ba196f66e3d5ff5750463e5678a606dc651829cd"
+      ],
+      [
+        "src/lapack/inverse/cholesky_inverse.zig",
+        "3f884a66882363e16831f7a0e36433f80bf1e8b479e6459a0f8e91f631787cea"
+      ],
+      [
+        "src/lapack/inverse/lu_inverse.zig",
+        "d7bb484eebfcc5b2fe4f16659f1cc55caf96c4dc092d5e7504619d854afbcfe1"
+      ],
+      [
+        "src/lapack/inverse/triangular_ieee.zig",
+        "a52d32519316aa9067be681fed6e5da7c2f8c32008e350c62945c5b096c6386e"
+      ],
+      [
+        "src/lapack/inverse/triangular_inverse.zig",
+        "4848ba03a1bb54661a4df8d40147bb7e434a29c9cf6f9a8353c921809518fb12"
       ],
       [
         "src/lapack/least_squares.zig",
@@ -11338,7 +11442,7 @@
       ],
       [
         "src/lapack/lq.zig",
-        "f5ca9e97e473b27712965211981b0f1a598bc3bb11efae982270a2b2837004aa"
+        "97b8b22844b58844a88ce9d644df9948570efaab8f205d978edd0c9ea9ecb6ef"
       ],
       [
         "src/lapack/lu.zig",
@@ -11346,11 +11450,15 @@
       ],
       [
         "src/lapack/qr.zig",
-        "b2f556f85bd4f1d6a73e9b1e815d00482e7237ad8ed4225809873134af49f595"
+        "a1962e6cecd0b60640605847611e51bbb14979f8a7d6a029d09a8acc6bd3439c"
+      ],
+      [
+        "src/lapack/qr_contract.zig",
+        "4f77d21f6c01aef87cdf2d156dca47ad70536f613f8a9cd73959d5e2bd1d6336"
       ],
       [
         "src/lapack/svd.zig",
-        "e56fe8102d15a6b123e21e6845cc5208dbe8c706de5e7cc90b42df6025ffd12c"
+        "71d9dbe47a3e45a97c3638e90ee107bb5e3b634b9460759083696e4cdef3672e"
       ],
       [
         "src/lapack/svd_least_squares.zig",
@@ -11362,131 +11470,191 @@
       ],
       [
         "src/lapack/validation.zig",
-        "5e8705d14c411363d32bc933a752adda6132d632afea80154e062c1e8d1d81c0"
+        "d15c35751560e257e2cb11c51f4b6851d77b6cbd2cfc550d52fe5bdbe8609109"
       ],
       [
-        "src/numerics/bicgstab.zig",
-        "f7f39fcbc75abece53f5beaaf47c4cc1f4ba7c125a84a245ef53f38c09b4b2d7"
-      ],
-      [
-        "src/numerics/chebyshev.zig",
-        "b5f775a62ad660fb653978a282309eee54f3aa357938dea50354e5f7e37b46c5"
-      ],
-      [
-        "src/numerics/cholesky_inverse.zig",
-        "3eb6785eaaf7848560e7592ea0aa95715b60bc99b0ab6624cc32c88f7f109902"
+        "src/numerics/binary128.zig",
+        "15a23df67da8cf3678c9b62d7723c9c0ff329c3526d68a6742a3b84fa1cda617"
       ],
       [
         "src/numerics/complex.zig",
-        "9454d00173d52acdbfe73dffa7d4e048036601f97f92de0c255e661d704e741f"
-      ],
-      [
-        "src/numerics/contour_eigensolver.zig",
-        "109a603bc44b301ff0171ed17bf5b1fff353f1cb692f644cda17e60ce79a6871"
-      ],
-      [
-        "src/numerics/contour_quadrature.zig",
-        "9c841b182551422773c9043d01c2948bd814c6f677ff7bac3c2a2f4cc305d53a"
+        "1477335b48c6a8aa3c95c1dcdd17d0f6f8cb7aaf38b17a7b30ff92e46246a128"
       ],
       [
         "src/numerics/dense.zig",
-        "4dbdbc980179822174afb2ed89b9d2c569169c4ce0320cd862a103d46681214b"
+        "7049c885757404511992c32296ac086d50ecc6d2208ba14b7cb58e772a5c496e"
+      ],
+      [
+        "src/numerics/exact_f64_summary.zig",
+        "8f3ca2bb04334492e921761344557e5dc01d5cff09cacece8cb74efc2dea2d68"
+      ],
+      [
+        "src/numerics/execution/call_resources.zig",
+        "232ae450dd2464dc5dcc533d83ff8d123ab0060c33839d3608dc4c1de113f26d"
+      ],
+      [
+        "src/numerics/execution/concurrent_resources.zig",
+        "4e510eee028ed8dc4198021d30a7dfb01293dd630e589f481de73a00392b2d0f"
       ],
       [
         "src/numerics/execution/context.zig",
-        "b4db413d7d6302afe5cff0bc0a82eff0306380a827ee3c6a65b9af852208eb6f"
+        "4c72395ef3644bbfe06dc8d9af3bdb89ed010a8274b1ae09182bfe85eec7aeff"
       ],
       [
         "src/numerics/execution/context_scratch_test.zig",
-        "74c511f6b609811a53a88aa39c3ba3525f2f82a3a7bbaaaba458d039a9122573"
+        "f3059bb3930f886956f3274685a06ae35a237660dbb48528bd6bdec5d90152e1"
       ],
       [
         "src/numerics/execution/context_test.zig",
-        "a2a89c8ad54dab5d3ac9eb9191e5088b57c090453854f614c2b68d3d092d7065"
+        "dc6fb63d2e455b3bb36f93f3cfbcf00ced6f8e1f06bf15ba6e8cf432f898927d"
+      ],
+      [
+        "src/numerics/execution/contracts.zig",
+        "12eeec6fd38e7ff6a4f305442c34a67930778fbe078a09a9d2f94defa6d4997a"
       ],
       [
         "src/numerics/execution/default.zig",
-        "270086f74d74bd28bc3000d287c2d9a29b0c3111a29dae8126105c07be4ac732"
+        "ae3377eac952866c96100e2124a44669ef673e18dc9a1b12875d8b86bec22f0b"
+      ],
+      [
+        "src/numerics/execution/legacy_adapter.zig",
+        "cb07f97c100c3b4f36c9f5187f54135c66a591c4de397e0cc60ca6b3825f7ed7"
+      ],
+      [
+        "src/numerics/execution/legacy_services.zig",
+        "6d1ec3b9f5a02583014569a854695e215efd1084174142481109e7796f5cfb0c"
       ],
       [
         "src/numerics/execution/owner.zig",
-        "d4775db5207477cac23bcf3aa0bd75b8616a04797905c2253f8dabcc6980dc3a"
+        "18109f6607d6eead015dbf050112c3ce95a180c113a456ca6fb06769acf4749d"
       ],
       [
         "src/numerics/execution/policy.zig",
         "0512ae2636f3b5fee1f726531b51baa005172b5bd9a57afa880afed12095a5f8"
       ],
       [
+        "src/numerics/execution/reference_call_resources.zig",
+        "4bca8675539a483877e180183e28c251c4def61ba662c2079bbfada8d5f6d22a"
+      ],
+      [
+        "src/numerics/execution/reference_root.zig",
+        "730b0e9aace3b862d40761aaa27801ce6d96637dc39ff2199772d191ee9c0092"
+      ],
+      [
+        "src/numerics/execution/resource_port.zig",
+        "e4c767ff5f9e5b0ce21d3863fbc5b7c75dd3000f7870c3b3ed27609f167d7438"
+      ],
+      [
+        "src/numerics/execution/results.zig",
+        "fd93a1b5cafe27929409798c500313fdce18215ecb29bfc9d0fdf3349bf358aa"
+      ],
+      [
+        "src/numerics/execution/root.zig",
+        "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14"
+      ],
+      [
+        "src/numerics/execution/serial_resources.zig",
+        "984809ca1e7f596809a308ad4352a02bed9099fbd23c2884b6685b9441c01cca"
+      ],
+      [
         "src/numerics/execution/test_support.zig",
-        "565cb6f0fe5dbf0f3245d6543b0cf7ffb42e9abdd78b0baa1e6982cac9b2d09a"
+        "b7201e03d004e38138d9b99ec6efec4dc3fd3d4887ba597768675932983b9098"
       ],
       [
-        "src/numerics/lanczos.zig",
-        "d3e6043ca7b584d895370b8f5209eca95414fbb254025ef2774ef23a265b33a9"
-      ],
-      [
-        "src/numerics/lanczos_chain.zig",
-        "4cb2de5f0ee78f31b690f32b84c007757ed2485f040567bb3da7ee3f70326cca"
-      ],
-      [
-        "src/numerics/lu_inverse.zig",
-        "821f92622e3f7215c7e8fc9dbd4ee55c6f65cc86b8cbd6e0c534b8175880fb4f"
-      ],
-      [
-        "src/numerics/normalized_chebyshev.zig",
-        "f3e8802561c360e36eacecddfca6040e63215d0d933bb8ac4456b168994c213c"
-      ],
-      [
-        "src/numerics/operator.zig",
-        "861b29caa6f1c0846f84467dee4e59b7029f5c570546d8e27f3c8b8a2f2e01f2"
+        "src/numerics/floating_point.zig",
+        "0c764010eb6155f360d3280f0d5fedfd99e538df02a5c35728e74c8b7334f8bd"
       ],
       [
         "src/numerics/pivot.zig",
         "7a347613b59f2ea3b74ef57d3d830e737a81a8e3c29c5d17315009272fb29e0a"
       ],
       [
-        "src/numerics/rank_reduced_ritz.zig",
-        "8a1e82718c5a8f13385c74623e6a18794e6db297086f850c8422f7e90920aded"
-      ],
-      [
-        "src/numerics/rational_filter.zig",
-        "bcb0a871a51733e3c6f88aa7e3e7cc533077d658f71f141d10ed74fa6d39efae"
-      ],
-      [
         "src/numerics/recurrence_arithmetic.zig",
-        "16624a3b7fe2487ea48db2de2b809c42fa34aa0ef95a0c02d7360746e81cacdc"
+        "5d25be792faeca36e77228ab521fa745dd4a4bedd2e215d5e64999a1ac0e084f"
       ],
       [
         "src/numerics/reductions.zig",
-        "06b86c98f0d7325007b28c702fb03c86047d0c8b055c2a2a53e2bb2525590912"
+        "2b676970680f46dd759a2340260cbf0a086c492401320a437bed940c7585dbad"
       ],
       [
         "src/numerics/resources.zig",
-        "7c35ddf131ee7832140921c794291a80d54a69e1d99815ecb11759c785906e0f"
+        "c89a9c1cf24cf2bf53a8e3884ba66e41891bc2a7a06a352f8f41690baac37ac1"
       ],
       [
         "src/numerics/storage.zig",
         "2b615abc2d108049e678e08e0280a9db42ee2e03fbc27494ee69725682ec7cf0"
       ],
       [
-        "src/numerics/subspace_projection.zig",
-        "b338b908856c04f887a29b50ea4a84c8b81716f726f7ee14ce62d2a8af35be50"
-      ],
-      [
         "src/numerics/synchronization.zig",
-        "a6412c75c4dabc553066af4fe8faf27d91fa47c051f5b1432e3c51ba11fc122e"
+        "997ba34bf16c7945dbe3b220694f5eda98ca5f88fd181cdd8c25020d9d16cdf8"
       ],
       [
-        "src/numerics/triangular_ieee.zig",
-        "7259cdcdcde7a7feb821a69f11c9ec7ee604d8dac33896006912d08ca8f16bac"
+        "src/patterns/bicgstab.zig",
+        "4912a80ee776e695ccae912ab12bebefccf2e2bb3106ddb9413b3b6189e343b3"
       ],
       [
-        "src/numerics/triangular_inverse.zig",
-        "7b46b75f9a6aa971fefee3b54ce3b9d368e0852ef140487beebc76d29cad8ead"
+        "src/patterns/chebyshev.zig",
+        "8392aec3cda6711cd2637a215f61535698aca4a220afbe14940b860c2b0d5b5f"
+      ],
+      [
+        "src/patterns/lanczos.zig",
+        "cfe11f766d90bd296783e0e66b8f3075abc3066a44648f3309cb1d0c26b728e1"
+      ],
+      [
+        "src/patterns/lanczos_chain.zig",
+        "9420ae9fb0876c239b51e6da0ec8f049a9dc6a79fa23401396f120e5061f6387"
+      ],
+      [
+        "src/patterns/normalized_chebyshev.zig",
+        "f8b4f4ed201ddd84fbbb910d52288cbd13831122c905acc0407511ae262c6695"
+      ],
+      [
+        "src/patterns/operator.zig",
+        "d94c9ceb880d8b1559a8230d04b7e63764b30458eb5389b9df90d79b648d05e4"
+      ],
+      [
+        "src/patterns/rational_filter.zig",
+        "70b3967a3e67c364ab671ad8d7fb82899c3cac96959d39f6ea3f3dbd3f468fae"
+      ],
+      [
+        "src/patterns/root.zig",
+        "0669d0f9982b79ab637d7b4433b88cc9dd45ed1d7a69f5b223bc9e24508c33b7"
+      ],
+      [
+        "src/patterns/spectral/explicit.zig",
+        "c3483f24fcb9dc8f31579decefaaa56b6168021b68e3fa6aa7a91c09f93a0fb5"
+      ],
+      [
+        "src/patterns/spectral/interval_recurrence.zig",
+        "32ca181e213efed11bd9cfa41a3971b20831d80b45a9d054108be02f85126792"
+      ],
+      [
+        "src/patterns/spectral/native.zig",
+        "cc2d93b61864aac0dc5c283429b2c1e6e9178df38f0b17caf52159644490d6a1"
+      ],
+      [
+        "src/patterns/subspace_projection.zig",
+        "dee7212e529a3a9c00df0063bc9e968e74dd96faa5daaa0c6eec0d46093a6224"
+      ],
+      [
+        "src/poisson/periodic_fourier.zig",
+        "0159e1c569194c163c19aa0b335e6d8359167d35464f860edffcc183eb388a47"
+      ],
+      [
+        "src/poisson/periodic_laplacian.zig",
+        "0c3118e37a0b2982cb03c6cbbe58076710b510648dc59b2b02e0753996174ca2"
+      ],
+      [
+        "src/poisson/periodic_laplacian_native.zig",
+        "3878f0cc4c156f2349cebdb6d4bdfdb1db35a2bc77cc10b43d169ff7fc7958af"
+      ],
+      [
+        "src/poisson/periodic_laplacian_solve_native.zig",
+        "27a9df5211778957e2016caa0eea6c92ad6acc4b56c0876f08d754f323c09d89"
       ],
       [
         "src/sparse.zig",
-        "20ce7f4f08cdcad68c31fb82f8ff5bb5e5198a0bffc213281909dc09893ea1d4"
+        "7b3398d925138fa30f7f60ccb46a6adecc5d9f6cdf859bce8ab43cb8477fc16b"
       ],
       [
         "src/sparse/cg.zig",
@@ -11494,7 +11662,7 @@
       ],
       [
         "src/sparse/core/product.zig",
-        "10ae035ab5eec98ae5097063c82552f0593420173353f8dcf76d2f93ab062822"
+        "8f11082daa04b4f9613134e967cc0fb3dc78659199652cb38d719e147defca8f"
       ],
       [
         "src/sparse/core/triangular_complex.zig",
@@ -11510,19 +11678,23 @@
       ],
       [
         "src/sparse/operations.zig",
-        "5adf63051132ca579b5faaaef443efb93738a6eb1dd72abe0c680facbcb0826a"
+        "1d114797b8a55b918dd0df00c0f077e67d11fe4cf54a57d529632eb2667c2c33"
       ],
       [
         "src/sparse/operator.zig",
-        "e5d32e8198f7e3f74dd3b08f9ad812ca5bbbce0409f25841ce290e4d7fca4ced"
+        "18b643daef9dcde19795aae8c5fad1920f6a989de76ba255b5b91909dbaa6f9f"
       ],
       [
         "src/sparse/pattern.zig",
-        "e4b0f4ec040be891151ba49780dad03e47e470278de6287ff30ee497e476d4f5"
+        "e3dbf386f043ad8cb444b38c6918eda1992caddab9089a11d810e837be6227fd"
+      ],
+      [
+        "src/sparse/plan.zig",
+        "cae39ef17e6cb3d7b3d9011aabcac3e5651a29fe9017d205aa3cd0e3702d3363"
       ],
       [
         "src/sparse/scalar.zig",
-        "1132c4f780ff224459132600835335070edf0d82ed9fabb3ba97873942e88fb4"
+        "38fbcd9ee593950826d640d58eaa537335531dfeefea3dc3ad7777dacbc5aedd"
       ],
       [
         "src/sparse/triangular.zig",
@@ -11534,11 +11706,11 @@
       ],
       [
         "src/zynum.zig",
-        "139e5db1efb8a7198211e7e47d51488e49227086fe1e7085a5ead9e0063a5dac"
+        "23e2f0651ef9e6c51bda823c455f5132ab5af1030b0e3c289ffa994fbf7aeb1f"
       ]
     ],
-    "source_envelope_sha256": "afbbadadfde822dda2f597bb69b92c5b7855cefdd8ded7ff9b44d8f662a8842d",
-    "source_snapshot_sha256": "afbbadadfde822dda2f597bb69b92c5b7855cefdd8ded7ff9b44d8f662a8842d",
+    "source_envelope_sha256": "a529eeb7c76f60d4e96ff3d609a4687b335f18a445d98aa47ffdbdfbaa0f0ccd",
+    "source_snapshot_sha256": "a529eeb7c76f60d4e96ff3d609a4687b335f18a445d98aa47ffdbdfbaa0f0ccd",
     "external_module_contracts": [
       [
         "std",
@@ -11583,18 +11755,18 @@
     "build_owner_identity_status": "pending",
     "full_profile_ready": false,
     "generation_acceptance": {
-      "id": "scientific-consolidation-v1-mkl2026.ilp64-potrf-potrs-getrf-getrs-gesv-stev-gelsd-getri-ordinary-ilp64-v1",
+      "id": "core-layout-v2-mkl2026.ilp64-potrf-potrs-getrf-getrs-gesv-stev-gelsd-getri-ordinary-ilp64-v1",
       "profile": "mkl2026.ilp64",
       "set": "potrf-potrs-getrf-getrs-gesv-stev-gelsd-getri-ordinary-ilp64-v1",
       "target": "apple-arm64-default-c-v1",
       "scope": "finite-callable-generation-only",
-      "plan_sha256": "49a960a109b1193b2b71c0c1c3dec471b6f6c2e29a0dbb30acb36749d7227ac4",
-      "source_envelope_sha256": "afbbadadfde822dda2f597bb69b92c5b7855cefdd8ded7ff9b44d8f662a8842d",
-      "review_sha256": "c269bbdc6881b9820a873f9d7386d30c943f8d46c50050dcd6a4e7d6771775f1"
+      "plan_sha256": "3758bff9ceffe8dd25ff08f30573533c2fad87aa0f695d0a3f9fb7c63916bcb5",
+      "source_envelope_sha256": "a529eeb7c76f60d4e96ff3d609a4687b335f18a445d98aa47ffdbdfbaa0f0ccd",
+      "review_sha256": "4cc49d8a8acefa5f3d25d5a30f97b0b6109098489e80648fd2c1dc481f6a246d"
     }
   },
   "renderer": "potrf-potrs-getrf-getrs-gesv-stev-gelsd-ordinary-native-arm64-v1-getri-v1",
-  "renderer_source_sha256": "c8fa85c2ae4e04d975984181ba86e1693fbd3ff8a438527deb80c11d0d6cf722",
+  "renderer_source_sha256": "dadfaac4d26a9b69f413b35d90fca1f8179334cf478ee19947c05ca485a40be1",
   "type_declaration_reference": {
     "path": "mkl_types.h",
     "sha256": "0039030497854ba329fe20f6a89bef50c9ab3901f44a1aaef39fbc842a1a0cc4",

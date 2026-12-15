@@ -7,7 +7,7 @@
 const std = @import("std");
 const dense = @import("../../numerics/dense.zig");
 const storage = @import("../../numerics/storage.zig");
-const scalar = @import("../../blas/core/shared/scalar.zig");
+const scalar = @import("../../blas/scalar.zig");
 const real_svd = @import("svd.zig");
 const complex_svd = @import("complex_svd.zig");
 pub const Error = real_svd.Error;

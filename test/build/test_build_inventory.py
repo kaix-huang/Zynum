@@ -47,32 +47,74 @@ def _with_source_reviewed_execution_compile(inventory: dict[str, Any]) -> dict[s
 
 
 def _build_body_insertion_offset(text: str, relative: str = "build.zig") -> int:
-    """Mutate the real construction body, before its reviewed final return."""
+    """Mutate the reference construction body outside checked seams."""
     projected = CHECKER._reviewed_configure_projection(text)
     build = CHECKER._zig_build_context(projected, relative)
     if projected == text:
         return build.body_end
-    match = CHECKER.re.search(r"\breturn\b", CHECKER._code_mask(text)[build.body_start:build.body_end])
+    masked = CHECKER._code_mask(text)
+    # The native profile has an early integrated return and a pinned
+    # reference publication trailer. Insert immediately before that trailer.
+    if re.search(r"\bpub\s+const\s+ExecutionProfile\s*=", masked):
+        marker = r"\bconst\s+provider_c\s*=\s*if\s*\(\s*heteris_headers\s*\)"
+    else:
+        marker = r"\breturn\b"
+    match = re.search(marker, masked[build.body_start:build.body_end])
     assert match is not None
     return build.body_start + match.start()
 
 
 def _prior_component_observation(test, row, width, count):
-    """Validate the new finite SYEV branch before checking the old packages."""
-    if width != "lp64":
-        test.assertNotIn("lapacke-syev=true", row["source_variants"])
-        return row
-    variants = row["source_variants"]
-    root = "src/lapacke_symmetric_composed.zig"
-    test.assertEqual(count + 2, len(variants))
-    test.assertEqual(root, variants["lapacke-syev=true"])
-    prior = {key.removeprefix("lapacke-syev=false,"): value
-             for key, value in variants.items() if key.startswith("lapacke-syev=false,")}
-    test.assertEqual(count + 1, len(prior))
-    test.assertEqual({"lapacke-syev=true"} | {"lapacke-syev=false," + key for key in prior}, set(variants))
-    test.assertEqual(set(prior.values()) | {root}, set(row["root_source"]))
-    return {**row, "source_variants": prior,
-            "root_source": [path for path in row["root_source"] if path != root]}
+    """Undo the checked outer selectors before testing the finite subset."""
+    controls = ("lapacke-controls", "src/lapacke_controls_composed.zig")
+    outer_selectors = (controls,)
+    if width == "lp64":
+        outer_selectors = (
+            ("lapacke-gelss", "src/lapacke_gelss_composed.zig"),
+            ("lapacke-gels", "src/lapacke_gels_composed.zig"),
+            ("lapacke-gvd", "src/lapacke_gvd_composed.zig"),
+            ("lapacke-evd", "src/lapacke_evd_composed.zig"),
+            controls,
+            ("lapacke-sygv", "src/lapacke_symmetric_generalized_composed.zig"),
+            ("lapacke-syev", "src/lapacke_symmetric_composed.zig"),
+        )
+    variants = row["source_variants"].copy()
+    test.assertEqual(count + 1 + len(outer_selectors), len(variants))
+    test.assertEqual(sorted(variants.values()), sorted(row["root_source"]))
+    for name, root in outer_selectors:
+        enabled = f"{name}=true"
+        prefix = f"{name}=false,"
+        test.assertIn(enabled, variants)
+        test.assertEqual(root, variants.pop(enabled))
+        test.assertTrue(all(k.startswith(prefix) for k in variants), name)
+        variants = {key.removeprefix(prefix): value for key, value in variants.items()}
+    test.assertEqual(count + 1, len(variants))
+    return {**row, "source_variants": variants, "root_source": sorted(variants.values())}
+
+
+def _expected_lapacke_module_borrows():
+    choices = {**CHECKER.POTRI_MODULE_BORROWS,
+               "operator_binding_owner.?": {"contour-interface=zynum_v1": "operator_binding_mod"}}
+    for prefix in ("lapacke_lp64", "abplas_lp64_lapacke"):
+        previous = prefix + "_selected"
+        for component, prior_component in (("syev", "POTRI"), ("sygv", "SYEV")):
+            before = f"{prefix}_before_{component}"
+            choices[before] = {f"post-{prior_component}": previous}
+            selected = f"{prefix}_{component}_selected"
+            choices[selected] = {f"lapacke-{component}=false": before,
+                                 f"lapacke-{component}=true": f"{prefix}_{component}_composed_root"}
+            previous = selected
+        for component in ("controls", "evd", "gvd", "gels", "gelss"):
+            selected = f"{prefix}_{component}_selected"
+            choices[selected] = {f"lapacke-{component}=false": previous,
+                                 f"lapacke-{component}=true": f"{prefix}_{component}_composed_root"}
+            previous = selected
+    choices["lapacke_ilp64_controls_selected"] = {
+        "lapacke-controls=false": "lapacke_ilp64_selected",
+        "lapacke-controls=true": "lapacke_ilp64_controls_composed_root",
+    }
+    return choices
+
 
 
 class NativeConfigureSeamSourceContractTests(unittest.TestCase):
@@ -498,8 +540,8 @@ class NumericsResourcesSourceContractTests(unittest.TestCase):
     def test_resources_bind_all_owners_host_and_canonical_roots(self) -> None:
         facts = CHECKER._numerics_resources_build_contract(self.source)
         self.assertEqual(11, len(facts["edges"]))
-        self.assertEqual(50, len(facts["core_edges"]))
-        self.assertEqual(146, len(facts["declarations"]))
+        self.assertEqual(54, len(facts["core_edges"]))
+        self.assertEqual(152, len(facts["declarations"]))
         self.assertEqual(28, len(facts["root_sources"]))
         self.assertEqual("src/blas/triangular_band_solve_test.zig", facts["root_sources"]["triangular_band_solve_tests"])
         host = next(edge for edge in facts["edges"] if edge["owner"] == "kernel_coverage_mod")
@@ -711,10 +753,7 @@ class SharedFacadeSourceContractTests(unittest.TestCase):
 
     def test_potri_components_borrow_width_correct_bases_and_existing_core(self) -> None:
         choices = self.graph["module_borrow_variants"]
-        self.assertEqual({"lapacke_lp64_selected", "lapacke_ilp64_selected", "abplas_lp64_lapacke_selected",
-                          "lapacke_lp64_before_syev", "lapacke_lp64_syev_selected",
-                          "abplas_lp64_lapacke_before_syev", "abplas_lp64_lapacke_syev_selected",
-                          "operator_binding_owner.?"}, set(choices))
+        self.assertEqual(_expected_lapacke_module_borrows(), choices)
         self.assertEqual({"contour-interface=zynum_v1": "operator_binding_mod"}, choices["operator_binding_owner.?"])
         for prefix, previous in (("lapacke_lp64", "lapacke_lp64_selected"), ("abplas_lp64_lapacke", "abplas_lp64_lapacke_selected")):
             self.assertEqual({"post-POTRI": previous}, choices[prefix + "_before_syev"])
@@ -735,7 +774,7 @@ class SharedFacadeSourceContractTests(unittest.TestCase):
                                   "zynum-lapacke-base-exports": base, "zynum-lapacke-component-exports": component}, self.graph["imports"][composed])
                 self.assertEqual({"lapacke-interface-owner": "lapacke_binding_mod"}, self.graph["imports"][component])
         self.assertEqual(16, len(self.graph["module_source_variants"]["lapacke_ilp64_interface"]))
-        self.assertEqual(15, len(self.graph["module_borrow_edges"]))
+        self.assertEqual(43, len(self.graph["module_borrow_edges"]))
         self.assertNotIn("lapacke_lp64_composed_root", self.graph["root_owners"].values())
 
     def test_potri_default_core_binding_and_borrow_consumers_fail_closed(self) -> None:
@@ -750,8 +789,8 @@ class SharedFacadeSourceContractTests(unittest.TestCase):
              'abplas_lp64_lapacke_selected = lapacke_lp64_composed_root;'),
             ('lapacke_lp64_selected = lapacke_lp64_composed_root;',
              'lapacke_lp64_selected = lapacke_ilp64_composed_root;'),
-            ('.name = "zynum_lapacke_ilp64", .linkage = .static, .root_module = lapacke_ilp64_selected',
-             '.name = "zynum_lapacke_ilp64", .linkage = .static, .root_module = lapacke_lp64_selected'),
+            ('.name = "zynum_lapacke_ilp64", .linkage = .static, .root_module = lapacke_ilp64_controls_selected',
+             '.name = "zynum_lapacke_ilp64", .linkage = .static, .root_module = lapacke_lp64_gelss_selected'),
         )
         for before, after in mutations:
             with self.subTest(mutation=before):
@@ -906,7 +945,7 @@ class CommonCoreContextSourceContractTests(unittest.TestCase):
                          self.graph["imports"]["execution_contract_tests.root_module"])
         self.assertEqual(6, len(self.graph["module_source_variants"]["blas_compat_mod"]))
         self.assertNotIn("blas_compat_mod", self.graph["module_sources"])
-        self.assertEqual(69, len(self.graph["adapter_edges"]))
+        self.assertEqual(128, len(self.graph["adapter_edges"]))
 
     def test_adapter_edges_reject_missing_duplicate_and_wrong_owner(self) -> None:
         # These finite boundaries validate their complete installation/import
@@ -944,12 +983,31 @@ class CommonCoreContextSourceContractTests(unittest.TestCase):
             "abplas_lp64_lapacke_syev_component": "POTRI unified LAPACKE owner/binding selection changed",
             "abplas_lp64_lapacke_syev_composed_root": "POTRI unified LAPACKE owner/binding selection changed",
         })
+        # Later accepted finite compositions are checked by these same
+        # earlier owner contracts before the common adapter-edge walk.
+        for component in ("sygv", "controls", "evd", "gvd", "gels", "gelss"):
+            for kind in ("component", "composed_root"):
+                earlier_contract[f"lapacke_lp64_{component}_{kind}"] = (
+                    "finite LAPACKE installation/owner/default-handler contract drifted"
+                )
+                earlier_contract[f"abplas_lp64_lapacke_{component}_{kind}"] = (
+                    "POTRI unified LAPACKE owner/binding selection changed"
+                )
+        for kind in ("component", "composed_root"):
+            earlier_contract[f"lapacke_ilp64_controls_{kind}"] = (
+                "finite LAPACKE installation/owner/default-handler contract drifted"
+            )
+        self.assertEqual(128, sum(map(len, CHECKER.SHARED_ADAPTER_IMPORTS.values())))
         for owner, bindings in CHECKER.SHARED_ADAPTER_IMPORTS.items():
             for alias, provider in bindings.items():
                 edge = f'{owner}.addImport("{alias}", {provider});'
-                for replacement in ("", edge + "\n" + edge, edge.replace(provider, "zynum_core_mod")):
+                earlier = earlier_edge_contract.get((owner, alias), earlier_contract.get(owner))
+                for replacement in ("", edge + "\n" + edge,
+                                    f'{owner}.addImport("{alias}", zynum_core_mod);'):
                     with self.subTest(owner=owner, alias=alias, replacement=replacement):
-                        self.reject(edge, replacement, earlier_edge_contract.get((owner, alias), earlier_contract.get(owner, "common Core adapter")))
+                        failure = "provider changed" if replacement and "\n" not in replacement else "edge missing or duplicated"
+                        diagnostic = earlier or f"common Core adapter {failure}: {owner}/{alias}"
+                        self.reject(edge, replacement, r"\A" + re.escape(diagnostic) + r"\Z")
 
     def test_checked_dependencies_cannot_split_from_their_core(self) -> None:
         for owner in ("checked_abi_mod", "checked_abi_test_mod"):
@@ -1035,7 +1093,16 @@ class CommonCoreContextSourceContractTests(unittest.TestCase):
         context = CHECKER._make_discovery_context(REPOSITORY_ROOT)
         original = CHECKER._frozen_regular_bytes
         CHECKER._numerics_resources_source_contract(context)
-        for path in ("src/blas/abi/root.zig", "src/interfaces.zig", "src/numerics/execution/context.zig", "src/numerics/execution/context_scratch_test.zig", "src/sparse/core/product.zig", "src/numerics/dense.zig", "src/sparse/operations.zig"):
+        for path in (
+            "src/blas/abi/root.zig",
+            "src/interfaces.zig",
+            "src/lapack/core/real_solve_panel.zig",
+            "src/numerics/execution/context.zig",
+            "src/numerics/execution/context_scratch_test.zig",
+            "src/sparse/core/product.zig",
+            "src/numerics/dense.zig",
+            "src/sparse/operations.zig",
+        ):
             def read(active: Any, candidate: str, purpose: str) -> bytes:
                 data = original(active, candidate, purpose)
                 return data + b"\n// drift\n" if candidate == path else data
@@ -1471,16 +1538,16 @@ class SharedExecutionSourceContractTests(unittest.TestCase):
         cls.graph = CHECKER._numerics_resources_build_contract(cls.source)
 
     def test_execution_owner_options_and_canonical_isolation_are_exact(self) -> None:
-        self.assertEqual(12, len(self.graph["execution_edges"]))
-        self.assertEqual(14, len(self.graph["option_edges"]))
+        self.assertEqual(14, len(self.graph["execution_edges"]))
+        self.assertEqual(15, len(self.graph["option_edges"]))
         self.assertEqual(25, len(CHECKER.REQUIRED_TEST_INVENTORY_FACTORY_CASES))
-        self.assertEqual("src/numerics/execution/default.zig", self.graph["module_sources"]["execution_mod"])
-        self.assertEqual("src/numerics/execution/default.zig", self.graph["module_sources"]["execution_test_mod"])
+        self.assertEqual("src/numerics/execution/root.zig", self.graph["module_sources"]["execution_mod"])
+        self.assertEqual("src/numerics/execution/root.zig", self.graph["module_sources"]["execution_test_mod"])
         self.assertIn("if(optimize==test_optimize)execution_modelse", self.graph["declarations"]["execution_test_mod"][0]["source"])
         owner = self.graph["root_owners"]["execution_contract_tests"]
-        self.assertEqual("src/numerics/execution/owner.zig", self.graph["root_sources"]["execution_contract_tests"])
+        self.assertEqual("src/numerics/execution/test_root.zig", self.graph["root_sources"]["execution_contract_tests"])
         self.assertEqual({"zynum-numerics-resources": "numerics_resources_mod"}, self.graph["imports"].get(owner, {}))
-        self.assertEqual([], self.graph["generated_imports"].get(owner, []))
+        self.assertEqual(["zynum-build-options"], self.graph["generated_imports"].get(owner, []))
         for root in CHECKER.EXECUTION_DIRECT_TEST_ROOTS:
             receiver = self.graph["root_owners"][root]
             self.assertEqual("execution_test_mod", self.graph["imports"][receiver][CHECKER.EXECUTION_ALIAS])
@@ -1643,7 +1710,7 @@ class SharedExecutionSourceContractTests(unittest.TestCase):
             with self.subTest(missing_focused_edge=edge), self.assertRaisesRegex(CHECKER.InventoryError, 'shared execution focused step'):
                 CHECKER._numerics_resources_build_contract(self.source.replace(edge, '', 1))
         compile_row = CHECKER._new_test_inventory_observation('compile:build.zig:build:execution_contract_tests', {})
-        self.assertEqual(['src/numerics/execution/owner.zig'], compile_row['root_source'])
+        self.assertEqual(['src/numerics/execution/test_root.zig'], compile_row['root_source'])
         self.assertEqual('test-optimize', compile_row['optimize_source'])
         for module in ('lapack', 'sparse'):
             row = CHECKER._reviewed_observation_refresh_fields(f'step:build.zig:build:test-{module}')
@@ -1673,7 +1740,7 @@ class WindowsBenchmarkPolicyTests(unittest.TestCase):
         inventory = self._updated_contract()
         identifier = "compile:build.zig:build:rank_k_probe"
         item = next(x for x in inventory["build_observations"] if x["id"] == identifier)
-        self.assertEqual(["bench/rank_k_probe.zig"], item["root_source"])
+        self.assertEqual(["bench/blas/rank_k_probe.zig"], item["root_source"])
         item["root_source_by_target"]["windows"] = CHECKER.WINDOWS_PYTHON_TOOLING_FIXTURE_PATH
         errors: list[str] = []
         CHECKER._validate_level2_width_and_windows_artifact_contract(inventory, errors)
@@ -2006,8 +2073,8 @@ class CheckedAbiSourceContractTests(unittest.TestCase):
                         CHECKER._checked_abi_source_contract(None)
         standard_path = "tools/standard_abi_bindings.py"
         changed = {**support, standard_path: support[standard_path].replace(
-            b"GENERATION_ACCEPTANCES = MappingProxyType({",
-            b"GENERATION_ACCEPTANCES = MappingProxyType({'unreviewed': {}, ", 1)}
+            b"reviewed_generation('lapacke', TARGET_ID)",
+            b"reviewed_generation('sparse', TARGET_ID)", 1)}
         self.assertNotEqual(support[standard_path], changed[standard_path])
         with mock.patch.object(CHECKER, "_frozen_regular_bytes",
                                side_effect=lambda active, rel, subject: changed[rel]):
@@ -2026,15 +2093,59 @@ class CheckedAbiSourceContractTests(unittest.TestCase):
 
     def test_checked_exact_classification_and_output_sets(self) -> None:
         paths = [row["path"] for row in CHECKER.CHECKED_ABI_CLASSIFICATIONS]
-        self.assertEqual(32, len(paths))
-        self.assertEqual(32, len(set(paths)))
+        self.assertEqual(36, len(paths))
+        self.assertEqual(36, len(set(paths)))
+        inventory = json.loads((REPOSITORY_ROOT / "tools/build_inventory.json").read_bytes())
+        targets = {row["path"]: row["anchor"] for row in inventory["generator_targets"]}
+        finite = CHECKER.FINITE_INTERFACE_OUTPUTS
+        self.assertLessEqual(finite.keys(), targets.keys())
+        recorded = {row["id"]: row for row in inventory["derived_candidates"]}
+        for entry in finite.values():
+            self.assertEqual(entry, recorded[entry["id"]], entry["path"])
+            inputs = entry["authoritative_inputs"]
+            standard = any(name in inputs for name in (
+                "tools/standard_abi_bindings.py", "tools/standard_sparse_bindings.py"
+            ))
+            self.assertEqual(int(standard), inputs.count("interface_reviews/finite-generation-v2.json"))
+        for entry in (*CHECKER.FINITE_LAPACKE_DERIVED_CANDIDATES, *CHECKER.FINITE_SPARSE_DERIVED_CANDIDATES):
+            anchor = targets[entry["path"]]
+            self.assertEqual("tools/generate_checked_abi.py", anchor["file"])
+            self.assertEqual("subset_outputs", anchor["enclosing_function"])
+        for entry in CHECKER.FINITE_SPARSE_DERIVED_CANDIDATES:
+            width = entry["path"].split("/")[1].removeprefix("mkl2026.")
+            self.assertEqual([f"launch:build.zig:build:sparse_{width}_check"], entry["deterministic_drift_gate_ids"])
+            self.assertEqual([f"step:build.zig:build:install-sparse-{width}"], entry["consumer_gate_ids"])
+        inputs = {path for entry in finite.values() for path in entry["authoritative_inputs"]}
+        self.assertEqual([], sorted(path for path in inputs if not (REPOSITORY_ROOT / path).is_file()))
         self.assertEqual({"class": "non-generated-source", "kind": "python-source",
                           "owner": "developer-tooling", "path": "tools/standard_abi_bindings.py"},
                          next(row for row in CHECKER.CHECKED_ABI_CLASSIFICATIONS
                               if row["path"] == "tools/standard_abi_bindings.py"))
         self.assertIn("tools/standard_abi_bindings.py", CHECKER.CHECKED_ABI_SOURCE_SHA256)
         self.assertTrue(CHECKER._requires_cached_bytes("tools/standard_abi_bindings.py", None))
-        self.assertEqual(6, len(CHECKER.CHECKED_ABI_OUTPUTS))
+        classifications = {row["path"]: row for row in CHECKER.CHECKED_ABI_CLASSIFICATIONS}
+        for path in ("interface_reviews/qr-query-rounding-owner-v1.json",
+                     "interface_reviews/qr-query-rounding-owner-v2.json",
+                     "interface_reviews/finite-generation-v2.json"):
+            self.assertEqual({"path": path, "kind": "json-data", "owner": "abi-compatibility",
+                              "class": "non-generated-source"}, classifications[path])
+            self.assertEqual(CHECKER.CHECKED_ABI_SOURCE_SHA256[path],
+                             hashlib.sha256((REPOSITORY_ROOT / path).read_bytes()).hexdigest())
+        output = "interfaces/production/public/c/cholesky/real_exports.zig"
+        self.assertEqual({"path": output, "kind": "zig-source", "owner": "abi-compatibility",
+                          "class": "designated-reproducible-contract-reference"}, classifications[output])
+        self.assertEqual(
+            {
+                "include/zynum/checked/checked.h",
+                "src/checked/abi_types.zig",
+                "src/checked/exports.zig",
+                "include/zynum/checked/checked.f90",
+                "include/zynum/checked/abi_manifest.json",
+                "src/checked/exports.def",
+                output,
+            },
+            set(CHECKER.CHECKED_ABI_OUTPUTS),
+        )
         generated = {row["path"] for row in CHECKER.CHECKED_ABI_CLASSIFICATIONS if row["class"] == "designated-reproducible-contract-reference"}
         # This historical checked-classification registry includes the two
         # Sparse product sets. The later triangular solves have their own
@@ -2051,11 +2162,20 @@ class CheckedAbiSourceContractTests(unittest.TestCase):
         expected_inputs = ["tools/numerical_operation_schema.py", "tools/checked_abi_profile.py",
                            "tools/checked_abi_schema.py", "tools/generate_checked_abi.py",
                            "src/checked/implementation.zig", "build.zig.zon"]
+        cholesky_inputs = [
+            "interfaces/production/adapters/c/cholesky/decode.zig",
+            "interfaces/production/adapters/c/cholesky/factor_solve.zig",
+            "interfaces/production/public/c/cholesky/exports.zig",
+        ]
         for row in CHECKER.CHECKED_ABI_DERIVED_CANDIDATES:
-            self.assertEqual(expected_inputs, row["authoritative_inputs"])
-        for path in expected_inputs[:-1]:
-            self.assertIn(path, CHECKER.CHECKED_ABI_SOURCE_SHA256)
-            self.assertTrue(CHECKER._requires_cached_bytes(path, None))
+            self.assertEqual(expected_inputs + cholesky_inputs, row["authoritative_inputs"])
+        for inputs, pins in (
+            (expected_inputs[:-1], CHECKER.CHECKED_ABI_SOURCE_SHA256),
+            (cholesky_inputs, CHECKER.CHECKED_CHOLESKY_SOURCE_SHA256),
+        ):
+            for path in inputs:
+                self.assertIn(path, pins)
+                self.assertTrue(CHECKER._requires_cached_bytes(path, None))
         migrated = json.loads((REPOSITORY_ROOT / "tools/build_inventory.json").read_text())
         CHECKER._apply_reviewed_build_inventory_migrations(_with_source_reviewed_execution_compile(migrated))
         self.assertEqual(CHECKER.REQUIRED_SECTION_FACT_DIGESTS["derived_candidates"],
@@ -2063,7 +2183,7 @@ class CheckedAbiSourceContractTests(unittest.TestCase):
         for row in migrated["derived_candidates"]:
             if row["path"] not in CHECKER.CHECKED_ABI_OUTPUTS:
                 continue
-            for missing in expected_inputs:
+            for missing in expected_inputs + cholesky_inputs:
                 with self.subTest(output=row["path"], missing_input=missing):
                     changed = copy.deepcopy(migrated["derived_candidates"])
                     target = next(item for item in changed if item["id"] == row["id"])
@@ -2213,10 +2333,20 @@ class CheckedAbiProfileGenerationTests(unittest.TestCase):
                           'hermitian.generalized_eigen', 'symmetric.eigen', 'symmetric.generalized_eigen', 'sparse.mv', 'sparse.mm',
                           'qr.factor', 'qr.apply_real', 'qr.apply_complex',
                           'qr.generate_real', 'qr.generate_complex',
-                          'least_squares.rank_revealing_complex', 'svd.decompose',
+                          'least_squares.rank_revealing_complex', 'least_squares.full_rank',
+                          'least_squares.svd', 'svd.decompose',
                           'cholesky.driver', 'triangular.solve', 'triangular.inverse', 'lu.inverse', 'cholesky.inverse',
                           'sparse.trsv', 'sparse.trsm'}, set(self.core.OPERATIONS))
         self.assertTrue(all(set(op) == {'scalar_types', 'index_types', 'operand_roles', 'contract'} for op in self.core.OPERATIONS.values()))
+        operation_roles = {
+            'least_squares.full_rank': ('matrix', 'rhs', 'operation'),
+            'least_squares.svd': ('matrix', 'rhs', 'solution', 'singular_values', 'right_vectors',
+                                  'residual', 'relative_cutoff', 'absolute_cutoff'),
+        }
+        checked_operations = {b['operation'] for b in self.schema.PROFILES['checked-v1']['bindings']}
+        for operation, roles in operation_roles.items():
+            self.assertEqual(roles, self.core.OPERATIONS[operation]['operand_roles'])
+            self.assertNotIn(operation, checked_operations)
         changed = copy.deepcopy(self.core.OPERATIONS)
         changed['cholesky.factor']['scalar_types'] = ('f64',)
         with mock.patch.object(self.schema, 'OPERATIONS', changed):
@@ -2317,6 +2447,35 @@ class CheckedAbiProfileGenerationTests(unittest.TestCase):
         self.assertEqual({'checked-v1'}, {name for name, p in self.schema.PROFILES.items() if p['generation_ready']})
 
 
+class StandaloneExportLaunchTests(unittest.TestCase):
+    def test_standalone_export_check_nm_launch_is_exactly_bound(self) -> None:
+        source_path = CHECKER.STANDALONE_EXPORT_CHECK
+        source = (REPOSITORY_ROOT / source_path).read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory(prefix="standalone-export-launch-") as directory:
+            root = Path(directory)
+            target = root / source_path
+            target.parent.mkdir(parents=True)
+            target.write_text(source, encoding="utf-8")
+            launches = CHECKER._discover_python_launches(root)
+            self.assertEqual(1, len(launches))
+            self.assertEqual(
+                f"python-launch:{source_path}:symbol_table:subprocess.run:1",
+                launches[0]["id"],
+            )
+            self.assertNotIn("carrier_semantics_digest", launches[0])
+
+            changed = source.replace('flags.append("-D")', 'flags.append("-c")', 1)
+            self.assertNotEqual(source, changed)
+            target.write_text(changed, encoding="utf-8")
+            with self.assertRaisesRegex(CHECKER.InventoryError, "carrier.*dynamic"):
+                CHECKER._discover_python_launches(root)
+
+            target.unlink()
+            (root / "copied.py").write_text(source, encoding="utf-8")
+            with self.assertRaisesRegex(CHECKER.InventoryError, "carrier.*dynamic"):
+                CHECKER._discover_python_launches(root)
+
+
 class BuildInventoryTests(unittest.TestCase):
     maxDiff = 2000
 
@@ -2327,6 +2486,7 @@ class BuildInventoryTests(unittest.TestCase):
         )
         files = {"tools/build_inventory.json"}
         files.update({
+            "build/bench_options.zig",
             "tools/check_build_inventory.py",
             "tools/repository_git.py",
             "tools/repository_snapshot.py",
@@ -2786,8 +2946,8 @@ class BuildInventoryTests(unittest.TestCase):
                 "query provenance and canonical baseline resolved features",
             ),
             (
-                "std.Target.Cpu.baseline(target.result.cpu.arch, target.result.os)",
-                "std.Target.Cpu.baseline(target.result.cpu.arch, .linux)",
+                "inventory_runner.resolvedCanonicalBaselineCpu(b.graph.io, target.result)",
+                "inventory_runner.resolvedCanonicalBaselineCpu(b.graph.io, b.graph.host.result)",
                 "query provenance and canonical baseline resolved features",
             ),
             (
@@ -2841,6 +3001,13 @@ class BuildInventoryTests(unittest.TestCase):
     def test_unknown_target_configures_and_inventory_steps_fail_closed(self) -> None:
         zig = shutil.which("zig")
         assert zig is not None
+        # The build script imports its runner while configuring even an
+        # unsupported target. Exercise the actual guard with that input.
+        runner = "tools/test_inventory_runner.zig"
+        shutil.copy2(REPOSITORY_ROOT / runner, self.root / runner)
+        # A cold Zig build runner can spend most of the time compiling this
+        # fixture before it configures or rejects the requested profile.
+        configure_timeout = 180
         configurations = (
             ("aarch64-macos", None),
             ("x86_64-linux-gnu", None),
@@ -2865,7 +3032,7 @@ class BuildInventoryTests(unittest.TestCase):
                     cwd=self.root,
                     capture_output=True,
                     text=True,
-                    timeout=30,
+                    timeout=configure_timeout,
                     check=False,
                 )
                 self.assertEqual(0, result.returncode, result.stderr)
@@ -2891,7 +3058,7 @@ class BuildInventoryTests(unittest.TestCase):
                     cwd=self.root,
                     capture_output=True,
                     text=True,
-                    timeout=30,
+                    timeout=configure_timeout,
                     check=False,
                 )
                 self.assertNotEqual(0, result.returncode)
@@ -2904,6 +3071,8 @@ class BuildInventoryTests(unittest.TestCase):
     def test_native_feature_step_rejects_non_native_evidence_profiles(self) -> None:
         zig = shutil.which("zig")
         assert zig is not None
+        runner = "tools/test_inventory_runner.zig"
+        shutil.copy2(REPOSITORY_ROOT / runner, self.root / runner)
         machine = platform.machine().lower()
         if machine in {"aarch64", "arm64"}:
             cross_target = "x86_64-linux-gnu"
@@ -2951,7 +3120,7 @@ class BuildInventoryTests(unittest.TestCase):
                     cwd=self.root,
                     capture_output=True,
                     text=True,
-                    timeout=60,
+                    timeout=180,
                     check=False,
                 )
                 self.assertNotEqual(0, result.returncode)
@@ -5546,7 +5715,48 @@ class BuildInventoryTests(unittest.TestCase):
         }
         runner_paths = set(runner_functions)
         inventory_launches = self.inventory["python_launches"]
-        self.assertEqual(114, len(inventory_launches))
+        self.assertEqual(141, len(inventory_launches))
+        standalone_profile = "distribution/standalone/repository/test/build/test_build_profiles.py"
+        standalone_headers = "distribution/standalone/repository/test/headers/installed_blas.py"
+        standalone_exports = "distribution/standalone/repository/.github/scripts/check_blas_exports.py"
+        standalone_launches = {
+            f"python-launch:{standalone_exports}:symbol_table:subprocess.run:1":
+                "standalone-compiled-blas-export-observation",
+            f"python-launch:{standalone_profile}:_configure:subprocess.run:1":
+                "standalone-build-profile-configuration",
+            f"python-launch:{standalone_headers}:check:subprocess.run:1":
+                "standalone-installed-blas-symbol-check",
+            f"python-launch:{standalone_headers}:check:subprocess.run:2":
+                "standalone-installed-blas-client-compile",
+            f"python-launch:{standalone_headers}:check:subprocess.run:3":
+                "standalone-installed-blas-client-execute",
+        }
+        self.assertEqual(
+            standalone_launches,
+            {item["id"]: item["launch_class"] for item in inventory_launches
+             if item["anchor"]["file"] in {standalone_profile, standalone_headers, standalone_exports}},
+        )
+        installed_package_launches = {
+            "python-launch:integrations/heteris/tests/installed/check_package.py:main:subprocess.check_output:1":
+                "installed-cmake-package-validation",
+            "python-launch:integrations/heteris/tests/installed/check_package.py:main:subprocess.check_output:2":
+                "installed-cmake-package-validation",
+            "python-launch:integrations/heteris/tests/installed/check_package.py:run:subprocess.run:1":
+                "installed-cmake-package-validation",
+            "python-launch:bindings/cpu/package_linux.py:run:subprocess.run:1":
+                "checked-cpu-linux-packaging",
+            "python-launch:bindings/cpu/peer-consumer/compare.py:capture:subprocess.run:1":
+                "installed-cpu-peer-comparison",
+        }
+        self.assertEqual(
+            installed_package_launches,
+            {item["id"]: item["launch_class"] for item in inventory_launches
+             if item["anchor"]["file"] in {
+                 "integrations/heteris/tests/installed/check_package.py",
+                 "bindings/cpu/package_linux.py",
+                 "bindings/cpu/peer-consumer/compare.py",
+             }},
+        )
         self.assertEqual(
             {"python-launch:tools/generate_fftw_f32.py:render:subprocess.run:1":
                 "fftw-f32-generated-source-formatter"},
@@ -5560,6 +5770,8 @@ class BuildInventoryTests(unittest.TestCase):
                 "benchmark-host-and-repository-provenance",
             "python-launch:bench/modules/run_foundation_comparison.py:main:subprocess.run:1":
                 "benchmark-source-bound-worker-transport",
+            "python-launch:test/bench/test_module_foundation.py:git:subprocess.check_output:1":
+                "benchmark-source-identity-git-fixture",
             "python-launch:tools/check_checked_abi.py:run:subprocess.run:1":
                 "checked-abi-artifact-inspection",
             "python-launch:tools/generate_checked_abi.py:outputs:subprocess.run:1":
@@ -5575,6 +5787,7 @@ class BuildInventoryTests(unittest.TestCase):
                 if item["anchor"]["file"] in {
                     "bench/modules/build.py",
                     "bench/modules/run_foundation_comparison.py",
+                    "test/bench/test_module_foundation.py",
                     "tools/check_checked_abi.py",
                     "tools/generate_checked_abi.py",
                 }
@@ -11374,6 +11587,7 @@ class BuildInventoryTests(unittest.TestCase):
 
     def test_wrong_option_default_and_surface_fail(self) -> None:
         inventory = self._inventory()
+        root_count = sum(item["build_root"] == "build.zig" for item in inventory["option_surfaces"])
         apple_amx_option = next(
             item
             for item in inventory["option_surfaces"]
@@ -11412,7 +11626,7 @@ class BuildInventoryTests(unittest.TestCase):
         self._write_inventory(inventory)
         errors = "\n".join(CHECKER.validate(self.root, self.inventory_path))
         self.assertIn(
-            "build.zig option surfaces must contain exactly 45 standard/project surfaces",
+            f"build.zig option surfaces must contain exactly {root_count} standard/project surfaces",
             errors,
         )
         self.assertIn("default does not match source", errors)
@@ -11483,6 +11697,10 @@ class BuildInventoryTests(unittest.TestCase):
 
     def test_missing_compile_root_and_output_fail(self) -> None:
         inventory = self._inventory()
+        for row in inventory["build_observations"]:
+            expected = CHECKER.BASELINE_BENCHMARK_COMPILE_SOURCES.get(row["id"])
+            if expected is not None:
+                self.assertEqual([expected], row["root_source"], row["id"])
         artifact = next(
             item
             for item in inventory["build_observations"]
@@ -11722,6 +11940,20 @@ class BuildInventoryTests(unittest.TestCase):
         )
 
     def test_zig_comments_and_strings_do_not_create_calls(self) -> None:
+        # Closing a literal argument resumes the enclosing call. Delimiters
+        # in strings and comments cannot change the context of the next edge.
+        snippet = 'fn build() { if (ok) { call(.{ .label = "} ;" }, /* } */ b.step()); } }'
+        offset = snippet.index("b.step")
+        self.assertEqual(
+            ['fn build() {', 'if (ok) {', 'call(.{ .label = "} ;" }, /* } */'],
+            CHECKER._enclosing_control_context(snippet, offset),
+        )
+        self.assertEqual([], CHECKER._enclosing_control_context(snippet, len(snippet)))
+        guards = "fn build() {\n if (ok) {\n if (nested) b.step();\n }\n}"
+        self.assertEqual(
+            ["if (ok) {", "if (nested)"],
+            CHECKER._enclosing_if_guards(guards, guards.index("b.step")),
+        )
         inventory = self._inventory()
         baseline_observations = {
             item["id"]: item
@@ -11756,9 +11988,12 @@ class BuildInventoryTests(unittest.TestCase):
             for item in CHECKER.discover(self.root, inventory)["build_observations"]
         }
         self.assertEqual(set(baseline_observations), set(observed))
-        # Run.create is bound to the exact checked block. Appending text outside
-        # that block preserves this launch while the full build-file pin rejects.
-        self.assertEqual(checked_fortran, observed[checked_fortran_id])
+        # These two observations hash only their own reviewed blocks. Every
+        # other explicit observation, including those in build helpers, binds
+        # the whole build file and must reject a change outside its own call.
+        local_digests = {checked_fortran_id, "compile:build.zig:buildKernelTiers:libraries"}
+        for identifier in local_digests:
+            self.assertEqual(baseline_observations[identifier], observed[identifier])
         errors = CHECKER.validate(self.root, self.inventory_path)
         expected_digest_errors = {
             "build_root_digests: full source changed for build.zig",
@@ -11767,10 +12002,9 @@ class BuildInventoryTests(unittest.TestCase):
                 + item["id"]
                 for item in inventory["build_observations"]
                 if item["anchor"]["file"] == "build.zig"
-                and item["anchor"]["enclosing_function"] == "build"
                 and "source_digest" in item
                 and item["call"] != "implicit"
-                and item["id"] != checked_fortran_id
+                and item["id"] not in local_digests
             ),
         }
         self.assertEqual(
@@ -17789,6 +18023,12 @@ class FiniteStandardBindingGenerationTests(unittest.TestCase):
     def test_lu_source_dependencies_include_both_engines_and_actual_shared_owner_bytes(self):
         # Source identity only: this is neither compiler closure nor ABI evidence.
         dependencies = dict(self.standard.SOURCE_DEPENDENCIES)
+        review = REPOSITORY_ROOT / 'interface_reviews/finite-generation-v2.json'
+        expected_review = hashlib.sha256(review.read_bytes()).hexdigest()
+        self.assertEqual({expected_review}, {record['review_sha256'] for record in self.production_acceptances.values()})
+        with mock.patch.object(Path, 'read_bytes', return_value=review.read_bytes() + b' '):
+            with self.assertRaisesRegex(self.schema.ProfileError, 'Finite generation review changed'):
+                self.schema.reviewed_generation('lapacke', self.TARGET)
         for path in ('src/interop/lapacke_getrf.zig', 'src/interop/lapacke_getrs.zig',
                      'src/interop/lapacke_binding.zig', 'src/interop/lapacke_services.zig',
                      'src/lapack/core/lu.zig', 'src/numerics/pivot.zig', 'src/zynum.zig',
@@ -18116,9 +18356,7 @@ class PotriComponentInventoryContractTests(unittest.TestCase):
             self.assertEqual(count + 1, len(variants))
             self.assertEqual("src/lapacke_composed.zig", variants["lapacke-potri=true"])
             self.assertEqual(sorted(set(variants.values())), observation["root_source"])
-        self.assertEqual(8, len(graph["module_borrow_variants"]))
-        self.assertEqual(CHECKER.POTRI_MODULE_BORROWS,
-                         {key: graph["module_borrow_variants"][key] for key in CHECKER.POTRI_MODULE_BORROWS})
+        self.assertEqual(_expected_lapacke_module_borrows(), graph["module_borrow_variants"])
 
 
 
@@ -18127,9 +18365,9 @@ class IntervalRecurrenceBoundaryTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.sources = [(REPOSITORY_ROOT / path).read_text() for path in (
-            "src/numerics/spectral/interval_recurrence.zig", "src/zynum.zig",
+            "src/patterns/spectral/interval_recurrence.zig", "src/zynum.zig",
             "interfaces/production/public/zig/scientific_sources.zig",
-            "src/numerics/spectral_native.zig", "integrations/heteris/src/spectral.zig")]
+            "src/patterns/spectral/native.zig", "integrations/heteris/src/spectral.zig")]
 
     def test_ownerless_engine_and_same_configured_core_aliases(self) -> None:
         CHECKER._interval_recurrence_source_boundary(*self.sources)
@@ -18156,9 +18394,10 @@ class IntervalRecurrenceBoundaryTests(unittest.TestCase):
         for index, original, changed in (
             (2, '@import("zynum-core")', '@import("../../../../src/zynum.zig")'),
             (2, 'core.internal.numerics.interval_recurrence', 'core.internal.numerics.CheckedSpectral'),
-            (3, 'spectral/interval_recurrence.zig', 'checked_spectral.zig'),
+            (3, '@import("interval_recurrence.zig")', '@import("checked_spectral.zig")'),
             (4, ').interval_recurrence;', ').checked_spectral;')):
             sources = list(self.sources)
+            self.assertIn(original, sources[index])
             sources[index] = sources[index].replace(original, changed)
             with self.subTest(index=index), self.assertRaises(CHECKER.InventoryError):
                 CHECKER._interval_recurrence_source_boundary(*sources)
@@ -18186,14 +18425,14 @@ class NativeSpectralHeaderSourceContractTests(unittest.TestCase):
         self.assertEqual(1, sum(r["id"] == identifier for r in step["direct_dependencies"]))
         classifications = {r["path"]: r for r in CHECKER.INJECTION_SOURCE_CLASSIFICATIONS}
         for path in (headers[1], "interfaces/production/public/c/native_spectral_exports.zig",
-                     "src/numerics/spectral/interval_recurrence.zig", "src/numerics/spectral_native.zig"):
+                     "src/patterns/spectral/interval_recurrence.zig", "src/patterns/spectral/native.zig"):
             self.assertEqual(hashlib.sha256((REPOSITORY_ROOT / path).read_bytes()).hexdigest(),
                              CHECKER.INJECTION_SOURCE_SHA256[path])
             self.assertEqual("public-api" if path.endswith(".h") else "library-source", classifications[path]["owner"])
             self.assertEqual("non-generated-source", classifications[path]["class"])
 
     def test_algorithm_body_drift_rejects_original_frozen_source_guard(self) -> None:
-        engine = "src/numerics/spectral/interval_recurrence.zig"
+        engine = "src/patterns/spectral/interval_recurrence.zig"
         context = CHECKER._make_discovery_context(REPOSITORY_ROOT)
         original = CHECKER._frozen_regular_bytes
         def mutated(active, path, label):

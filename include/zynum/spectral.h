@@ -105,6 +105,25 @@ zynum_spectral_chebyshev_report_f64_v1 zynum_spectral_chebyshev_moments_f64_v1(
     int64_t orders, double lower, double upper,
     zynum_spectral_chebyshev_apply_f64_v1 apply, void *operator_data, zynum_workspace_v1 workspace);
 
+/* Explicit binary64 variants for x86-64 and AArch64. The original calls
+ * above retain widened intermediate arithmetic. Both modes use the same
+ * query, callback, reports and storage rules. Native calls round interval
+ * parameters, recurrence and products to binary64. Moments use compensated
+ * sums. Results may differ under cancellation or on narrow intervals.
+ * Native execution requires round-to-nearest, masked exceptions and gradual
+ * underflow. Callbacks must preserve these controls. Unsupported controls
+ * and nonfinite intermediates can cause ZYNUM_STATUS_NUMERICAL_FAILURE.
+ * No output is published on failure. */
+zynum_spectral_chebyshev_report_f64_v1 zynum_spectral_chebyshev_series_native_f64_v1(
+    zynum_const_matrix_view_v1 input, zynum_matrix_view_v1 output,
+    zynum_const_buffer_view_v1 coefficients, double lower, double upper,
+    zynum_spectral_chebyshev_apply_f64_v1 apply, void *operator_data, zynum_workspace_v1 workspace);
+
+zynum_spectral_chebyshev_report_f64_v1 zynum_spectral_chebyshev_moments_native_f64_v1(
+    zynum_const_matrix_view_v1 input, zynum_matrix_view_v1 output,
+    int64_t orders, double lower, double upper,
+    zynum_spectral_chebyshev_apply_f64_v1 apply, void *operator_data, zynum_workspace_v1 workspace);
+
 #ifdef __cplusplus
 }
 #endif

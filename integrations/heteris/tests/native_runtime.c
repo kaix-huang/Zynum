@@ -277,6 +277,8 @@ static void spectral_runtime_cases(void);
 #include "native_gemm_c128_tn.inc"
 #include "native_hermitian_eigen.inc"
 int main(int argc,char **argv) {
+ /* Forked failure probes must not flush inherited copies of earlier summaries. */
+ assert(setvbuf(stdout,NULL,_IONBF,0)==0);
  row_tn_death_cases();
  complex_death_cases();
  c128_tn_death_cases();

@@ -118,7 +118,7 @@ jobs:
           PATH: ${{ steps.trusted-posix-tools.outputs.path }}
           BASH_ENV: /dev/null
           ENV: /dev/null
-        run: env PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile bench/tools/*.py bench/modules/*.py tools/*.py
+        run: env PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile bench/tools/*.py bench/modules/*.py test/bench/*.py tools/*.py
 
       - name: Check build inventory
         shell: /usr/bin/env BASH_ENV=/dev/null ENV=/dev/null GITHUB_ENV=/dev/null GITHUB_PATH=/dev/null /bin/bash --noprofile --norc -p -eo pipefail {0}

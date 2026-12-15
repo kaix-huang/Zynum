@@ -9,7 +9,7 @@ const Provider = struct {
     pub const Dense = @import("../numerics/dense.zig");
     pub const Storage = @import("../numerics/storage.zig");
     pub const Execution = E;
-    pub const Contour = @import("../numerics/contour_eigensolver.zig");
+    pub const Contour = @import("../eigensolver/contour_eigensolver.zig");
     pub const SparseOperator = @import("../sparse/operator.zig");
 };
 const A = Proto.Adapter(Provider);

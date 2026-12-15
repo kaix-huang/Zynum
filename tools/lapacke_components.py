@@ -4,7 +4,6 @@
 import hashlib
 import json
 from pathlib import Path
-import standard_abi_bindings as standard
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = 'apple-arm64-default-c-v1'
@@ -98,10 +97,11 @@ def select_component(profile, component, target):
             'Unreviewed LAPACKE component/profile/target')
     require(component not in ('syev', 'sygv', 'evd', 'gvd', 'gels', 'gelss') or profile == 'mkl2026.lp64',
             component.upper() + ' component currently requires the LP64 declaration contract')
+    import standard_abi_bindings as standard
     dependencies = tuple(standard.SOURCE_DEPENDENCIES)
     require(all(hashlib.sha256((ROOT / n).read_bytes()).hexdigest() == h for n, h in dependencies),
             'Reviewed component owner source changed')
-    required = ({'src/interop/lapacke_potri.zig', 'src/numerics/cholesky_inverse.zig'}
+    required = ({'src/interop/lapacke_potri.zig', 'src/lapack/inverse/cholesky_inverse.zig'}
                 if component == 'potri' else
                 {'src/interop/lapacke_symmetric.zig', 'src/lapack/hermitian_managed.zig',
                  'src/lapack/core/hermitian_tridiagonal.zig', 'src/lapack/core/tridiagonal_eigen.zig'})

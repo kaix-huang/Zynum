@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Zynum contributors
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
 //! Exact reductions over finite binary64 input. Floating-point arithmetic is
 //! unnecessary even for constructing the directed binary64 output bounds.
 const std = @import("std");

@@ -134,8 +134,9 @@ file(GLOB_RECURSE ZYNUM_ZIG_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DI
     "${CMAKE_CURRENT_SOURCE_DIR}/../../interfaces/production/*.zig")
 list(APPEND ZYNUM_ZIG_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../../src/scientific_platform_sources.zig"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../src/blas/types.zig"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../src/blas/core/shared/scalar.zig"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../src/numerics/recurrence_arithmetic.zig")
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../src/blas/scalar.zig"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../src/numerics/recurrence_arithmetic.zig"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../src/numerics/execution/linux_x86_64_gnu_stack_probe.S")
 add_custom_command(OUTPUT ${ZYNUM_ARTIFACTS}
     COMMAND "${CMAKE_COMMAND}" -E env "ZIG_GLOBAL_CACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/zig-global-cache/$<CONFIG>"
             "${ZYNUM_ZIG}" build platform -Dexecution-profile=integrated_native -Doptimize=${ZYNUM_OPTIMIZE}

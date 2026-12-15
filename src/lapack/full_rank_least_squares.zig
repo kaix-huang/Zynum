@@ -15,7 +15,7 @@ const validation = @import("validation.zig");
 const complex = @import("complex_support.zig");
 const qr = @import("qr.zig");
 const lq = @import("lq.zig");
-const triangular = @import("../numerics/triangular_ieee.zig");
+const triangular = @import("inverse/triangular_ieee.zig");
 
 pub const Error = validation.Error;
 pub const Contract = qr.Contract;

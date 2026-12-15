@@ -1,50 +1,8 @@
-# Scientific capability and ownership map
+# Scientific coverage
 
-This is the entry point for the `scientific` branch, consolidated on 2026-10-26.
-It distinguishes implementation, finite external interfaces and application
-adoption. Dated tests qualify their own source and SDK; they do not certify
-every later combination or target.
-
-## Code ownership
-
-```text
-Zig facades / selected generated C and Fortran exports
-                      |
-          checked / LAPACKE / Sparse / FFTW adapters
-                      |
-           one configured src/zynum.zig Core
-                      |
-       LAPACK / Sparse / FFT / common operator algorithms
-                      |
-          native storage, Context and scratch leases
-                      |
-           shared execution and resource modules
-```
-
-| Responsibility | Source owner | Boundary |
-| --- | --- | --- |
-| Public Zig imports | `src/facades` | Stable aliases, no numerical state |
-| Implementation graph | `build.zig: configure`, `src/zynum.zig` | One configured Core and shared named modules per artifact |
-| Scalar/dense/sparse storage | `src/blas/types.zig`, `src/numerics/dense.zig`, `storage.zig`, `src/sparse` | Native internal dimensions and independent sparse offset/ordinal widths |
-| Admission and workspace | `src/numerics/execution/context.zig`, `src/numerics/resources.zig` | Captured allocator, operation and pin accounting, borrowed or leased storage |
-| Threads and policy | `src/numerics/execution` | Shared executor; BLAS cache-domain bridge stays in BLAS |
-| Dense mathematics | `src/lapack/core` | Borrowed numerical kernels; managed wrappers own admission and translation |
-| Tensor transforms | `src/fft/core.zig`, `managed.zig` | Internal plan/workspace representation independent of FFTW wire types |
-| Sparse mathematics | `src/sparse/core`, `operations.zig`, `triangular.zig` | Checked products/solves and native sparse objects |
-| Reusable algorithms | `src/numerics` | Operator-based polynomial, Krylov, projection and contour composition |
-| Foreign contracts | `src/interop`, `src/checked` | Wire conversions, callbacks, workspace/query and error behavior |
-| Interface generation | `tools/generate_interfaces.py` and registered renderers | Optional compile-time declarations/forwarders and provenance |
-
-Within an artifact, compatible facades and adapters share the actual Core,
-Execution, Resources and options module objects. A separately linked library
-has its own globals. The unified artifact is the integration product for calls
-that must share runtime state; opaque handles cannot cross independent owners.
-
-GESVD and complex GELSD now reuse the shared bidiagonal SVD implementation.
-The partial-factor helper owns upper-bidiagonal orientation and representability
-checks over borrowed buffers; the LAPACKE adapter owns public S/U/VT and
-WORK/RWORK copyback. Full-U staging reuses an existing matrix lease. These
-paths introduce no new Context, allocator, executor or handle owner.
+Use this page to distinguish a numerical capability from its public interface
+and application coverage. See [architecture](architecture.md) for ownership
+and the [implementation guide](internals/README.md) for source locations.
 
 ## Capability map
 
@@ -56,13 +14,22 @@ paths introduce no new Context, allocator, executor or handle owner.
 | GESVD partial convergence | Upper bidiagonal diagonal/edges and requested factors, actual unfinished-edge INFO; finite/range faults separate | Three native modes exercise failure paths; production C tests exercise normal high/work/query calls, not an injected iteration budget |
 | Sparse | Real/complex CSR SpMV/SpMM, independent indices, CSC/COO conversion, triangular solves and operators | Checked mixed-index exports and finite MKL-style same-width profiles; application batching is qualified separately |
 | FFT | f32/f64 C2C, real forward/inverse, real-to-real, tensor, strided/batched/guru and split-plane routes | Finite 48-function FFTW profiles per precision; ABPLaS uses its f64 route; complete FFTW and wisdom/planner equivalence remain open |
-| Eigenproblems | Complex Hermitian standard/generalized and real symmetric routes | Finite generated drivers and application selection; ELPA remains a separately qualified provider |
+| Periodic Poisson | [Periodic Laplacian, iterative solves and Fourier plans](../src/poisson) | The iterative and Fourier entry points have different residual and zero-mode contracts. See [grid operations](../distribution/standalone/repository/docs/users/transforms.md#periodic-poisson). |
+| Eigenproblems | Complex Hermitian standard/generalized and real symmetric routes | Finite generated drivers and application selection. ELPA is qualified separately. |
+| Standalone GPU | [Zig kernels and CUDA launches](architecture.md#gpu-execution) through a borrowed stream or an explicit session | See [device operation limits](../distribution/standalone/repository/docs/users/gpu.md#choose-the-operation). The Heteris resource provider currently handles host work. |
 | Common operators | Chebyshev, normalized recurrence, Lanczos/chain, subspace projection, BiCGStab, rational filtering and contour composition | Native algorithms and optional checked callback/agreement interfaces; full FEAST compatibility is unqualified |
 
 The exact callable selection is its generated manifest plus the build flags.
 There is no universal full-MKL, full-LAPACK, full-Sparse or full-FFTW claim.
 Core capability also does not imply that a public Zig facade exposes every
 internal algorithm.
+
+### Partial convergence
+
+GESVD and complex GELSD share a bidiagonal SVD implementation. The numerical
+core checks orientation and representability in borrowed buffers. The LAPACKE
+adapter copies partial S, U, VT, WORK and RWORK results back to the caller.
+Full-U staging reuses the existing matrix lease.
 
 ## Build and integration
 
@@ -87,19 +54,8 @@ two fixed samples; full TimeEvolution and statistical convergence remain open.
 
 ## Measurements and open work
 
-The local 2026-10-15 module comparison measured 72 shapes, thread caps 1/4,
-1,276 fresh processes and 17,588 numerically checked timed calls. It compared
-the then-current SDK with available OpenBLAS, Accelerate/vDSP, FFTW and Eigen
-routes. ABPLaS shapes were source/trace-derived models with independently
-constructed inputs. The observations include major dense/FFT performance gaps;
-they are not measurements of this later shared-SVD revision or full SCF time.
-The [performance guide](performance/README.md#historical-lapack-sparse-and-fft-comparison-2026-10-15)
-retains the 15 ABP model comparisons. Existing public BLAS charts retain their
-own 2026-10-10 source identity. No
-optimization or new benchmark campaign accompanies this consolidation.
+The [performance archive](performance/README.md#historical-lapack-sparse-and-fft-comparison-2026-10-15)
+records the SDK, input models and library versions used in earlier comparisons.
+A dated result applies only to its recorded build and target.
 
-See the [roadmap](roadmap.md), [contributor checks](contributors/README.md),
-[historical interface checkpoints](interop/checkpoints.md) and
-[development history](development_history.md). Foreign native inventory rows,
-broader routine/profile coverage and fresh application/material integration
-must be closed on their actual configurations.
+[Roadmap](roadmap.md) · [Validation](scientific_validation.md) · [Interface history](interop/checkpoints.md) · [Development history](development_history.md)

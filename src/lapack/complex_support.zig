@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 const storage = @import("../numerics/storage.zig");
 pub const views = @import("../blas/api/views.zig");
-pub const scalar = @import("../blas/core/shared/scalar.zig");
+pub const scalar = @import("../blas/scalar.zig");
 const real_validation = @import("validation.zig");
 pub const Error = real_validation.Error;
 pub const Triangle = real_validation.Triangle;
@@ -36,29 +36,16 @@ pub fn squareFactor(comptime C: type, a: views.ConstMatrix(C)) Error!usize {
     if (a.row_count != a.column_count) return error.DimensionMismatch;
     return span;
 }
-pub fn finiteMatrix(comptime C: type, a: anytype) Error!void {
-    const m: usize = @intCast(a.row_count);
-    const n: usize = @intCast(a.column_count);
-    if (m == 0 or n == 0) return;
-    const ld: usize = @intCast(a.leading_dimension);
-    for (0..n) |j| for (0..m) |i| if (!finite(C, a.values[i + j * ld])) {
-        return error.NonFiniteInput;
-    };
-}
+pub const finiteMatrix = real_validation.finiteMatrix;
 pub fn hermitianTriangle(comptime C: type, a: anytype, triangle: Triangle) Error!void {
+    try real_validation.finiteTriangle(C, a, triangle);
     const n: usize = @intCast(a.row_count);
     if (n == 0) return;
     const ld: usize = @intCast(a.leading_dimension);
-    for (0..n) |j| {
-        const start: usize = if (triangle == .lower) j else 0;
-        const end: usize = if (triangle == .lower) n else j + 1;
-        for (start..end) |i| if (!finite(C, a.values[i + j * ld])) {
-            return error.NonFiniteInput;
-        };
-    }
     // A deliberate checked-API policy: an input Hermitian/factor diagonal must
     // be explicitly real. Signed imaginary zero is accepted, nonzero is not.
-    for (0..n) |j| if (a.values[j + j * ld].im != 0) return error.InvalidHermitianDiagonal;
+    for (0..n) |j| if (!scalar.isZeroEncoding(scalar.Real(C), a.values[j + j * ld].im))
+        return error.InvalidHermitianDiagonal;
 }
 pub fn lower(comptime C: type, a: anytype, i: usize, j: usize, ld: usize, triangle: Triangle) C {
     const z = a.values[triangleIndex(i, j, ld, triangle)];

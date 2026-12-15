@@ -124,6 +124,126 @@ const G = core.internal.lapack_checked.generalized_symmetric_eigen;
 const ritz_h = [_]f64{ 4.8, -2.4, -2.4, -3.8 };
 const ritz_s = [_]f64{ 4, 2, 2, 2 };
 
+fn setCertificateTestMxcsr(control: *const u32) void {
+    if (@import("builtin").zig_backend == .stage2_x86_64) {
+        asm volatile ("ldmxcsr %[control]"
+            :
+            : [control] "m" (control.*),
+            : .{ .memory = true });
+    } else {
+        asm volatile ("ldmxcsr (%[control])"
+            :
+            : [control] "r" (control),
+            : .{ .memory = true });
+    }
+}
+
+fn expectCertificateFloatControlFallback(args: G.Arguments, values: []const f64, vectors: []const f64, scratch: []f128) !void {
+    switch (@import("builtin").target.cpu.arch) {
+        .x86_64 => {
+            var mxcsr: u32 = undefined;
+            asm volatile ("stmxcsr %[value]"
+                : [value] "=m" (mxcsr),
+                :
+                : .{ .memory = true });
+            // FTZ is architectural. Only enable the optional DAZ bit
+            // when FXSAVE reports support. The self-hosted x86 backend
+            // cannot encode the FXSAVE memory operand used by LLVM.
+            const supported: u32 = if (@import("builtin").zig_backend == .stage2_x86_64) 0x8000 else mask: {
+                var state: [512]u8 align(16) = undefined;
+                asm volatile ("fxsave (%[state])"
+                    :
+                    : [state] "r" (&state),
+                    : .{ .memory = true });
+                const flags = std.mem.readInt(u32, state[28..32], .little);
+                break :mask if (flags == 0) 0xffbf else flags;
+            };
+            const flush = mxcsr | (supported & 0x8040);
+            defer setCertificateTestMxcsr(&mxcsr);
+            setCertificateTestMxcsr(&flush);
+            try std.testing.expect(!G.testing.certified(args, values, vectors, scratch));
+            try std.testing.expect(G.testing.wide(args, values, vectors, scratch));
+        },
+        .aarch64, .aarch64_be => {
+            const fpcr = asm volatile ("mrs %[control], fpcr"
+                : [control] "=r" (-> u64),
+            );
+            defer asm volatile ("msr fpcr, %[control]"
+                :
+                : [control] "r" (fpcr),
+                : .{ .memory = true });
+            asm volatile ("msr fpcr, %[control]"
+                :
+                : [control] "r" (fpcr | @as(u64, 1) << 24),
+                : .{ .memory = true });
+            try std.testing.expect(!G.testing.certified(args, values, vectors, scratch));
+            try std.testing.expect(G.testing.wide(args, values, vectors, scratch));
+        },
+        else => {},
+    }
+}
+
+fn expectLargeRealEigenCertificate() !void {
+    @setFloatMode(.strict);
+    const n = 79;
+    var identity: [n * n]f64 = @splat(0);
+    for (0..n) |i| identity[i * n + i] = 1;
+    var values: [n]f64 = @splat(1);
+    var vectors = identity;
+    var scratch: [n]f128 = undefined;
+    const identity_view: dense.ConstMatrix(f64) = .{
+        .values = &identity,
+        .row_count = n,
+        .column_count = n,
+        .leading_dimension = n,
+    };
+    const args: G.Arguments = .{
+        .h = identity_view,
+        .s = identity_view,
+        .eigenvalues = &values,
+        .coefficients = .{ .values = &vectors, .row_count = n, .column_count = n, .leading_dimension = n },
+    };
+    try std.testing.expect(G.testing.sizeSupported(1024));
+    try std.testing.expect(!G.testing.sizeSupported(1025));
+    const default_controls = G.testing.controlsSupported();
+    try std.testing.expectEqual(default_controls, G.testing.certified(args, &values, &vectors, &scratch));
+    try std.testing.expect(G.testing.wide(args, &values, &vectors, &scratch));
+    if (default_controls) {
+        try expectCertificateFloatControlFallback(args, &values, &vectors, &scratch);
+        try std.testing.expect(G.testing.controlsSupported());
+    }
+
+    // The wider check can accept a Ritz error near the tolerance. The
+    // certificate needs more margin before committing to the same result.
+    values[n - 1] = 1 + 0x1p-38;
+    try std.testing.expect(!G.testing.certified(args, &values, &vectors, &scratch));
+    try std.testing.expect(!G.testing.wide(args, &values, &vectors, &scratch));
+    values[n - 1] = 1 + 0x1p-40;
+    try std.testing.expect(!G.testing.certified(args, &values, &vectors, &scratch));
+    try std.testing.expect(G.testing.wide(args, &values, &vectors, &scratch));
+    values[n - 1] = 1;
+
+    // H = S and all Ritz values are 1, giving exact zero residual.
+    // Individual off-diagonal defects are small, while their Frobenius
+    // norm exceeds the original Gram tolerance.
+    for (0..n) |j| for (j + 1..n) |i| {
+        vectors[i + j * n] = 0x1p-39;
+    };
+    try std.testing.expect(!G.testing.certified(args, &values, &vectors, &scratch));
+    try std.testing.expect(!G.testing.wide(args, &values, &vectors, &scratch));
+    vectors = identity;
+    vectors[0] = 1 + 0x1p-35;
+    try std.testing.expect(!G.testing.certified(args, &values, &vectors, &scratch));
+    try std.testing.expect(G.testing.wide(args, &values, &vectors, &scratch));
+
+    // This exact eigenbasis is normalized in the wide metric. The
+    // small diagonal tests admission, independent of roundoff margins.
+    identity[0] = 0x1p-130;
+    vectors[0] = 0x1p65;
+    try std.testing.expect(!G.testing.certified(args, &values, &vectors, &scratch));
+    try std.testing.expect(G.testing.wide(args, &values, &vectors, &scratch));
+}
+
 test "real generalized eigenpairs use one neutral lease and preserve strided padding" {
     var fixture: Fixture = .{ .allocator = std.testing.allocator };
     var context = E.Context.initResources(fixture.port());
@@ -231,6 +351,7 @@ test "real generalized eigensolve preserves outputs on pivot, arithmetic and con
     }
     try std.testing.expectEqual(cases.len, fixture.allocations);
     try std.testing.expectEqual(@as(usize, 0), fixture.runs);
+    try expectLargeRealEigenCertificate();
 }
 
 test "real generalized eigensolve rejects bad views before scratch and preserves outputs on budget rejection" {

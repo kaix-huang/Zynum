@@ -23,7 +23,7 @@ pub const execution = struct {
     pub const CallReport = core.explicit.CallReport;
 };
 
-/// Matrix views, products, and generalized eigensolvers.
+/// Matrix views, products, factorizations, and eigensolvers.
 pub const dense = struct {
     pub const ComplexF32 = core.ComplexF32;
     pub const ComplexF64 = core.ComplexF64;
@@ -44,7 +44,9 @@ pub const dense = struct {
     pub const matrixMultiplyC128TN = core.explicit.matrixMultiplyC128TN;
     pub const matrixMultiplyC128NC = core.explicit.matrixMultiplyC128NC;
 
-    pub const generalizedEigen = core.explicit.eigen;
+    pub const eigen = core.explicit.eigen;
+    pub const generalizedEigen = eigen;
+    pub const factorization = core.explicit.factorization;
 };
 
 /// Periodic finite-difference operators and solvers.
@@ -63,3 +65,23 @@ pub const grid = struct {
 pub const spectral = struct {
     pub const chebyshev = core.explicit.spectral;
 };
+
+/// Checked widened transforms and preplanned native-precision complex FFTs.
+pub const fft = core.fft;
+
+/// Standard Hermitian and generalized symmetric or Hermitian eigenproblems.
+pub const eigensolver = dense.eigen;
+
+/// Periodic negative-Laplacian solves, with an explicit choice of algorithm.
+pub const poisson = struct {
+    pub const PeriodicPoissonF64 = grid.PeriodicPoissonF64;
+    pub const PeriodicPoissonRequirementsF64 = grid.PeriodicPoissonRequirementsF64;
+    pub const PeriodicPoissonReportF64 = grid.PeriodicPoissonReportF64;
+    pub const periodicPoissonRequirementsF64 = grid.periodicPoissonRequirementsF64;
+    pub const periodicPoissonF64 = grid.periodicPoissonF64;
+    pub const periodicPoissonWithInitialF64 = grid.periodicPoissonWithInitialF64;
+    pub const FourierPlanF64 = core.periodic_fourier.Plan;
+};
+
+/// Compose user actions, powers and Chebyshev expansions with borrowed storage.
+pub const patterns = core.patterns;

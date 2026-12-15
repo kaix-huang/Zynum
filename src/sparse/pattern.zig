@@ -82,11 +82,7 @@ pub fn checkGeometry(comptime O: type, ranges: Ranges(O), base: IndexBase, major
             const terminal = std.math.add(O, physical_terminal, first) catch return error.SizeOverflow;
             if (offsets[0] != first) return error.InvalidOffsets;
             if (offsets[major_count] != terminal) return error.InvalidOffsets;
-            // Keep the legacy zero-based CSR endpoint/monotonicity proof and
-            // reduction: no extra per-entry casts or changed validation order.
-            var invalid: u8 = 0;
-            for (offsets[0..major_count], offsets[1..]) |previous, next| invalid |= @intFromBool(previous > next);
-            if (invalid != 0) return error.InvalidOffsets;
+            if (!orderedOffsets(O, offsets)) return error.InvalidOffsets;
             return .{ .referenced_entries = capacity, .storage_extent = capacity };
         },
         .split => |split| {
@@ -104,20 +100,56 @@ pub fn checkGeometry(comptime O: type, ranges: Ranges(O), base: IndexBase, major
     }
 }
 
+// Adjacent offsets can be compared independently after checking the endpoints.
+fn orderedOffsets(comptime O: type, offsets: []const O) bool {
+    const width = 32 / @sizeOf(O);
+    const V = @Vector(width, O);
+    const pair_count = offsets.len - 1;
+    var invalid: @Vector(width, bool) = @splat(false);
+    var i: usize = 0;
+    while (pair_count - i >= width) : (i += width) {
+        const previous: V = offsets[i..][0..width].*;
+        const next: V = offsets[i + 1 ..][0..width].*;
+        invalid = @select(bool, previous > next, @as(@Vector(width, bool), @splat(true)), invalid);
+    }
+    if (@reduce(.Or, invalid)) return false;
+    for (offsets[i..pair_count], offsets[i + 1 ..]) |previous, next| {
+        if (previous > next) return false;
+    }
+    return true;
+}
+
 fn checkOrdinals(comptime I: type, ordinals: []const I, base: IndexBase, minor_count: usize) Error!void {
     if (base == .zero) {
-        // This is byte-for-byte arithmetic-equivalent to the checked CSR
-        // column reduction, including dimensions beyond I's positive range.
-        var invalid: u8 = 0;
-        if (std.math.cast(I, minor_count)) |limit| {
-            for (ordinals) |ordinal| invalid |= @intFromBool(ordinal < 0 or ordinal >= limit);
-        } else {
-            for (ordinals) |ordinal| invalid |= @intFromBool(ordinal < 0);
-        }
-        if (invalid != 0) return error.InvalidOrdinal;
+        // Treat signed negative ordinals as large unsigned values so a
+        // single comparison checks both bounds. In the wide-dimension case
+        // every nonnegative ordinal of I fits; signed negatives still fail.
+        const U = @Int(.unsigned, @bitSizeOf(I));
+        const limit: U = if (std.math.cast(I, minor_count)) |count| @intCast(count) else if (@typeInfo(I).int.signedness == .signed)
+            @as(U, std.math.maxInt(I)) + 1
+        else
+            return;
+        if (outOfBoundsOrdinals(I, U, ordinals, limit)) return error.InvalidOrdinal;
     } else {
         for (ordinals) |ordinal| _ = try ordinalToLogical(I, ordinal, base, minor_count);
     }
+}
+
+fn outOfBoundsOrdinals(comptime I: type, comptime U: type, ordinals: []const I, limit: U) bool {
+    const width = 32 / @sizeOf(I);
+    const V = @Vector(width, U);
+    var invalid: @Vector(width, bool) = @splat(false);
+    var i: usize = 0;
+    while (ordinals.len - i >= width) : (i += width) {
+        const chunk: @Vector(width, I) = ordinals[i..][0..width].*;
+        const bits: V = @bitCast(chunk);
+        invalid = @select(bool, bits >= @as(V, @splat(limit)), @as(@Vector(width, bool), @splat(true)), invalid);
+    }
+    if (@reduce(.Or, invalid)) return true;
+    for (ordinals[i..]) |ordinal| {
+        if (@as(U, @bitCast(ordinal)) >= limit) return true;
+    }
+    return false;
 }
 
 pub fn Pattern(comptime O: type, comptime I: type) type {
@@ -389,5 +421,42 @@ test "real and complex operands separate values operation and active physical ca
             try std.testing.expectEqual(@as(usize, 3), operand.effectiveRowCount());
             try std.testing.expectEqual(@as(usize, 2), operand.effectiveColumnCount());
         }
+    }
+}
+
+test "vector-sized metadata checks reject malformed chunks and scalar tails in order" {
+    inline for (.{ i32, u32, i64, u64 }) |I| {
+        const rows = 33;
+        var offsets: [rows + 1]I = undefined;
+        for (&offsets, 0..) |*offset, i| offset.* = @intCast(i);
+        var ordinals: [rows]I = @splat(0);
+        var borrowed: Pattern(I, I) = .{
+            .ranges = .{ .contiguous = &offsets },
+            .ordinals = &ordinals,
+            .row_count = rows,
+            .column_count = 1,
+        };
+        _ = try borrowed.check();
+        ordinals[9] = std.math.maxInt(I);
+        try std.testing.expectError(error.InvalidOrdinal, borrowed.check());
+        offsets[11] = 13;
+        try std.testing.expectError(error.InvalidOffsets, borrowed.check());
+        offsets[11] = 11;
+        offsets[32] = 34;
+        try std.testing.expectError(error.InvalidOffsets, borrowed.check());
+        offsets[32] = 32;
+        ordinals[9] = 0;
+        ordinals[32] = 1;
+        try std.testing.expectError(error.InvalidOrdinal, borrowed.check());
+        ordinals[32] = 0;
+        borrowed.column_count = 0;
+        try std.testing.expectError(error.InvalidOrdinal, borrowed.check());
+        borrowed.column_count = std.math.maxInt(usize);
+        if (@typeInfo(I).int.signedness == .signed) {
+            ordinals[9] = -1;
+            try std.testing.expectError(error.InvalidOrdinal, borrowed.check());
+        }
+        ordinals[9] = @min(std.math.maxInt(I), std.math.maxInt(usize) - 1);
+        _ = try borrowed.check();
     }
 }

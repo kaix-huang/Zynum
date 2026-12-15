@@ -41,3 +41,4 @@ pub const ConjugateGradientAccumulator = core.sparse.ConjugateGradientAccumulato
 pub const ConjugateGradientResult = core.sparse.ConjugateGradientResult;
 pub const conjugateGradientWorkspaceLength = core.sparse.conjugateGradientWorkspaceLength;
 pub const conjugateGradient = core.sparse.conjugateGradient;
+pub const PreparedCsrVector = core.sparse.PreparedCsrVector;

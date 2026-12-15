@@ -2,7 +2,7 @@
 
 This B05 first slice moves the ownerless FP64 interval-scaled `series` and
 `rawMoments` engine from `src/numerics/checked_spectral.zig` to
-`src/numerics/spectral/interval_recurrence.zig`. Both operations retain one
+`src/patterns/spectral/interval_recurrence.zig`. Both operations retain one
 mathematical Core and the original `Phase`, `Progress`, `Result` and function
 bodies. Caller validation, admission, storage ownership and C wire decoding
 remain the callers' responsibility. The engine itself imports only `std`;

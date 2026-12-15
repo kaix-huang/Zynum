@@ -15,48 +15,119 @@ import tempfile
 TEMPLATE = Path("distribution/standalone")
 TIER_HEADER = "\nfn buildKernelTiers(\n"
 TIER_END = "\nfn translateProvider("
-TIER_SHA256 = "d67cdfb4b9eb37747529576bd197f71fbf8d60296a51c55345219f001f78d12c"
+TIER_SHA256 = "f0c0178921965c3fc66880db69c07b29ca29abaa45d60ecca78dc08c566b1b49"
 CONTRACT_INPUT = "test/api/public_surface_contract_test.zig"
 CONTRACT_START = "\nfn applyDiagonalF64("
 CONTRACT_END = "\nfn expectExplicitContract("
-CONTRACT_SHA256 = "7dedc7213472ed87d7dc2876509e6eece17102eeb671f0afaa023938f3fc8e5b"
+CONTRACT_SHA256 = "e08d0ddae6e6f6c54cc759e13aa20bd1e5fe8253032522b29e64d35aa6df35fa"
 REPOSITORY_FILES = (
-    ".github/ISSUE_TEMPLATE/bug_report.md",
-    ".github/ISSUE_TEMPLATE/feature_request.md",
+    ".clangd",
+    ".github/ISSUE_TEMPLATE/bug_report.yml",
+    ".github/ISSUE_TEMPLATE/config.yml",
+    ".github/ISSUE_TEMPLATE/feature_request.yml",
+    ".github/ISSUE_TEMPLATE/question.yml",
     ".github/PULL_REQUEST_TEMPLATE.md",
+    ".github/dependabot.yml",
+    ".github/scripts/check_blas_exports.py",
     ".github/workflows/ci.yml",
     "CHANGELOG.md",
     "CODE_OF_CONDUCT.md",
     "CONTRIBUTING.md",
     "SECURITY.md",
+    "SUPPORT.md",
+    "bench/README.md",
+    "bench/gpu/main.zig",
+    "build/benchmarks.zig",
+    "build/blas_profiles.zig",
+    "build/compatibility.zig",
+    "build/dispatch.zig",
+    "build/gpu.zig",
+    "build/host_checks.zig",
+    "build/modules.zig",
+    "build/tests.zig",
     "docs/README.md",
+    "docs/architecture.md",
+    "docs/contributors/README.md",
+    "docs/contributors/release.md",
+    "docs/internals/README.md",
+    "docs/internals/gpu-kernels.md",
+    "docs/performance/README.md",
+    "docs/performance/apple-m5.md",
+    "docs/performance/gpu.md",
+    "docs/roadmap.md",
+    "docs/users/README.md",
+    "docs/users/c-interfaces.md",
+    "docs/users/gpu.md",
+    "docs/users/linear-algebra.md",
+    "docs/users/patterns.md",
+    "docs/users/transforms.md",
+    "src/blas/explicit_c128_test.zig",
+    "src/blas/symm_dense_gemm_test.zig",
+    "src/blas/triangular_parallel_test.zig",
+    "src/public_blas_tests.zig",
+    "test/README.md",
+    "test/abi/cblas_compat_test.zig",
+    "test/abi/compatibility.zig",
+    "test/abi/fortran_compat_test.zig",
+    "test/api/public_surface_contract_test.zig",
+    "test/api/public_surface_inventory.zig",
+    "test/api/zynum_blas_module_test.zig",
+    "test/api/zynum_test.zig",
+    "test/blas/binary128_product.zig",
+    "test/blas/edge/right_triangular_test.zig",
+    "test/blas/edge/root.zig",
+    "test/blas/edge/stride2_test.zig",
+    "test/build/test_build_profiles.py",
+    "test/execution/worker_controls.zig",
+    "test/fft/fft_cpu.zig",
+    "test/fft/transforms.zig",
+    "test/headers/compat_headers_c_smoke.c",
+    "test/headers/compat_headers_cpp_smoke.cpp",
+    "test/headers/installed_blas.py",
+    "test/lapack/cholesky_panel.zig",
+    "test/lapack/eigen_proof.zig",
+    "test/lapack/factorization.zig",
+    "test/patterns/patterns.zig",
+    "test/poisson/fourier.zig",
+    "test/sparse/csr_cpu.zig",
+    "test/sparse/sparse_plan.zig",
+    "tools/check_layout.py",
 )
-SPECTRAL_SOURCE = "src/numerics/spectral/interval_recurrence.zig"
+SPECTRAL_SOURCE = "src/patterns/spectral/interval_recurrence.zig"
 SPECTRAL_PROVENANCE = (
     (
         "//! Extracted from integrations/heteris/src/spectral.zig at Zynum",
-        "//! Extracted from an earlier adapter in Zynum at revision",
+        "//! Adapted from the earlier Zynum spectral adapter and Chebyshev",
+    ),
+    (
+        "//! 98b3a671ceea1c5c9c5d282d16c0dd98bb2e73b0. Its series was adapted from",
+        "//! implementation. The series and moments share a recurrence,",
+    ),
+    (
+        "//! c5cb123e55eaae683de09b0c8030837f5600f140 src/numerics/chebyshev.zig;",
+        "//! with independent reduction and publication steps.",
     ),
     (
         "//! the moments reduction is Scientific Platform bridge code.",
-        "//! the moments reduction was developed in that adapter.",
+        "//! Original attribution is preserved above.",
     ),
 )
 PRIVATE = re.compile(
-    r"heteris|abplas|scientific[ _-]platform|/home/[^/\s]+/|/mnt/[a-z]/(?:Users|Project)/|"
+    r"heteris|abplas|scientific[ _-]platform|/(?:home|Users)/[^/\s]+/|/mnt/[a-z]/(?:Users|Project)/|"
+    r"\b[\w.-]+(?:-tailscale|\.ts\.net)\b|/hpai/[^/\s]+/|"
     r"[a-z]:[\\/](?:Users|Project)[\\/]",
     re.IGNORECASE,
 )
 PROVENANCE = {
-    "src/numerics/periodic_laplacian.zig": {
+    "src/poisson/periodic_laplacian.zig": {
         "// Copyright (C) 2026 Scientific Platform contributors",
     },
     SPECTRAL_SOURCE: {
         "// Copyright (C) 2026 Scientific Platform contributors",
-        "//! Extracted from an earlier adapter in Zynum at revision",
-        "//! 98b3a671ceea1c5c9c5d282d16c0dd98bb2e73b0. Its series was adapted from",
-        "//! c5cb123e55eaae683de09b0c8030837f5600f140 src/numerics/chebyshev.zig;",
-        "//! the moments reduction was developed in that adapter.",
+        "//! Adapted from the earlier Zynum spectral adapter and Chebyshev",
+        "//! implementation. The series and moments share a recurrence,",
+        "//! with independent reduction and publication steps.",
+        "//! Original attribution is preserved above.",
     },
 }
 
@@ -137,7 +208,7 @@ def stage_source(root, parent):
     if not listing or listing != sorted(set(listing)):
         raise ValueError("source allowlist must be a sorted list of unique paths")
     inputs = {name: read_input(root, name) for name in listing}
-    for name in ("README.md", "build.zig.in", "build.zig.zon.in", "explicit_contract.zig.in", "binary128_product.zig.in"):
+    for name in ("README.md", "build.zig.in", "build.zig.zon.in", "test/explicit.zig.in"):
         relative = (TEMPLATE / name).as_posix()
         inputs[relative] = read_input(root, relative)
     inputs["build.zig"] = read_input(root, "build.zig")
@@ -147,18 +218,23 @@ def stage_source(root, parent):
     for name in REPOSITORY_FILES:
         relative = (TEMPLATE / "repository" / name).as_posix()
         inputs[relative] = read_input(root, relative)
-        repository_files[name] = inputs[relative]
+        # Preserve the public repository's existing case on all filesystems.
+        dest = ".github/pull_request_template.md" if name == ".github/PULL_REQUEST_TEMPLATE.md" else name
+        repository_files[dest] = inputs[relative]
 
     outputs = {name: inputs[name] for name in listing}
     generated = {
         **repository_files,
         "README.md": inputs[(TEMPLATE / "README.md").as_posix()],
         "build.zig.zon": inputs[(TEMPLATE / "build.zig.zon.in").as_posix()],
-        "build.zig": inputs[(TEMPLATE / "build.zig.in").as_posix()].rstrip()
-        + b"\n\n"
-        + kernel_tier_source(inputs["build.zig"]),
-        "test/binary128_product.zig": inputs[(TEMPLATE / "binary128_product.zig.in").as_posix()],
-        "test/explicit_contract.zig": inputs[(TEMPLATE / "explicit_contract.zig.in").as_posix()].rstrip()
+        "build.zig": inputs[(TEMPLATE / "build.zig.in").as_posix()],
+        "build/tiers.zig": (
+            b"// Copyright (C) 2026 Zynum contributors\n"
+            b"// SPDX-License-Identifier: LGPL-3.0-or-later\n\n"
+            b'const std = @import("std");\n\npub '
+            + kernel_tier_source(inputs["build.zig"])
+        ),
+        "test/explicit.zig": inputs[(TEMPLATE / "test/explicit.zig.in").as_posix()].rstrip()
         + b"\n\n"
         + public_contract_source(inputs[CONTRACT_INPUT]),
     }

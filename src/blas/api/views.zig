@@ -9,7 +9,8 @@
 //! Matrices use BLAS-style column-major storage with an explicit leading dimension.
 
 const std = @import("std");
-const core = @import("../core/operand_kernels.zig");
+const scalar = @import("../core/shared/scalar.zig");
+const storage = @import("../../numerics/storage.zig");
 const types = @import("../types.zig");
 
 pub const BlasInt = types.BlasInt;
@@ -50,7 +51,7 @@ pub fn expectScalarType(comptime T: type) void {
 }
 
 /// Translate a public matrix transform to the internal BLAS transpose mode.
-pub fn toCoreTranspose(transform: MatrixTransform) core.TransposeMode {
+pub fn toCoreTranspose(transform: MatrixTransform) scalar.TransposeMode {
     return switch (transform) {
         .normal => .no_trans,
         .transposed => .trans,
@@ -81,8 +82,7 @@ pub fn requiredMatrixStorageLength(row_count: BlasInt, column_count: BlasInt, le
     if (row_count < 0 or column_count < 0) return error.InvalidLength;
     if (row_count == 0 or column_count == 0) return 0;
     if (leading_dimension < @max(@as(BlasInt, 1), row_count)) return error.InvalidLeadingDimension;
-    const last_column_offset = std.math.mul(usize, @intCast(column_count - 1), @intCast(leading_dimension)) catch return error.InvalidLength;
-    return std.math.add(usize, @intCast(row_count), last_column_offset) catch error.InvalidLength;
+    return storage.columnMajorExtent(@intCast(row_count), @intCast(column_count), @intCast(leading_dimension)) catch error.InvalidLength;
 }
 
 /// Validate a vector view's structural fields, extent arithmetic, and backing

@@ -11,6 +11,8 @@ const CallResources = core_pool.CallResources;
 const Operation = @import("zynum-execution").context.Operation;
 const matrix_vector_ops = @import("../matrix_vector.zig");
 const gemm_catalog = @import("../../kernels/shared/matrix_matrix/catalog.zig");
+const gemm_dispatch = @import("../../kernels/dispatch/matrix_matrix.zig");
+const basic_gemm = @import("../../kernels/shared/matrix_matrix/generic/basic.zig");
 const planner = @import("planner.zig");
 const real_scale = @import("real_scale.zig");
 
@@ -32,15 +34,15 @@ const matrixValue = matrix_vector_ops.matrixValue;
 const F32x4 = @Vector(4, f32);
 const F64x2 = @Vector(2, f64);
 
-const C32x4 = struct {
-    re: F32x4,
-    im: F32x4,
-};
+const C32x4 = basic_gemm.CompactC32.Block;
+const loadC32x4 = basic_gemm.CompactC32.load;
+const storeC32x4 = basic_gemm.CompactC32.store;
+const finishC32x4 = basic_gemm.CompactC32.finish;
 
-const C64x2 = struct {
-    re: F64x2,
-    im: F64x2,
-};
+const C64x2 = basic_gemm.CompactC64.Block;
+const loadC64x2 = basic_gemm.CompactC64.load;
+const storeC64x2 = basic_gemm.CompactC64.store;
+const finishC64x2 = basic_gemm.CompactC64.finish;
 
 // A 1024-square complex-f64 3M workspace occupies just over 72 MiB.
 // Keep it reusable instead of allocating and freeing it on every call.
@@ -298,7 +300,18 @@ noinline fn smallTnF64(m: usize, n: usize, k: usize, alpha: f64, a: [*]const f64
         smallTnRowsF64(2, n, k, alpha, a + i * lda, lda, b, ldb, beta, c + i, ldc);
         i += 2;
     }
-    if (i < m) smallTnRowsF64(1, n, k, alpha, a + i * lda, lda, b, ldb, beta, c + i, ldc);
+    if (i < m) {
+        // Zig 0.17 x86 Debug can lower a one-lane f64 vector store to two lanes.
+        const last_a = a + i * lda;
+        for (0..n) |j| {
+            const right = b + j * ldb;
+            var sum: f64 = 0;
+            for (0..k) |p| sum += last_a[p] * right[p];
+            const dst = c + i + j * ldc;
+            const previous: f64 = if (beta == 0) 0 else beta * dst[0];
+            dst[0] = alpha * sum + previous;
+        }
+    }
 }
 
 fn tryGemmTransposedAReal(comptime T: type, resources: CallResources, transb: Order, m_: BlasInt, n_: BlasInt, k_: BlasInt, alpha: T, a: [*]const T, lda: BlasInt, b: [*]const T, ldb: BlasInt, beta: T, c: [*]T, ldc: BlasInt) bool {
@@ -316,23 +329,6 @@ fn tryGemmTransposedAReal(comptime T: type, resources: CallResources, transb: Or
     return planner.transposedAReal(T, resources, m_, n_, k_, alpha, a, lda, b, ldb, .no_trans, beta, c, ldc);
 }
 
-inline fn loadC32x4(ptr: [*]const ComplexF32, ld: BlasInt, row: usize, col: usize) C32x4 {
-    return .{
-        .re = .{
-            ptr[matIndex(ld, row + 0, col)].re,
-            ptr[matIndex(ld, row + 1, col)].re,
-            ptr[matIndex(ld, row + 2, col)].re,
-            ptr[matIndex(ld, row + 3, col)].re,
-        },
-        .im = .{
-            ptr[matIndex(ld, row + 0, col)].im,
-            ptr[matIndex(ld, row + 1, col)].im,
-            ptr[matIndex(ld, row + 2, col)].im,
-            ptr[matIndex(ld, row + 3, col)].im,
-        },
-    };
-}
-
 inline fn transposeF32x4(v0: F32x4, v1: F32x4, v2: F32x4, v3: F32x4) [4]F32x4 {
     const t0 = @shuffle(f32, v0, v1, @Vector(4, i32){ 0, ~@as(i32, 0), 2, ~@as(i32, 2) });
     const t1 = @shuffle(f32, v0, v1, @Vector(4, i32){ 1, ~@as(i32, 1), 3, ~@as(i32, 3) });
@@ -344,64 +340,6 @@ inline fn transposeF32x4(v0: F32x4, v1: F32x4, v2: F32x4, v3: F32x4) [4]F32x4 {
         @shuffle(f32, t0, t2, @Vector(4, i32){ 2, 3, ~@as(i32, 2), ~@as(i32, 3) }),
         @shuffle(f32, t1, t3, @Vector(4, i32){ 2, 3, ~@as(i32, 2), ~@as(i32, 3) }),
     };
-}
-
-inline fn storeC32x4(ptr: [*]ComplexF32, ld: BlasInt, row: usize, col: usize, value: C32x4) void {
-    inline for (0..4) |r| {
-        ptr[matIndex(ld, row + r, col)] = .{ .re = value.re[r], .im = value.im[r] };
-    }
-}
-
-inline fn finishC32x4(alpha: ComplexF32, beta: ComplexF32, c: [*]const ComplexF32, ldc: BlasInt, row: usize, col: usize, acc: C32x4) C32x4 {
-    var out = acc;
-    if (!isOne(ComplexF32, alpha)) {
-        out = .{
-            .re = acc.re * @as(F32x4, @splat(alpha.re)) - acc.im * @as(F32x4, @splat(alpha.im)),
-            .im = acc.re * @as(F32x4, @splat(alpha.im)) + acc.im * @as(F32x4, @splat(alpha.re)),
-        };
-    }
-    if (!isZero(ComplexF32, beta)) {
-        const old = loadC32x4(c, ldc, row, col);
-        out.re += old.re * @as(F32x4, @splat(beta.re)) - old.im * @as(F32x4, @splat(beta.im));
-        out.im += old.re * @as(F32x4, @splat(beta.im)) + old.im * @as(F32x4, @splat(beta.re));
-    }
-    return out;
-}
-
-fn kernelC32x4xN(comptime tile_n: usize, k: usize, alpha: ComplexF32, a: [*]const ComplexF32, lda: BlasInt, b: [*]const ComplexF32, ldb: BlasInt, beta: ComplexF32, c: [*]ComplexF32, ldc: BlasInt, i: usize, j: usize) void {
-    const zero_v: F32x4 = @splat(0);
-    var acc: [tile_n]C32x4 = @splat(.{ .re = zero_v, .im = zero_v });
-
-    var p: usize = 0;
-    while (p < k) : (p += 1) {
-        const av = loadC32x4(a, lda, i, p);
-        inline for (0..tile_n) |col| {
-            const bv = b[matIndex(ldb, p, j + col)];
-            acc[col].re = @mulAdd(F32x4, av.re, @as(F32x4, @splat(bv.re)), acc[col].re);
-            acc[col].re = @mulAdd(F32x4, -av.im, @as(F32x4, @splat(bv.im)), acc[col].re);
-            acc[col].im = @mulAdd(F32x4, av.re, @as(F32x4, @splat(bv.im)), acc[col].im);
-            acc[col].im = @mulAdd(F32x4, av.im, @as(F32x4, @splat(bv.re)), acc[col].im);
-        }
-    }
-
-    inline for (0..tile_n) |col| {
-        const out = if (isOne(ComplexF32, alpha) and isZero(ComplexF32, beta)) acc[col] else finishC32x4(alpha, beta, c, ldc, i, j + col, acc[col]);
-        storeC32x4(c, ldc, i, j + col, out);
-    }
-}
-
-fn tailRowsC32(comptime tile_n: usize, m: usize, k: usize, alpha: ComplexF32, a: [*]const ComplexF32, lda: BlasInt, b: [*]const ComplexF32, ldb: BlasInt, beta: ComplexF32, c: [*]ComplexF32, ldc: BlasInt, row_start: usize, j: usize) void {
-    var tail_i = row_start;
-    while (tail_i < m) : (tail_i += 1) {
-        inline for (0..tile_n) |col| {
-            var sum = zero(ComplexF32);
-            for (0..k) |pp| {
-                sum = add(ComplexF32, sum, mul(ComplexF32, a[matIndex(lda, tail_i, pp)], b[matIndex(ldb, pp, j + col)]));
-            }
-            const idxc = matIndex(ldc, tail_i, j + col);
-            c[idxc] = add(ComplexF32, mul(ComplexF32, alpha, sum), if (isZero(ComplexF32, beta)) zero(ComplexF32) else mul(ComplexF32, beta, c[idxc]));
-        }
-    }
 }
 
 fn gemmNoTransComplexF32(resources: CallResources, m_: BlasInt, n_: BlasInt, k_: BlasInt, alpha: ComplexF32, a: [*]const ComplexF32, lda: BlasInt, b: [*]const ComplexF32, ldb: BlasInt, beta: ComplexF32, c: [*]ComplexF32, ldc: BlasInt) void {
@@ -416,32 +354,11 @@ fn gemmNoTransComplexF32(resources: CallResources, m_: BlasInt, n_: BlasInt, k_:
     const m = toUsize(m_);
     const n = toUsize(n_);
     const k = toUsize(k_);
-    var j: usize = 0;
-    while (j + 4 <= n) : (j += 4) {
-        var i: usize = 0;
-        while (i + 4 <= m) : (i += 4) kernelC32x4xN(4, k, alpha, a, lda, b, ldb, beta, c, ldc, i, j);
-        if (i < m) tailRowsC32(4, m, k, alpha, a, lda, b, ldb, beta, c, ldc, i, j);
+    if (comptime builtin.target.cpu.arch == .x86_64 and @import("zynum-build-options").dynamic_dispatch) {
+        if (m >= 4 and k != 0 and planner.workerAllowsOrderedFma())
+            return gemm_dispatch.compactC32(m, n, k, alpha, a, lda, b, ldb, beta, c, ldc);
     }
-    if (j < n) {
-        switch (n - j) {
-            1 => {
-                var i: usize = 0;
-                while (i + 4 <= m) : (i += 4) kernelC32x4xN(1, k, alpha, a, lda, b, ldb, beta, c, ldc, i, j);
-                if (i < m) tailRowsC32(1, m, k, alpha, a, lda, b, ldb, beta, c, ldc, i, j);
-            },
-            2 => {
-                var i: usize = 0;
-                while (i + 4 <= m) : (i += 4) kernelC32x4xN(2, k, alpha, a, lda, b, ldb, beta, c, ldc, i, j);
-                if (i < m) tailRowsC32(2, m, k, alpha, a, lda, b, ldb, beta, c, ldc, i, j);
-            },
-            3 => {
-                var i: usize = 0;
-                while (i + 4 <= m) : (i += 4) kernelC32x4xN(3, k, alpha, a, lda, b, ldb, beta, c, ldc, i, j);
-                if (i < m) tailRowsC32(3, m, k, alpha, a, lda, b, ldb, beta, c, ldc, i, j);
-            },
-            else => unreachable,
-        }
-    }
+    basic_gemm.CompactC32.product(m, n, k, alpha, a, lda, b, ldb, beta, c, ldc);
 }
 
 inline fn useExpandedComplexF32Real(m: usize, n: usize, k: usize) bool {
@@ -1164,82 +1081,11 @@ fn tryGemmComplexF32ViaReal(resources: CallResources, policy: ComplexExecutionPo
     return true;
 }
 
-inline fn loadC64x2(ptr: [*]const ComplexF64, ld: BlasInt, row: usize, col: usize) C64x2 {
-    return .{
-        .re = .{
-            ptr[matIndex(ld, row + 0, col)].re,
-            ptr[matIndex(ld, row + 1, col)].re,
-        },
-        .im = .{
-            ptr[matIndex(ld, row + 0, col)].im,
-            ptr[matIndex(ld, row + 1, col)].im,
-        },
-    };
-}
-
 inline fn transposeF64x2(v0: F64x2, v1: F64x2) [2]F64x2 {
     return .{
         @shuffle(f64, v0, v1, @Vector(2, i32){ 0, ~@as(i32, 0) }),
         @shuffle(f64, v0, v1, @Vector(2, i32){ 1, ~@as(i32, 1) }),
     };
-}
-
-inline fn storeC64x2(ptr: [*]ComplexF64, ld: BlasInt, row: usize, col: usize, value: C64x2) void {
-    inline for (0..2) |r| {
-        ptr[matIndex(ld, row + r, col)] = .{ .re = value.re[r], .im = value.im[r] };
-    }
-}
-
-inline fn finishC64x2(alpha: ComplexF64, beta: ComplexF64, c: [*]const ComplexF64, ldc: BlasInt, row: usize, col: usize, acc: C64x2) C64x2 {
-    var out = acc;
-    if (!isOne(ComplexF64, alpha)) {
-        out = .{
-            .re = acc.re * @as(F64x2, @splat(alpha.re)) - acc.im * @as(F64x2, @splat(alpha.im)),
-            .im = acc.re * @as(F64x2, @splat(alpha.im)) + acc.im * @as(F64x2, @splat(alpha.re)),
-        };
-    }
-    if (!isZero(ComplexF64, beta)) {
-        const old = loadC64x2(c, ldc, row, col);
-        out.re += old.re * @as(F64x2, @splat(beta.re)) - old.im * @as(F64x2, @splat(beta.im));
-        out.im += old.re * @as(F64x2, @splat(beta.im)) + old.im * @as(F64x2, @splat(beta.re));
-    }
-    return out;
-}
-
-fn kernelC64x2xN(comptime tile_n: usize, k: usize, alpha: ComplexF64, a: [*]const ComplexF64, lda: BlasInt, b: [*]const ComplexF64, ldb: BlasInt, beta: ComplexF64, c: [*]ComplexF64, ldc: BlasInt, i: usize, j: usize) void {
-    const zero_v: F64x2 = @splat(0);
-    var acc: [tile_n]C64x2 = @splat(.{ .re = zero_v, .im = zero_v });
-
-    var p: usize = 0;
-    while (p < k) : (p += 1) {
-        const av = loadC64x2(a, lda, i, p);
-        inline for (0..tile_n) |col| {
-            const bv = b[matIndex(ldb, p, j + col)];
-            acc[col].re = @mulAdd(F64x2, av.re, @as(F64x2, @splat(bv.re)), acc[col].re);
-            acc[col].re = @mulAdd(F64x2, -av.im, @as(F64x2, @splat(bv.im)), acc[col].re);
-            acc[col].im = @mulAdd(F64x2, av.re, @as(F64x2, @splat(bv.im)), acc[col].im);
-            acc[col].im = @mulAdd(F64x2, av.im, @as(F64x2, @splat(bv.re)), acc[col].im);
-        }
-    }
-
-    inline for (0..tile_n) |col| {
-        const out = if (isOne(ComplexF64, alpha) and isZero(ComplexF64, beta)) acc[col] else finishC64x2(alpha, beta, c, ldc, i, j + col, acc[col]);
-        storeC64x2(c, ldc, i, j + col, out);
-    }
-}
-
-fn tailRowsC64(comptime tile_n: usize, m: usize, k: usize, alpha: ComplexF64, a: [*]const ComplexF64, lda: BlasInt, b: [*]const ComplexF64, ldb: BlasInt, beta: ComplexF64, c: [*]ComplexF64, ldc: BlasInt, row_start: usize, j: usize) void {
-    var tail_i = row_start;
-    while (tail_i < m) : (tail_i += 1) {
-        inline for (0..tile_n) |col| {
-            var sum = zero(ComplexF64);
-            for (0..k) |pp| {
-                sum = add(ComplexF64, sum, mul(ComplexF64, a[matIndex(lda, tail_i, pp)], b[matIndex(ldb, pp, j + col)]));
-            }
-            const idxc = matIndex(ldc, tail_i, j + col);
-            c[idxc] = add(ComplexF64, mul(ComplexF64, alpha, sum), if (isZero(ComplexF64, beta)) zero(ComplexF64) else mul(ComplexF64, beta, c[idxc]));
-        }
-    }
 }
 
 fn gemmNoTransComplexF64(resources: CallResources, m_: BlasInt, n_: BlasInt, k_: BlasInt, alpha: ComplexF64, a: [*]const ComplexF64, lda: BlasInt, b: [*]const ComplexF64, ldb: BlasInt, beta: ComplexF64, c: [*]ComplexF64, ldc: BlasInt) void {
@@ -1254,32 +1100,13 @@ fn gemmNoTransComplexF64(resources: CallResources, m_: BlasInt, n_: BlasInt, k_:
     const m = toUsize(m_);
     const n = toUsize(n_);
     const k = toUsize(k_);
-    var j: usize = 0;
-    while (j + 4 <= n) : (j += 4) {
-        var i: usize = 0;
-        while (i + 2 <= m) : (i += 2) kernelC64x2xN(4, k, alpha, a, lda, b, ldb, beta, c, ldc, i, j);
-        if (i < m) tailRowsC64(4, m, k, alpha, a, lda, b, ldb, beta, c, ldc, i, j);
+    if (comptime builtin.target.cpu.arch == .x86_64 and @import("zynum-build-options").dynamic_dispatch) {
+        // Dispatch the same ordered fused recurrence once per product. The
+        // baseline graph otherwise makes software FMA calls in every K step.
+        if (m >= 2 and k != 0 and planner.workerAllowsOrderedFma())
+            return gemm_dispatch.compactC64(m, n, k, alpha, a, lda, b, ldb, beta, c, ldc);
     }
-    if (j < n) {
-        switch (n - j) {
-            1 => {
-                var i: usize = 0;
-                while (i + 2 <= m) : (i += 2) kernelC64x2xN(1, k, alpha, a, lda, b, ldb, beta, c, ldc, i, j);
-                if (i < m) tailRowsC64(1, m, k, alpha, a, lda, b, ldb, beta, c, ldc, i, j);
-            },
-            2 => {
-                var i: usize = 0;
-                while (i + 2 <= m) : (i += 2) kernelC64x2xN(2, k, alpha, a, lda, b, ldb, beta, c, ldc, i, j);
-                if (i < m) tailRowsC64(2, m, k, alpha, a, lda, b, ldb, beta, c, ldc, i, j);
-            },
-            3 => {
-                var i: usize = 0;
-                while (i + 2 <= m) : (i += 2) kernelC64x2xN(3, k, alpha, a, lda, b, ldb, beta, c, ldc, i, j);
-                if (i < m) tailRowsC64(3, m, k, alpha, a, lda, b, ldb, beta, c, ldc, i, j);
-            },
-            else => unreachable,
-        }
-    }
+    basic_gemm.CompactC64.product(m, n, k, alpha, a, lda, b, ldb, beta, c, ldc);
 }
 
 fn gemmNoTransComplexF64ViaExpandedRealWorkspace(resources: CallResources, m_: BlasInt, n_: BlasInt, k_: BlasInt, a: [*]const ComplexF64, lda: BlasInt, b: [*]const ComplexF64, ldb: BlasInt, c: [*]ComplexF64, ldc: BlasInt, workspace: []f64) void {
@@ -1396,16 +1223,9 @@ fn runComplexF64RealGemmTask(raw_tasks: *const anyopaque, index: usize) void {
     gemmNoTransRealWithResources(f64, task.resources, task.m, task.n, task.k, 1, task.a, task.lda, task.b, task.ldb, 0, task.c, task.ldc);
 }
 
-fn gemmComplexF64ViaRealBuffers(resources: CallResources, transa: Order, transb: Order, m_: BlasInt, n_: BlasInt, k_: BlasInt, alpha: ComplexF64, beta: ComplexF64, a: [*]const ComplexF64, lda: BlasInt, b: [*]const ComplexF64, ldb: BlasInt, c: [*]ComplexF64, ldc: BlasInt, m_compute: usize, ar: []f64, ai: []f64, am: []f64, br: []f64, bi: []f64, bp: []f64, cr: []f64, ci: []f64, tmp: []f64) void {
-    const m = toUsize(m_);
+fn gemmComplexF64ViaPackedReal(resources: CallResources, m: usize, n_: BlasInt, k_: BlasInt, alpha: ComplexF64, beta: ComplexF64, c: [*]ComplexF64, ldc: BlasInt, m_compute: usize, ar: []const f64, ai: []const f64, am: []const f64, br: []const f64, bi: []const f64, bp: []const f64, cr: []f64, ci: []f64, tmp: []f64) void {
     const n = toUsize(n_);
     const k = toUsize(k_);
-
-    if (!parallelThreePack(ComplexF64, resources, transa, transb, m, n, k, a, lda, b, ldb, m_compute, ar, ai, am, br, bi, bp)) {
-        packThreeA64(transa, m, k, a, lda, m_compute, ar, ai, am);
-        packThreeB64(transb, n, k, b, ldb, br, bi, bp);
-    }
-
     const m_compute_i: BlasInt = @intCast(m_compute);
     const lda_r: BlasInt = @intCast(m_compute);
     const ldb_r: BlasInt = @intCast(k);
@@ -1439,12 +1259,163 @@ fn gemmComplexF64ViaRealBuffers(resources: CallResources, transa: Order, transb:
     }
 }
 
+const complex_slab_columns = 64;
+const ComplexF64SlabTask = struct {
+    resources: CallResources,
+    m: BlasInt,
+    n: usize,
+    k: BlasInt,
+    alpha: ComplexF64,
+    packed_a: [3][]const f64,
+    completed: *bool,
+    b: [*]const ComplexF64,
+    ldb: BlasInt,
+    beta: ComplexF64,
+    c: [*]ComplexF64,
+    ldc: BlasInt,
+    workspace: []f64,
+};
+
+fn slabControlsSupported() bool {
+    return switch (builtin.target.cpu.arch) {
+        .aarch64 => planner.workerHasDefaultFpcr(),
+        .x86_64 => planner.workerAllowsOrderedFma(),
+        else => false,
+    };
+}
+
+fn runComplexF64Slabs(task: ComplexF64SlabTask) void {
+    // A persistent worker can have different floating-point controls from
+    // its submitter. Decline the entire range before writing any element.
+    if (!slabControlsSupported()) return;
+    computeComplexF64Slabs(task);
+    task.completed.* = true;
+}
+
+noinline fn computeComplexF64Slabs(task: ComplexF64SlabTask) void {
+    const m = toUsize(task.m);
+    const n = task.n;
+    const k = toUsize(task.k);
+    const b_len = k * complex_slab_columns;
+    const c_len = m * complex_slab_columns;
+    var offset: usize = 0;
+    const br = takeWorkspace(f64, task.workspace, &offset, b_len);
+    const bi = takeWorkspace(f64, task.workspace, &offset, b_len);
+    const bp = takeWorkspace(f64, task.workspace, &offset, b_len);
+    const cr = takeWorkspace(f64, task.workspace, &offset, c_len);
+    const ci = takeWorkspace(f64, task.workspace, &offset, c_len);
+    const tmp = takeWorkspace(f64, task.workspace, &offset, c_len);
+    var column: usize = 0;
+    while (column < n) {
+        const remaining = n - column;
+        // Preserve a real GEMM leaf for both slabs at a one-column boundary.
+        const width = if (remaining == complex_slab_columns + 1) complex_slab_columns - 1 else @min(complex_slab_columns, remaining);
+        packThreeB64(.no_trans, width, k, task.b + column * toUsize(task.ldb), task.ldb, br, bi, bp);
+        gemmComplexF64ViaPackedReal(
+            task.resources,
+            m,
+            @intCast(width),
+            task.k,
+            task.alpha,
+            task.beta,
+            task.c + column * toUsize(task.ldc),
+            task.ldc,
+            m,
+            task.packed_a[0],
+            task.packed_a[1],
+            task.packed_a[2],
+            br[0 .. k * width],
+            bi[0 .. k * width],
+            bp[0 .. k * width],
+            cr[0 .. m * width],
+            ci[0 .. m * width],
+            tmp[0 .. m * width],
+        );
+        column += width;
+    }
+}
+
+noinline fn tryGemmComplexF64ShallowSlabs(resources: CallResources, m_: BlasInt, n_: BlasInt, k_: BlasInt, alpha: ComplexF64, a: [*]const ComplexF64, lda: BlasInt, b: [*]const ComplexF64, ldb: BlasInt, beta: ComplexF64, c: [*]ComplexF64, ldc: BlasInt) bool {
+    const m = toUsize(m_);
+    const n = toUsize(n_);
+    const k = toUsize(k_);
+    const max_slab_tasks = 4;
+    const count = @min(resources.maxThreads(), max_slab_tasks);
+    if (count < 2 or !slabControlsSupported()) return false;
+
+    // Only the reference compatibility provider owns this cache. Pack the
+    // read-only left operand once, then bound temporary storage per worker
+    // by 64 columns, independent of the number of result columns.
+    const left_len = m * k;
+    const per_task = 3 * (m + k) * complex_slab_columns;
+    const workspace = acquireComplexWorkspace(f64, resources, 3 * left_len + per_task * count) orelse return false;
+    defer workspace.deinit();
+    var offset: usize = 0;
+    const ar = takeWorkspace(f64, workspace.data, &offset, left_len);
+    const ai = takeWorkspace(f64, workspace.data, &offset, left_len);
+    const am = takeWorkspace(f64, workspace.data, &offset, left_len);
+    packThreeA64(.no_trans, m, k, a, lda, m, ar, ai, am);
+    var completed: [max_slab_tasks]bool = @splat(false);
+    var tasks: [max_slab_tasks]ComplexF64SlabTask = undefined;
+    // Each task owns its result, workspace and completion slot until join.
+    for (tasks[0..count], 0..) |*task, index| {
+        const first = index * n / count;
+        const end = (index + 1) * n / count;
+        task.* = .{
+            .resources = resources,
+            .m = m_,
+            .n = end - first,
+            .k = k_,
+            .alpha = alpha,
+            .packed_a = .{ ar, ai, am },
+            .completed = &completed[index],
+            .b = b + first * toUsize(ldb),
+            .ldb = ldb,
+            .beta = beta,
+            .c = c + first * toUsize(ldc),
+            .ldc = ldc,
+            .workspace = takeWorkspace(f64, workspace.data, &offset, per_task),
+        };
+    }
+    _ = resources.runTypedLowLatency(ComplexF64SlabTask, runComplexF64Slabs, tasks[0..count]);
+    // The synchronous join publishes completed ranges. A declined batch or
+    // worker leaves its original C untouched, so beta is applied exactly once.
+    for (tasks[0..count]) |task| {
+        if (!task.completed.*) computeComplexF64Slabs(task);
+    }
+    return true;
+}
+
+fn useComplexF64Slabs(m: usize, n: usize, k: usize) bool {
+    // Stay below the parallel work threshold of the real GEMM leaves.
+    // The x86 range excludes smaller grids where full-plane 3M was faster.
+    const short = @min(m, n);
+    const long = @max(m, n);
+    if (long > 3072 or short *| 5 < long * 4 or k < 2) return false;
+    return switch (builtin.target.cpu.arch) {
+        .aarch64 => builtin.target.os.tag == .macos and short >= 768 and k <= 24,
+        .x86_64 => builtin.target.os.tag == .linux and short >= 1920 and k <= 8,
+        else => false,
+    };
+}
+
 fn tryGemmComplexF64ViaReal(resources: CallResources, policy: ComplexExecutionPolicy, workspace_available: bool, transa: Order, transb: Order, m_: BlasInt, n_: BlasInt, k_: BlasInt, alpha: ComplexF64, a: [*]const ComplexF64, lda: BlasInt, b: [*]const ComplexF64, ldb: BlasInt, beta: ComplexF64, c: [*]ComplexF64, ldc: BlasInt) bool {
     const m = toUsize(m_);
     const n = toUsize(n_);
     const k = toUsize(k_);
     if (!threeMComplexF64Feasible(policy, transa, transb, m, n, k, alpha, beta)) return false;
     if (!workspace_available) return false;
+
+    const options = @import("zynum-build-options");
+    if (comptime options.reference_compat and options.dynamic_dispatch and !options.apple_amx) {
+        if (policy == .tuned and transa == .no_trans and transb == .no_trans and useComplexF64Slabs(m, n, k)) {
+            const default_call = switch (resources) {
+                .admitted => |operation| operation.borrowedContext() == @import("zynum-execution").getContext(),
+                .legacy_default => false,
+            };
+            if (default_call and tryGemmComplexF64ShallowSlabs(resources, m_, n_, k_, alpha, a, lda, b, ldb, beta, c, ldc)) return true;
+        }
+    }
 
     const m_compute = complex3mRowCompute(m, n, k);
     const a_len = m_compute * k;
@@ -1463,7 +1434,12 @@ fn tryGemmComplexF64ViaReal(resources: CallResources, policy: ComplexExecutionPo
     const cr = takeWorkspace(f64, workspace.data, &workspace_offset, c_len);
     const ci = takeWorkspace(f64, workspace.data, &workspace_offset, c_len);
     const tmp = takeWorkspace(f64, workspace.data, &workspace_offset, c_len);
-    gemmComplexF64ViaRealBuffers(resources, transa, transb, m_, n_, k_, alpha, beta, a, lda, b, ldb, c, ldc, m_compute, ar, ai, am, br, bi, bp, cr, ci, tmp);
+    if (!parallelThreePack(ComplexF64, resources, transa, transb, m, n, k, a, lda, b, ldb, m_compute, ar, ai, am, br, bi, bp)) {
+        packThreeA64(transa, m, k, a, lda, m_compute, ar, ai, am);
+        packThreeB64(transb, n, k, b, ldb, br, bi, bp);
+    }
+
+    gemmComplexF64ViaPackedReal(resources, m, n_, k_, alpha, beta, c, ldc, m_compute, ar, ai, am, br, bi, bp, cr, ci, tmp);
     return true;
 }
 
@@ -1756,33 +1732,9 @@ fn scaleMatrixColumns(comptime T: type, m: usize, n: usize, beta: T, c: [*]T, ld
     }
 }
 
-const ExplicitC128Task = struct {
-    m: BlasInt,
-    n: BlasInt,
-    k: BlasInt,
-    alpha: ComplexF64,
-    a: [*]const ComplexF64,
-    lda: BlasInt,
-    b: [*]const ComplexF64,
-    ldb: BlasInt,
-    beta: ComplexF64,
-    c: [*]ComplexF64,
-    ldc: BlasInt,
-};
-
-inline fn explicitC128NcNegateImaginary(comptime T: type, value: T) T {
-    const negated = -value;
-    // Keep the conjugated operand separate from the rounded multiplication.
-    // Moving this sign into the later subtraction changes directed rounding.
-    if (comptime builtin.target.cpu.arch == .x86_64) {
-        return asm volatile (""
-            : [out] "=x" (-> T),
-            : [in] "0" (negated),
-        );
-    }
-    const ordered: *const volatile T = &negated;
-    return ordered.*;
-}
+const explicit_complex = @import("explicit_c128_kernel.zig");
+const ExplicitC128Task = explicit_complex.Task;
+const explicitC128NcNegateImaginary = explicit_complex.negateImaginary;
 
 inline fn explicitC128NcConjugate(value: ComplexF64) ComplexF64 {
     return .{ .re = value.re, .im = explicitC128NcNegateImaginary(f64, value.im) };
@@ -2013,9 +1965,25 @@ noinline fn explicitC128Scale(task: ExplicitC128Task) void {
     }
 }
 
+inline fn explicitC128WidePrefix(comptime is_tn: bool, task: *ExplicitC128Task) bool {
+    if (comptime builtin.target.cpu.arch != .x86_64 or !@import("zynum-build-options").dynamic_dispatch) return false;
+    if (task.m < 8 or task.n < 8 or task.k < 8) return false;
+
+    var packet: explicit_complex.Packet = .{ .task = task, .is_tn = is_tn };
+    const client = @import("../../kernels/multiversion/client.zig");
+    if (!client.callX86Fma(.checked_dense_gemmC128, void, .{&packet})) return false;
+    if (packet.rows == 0) return false;
+    if (packet.rows == task.m) return true;
+    const rows = toUsize(packet.rows);
+    task.m -= packet.rows;
+    task.a += if (is_tn) matIndex(task.lda, 0, rows) else rows;
+    task.c += rows;
+    return false;
+}
+
 fn runExplicitC128Task(comptime transa: Order, comptime transb: Order, raw: *const anyopaque, index: usize) void {
     const tasks: [*]const ExplicitC128Task = @ptrCast(@alignCast(raw));
-    const task = tasks[index];
+    var task = tasks[index];
     const is_nc = transa == .no_trans and transb == .conj_trans;
     const is_tn = transa == .trans and transb == .no_trans;
     if (task.k == 0 or isZero(ComplexF64, task.alpha)) {
@@ -2028,9 +1996,11 @@ fn runExplicitC128Task(comptime transa: Order, comptime transb: Order, raw: *con
         if (task.m >= 4 and task.m <= 64 and task.n >= 4 and task.n <= 64 and task.k >= 4096) {
             explicitC128NcLong(task);
         } else {
+            if (explicitC128WidePrefix(false, &task)) return;
             explicitC128Nc(task);
         }
     } else if (comptime is_tn) {
+        if (explicitC128WidePrefix(true, &task)) return;
         explicitC128Tn(task);
     } else {
         gemmComplexF64PortableMode(transa, transb, task.m, task.n, task.k, task.alpha, task.a, task.lda, task.b, task.ldb, task.beta, task.c, task.ldc);
@@ -2054,7 +2024,7 @@ pub fn gemmC128Explicit(comptime transa: Order, comptime transb: Order, operatio
     const task_count = @min(columns, limit);
     var tasks = try resources.acquireScratch(ExplicitC128Task, task_count, report);
     defer tasks.release(report);
-    const scale_only = k == 0 or isZero(ComplexF64, args.product_scale);
+    const scale_only = k == 0 or scalar.isZeroEncoding(ComplexF64, args.product_scale);
     var first: usize = 0;
     for (tasks.values, 0..) |*task, index| {
         const count = columns / task_count + @intFromBool(index < columns % task_count);

@@ -6,6 +6,8 @@ name: Standalone verification
 on:
   pull_request:
   push:
+    branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -37,15 +39,19 @@ jobs:
         env:
           ZIG_GLOBAL_CACHE_DIR: ${{ runner.temp }}/zig-global
           ZIG_LOCAL_CACHE_DIR: ${{ runner.temp }}/zig-local
-      - if: runner.os == 'Linux' && startsWith(github.ref, 'refs/tags/')
-        run: sha256sum --check SOURCE-SHA256SUMS
+      - if: matrix.compatibility == 'true' && matrix.mode == 'ReleaseFast'
+        name: Check public interfaces, kernel selection and BLAS edge cases
+        env:
+          ZIG_GLOBAL_CACHE_DIR: ${{ runner.temp }}/zig-global
+          ZIG_LOCAL_CACHE_DIR: ${{ runner.temp }}/zig-local
+        run: zig build test-public-surface test-public-kernels test-public-blas-edge -Dtarget=${{ matrix.target }} -Dcpu=baseline -Ddispatch=dynamic -Doptimize=fast --summary all
 
   cpu-sdk-installed:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025]
+        os: [ubuntu-24.04, windows-2025, macos-15]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -54,6 +60,50 @@ jobs:
         with:
           version: 0.17.1
           use-cache: false
+      - if: runner.os == 'Linux'
+        name: Verify relocated CBLAS and Fortran compatibility libraries
+        shell: bash
+        env:
+          ZIG_GLOBAL_CACHE_DIR: ${{ runner.temp }}/blas-global
+          ZIG_LOCAL_CACHE_DIR: ${{ runner.temp }}/blas-local
+        run: |
+          scratch=$(mktemp -d "$RUNNER_TEMP/blas.XXXXXXXX")
+          prefix="$scratch/relocated BLAS SDK"
+          zig build --release=fast -Ddispatch=dynamic -Dcpu=baseline --prefix "$scratch/install" -j2
+          mv "$scratch/install" "$prefix"
+
+          generated="$scratch/generated"
+          mkdir -p "$generated/src/blas/abi" "$generated/include/zynum/blas"
+          cp src/blas/abi/{cblas,fortran}.zig "$generated/src/blas/abi/"
+          zig run tools/generate_compat_headers.zig -- "$generated"
+          diff -ru "$generated/include/zynum/blas" "$prefix/include/zynum/blas"
+          python3 -B .github/scripts/check_blas_exports.py --prefix "$prefix"
+
+          examples="$PWD/examples"
+          mkdir -p "$prefix/bin" "$scratch/fortran"
+          cd "$scratch"
+          unset LD_LIBRARY_PATH LD_PRELOAD PKG_CONFIG_PATH
+          export LC_ALL=C PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
+          pkg-config --modversion zynum_blas
+          # pkg-config 0.29 splits an absolute pcfiledir at spaces. Resolve
+          # only the non-path link flags from inside the relocated package.
+          static_flags=$(cd "$PKG_CONFIG_LIBDIR" && PKG_CONFIG_LIBDIR=. pkg-config --static --libs-only-l --libs-only-other zynum_blas)
+          read -r -a static_libs <<< "$static_flags"
+          test "${static_libs[0]}" = -lzynum_blas
+          static_link=("$prefix/lib/libzynum_blas.a" "${static_libs[@]:1}")
+          shared_link=(-L"$prefix/lib" -l:libzynum_blas.so "-Wl,-rpath,\$ORIGIN/../lib")
+          cc -std=c11 -I"$prefix/include" -c "$examples/cblas/dgemm.c" -o cblas-dgemm.o
+          gfortran -J"$scratch/fortran" -c "$prefix/include/zynum/blas/blas.f90" -o fortran/blas.o
+          gfortran -I"$scratch/fortran" -c "$examples/fortran/dgemm.f90" -o fortran/dgemm.o
+          cc cblas-dgemm.o "${static_link[@]}" -o "$prefix/bin/cblas-static"
+          cc cblas-dgemm.o "${shared_link[@]}" -o "$prefix/bin/cblas-shared"
+          gfortran fortran/{dgemm,blas}.o "${static_link[@]}" -o "$prefix/bin/fortran-static"
+          gfortran fortran/{dgemm,blas}.o "${shared_link[@]}" -o "$prefix/bin/fortran-shared"
+          for consumer in cblas-static cblas-shared fortran-static fortran-shared; do
+            output=$("$prefix/bin/$consumer")
+            printf '%s\n%s\n' "$consumer" "$output"
+            test "$(xargs <<< "$output")" = "C = A x B 58.0 64.0 139.0 154.0"
+          done
       - if: runner.os == 'Linux'
         name: Test relocated Linux C11 and C++20 consumers
         shell: bash
@@ -64,25 +114,75 @@ jobs:
           scratch=$(mktemp -d "$RUNNER_TEMP/cpu-sdk.XXXXXXXX")
           original="$scratch/install"
           prefix="$scratch/relocated CPU SDK"
-          interface="$PWD/interfaces/production/public/cpu"
+          interface="$PWD/bindings/cpu"
           zig build --build-file "$interface/build.zig" -Dtarget=x86_64-linux-gnu.2.31 -Dcpu=baseline -Ddispatch=dynamic \
             -Dexplicit-core=true -Doptimize=ReleaseFast --prefix "$original"
           mv -- "$original" "$prefix"
           mkdir "$scratch/consumer"
           cp -- "$interface/consumer.c" "$interface/cmake-consumer/CMakeLists.txt" "$scratch/consumer/"
-          unset LD_LIBRARY_PATH LD_PRELOAD
+          unset LD_LIBRARY_PATH LD_PRELOAD PKG_CONFIG_PATH
+          export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
+          static_flags=$(cd "$PKG_CONFIG_LIBDIR" && PKG_CONFIG_LIBDIR=. pkg-config --static --libs-only-l --libs-only-other zynum_cpu)
+          read -r -a static_libs <<< "$static_flags"
+          test "${static_libs[0]}" = -lzynum_cpu
           cmake -S "$scratch/consumer" -B "$scratch/consumer-build" -G Ninja "-DCMAKE_PREFIX_PATH=$prefix"
           cmake --build "$scratch/consumer-build"
           ctest --test-dir "$scratch/consumer-build" --output-on-failure
           zig cc -std=c11 -O2 -fno-fast-math -ffp-contract=off -frounding-math -I "$prefix/include" \
             "$interface/reference/"{main,dense,eigen,grid_spectral}.c \
-            "$prefix/lib/libzynum_cpu.a" -lc -lm -ldl -pthread -o "$scratch/reference"
+            "$prefix/lib/libzynum_cpu.a" -lc "${static_libs[@]:1}" -o "$scratch/reference"
           "$scratch/reference"
           zig cc -std=c11 -O2 -fno-fast-math -ffp-contract=off -DZYNUM_REFERENCE_MEASURE -I "$prefix/include" \
             "$interface/reference/"{measure,dense,eigen}.c \
             "$prefix/lib/libzynum_cpu.a" -lc -lm -ldl -pthread -o "$scratch/cpu-measure"
           "$scratch/cpu-measure" gemm zynum 0 0
           "$scratch/cpu-measure" eigen zynum 0 0
+      - if: runner.os == 'macOS'
+        name: Verify relocated macOS BLAS exports
+        shell: bash
+        env:
+          ZIG_GLOBAL_CACHE_DIR: ${{ runner.temp }}/blas-global
+          ZIG_LOCAL_CACHE_DIR: ${{ runner.temp }}/blas-local
+        run: |
+          scratch=$(mktemp -d "$RUNNER_TEMP/blas.XXXXXXXX")
+          prefix="$scratch/relocated BLAS SDK"
+          zig build install-libraries --release=fast -Ddispatch=dynamic -Dcpu=baseline --prefix "$scratch/install" -j2
+          mv "$scratch/install" "$prefix"
+          python3 -B .github/scripts/check_blas_exports.py --prefix "$prefix"
+      - if: runner.os == 'macOS'
+        name: Test relocated macOS C11 and C++20 consumers
+        shell: bash
+        env:
+          ZIG_GLOBAL_CACHE_DIR: ${{ runner.temp }}/cpu-sdk-global
+          ZIG_LOCAL_CACHE_DIR: ${{ runner.temp }}/cpu-sdk-local
+        run: |
+          scratch=$(mktemp -d "$RUNNER_TEMP/cpu-sdk.XXXXXXXX")
+          prefix="$scratch/relocated CPU SDK"
+          interface="$PWD/bindings/cpu"
+          zig build --build-file "$interface/build.zig" -Dcpu=baseline -Ddispatch=dynamic \
+            -Dexplicit-core=true -Doptimize=ReleaseFast --prefix "$scratch/install"
+          mv "$scratch/install" "$prefix"
+          mkdir "$scratch/consumer"
+          cp "$interface/consumer.c" "$interface/cmake-consumer/CMakeLists.txt" "$scratch/consumer/"
+          cmake -S "$scratch/consumer" -B "$scratch/consumer-build" -G Ninja \
+            "-DCMAKE_PREFIX_PATH=$prefix" "-DCMAKE_OSX_DEPLOYMENT_TARGET=$(sw_vers -productVersion)"
+          cmake --build "$scratch/consumer-build"
+          ctest --test-dir "$scratch/consumer-build" --output-on-failure
+      - if: runner.os == 'Windows'
+        name: Verify relocated Windows BLAS exports
+        shell: pwsh
+        env:
+          ZIG_GLOBAL_CACHE_DIR: ${{ runner.temp }}/blas-global
+          ZIG_LOCAL_CACHE_DIR: ${{ runner.temp }}/blas-local
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $scratch = Join-Path $env:RUNNER_TEMP ("blas-" + [Guid]::NewGuid().ToString('N'))
+          $original = Join-Path $scratch 'install'
+          $prefix = Join-Path $scratch 'relocated BLAS SDK'
+          zig build install-libraries -Dtarget=x86_64-windows-gnu -Dcpu=baseline -Ddispatch=dynamic -Doptimize=ReleaseFast --prefix $original -j2
+          [IO.Directory]::Move($original, $prefix)
+          python -B .github/scripts/check_blas_exports.py --prefix $prefix
       - if: runner.os == 'Windows'
         name: Test relocated Windows C11 and C++20 consumers
         shell: pwsh
@@ -95,7 +195,7 @@ jobs:
           $scratch = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "cpu-sdk-$id")).FullName
           $original = Join-Path $scratch 'install'
           $prefix = Join-Path $scratch 'relocated CPU SDK'
-          $interface = Join-Path (Get-Location).Path 'interfaces/production/public/cpu'
+          $interface = Join-Path (Get-Location).Path 'bindings/cpu'
           zig build --build-file "$interface/build.zig" -Dtarget=x86_64-windows-gnu `
             -Dcpu=baseline -Ddispatch=dynamic -Dexplicit-core=true -Doptimize=ReleaseFast -Dstrip=true --prefix $original
           [IO.Directory]::Move($original, $prefix)
@@ -142,5 +242,80 @@ jobs:
           ZIG_GLOBAL_CACHE_DIR: ${{ runner.temp }}/zig-global
           ZIG_LOCAL_CACHE_DIR: ${{ runner.temp }}/zig-local
         run: |
-          zig build test -Doptimize=ReleaseFast
+          zig build test test-public-surface test-public-kernels test-public-blas-edge test-gpu-host -Doptimize=ReleaseFast
+          zig build example-patterns -Dcompatibility=false -Doptimize=ReleaseFast
           zig build --build-file examples/zig/build.zig run --release=fast
+
+  cpu-tooling:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.17.1
+          use-cache: false
+      - name: Keep build caches outside the source tree
+        run: |
+          echo "ZIG_GLOBAL_CACHE_DIR=$RUNNER_TEMP/zig-global" >> "$GITHUB_ENV"
+          echo "ZIG_LOCAL_CACHE_DIR=$RUNNER_TEMP/zig-local" >> "$GITHUB_ENV"
+      - name: Verify the clean source archive and generated interfaces
+        run: |
+          set -euo pipefail
+          zig build test-package-archive --summary all
+          zig build generate-headers generate-kernel-coverage check-multiversion
+          git diff --exit-code
+          sha256sum --check --strict --quiet SOURCE-SHA256SUMS
+      - name: Check CPU dispatch, BLAS probes and checked LAPACK and CSR workers
+        run: |
+          set -euo pipefail
+          zig build test-dynamic-dispatch test-bench-cpu bench-cpu-check test-bench-modules \
+            -Doptimize=ReleaseFast -Dcpu=baseline -Ddispatch=dynamic --summary all -j3
+          zig build test-structured-object test-level1-stride2-isolated test-level2-width-default-artifact \
+            -Doptimize=ReleaseFast -Dcpu=baseline --summary all -j3
+      - name: Run report tooling and native C, C++ and Fortran consumers
+        run: |
+          set -euo pipefail
+          command -v gfortran
+          zig build test-host-tool-smoke -Doptimize=ReleaseFast \
+            --prefix "$RUNNER_TEMP/installed blas" -j3 --summary all
+
+  source-and-gpu:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29
+        with:
+          version: 0.17.1
+          use-cache: false
+      - name: Check every tracked source and generated file
+        shell: bash
+        run: |
+          set -euo pipefail
+          git ls-files -z -- ':!SOURCE-SHA256SUMS' | LC_ALL=C sort -z |
+            xargs -0 sha256sum | diff -u SOURCE-SHA256SUMS -
+          zig fmt --check build.zig build.zig.zon build src bindings test bench examples tools
+          python3 -B tools/check_layout.py
+          python3 -B tools/generate_multiversion.py --check
+      - name: Check GPU contracts and cross-compile the device suite
+        env:
+          ZIG_GLOBAL_CACHE_DIR: ${{ runner.temp }}/zig-global
+          ZIG_LOCAL_CACHE_DIR: ${{ runner.temp }}/zig-local
+        run: |
+          zig build test-gpu-host test-gpu-bench gpu-kernels -Doptimize=fast --summary all
+          zig build gpu-check gpu-bench-check -Dtarget=x86_64-linux-gnu.2.28 -Doptimize=fast --summary all
+
+  ci-gate:
+    name: CI gate
+    runs-on: ubuntu-24.04
+    needs: [numerical-contract, cpu-sdk-installed, arm-default-dispatch, cpu-tooling, source-and-gpu]
+    if: always()
+    steps:
+      - name: Require every check to succeed
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          jq -e 'length == 5 and all(. == "success")' <<< "$RESULTS"

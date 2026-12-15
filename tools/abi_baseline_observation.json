@@ -169,6 +169,8 @@
       "architecture_extension",
       "internal_bridge",
       "separate_checked_interface",
+      "separate_cpu_interface",
+      "separate_device_interface",
       "test_probe",
       "toolchain_owned",
       "unclassified"

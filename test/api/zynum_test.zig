@@ -256,12 +256,22 @@ test "simultaneous public facades preserve complete declaration and type aliases
     try expectFacadeAliases(blas, zynum.blas);
     try expectFacadeAliases(lapack, zynum.lapack);
     try expectFacadeAliases(sparse, zynum.sparse);
-    // The top facade adds three numerical namespaces to the complete BLAS
-    // surface. No implementation-owner import is needed by this consumer.
+    // Each domain is available from the top-level facade only. Keep the
+    // complete BLAS surface checked independently of its sibling domains.
+    const domains = .{
+        "blas", "lapack",   "sparse", "explicit", "execution",   "dense",
+        "grid", "spectral", "fft",    "poisson",  "eigensolver", "patterns",
+    };
     const top_decls = @typeInfo(zynum).@"struct".decl_names;
     const blas_decls = @typeInfo(blas).@"struct".decl_names;
-    try std.testing.expectEqual(blas_decls.len + 3, top_decls.len);
+    try std.testing.expectEqual(blas_decls.len + domains.len, top_decls.len);
+    inline for (domains) |name| {
+        try std.testing.expect(!@hasDecl(blas, name));
+        try std.testing.expect(@TypeOf(@field(zynum, name)) == type);
+    }
     inline for (blas_decls) |name| try expectDeclarationAlias(zynum, blas, name);
+    try std.testing.expect(zynum.eigensolver == zynum.explicit.eigen);
+    try expectDeclarationAlias(zynum.eigensolver, zynum.dense.generalizedEigen, "hermitianC128QlCertified");
     inline for (.{ f32, f64, zynum.ComplexF32, zynum.ComplexF64 }) |T| {
         try std.testing.expect(zynum.Vector(T) == blas.Vector(T));
         try std.testing.expect(zynum.ConstVector(T) == blas.ConstVector(T));

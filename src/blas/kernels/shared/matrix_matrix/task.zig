@@ -49,6 +49,8 @@ pub const ExecutionPlan = struct {
     amx_pack: PackWorkspacePlan = .{},
 };
 
+pub const OrderedF64 = enum(u8) { disabled, skinny, transposed, wide_packed, sme_checked, checked_panel };
+
 pub fn Task(comptime T: type) type {
     return struct {
         m: usize,
@@ -69,6 +71,8 @@ pub fn Task(comptime T: type) type {
         execution: ExecutionPlan = .{},
         /// Borrowed for this synchronous call; null retains legacy pack ownership.
         scratch_allocator: ?std.mem.Allocator = null,
+        /// Admitted F64 workers may select the ordered native arithmetic path.
+        ordered_f64: OrderedF64 = .disabled,
     };
 }
 

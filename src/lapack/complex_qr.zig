@@ -7,9 +7,10 @@
 const std = @import("std");
 const s = @import("complex_support.zig");
 const execution = @import("zynum-execution");
-const QOperation = @import("qr.zig").QOperation;
-const QSide = @import("qr.zig").QSide;
-const Contract = @import("qr.zig").Contract;
+const qr_contract = @import("qr_contract.zig");
+const QOperation = qr_contract.QOperation;
+const QSide = qr_contract.QSide;
+const Contract = qr_contract.Contract;
 fn project(comptime C: type, z: s.WideComplex(C), comptime contract: Contract) ?C {
     if (comptime contract == .checked) return s.narrow(C, z);
     return .{ .re = @floatCast(z.re), .im = @floatCast(z.im) };

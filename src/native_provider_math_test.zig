@@ -146,7 +146,10 @@ fn args(a: []const f64, b: []const f64, output: []f64, m: i32, n: i32, k: i32, l
 }
 
 test "native original generic GEMM covers padded row-column partitions and single-task execution" {
-    const shapes = [_][3]usize{ .{ 1, 1, 1 }, .{ 1, 9, 19 }, .{ 9, 1, 19 }, .{ 7, 9, 5 }, .{ 33, 17, 19 }, .{ 17, 2048, 128 }, .{ 34, 2048, 256 } };
+    const shapes = [_][3]usize{
+        .{ 1, 1, 1 },    .{ 1, 9, 19 },   .{ 9, 1, 19 },      .{ 7, 9, 5 },
+        .{ 33, 17, 19 }, .{ 35, 17, 17 }, .{ 17, 2048, 128 }, .{ 34, 2048, 256 },
+    };
     for ([_]u32{ 1, 2 }) |limit| {
         var fixture: Fixture = .{};
         try fixture.init(limit);
@@ -870,6 +873,43 @@ test "native spectral diagonal polynomial and raw moments match independent clos
     try std.testing.expectEqual(@as(u64, 3), report.progress.callback_order);
 }
 
+fn setSpectralTestMxcsr(control: *const u32) void {
+    if (@import("builtin").zig_backend == .stage2_x86_64) {
+        asm volatile ("ldmxcsr %[control]"
+            :
+            : [control] "m" (control.*),
+            : .{ .memory = true });
+    } else {
+        asm volatile ("ldmxcsr (%[control])"
+            :
+            : [control] "r" (control),
+            : .{ .memory = true });
+    }
+}
+
+fn expectSpectralSubnormalCoefficients(fixture: *Fixture, scratch: []f64) !void {
+    const input = [_]f64{ 0x1p1020, 0x1p1020 };
+    var probe: SpectralProbe = .{ .owner = std.Thread.getCurrentId(), .diagonal = .{ 2, 2, 2 } };
+    const cases = [_]struct { coefficient: u64, expected: u64 }{
+        .{ .coefficient = 0x0000_0000_0000_0001, .expected = 0x3fd0_0000_0000_0001 },
+        .{ .coefficient = 0x8000_0000_0000_0001, .expected = 0x3fcf_ffff_ffff_fffe },
+        .{ .coefficient = 0x0000_0000_0000_0000, .expected = 0x3fd0_0000_0000_0000 },
+        .{ .coefficient = 0x8000_0000_0000_0000, .expected = 0x3fd0_0000_0000_0000 },
+    };
+    for (cases) |case| {
+        // The scaled operator is I, so the exact result is 1/4 plus
+        // the second coefficient times 2^1020, even for a subnormal weight.
+        const coefficients = [_]f64{ 0x1p-1022, @bitCast(case.coefficient) };
+        var output = [_]f64{ 773, 773, 773 };
+        var report: spectral.Report = .{};
+        const request = spectralRequest(.series, &probe, 2, 1, 2, &input, 2, &coefficients, &output, 2, scratch, -2, 2);
+        try std.testing.expectEqual(spectral.Status.ok, spectral.invoke(&fixture.context, request, &report));
+        try std.testing.expectEqual(@as(u64, 1), report.progress.callbacks_returned);
+        for (output[0..2]) |value| try std.testing.expectEqual(case.expected, @as(u64, @bitCast(value)));
+        try std.testing.expectEqual(@as(f64, 773), output[2]);
+    }
+}
+
 test "native spectral extreme and adjacent intervals preserve widened affine and accumulation arithmetic" {
     var fixture: Fixture = .{};
     try fixture.init(1);
@@ -901,13 +941,55 @@ test "native spectral extreme and adjacent intervals preserve widened affine and
     try std.testing.expectEqual(spectral.Status.ok, spectral.invoke(&fixture.context, request, &report));
     try std.testing.expectEqual(@as(f64, 0), output[0]);
     try std.testing.expectEqual(@as(f64, 773), output[1]);
+
+    try expectSpectralSubnormalCoefficients(&fixture, scratch.values);
+    switch (@import("builtin").target.cpu.arch) {
+        .aarch64, .aarch64_be => {
+            const fpcr = asm volatile ("mrs %[control], fpcr"
+                : [control] "=r" (-> u64),
+            );
+            defer asm volatile ("msr fpcr, %[control]"
+                :
+                : [control] "r" (fpcr),
+                : .{ .memory = true });
+            asm volatile ("msr fpcr, %[control]"
+                :
+                : [control] "r" (fpcr | @as(u64, 1) << 24),
+                : .{ .memory = true });
+            try expectSpectralSubnormalCoefficients(&fixture, scratch.values);
+        },
+        .x86_64 => {
+            var mxcsr: u32 = undefined;
+            asm volatile ("stmxcsr %[value]"
+                : [value] "=m" (mxcsr),
+                :
+                : .{ .memory = true });
+            // FTZ is architectural. Only enable the optional DAZ bit
+            // when FXSAVE reports support. The self-hosted x86 backend
+            // cannot encode the FXSAVE memory operand used by LLVM.
+            const supported: u32 = if (@import("builtin").zig_backend == .stage2_x86_64) 0x8000 else mask: {
+                var state: [512]u8 align(16) = undefined;
+                asm volatile ("fxsave (%[state])"
+                    :
+                    : [state] "r" (&state),
+                    : .{ .memory = true });
+                const flags = std.mem.readInt(u32, state[28..32], .little);
+                break :mask if (flags == 0) 0xffbf else flags;
+            };
+            const flush = mxcsr | (supported & 0x8040);
+            defer setSpectralTestMxcsr(&mxcsr);
+            setSpectralTestMxcsr(&flush);
+            try expectSpectralSubnormalCoefficients(&fixture, scratch.values);
+        },
+        else => {},
+    }
 }
 
 test "native spectral moment row order retains wide cancellation and narrows only the final dot" {
     var fixture: Fixture = .{};
     try fixture.init(1);
     defer fixture.deinit();
-    var scratch = try SpectralSpan.init(&fixture, 13);
+    var scratch = try SpectralSpan.init(&fixture, 25);
     defer scratch.deinit(&fixture);
     var probe: SpectralProbe = .{ .owner = std.Thread.getCurrentId(), .diagonal = .{ 0x1p53, 1, -0x1p53 } };
     const input = [_]f64{ 1, 1, 1 };
@@ -918,6 +1000,15 @@ test "native spectral moment row order retains wide cancellation and narrows onl
     try std.testing.expectEqual(@as(f64, 3), output[0]);
     try std.testing.expectEqual(@as(f64, 0x1p-53), output[1]);
     try std.testing.expectEqual(@as(f64, 773), output[2]);
+
+    // The tiny square terms miss exact alignment. The eventual large
+    // term still contributes when the wide suffix of the dot is evaluated.
+    const spread = [_]f64{ 0x1p100, 1, 1, 1, 1, 1, 1, 0x1p100 };
+    const spread_request = spectralRequest(.moments, &probe, 8, 1, 1, &spread, 8, &.{}, &output, 2, scratch.values, -1, 1);
+    try std.testing.expectEqual(spectral.Status.ok, spectral.invoke(&fixture.context, spread_request, &report));
+    try std.testing.expectEqual(@as(f64, 0x1p201), output[0]);
+    try std.testing.expectEqual(@as(f64, 773), output[2]);
+    try std.testing.expectEqual(@as(u64, 0), report.progress.callbacks_returned);
 }
 
 test "native spectral numerical and raw callback failures preserve public bytes and distinguish returned status" {

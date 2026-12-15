@@ -902,13 +902,108 @@ CHECKED_SOURCE_EXPORTS = {
         for column in ("i32", "u32", "i64", "u64")
     ),
 }
-NON_BLAS_ARTIFACT_CATEGORIES = frozenset({"separate_checked_interface", "test_probe"})
+CPU_SOURCE_EXPORTS = {
+    "src/cpu.zig": frozenset({
+        "zynum_dense_gemm_f64_nn_v1", "zynum_dense_gemm_f64_tn_v1",
+        "zynum_dense_gemm_f64_nt_v1", "zynum_dense_gemm_c128_tn_v1",
+        "zynum_dense_gemm_c128_nc_v1", "zynum_grid_periodic_laplacian_f64_v1",
+        "zynum_grid_periodic_poisson_requirements_f64_v1",
+        "zynum_grid_periodic_poisson_f64_v1",
+        "zynum_grid_periodic_poisson_with_initial_f64_v1",
+        "zynum_dense_generalized_eigen_requirements_f64_v1",
+        "zynum_dense_generalized_eigen_requirements_c128_v1",
+        "zynum_dense_generalized_eigen_f64_v1",
+        "zynum_dense_generalized_eigen_c128_v1",
+        "zynum_spectral_chebyshev_requirements_f64_v1",
+        "zynum_spectral_chebyshev_series_f64_v1",
+        "zynum_spectral_chebyshev_moments_f64_v1",
+        "zynum_spectral_chebyshev_series_native_f64_v1",
+        "zynum_spectral_chebyshev_moments_native_f64_v1",
+    }),
+    "src/cpu_fourier.zig": frozenset({
+        "zynum_fft_requirements_v1", "zynum_fft_init_v1", "zynum_fft_execute_v1",
+        "zynum_grid_fourier_requirements_f64_v1",
+        "zynum_grid_fourier_init_f64_v1",
+        "zynum_grid_fourier_poisson_f64_v1",
+    }),
+}
+# Reviewed source sites in the independently built device image. Values are
+# (target expression, name expression) pairs, not compiled kernel names.
+DEVICE_EXPORT_SITES = {
+    "src/gpu/kernels/lapack/cholesky.zig": {
+        ("&Kernel(T, lanes).entry", "name(T, lanes)"),
+    },
+    "src/gpu/kernels/lapack/cholesky_solve.zig": {
+        ("&Kernel(T, tile).entry", "tile.name(T)"),
+    },
+    "src/gpu/kernels/sparse/csr.zig": {
+        ("&module.entry", "v.name(T)"),
+    },
+    "src/gpu/kernels/fft/fft.zig": {
+        ("&Module(T, n).entry", "fft.kernel(T, n, .base).name"),
+    },
+    "src/gpu/kernels/fft/fft_block.zig": {
+        ("&Transform(T, n, threads).entry", "fft.kernel(T, n, .block).name"),
+        ("&Transform(f32, 512, narrow_threads).entry", "fft.kernel(f32, 512, .narrow).name"),
+    },
+    "src/gpu/kernels/fft/fft_register.zig": {
+        ("&Kernel(T, n).entry", "fft.kernel(T, n, .registers).name"),
+    },
+    "src/gpu/kernels/blas/gemm.zig": {
+        ('&zynum_gemm_nn_f32', '"zynum_gemm_nn_f32"'),
+        ('&zynum_gemm_nn_f64', '"zynum_gemm_nn_f64"'),
+    },
+    "src/gpu/kernels/blas/gemm_aligned.zig": {
+        ('&Async.entry', '"zynum_gemm_nn_f32_async_64_32"'),
+    },
+    "src/gpu/kernels/blas/gemv.zig": {
+        ('&tiled.entry', 'name(T, .n_tile)'),
+        ('&narrow.entry', 'name(T, .n_tile32)'),
+        ('&vectorized.entry', 'name(T, .n_packed)'),
+        ('&partials.partial', 'plan.partial'),
+        ('&FinishSplitN(T, parts).entry', 'plan.finish'),
+        ('&BlockTranspose(T).entry', 'name(T, .t_block)'),
+        ('&kernels.scale', 'name(T, .scale)'),
+        ('&kernels.ordered(false).entry', 'name(T, .n)'),
+        ('&kernels.ordered(true).entry', 'name(T, .t)'),
+        ('&kernels.warpTranspose', 'name(T, .t_warp)'),
+    },
+    "src/gpu/kernels/fft/radix4.zig": {
+        ("&Module(T, n).entry", "fft.kernel(T, n, .radix4).name"),
+    },
+    "src/gpu/kernels/blas/mma.zig": {
+        ('&zynum_gemm_nn_f64_tensor', '"zynum_gemm_nn_f64_tensor"'),
+    },
+    "src/gpu/kernels/blas/mma_aligned.zig": {
+        ('&Small.entry', '"zynum_gemm_nn_f64_mma_32_16"'),
+        ('&Medium.entry', '"zynum_gemm_nn_f64_mma_32_32"'),
+        ('&Large.entry', '"zynum_gemm_nn_f64_mma_64_64"'),
+    },
+    "src/gpu/kernels/elementwise.zig": {
+        ('&@field(Module(T), name)', '"zynum_gpu_" ++ name ++ "_" ++ @typeName(T)'),
+    },
+}
+# Plain export fn is outside the legacy declaration count. Check these
+# separately so a newly added plain device export still requires review.
+DEVICE_PLAIN_EXPORTS = {
+    "src/gpu/kernels/lapack/eigen.zig": {
+        "zynum_gpu_syev_f32", "zynum_gpu_syev_f64",
+        "zynum_gpu_syev_small_f32", "zynum_gpu_syev_small_f64",
+    },
+    "src/gpu/image.zig": {"zynum_gpu_module_v1"},
+}
+NON_BLAS_ARTIFACT_CATEGORIES = frozenset({
+    "separate_checked_interface", "separate_cpu_interface",
+    "separate_device_interface", "test_probe",
+})
 
 
 def classify_symbol(name: str, source_path: str, visibility: str) -> str:
     # These exact source declarations belong to separate checked packages or a
     # test executable. They remain observed, without entering the legacy BLAS
     # artifact's required symbol set or granting any checked-ABI readiness.
+    if name in CPU_SOURCE_EXPORTS.get(source_path, ()):
+        return "separate_cpu_interface" if visibility == "default" else "unclassified"
     if name in CHECKED_SOURCE_EXPORTS.get(source_path, ()):
         return "separate_checked_interface"
     if source_path == "src/blas/runtime_lifecycle_probe.zig" and name == "main":
@@ -951,6 +1046,9 @@ SOURCE_COMMITMENT_ROOTS = (*EXPORT_SOURCE_ROOTS, "interfaces/production/adapters
 
 
 def scan_repository_exports(root: Path) -> list[dict[str, Any]]:
+    for source in sorted(DEVICE_EXPORT_SITES.keys() | DEVICE_PLAIN_EXPORTS.keys()):
+        if not (root / source).is_file():
+            raise ObservationError(f"unknown_is_not_pass: missing reviewed device source {source}")
     return [entry for source in EXPORT_SOURCE_ROOTS
             for entry in scan_zig_exports(root/source, root)]
 
@@ -961,11 +1059,79 @@ def repository_source_commitment(root: Path) -> list[dict[str, str]]:
             for path in sorted((root / source).rglob("*.zig"))]
 
 
+_ZIG_NON_CODE = re.compile(
+    r"""//[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?m:^[ \t]*\\\\[^\n]*)"""
+)
+
+
+def scan_device_exports(text: str, source_path: str) -> list[dict[str, Any]]:
+    # Preserve source offsets while skipping examples in comments and
+    # strings, including Zig multiline strings used in inline assembly.
+    def mask(match: re.Match[str]) -> str:
+        return re.sub(r"[^\n]", " ", match.group())
+
+    code = _ZIG_NON_CODE.sub(mask, text)
+    expected = set(DEVICE_EXPORT_SITES.get(source_path, ()))
+    plain_expected = set(DEVICE_PLAIN_EXPORTS.get(source_path, ()))
+    declarations = []
+    for match in re.finditer(r"@export\s*\(", code):
+        end = _balanced(code, match.end() - 1)
+        expression = " ".join(text[match.end() : end].split())
+        decoded = re.fullmatch(r"(.+?), \.\{ \.name = (.+?),? \}", expression)
+        key = decoded.groups() if decoded else None
+        entry = {
+            "source_path": source_path,
+            "line": _line_number(text, match.start()),
+            "source_target": "not_observed",
+            "exported_name": "not_observed",
+            "callconv": "not_observed",
+            "visibility": "not_observed",
+            "declaration_kind": "at_export",
+        }
+        if key is None or key not in expected:
+            entry.update(category="unclassified", reason="unreviewed or duplicate device export expression")
+        else:
+            expected.remove(key)
+            target, name_expression = key
+            literal = re.fullmatch(r'"([A-Za-z_][A-Za-z0-9_]*)"', name_expression)
+            entry.update(
+                category="separate_device_interface",
+                source_target=target[1:],
+                visibility="default",
+                reason="device entry points are declared in source and were not observed in a compiled image",
+            )
+            if literal:
+                entry["exported_name"] = literal.group(1)
+            else:
+                entry["name_expression"] = name_expression
+        declarations.append(entry)
+
+    for match in re.finditer(r"\b(?:pub\s+)?export\s+(?:fn|const|var)\b", code):
+        named = re.match(r"export\s+fn\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(", code[match.start():])
+        if named:
+            end = _balanced(code, match.start() + named.end() - 1)
+            convention = re.match(r"\s*callconv\s*\(\s*\.nvptx_kernel\s*\)", code[end + 1 :])
+            if named.group(1) in plain_expected and convention:
+                plain_expected.remove(named.group(1))
+                continue
+        raise ObservationError(
+            f"unknown_is_not_pass: unreviewed or duplicate plain device export at "
+            f"{source_path}:{_line_number(text, match.start())}"
+        )
+
+    if expected or plain_expected:
+        raise ObservationError(f"unknown_is_not_pass: missing reviewed device exports in {source_path}")
+    return declarations
+
+
 def scan_zig_exports(source_root: Path, repository_root: Path) -> list[dict[str, Any]]:
     declarations: list[dict[str, Any]] = []
     for path in sorted(source_root.rglob("*.zig")):
         text = path.read_text(encoding="utf-8")
         display = path.relative_to(repository_root).as_posix()
+        if display.startswith("src/gpu/"):
+            declarations.extend(scan_device_exports(text, display))
+            continue
         occupied: list[tuple[int, int]] = []
         for match in re.finditer(
             r"\bpub\s+export\s+fn\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(", text
@@ -2417,17 +2583,45 @@ def run_consumers(
                 )
                 source_cache = temp / "source-local-cache"
                 source_global_cache = temp / "source-global-cache"
+                # Use the compiler directly with the explicit baseline graph.
+                # The archive supplies the module sources, never the options.
+                options = temp / "observer-build-options.zig"
+                options.write_text(
+                    "pub const reference_compat = false;\n"
+                    "pub const poison_reference = true;\n"
+                    "pub const native_identity_tests = false;\n"
+                    "pub const apple_amx = false;\n"
+                    "pub const dynamic_dispatch = false;\n"
+                    "pub const thread_limit: usize = 0;\n",
+                    encoding="utf-8",
+                )
                 output = temp / "source-zig-consumer"
                 compile_command = run_command(
                     (
                         "zig",
                         "build-exe",
                         "-lc",
+                        "-mcpu=baseline",
                         "--dep",
                         "zynum",
                         "-Mroot=examples/zig/matrix_multiply.zig",
-                        "-lc",
-                        "-Mzynum=src/zynum.zig",
+                        "--dep",
+                        "zynum-core",
+                        "-Mzynum=src/facades/explicit.zig",
+                        "--dep",
+                        "zynum-build-options",
+                        "--dep",
+                        "zynum-execution",
+                        "--dep",
+                        "zynum-numerics-resources",
+                        "-Mzynum-core=src/zynum.zig",
+                        "--dep",
+                        "zynum-build-options",
+                        "--dep",
+                        "zynum-numerics-resources",
+                        "-Mzynum-execution=src/numerics/execution/root.zig",
+                        "-Mzynum-numerics-resources=src/numerics/resources.zig",
+                        "-Mzynum-build-options=" + str(options),
                         "--cache-dir",
                         str(source_cache),
                         "--global-cache-dir",
@@ -2845,10 +3039,82 @@ def validate_policy(policy: Any) -> None:
             "policy consumer execution boundary does not match the observer"
         )
     allowed = set(policy.get("classification", {}).get("allowed", ()))
-    if "unclassified" not in allowed or not policy.get("classification", {}).get(
-        "unknown_is_failure"
-    ):
+    required = {"unclassified", *NON_BLAS_ARTIFACT_CATEGORIES}
+    if not required <= allowed or not policy.get("classification", {}).get("unknown_is_failure"):
         raise ObservationError("policy must fail closed for unknown classifications")
+
+
+def observe_source_projection(
+    root: Path, source_declarations: list[dict[str, Any]],
+) -> tuple[dict[str, Any], list[dict[str, str]], dict[str, int]]:
+    projection, projection_inputs, projection_counts = observe_projections(root)
+    generator_declarations = [
+        item
+        for item in source_declarations
+        if item["source_path"] in ("src/blas/abi/cblas.zig", "src/blas/abi/fortran.zig")
+    ]
+    generator_names = {item["exported_name"] for item in generator_declarations}
+    manifest_names = {item["symbol"] for item in projection["cross_reference"]}
+    for item in projection["cross_reference"]:
+        item["source_declarations"] = [
+            entry
+            for entry in generator_declarations
+            if entry["exported_name"] == item["symbol"]
+        ]
+        if not item["source_declarations"]:
+            item["missing"].append("source")
+    projection["source_missing"] = sorted(manifest_names - generator_names)
+    projection["source_extra"] = sorted(generator_names - manifest_names)
+    projection["missing"] = sorted(
+        set(projection["missing"]) | set(projection["source_missing"])
+    )
+    return projection, projection_inputs, projection_counts
+
+
+def source_classification(args: argparse.Namespace) -> dict[str, Any]:
+    if (
+        args.target or args.dynamic_library or args.static_library or args.install_prefix
+        or args.source_archive or args.run_consumers or args.public_zig_contract_digest
+    ):
+        raise ObservationError("source-only classification cannot accept artifact or consumer inputs")
+    root = args.root.resolve()
+    policy_path = args.policy.resolve()
+    policy_data = policy_path.read_bytes()
+    validate_policy(json.loads(policy_data))
+    declarations = scan_repository_exports(root)
+    if any(row["category"] == "unclassified" for row in declarations):
+        raise ObservationError("unknown_is_not_pass: unclassified source declarations")
+    projections, inputs, counts = observe_source_projection(root, declarations)
+    if (
+        projections["unclassified"] or projections["missing"] or projections["source_extra"]
+        or any(projections["extra"].values())
+    ):
+        raise ObservationError("source projection is incomplete or unclassified")
+    expected_cpu = {(path, name) for path, names in CPU_SOURCE_EXPORTS.items() for name in names}
+    cpu = [(row["source_path"], row["exported_name"]) for row in declarations
+           if row["category"] == "separate_cpu_interface"]
+    if set(cpu) != expected_cpu or len(cpu) != len(expected_cpu):
+        raise ObservationError("separate CPU source declarations do not match the reviewed set")
+    return {
+        "schema": {"name": "zynum.abi-source-classification", "version": 1},
+        "observer": {"path": OBSERVER_ID, "sha256": sha256_file(root / OBSERVER_ID)},
+        "policy": {"path": relative_display(policy_path, root), "sha256": sha256_bytes(policy_data)},
+        "source_files": repository_source_commitment(root),
+        "declarations": declarations,
+        "projections": projections,
+        "projection_inputs": inputs,
+        "projection_counts": counts,
+    }
+
+
+def require_artifact_source_toolchain(root: Path) -> None:
+    manifest = (root / "build.zig.zon").read_text(encoding="utf-8")
+    versions = re.findall(r'(?m)^\s*\.minimum_zig_version\s*=\s*"([^"]+)"\s*,', manifest)
+    historical = ARTIFACT_BUILD_CONFIGURATION["resolved"]["zig_version"]
+    if versions != [historical]:
+        raise ObservationError(
+            f"current source does not declare the artifact policy's historical Zig {historical}"
+        )
 
 
 def build_observation(args: argparse.Namespace) -> dict[str, Any]:
@@ -2886,29 +3152,11 @@ def build_observation(args: argparse.Namespace) -> dict[str, Any]:
         raise ObservationError(
             "artifact target does not match the canonical artifact build configuration"
         )
+    if artifacts_requested:
+        require_artifact_source_toolchain(root)
     source_declarations = scan_repository_exports(root)
-    projection, projection_inputs, projection_counts = observe_projections(root)
     public_source_names, hidden_source_names = artifact_source_symbol_sets(source_declarations)
-    generator_declarations = [
-        item
-        for item in source_declarations
-        if item["source_path"] in ("src/blas/abi/cblas.zig", "src/blas/abi/fortran.zig")
-    ]
-    generator_names = {item["exported_name"] for item in generator_declarations}
-    manifest_names = {item["symbol"] for item in projection["cross_reference"]}
-    for item in projection["cross_reference"]:
-        item["source_declarations"] = [
-            entry
-            for entry in generator_declarations
-            if entry["exported_name"] == item["symbol"]
-        ]
-        if not item["source_declarations"]:
-            item["missing"].append("source")
-    projection["source_missing"] = sorted(manifest_names - generator_names)
-    projection["source_extra"] = sorted(generator_names - manifest_names)
-    projection["missing"] = sorted(
-        set(projection["missing"]) | set(projection["source_missing"])
-    )
+    projection, projection_inputs, projection_counts = observe_source_projection(root, source_declarations)
     dynamic = observe_artifact(
         args.dynamic_library.resolve() if args.dynamic_library else None,
         "dynamic",
@@ -3159,6 +3407,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--target", action="append", default=[])
     parser.add_argument("--public-zig-contract-digest")
     parser.add_argument("--run-consumers", action="store_true")
+    parser.add_argument("--source-only", action="store_true",
+                        help="classify source without issuing a Git or artifact observation")
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_SECONDS)
     args = parser.parse_args(argv)
     if args.timeout <= 0 or args.timeout > 600:
@@ -3201,13 +3451,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return 1
     try:
         args = parse_args(raw_args)
-        observation = build_observation(args)
-        validate_observation(observation)
+        if args.source_only:
+            observation = source_classification(args)
+        else:
+            observation = build_observation(args)
+            validate_observation(observation)
         output = args.output.resolve()
         if not output.parent.is_dir():
             raise ObservationError("output parent directory does not exist")
         output.write_bytes(canonical_json_bytes(observation))
-        return 0 if observation["summary"]["invariants_pass"] else 2
+        return 0 if args.source_only or observation["summary"]["invariants_pass"] else 2
     except (ObservationError, OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"observation failed: {exc}", file=sys.stderr)
         return 1

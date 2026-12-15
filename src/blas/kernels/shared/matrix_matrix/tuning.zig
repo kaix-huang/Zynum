@@ -154,6 +154,25 @@ pub fn select(comptime T: type, candidates: catalog.CandidateList, shape: Shape,
     return best orelse candidates.at(0);
 }
 
+/// Native macOS measurements favor an SME interior and the existing fringe
+/// kernels over an entirely packed-SIMD product in this small-K range. Keep
+/// the measured choice tied to the 64-byte streaming geometry. The ordinary
+/// descriptor retains its bounds for other platforms and layouts.
+pub fn appleSmallKStreaming(comptime T: type, candidates: catalog.CandidateList, shape: Shape, alpha: T, beta: T) ?catalog.Descriptor {
+    if (alpha != 1 or beta != 0) return null;
+    if (shape.m < 48 or shape.m > 192 or shape.n < 48 or shape.n > 192) return null;
+    if (shape.k < 16 or shape.k > 64) return null;
+    for (0..candidates.len) |index| {
+        var desc = candidates.at(index);
+        if (desc.family != .streaming_matrix or desc.capability != .aarch64_sme or
+            desc.tile.vector_lanes * @sizeOf(T) != 64) continue;
+        desc.bounds.min_k_block = 16;
+        desc.bounds.min_work = 96 * 1024;
+        if (isFeasible(T, desc, shape, alpha, beta, .no_trans) and directKernelAllowed(T, desc, shape, alpha, beta)) return desc;
+    }
+    return null;
+}
+
 fn selectAmx(comptime T: type, shape: Shape) gemm_task.AppleAmxKernelId {
     if (shape.k == 0) return .none;
     if (T == f32) {
@@ -377,6 +396,26 @@ test "GEMM selection regression corpus preserves shape scalar and thread policy"
         select(f64, sme_f64, .{ .m = 512, .n = 512, .k = 512 }, 1, 0, 4).kernel,
     );
     try std.testing.expect(!isFeasible(f64, sme_f64.at(0), .{ .m = 512, .n = 512, .k = 512 }, 1, 0, .transposed_b));
+
+    const low_k: Shape = .{ .m = 127, .n = 129, .k = 31 };
+    inline for (.{ f32, f64 }, .{ sme_f32, sme_f64 }) |T, available| {
+        const selected = appleSmallKStreaming(T, available, low_k, 1, 0).?;
+        try std.testing.expectEqual(catalog.IsaCapability.aarch64_sme, selected.capability);
+        try std.testing.expect(directKernelAllowed(T, selected, low_k, 1, 0));
+        try std.testing.expect(!directKernelAllowed(T, available.at(0), low_k, 1, 0));
+        try std.testing.expect(appleSmallKStreaming(T, available, low_k, 0.5, 0) == null);
+        try std.testing.expect(appleSmallKStreaming(T, available, low_k, 1, 1) == null);
+        try std.testing.expect(appleSmallKStreaming(T, available, .{ .m = 63, .n = 65, .k = 17 }, 1, 0) == null);
+        try std.testing.expect(appleSmallKStreaming(T, available, .{ .m = 127, .n = 129, .k = 65 }, 1, 0) == null);
+        const different_svl = catalog.candidateList(.{ catalog.aarch64SmeDescriptor(T, 32), catalog.aarch64AsimdDescriptor(T) });
+        try std.testing.expect(appleSmallKStreaming(T, different_svl, low_k, 1, 0) == null);
+        var disallowed = available;
+        disallowed.items[0].lifecycle = .rejected;
+        try std.testing.expect(appleSmallKStreaming(T, disallowed, low_k, 1, 0) == null);
+        disallowed = available;
+        disallowed.items[0].layouts.no_trans = false;
+        try std.testing.expect(appleSmallKStreaming(T, disallowed, low_k, 1, 0) == null);
+    }
 }
 
 test "GEMM execution plan records selected and whole-operation fallback ids" {

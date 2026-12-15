@@ -120,6 +120,7 @@ test "FFT errors preserve output and reject overflow alias and nonfinite inputs"
     }
 }
 test "FFT volumes match direct DFT and Hermitian real inverse across odd axes" {
+    try checkMixedAxisTensorLines();
     inline for (.{ scalar.ComplexF32, scalar.ComplexF64 }) |C| {
         const R = scalar.Real(C);
         const eps: R = if (C == scalar.ComplexF32) 1e-3 else 5e-11;
@@ -210,4 +211,49 @@ test "FFT real and volume failures preserve all output and workspace tails" {
     var result = [_]f64{ 456, 456, 456 };
     try E.expectError(error.NonFiniteInput, dct.execute(C, &real, &result, work));
     for (result) |x| try E.expectEqual(@as(f64, 456), x);
+}
+
+// Axis length and direction changes must replace the previous chirp transform.
+fn checkMixedAxisTensorLines() !void {
+    const shape = [4]usize{ 2, 11, 4, 5 };
+    const position = [4]usize{ 1, 6, 2, 3 };
+    const plan = try fft.TensorPlan.init(&shape);
+    const n = try plan.count();
+    const impulse = ((position[0] * shape[1] + position[1]) * shape[2] + position[2]) * shape[3] + position[3];
+    inline for (.{ scalar.ComplexF32, scalar.ComplexF64 }) |C| {
+        const R = scalar.Real(C);
+        const tolerance: R = if (C == scalar.ComplexF32) 1e-6 else 1e-13;
+        const input = try alloc.alloc(C, n);
+        defer alloc.free(input);
+        const output = try alloc.alloc(C, n + 1);
+        defer alloc.free(output);
+        const used = try plan.workspaceLength(C);
+        try E.expectEqual(n + 11 + 2 * 32, used);
+        const work = try alloc.alloc(fft.WorkspaceScalar(C), used + 1);
+        defer alloc.free(work);
+        @memset(input, .{ .re = 0, .im = 0 });
+        input[impulse].re = 1;
+        output[n] = .{ .re = 17, .im = 23 };
+        work[used] = .{ .re = 41, .im = 43 };
+        for ([_]fft.Direction{ .forward, .backward, .forward }) |direction| {
+            try plan.execute(C, input, output, work, direction);
+            for (output[0..n], 0..) |x, index| {
+                var remaining = index;
+                var turns: f64 = 0;
+                var axis = shape.len;
+                while (axis > 0) {
+                    axis -= 1;
+                    const dim = shape[axis];
+                    turns += @as(f64, @floatFromInt((remaining % dim) * position[axis])) / @as(f64, @floatFromInt(dim));
+                    remaining /= dim;
+                }
+                const sign: f64 = if (direction == .forward) -1 else 1;
+                const phase = sign * 2 * std.math.pi * turns;
+                try E.expectApproxEqAbs(@as(R, @floatCast(@cos(phase))), x.re, tolerance);
+                try E.expectApproxEqAbs(@as(R, @floatCast(@sin(phase))), x.im, tolerance);
+            }
+        }
+        try E.expectEqual(C{ .re = 17, .im = 23 }, output[n]);
+        try E.expectEqual(fft.WorkspaceScalar(C){ .re = 41, .im = 43 }, work[used]);
+    }
 }

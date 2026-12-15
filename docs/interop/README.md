@@ -1,61 +1,56 @@
 # Generated numerical interfaces
 
-Zynum implements numerical algorithms, storage, memory, execution and handles
-internally. External profiles define declarations, binary layouts, argument
-translation, workspace/query rules and observable error behavior. Generated
-entry points forward to the configured implementation owner.
-
-The [scientific capability map](../scientific.md) describes current scope.
-[Detailed contracts](contracts.md) describe arguments and lifetimes;
-[historical checkpoints](checkpoints.md) retain dated acceptance records.
-Finite selections do not claim complete vendor compatibility.
+Each profile selects a finite set of foreign operations. Start with the
+[capability map](../scientific.md) for scope and the [interface contracts](contracts.md)
+for argument order, workspace queries, lifetime and error behavior.
 
 ## Ownership
 
-The configured Core, Execution, Resources and options modules are shared
-within one artifact. Adapters borrow an admitted Operation and ContextScratch
-rather than creating another allocator or thread pool. The unified
-`zynum_abplas_lp64` artifact composes selected interfaces over that owner.
-Independently linked libraries retain independent globals; opaque objects and
-allocation registries cannot be exchanged between them.
+The combined `zynum_abplas_lp64` library shares one
+[configured core](../architecture.md#development-module-boundary).
+Keep opaque handles and allocation registries with the artifact that
+created them.
 
-| Layer | Owner | Responsibility |
-| --- | --- | --- |
-| Mathematics | `src/lapack/core`, `src/fft/core.zig`, `src/sparse/core`, `src/numerics` | Native operands, algorithms and numerical outcomes |
-| Managed execution | `src/numerics/execution/context.zig`, `src/numerics/resources.zig`, `execution` | Admission, captured allocators, leases and workers |
-| Semantic conversion | `src/interop`, `src/checked/implementation.zig` | Wire validation, layout/index conversion, INFO and callbacks |
-| Profile and renderer | `tools/*profile*`, `standard_*_bindings.py`, `interface_templates` | Finite declarations, forwarding and manifests |
-| Export composition | `src/abplas_*.zig`, `src/lapacke_*_composed.zig`, `build.zig` | Bind shims to the existing implementation graph |
+| Change | Owner |
+| --- | --- |
+| Selected symbols, wire layouts or forwarding | [Binding definitions](../../tools) and [templates](../../tools/interface_templates) |
+| Validation, index conversion, INFO or callbacks | [Adapters](../../src/interop) and [checked operations](../../src/checked/implementation.zig) |
+| Linked interface set | [Build graph](../../build.zig) and composition roots such as [LAPACKE](../../src/lapacke_composed.zig) |
 
 ## Compile-time generation
 
-The standalone entry point collects existing renderers while retaining their
-profile checks and ownership:
+The [finite interface review](../../interface_reviews/finite-generation-v2.json)
+binds each LAPACKE and standard Sparse selection to one target, one plan
+and its source files. Both families share the Core source list. A change to
+a listed file requires a fresh review before those interfaces can be emitted.
+Checked Sparse has its own [entry source list](../../tools/checked_sparse_sources.py).
+
+Use the [generator](../../tools/generate_interfaces.py) from the full checkout.
+Select one family to check it independently, or omit `--family` to verify
+every committed output.
 
 ```sh
 python3 -B tools/generate_interfaces.py list
 python3 -B tools/generate_interfaces.py check --zig zig
-python3 -B tools/generate_interfaces.py check --family lapacke --family sparse
+python3 -B tools/generate_interfaces.py check --family lapacke
 python3 -B tools/generate_interfaces.py generate fftw -- \
   --profile fftw3.f64.abplas-v1 --output /absolute/output/fftw
 python3 -B tools/generate_interfaces.py generate fftw-f32 -- \
   --profile fftw3.f32.abplas-v1 --output /absolute/output/fftw-f32
 ```
 
-`check` recomputes every committed accepted selection and rejects drift without
-writing files. Optional f32 FFTW, operator, contour and FEAST outputs are
-created by the selected build, rather than copied into every committed
-combination. `generate` accepts the renderer's original options; direct renderer
-commands remain valid. Register another renderer to add an external interface
-while retaining the same Core and resource contracts.
-
-Modify profile/schema/template inputs and regenerate; never hand-edit outputs.
-LP64 and ILP64 are link-time choices. Headers, integer width and library must
-agree; there is no mutable runtime ABI switch.
+`check` compares committed selections without writing files. Edit the
+profile, schema or template and regenerate. `generate` accepts each
+renderer’s own options. The selected build produces optional f32 FFTW,
+operator, contour and FEAST outputs on demand.
 
 ## Installation
 
-The default installation remains BLAS. A combined scientific LP64 selection is:
+The combined example below requires the selected profiles to pass their
+source checks first. For the standalone C API, follow the [CPU SDK guide](../standalone.md#cpu-c-interface).
+
+The default install provides BLAS. Select LP64 or ILP64 at link time.
+Match the headers and integer width to the library. This example uses LP64.
 
 ```sh
 zig build install-abplas-lp64 -Dcpu=baseline -Doptimize=ReleaseFast \
@@ -81,15 +76,8 @@ are currently admitted for `apple-arm64-default-c-v1`.
 
 ## Verification boundaries
 
-Declaration generation, compiler enumeration, numerical execution, installed
-foreign calls and application adoption are separate checks. Test original
-foreign declarations as well as generated headers; verify exports, residuals,
-boundaries, lifecycle and the loaded image. See the
-[contributor checks](../contributors/README.md).
-
-Checked interfaces retain their own finite-input/status contract. LAPACKE
-high and `_work` calls retain distinct NaN checks, workspace queries and INFO
-conventions. GESVD exhaustion publishes an upper bidiagonal partial
-factorization and unfinished edge count; finite/range faults remain separate.
-Bitwise vendor failure payloads and complete IEEE equivalence are unqualified.
-See the [contract reference](contracts.md).
+Exercise original foreign declarations and generated headers against the
+installed library. Verify symbols, residuals, boundaries, cleanup and the
+loaded image. Keep numerical results distinct from declaration checks.
+See the [contributor checks](../contributors/README.md) and
+[historical checkpoints](checkpoints.md).

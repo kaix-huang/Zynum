@@ -75,9 +75,10 @@ to the row count. Leading dimensions must be at least the row count, including
 empty views. Only logical output elements are changed; inter-column padding
 and unused trailing storage are preserved.
 
-SpMM reuses sparse indices and values across two dense columns at a time for
-both normal and transposed products. An odd final column follows the single
-column path. Each output retains the original CSR accumulation order. This
+SpMM shares sparse indices and values across four real column-major right-hand
+sides for both normal and transposed products. It handles the remaining columns
+in groups of two or one. Other layouts and complex products use groups of up
+to two. Each output retains the original CSR accumulation order. This
 portable serial implementation has no dense packing, multiplication workspace,
 worker pool, setup cache or architecture-specific dispatch. Normal products
 combine output scaling with the final row store; transposed products scale

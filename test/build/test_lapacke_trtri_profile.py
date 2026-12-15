@@ -88,7 +88,7 @@ class TrtriProfileTests(unittest.TestCase):
                 formatter.assert_not_called()
 
     def test_changed_actual_engine_or_numerical_kernel_rejects_before_formatter(self):
-        for changed_name in ('src/interop/lapacke_trtri.zig', 'src/numerics/triangular_inverse.zig'):
+        for changed_name in ('src/interop/lapacke_trtri.zig', 'src/lapack/inverse/triangular_inverse.zig'):
             with self.subTest(path=changed_name), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 for name, _ in standard.SOURCE_DEPENDENCIES:

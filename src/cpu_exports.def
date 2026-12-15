@@ -19,3 +19,11 @@ EXPORTS
     zynum_spectral_chebyshev_requirements_f64_v1
     zynum_spectral_chebyshev_series_f64_v1
     zynum_spectral_chebyshev_moments_f64_v1
+    zynum_spectral_chebyshev_series_native_f64_v1
+    zynum_spectral_chebyshev_moments_native_f64_v1
+    zynum_fft_requirements_v1
+    zynum_fft_init_v1
+    zynum_fft_execute_v1
+    zynum_grid_fourier_requirements_f64_v1
+    zynum_grid_fourier_init_f64_v1
+    zynum_grid_fourier_poisson_f64_v1

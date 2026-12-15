@@ -2,13 +2,16 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 //! Draft worker: exactly one backend/scalar/pattern/shape per process.
-//! Public checked Zynum execution is timed, including repeated CSR validation.
+//! Checked Zynum execution is timed, including operation admission and CSR validation.
 //! Construction/index conversion is separately measured once, not amortized
 //! into execution. Accelerate descriptors are constructed by the adapter on
 //! every timed call; all index conversion is outside execution timing.
 
 const std = @import("std");
-const sparse = @import("zynum-sparse");
+const zynum = @import("zynum-core");
+const sparse = zynum.sparse;
+const checked_api = zynum.internal.sparse_checked;
+const SerialContext = @import("serial_context.zig").SerialContext;
 const DynLib = @import("benchmark-dynamic-library").DynLib;
 
 const Backend = enum { zynum, accelerate };
@@ -200,17 +203,24 @@ fn Runner(comptime T: type, comptime I: type) type {
         apple_indices: []i32 = &.{},
         values: []const T,
         adapter: ?AdapterFn(T) = null,
+        context: ?*zynum.explicit.Context,
 
         noinline fn execute(self: *@This()) !void {
-            if (self.config.backend == .zynum) {
+            if (self.context) |context| {
+                var operation = try context.begin();
+                defer operation.end();
                 if (self.config.rhs == 1) {
-                    try sparse.matrixVectorMultiply(.{
+                    try checked_api.matrixVectorMultiplyAdmitted(&operation, .{
                         .matrix = self.csr,
                         .input_vector = self.right.values[0..self.right.row_count],
                         .result_vector = self.output.values[0..self.output.row_count],
                     });
                 } else {
-                    try sparse.matrixMultiply(.{ .left_matrix = self.csr, .right_matrix = self.right, .result_matrix = self.output });
+                    try checked_api.matrixMultiplyAdmitted(&operation, .{
+                        .left_matrix = self.csr,
+                        .right_matrix = self.right,
+                        .result_matrix = self.output,
+                    });
                 }
             } else {
                 const status = self.adapter.?(
@@ -367,8 +377,12 @@ fn run(comptime T: type, comptime I: type, init: std.process.Init, config: Confi
     }
     const reference = try createReference(T, allocator, config);
     defer reference.deinit(allocator);
+    var serial: SerialContext = undefined;
+    const context = if (config.backend == .zynum) serial.init(allocator) else null;
+    defer if (context != null) serial.close();
     var runner = Runner(T, I){
         .config = config,
+        .context = context,
         .values = fixture.values,
         .right = try sparse.constMatrix(T, input, .{ .row_count = input_rows, .column_count = config.rhs, .leading_dimension = input_ld }),
         .output = try sparse.matrix(T, output, .{ .row_count = output_rows, .column_count = config.rhs, .leading_dimension = output_ld }),
@@ -459,9 +473,9 @@ fn run(comptime T: type, comptime I: type, init: std.process.Init, config: Confi
     const writer = &stdout.interface;
     try writer.writeAll("backend,scalar,index_bits,rows,columns,pattern,transpose,rhs,pad,nnz,setup_kind,setup_ns,execution_kind,samples,batch_calls,min_batch_ns,batch_target_met,index_layout,best_ns,median_ns,p95_ns,max_ns,gflops,check,max_absolute_error,scaled_residual,padding,checksum,sample_ns\n");
     try writer.print("{s},{s},{d},{d},{d},{s},{s},{d},{d},{d},{s},{d},{s},{d},{d},", .{
-        @tagName(config.backend),                                                                         @typeName(T), config.index_bits,        config.rows,        config.columns,                                                                                                    @tagName(config.pattern),
-        if (config.transpose) "T" else "N",                                                               config.rhs,   @intFromBool(config.pad), fixture.values.len, if (config.backend == .zynum) "index_alloc_convert_and_csr_validate" else "index_alloc_convert_64offset_32column", setup_ns,
-        if (config.backend == .zynum) "checked_public_api" else "public_SparseMultiply_borrowed_adapter", samples,      batch_calls,
+        @tagName(config.backend),                                                                           @typeName(T), config.index_bits,        config.rows,        config.columns,                                                                                                    @tagName(config.pattern),
+        if (config.transpose) "T" else "N",                                                                 config.rhs,   @intFromBool(config.pad), fixture.values.len, if (config.backend == .zynum) "index_alloc_convert_and_csr_validate" else "index_alloc_convert_64offset_32column", setup_ns,
+        if (config.backend == .zynum) "checked_admitted_api" else "public_SparseMultiply_borrowed_adapter", samples,      batch_calls,
     });
     try writer.print("{d},{},", .{ min_batch_ns, batch_target_met });
     try writer.print("{s},", .{if (config.backend == .accelerate) "i64_offsets_i32_columns" else if (I == i32) "i32_offsets_i32_columns" else "i64_offsets_i64_columns"});

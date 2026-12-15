@@ -132,7 +132,7 @@ test "two RHS blocks and odd tails match independent dense products and preserve
                 const output_rows: usize = if (transpose) 4 else 5;
                 const input_ld = input_rows + 2;
                 const output_ld = output_rows + 3;
-                for ([_]usize{ 0, 1, 2, 3, 7, 8, 9, 15, 16, 17 }) |rhs| {
+                for ([_]usize{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17 }) |rhs| {
                     for ([_]T{ 0, -@as(T, 0), 1, -1.5 }) |alpha| {
                         for ([_]T{ 0, -@as(T, 0), 1, -0.5 }) |beta| {
                             var values = initial_values;
@@ -180,7 +180,7 @@ test "two RHS blocks and tails retain duplicate storage-order accumulation" {
         const a = try sparse.constCsrMatrix(T, u32, &.{ 0, 3 }, &.{ 0, 0, 0 }, &values, .{ .row_count = 1, .column_count = 1 });
         const input: [9]T = @splat(1);
         for ([_]bool{ false, true }) |transpose| {
-            for ([_]usize{ 1, 2, 3, 8, 9 }) |rhs| {
+            for ([_]usize{ 1, 2, 3, 4, 5, 6, 7, 8, 9 }) |rhs| {
                 var output: [9]T = @splat(std.math.nan(T));
                 const right = try sparse.constMatrix(T, &input, .{ .row_count = 1, .column_count = rhs });
                 const result = try sparse.matrix(T, &output, .{ .row_count = 1, .column_count = rhs });
@@ -188,6 +188,21 @@ test "two RHS blocks and tails retain duplicate storage-order accumulation" {
                 for (output[0..rhs]) |value| try std.testing.expectEqual(@as(T, 1), value);
                 for (output[rhs..]) |value| try std.testing.expect(std.math.isNan(value));
             }
+        }
+        // In strict arithmetic the individually rounded second product is
+        // one. Contracting add and multiply here would leave -epsilon^2.
+        const eps: T = if (T == f32) 0x1p-23 else 0x1p-52;
+        const unrounded = try sparse.constCsrMatrix(T, u32, &.{ 0, 2, 2 }, &.{ 0, 1 }, &.{ -1, 1 - eps }, .{ .row_count = 2, .column_count = 2 });
+        var packed_input: [18]T = undefined;
+        for (0..9) |col| packed_input[col * 2 ..][0..2].* = .{ 1, 1 + eps };
+        for ([_]usize{ 2, 6, 9 }) |rhs| {
+            const right = try sparse.constMatrix(T, &packed_input, .{ .row_count = 2, .column_count = rhs });
+            var packed_output: [18]T = @splat(-@as(T, 0));
+            const output = try sparse.matrix(T, &packed_output, .{ .row_count = 2, .column_count = rhs });
+            try sparse.matrixMultiply(.{ .left_matrix = unrounded, .right_matrix = right, .result_matrix = output, .result_scale = 1 });
+            var expected: [18]T = @splat(-@as(T, 0));
+            @memset(expected[0 .. 2 * rhs], 0);
+            try expectBitsOrNan(T, &expected, &packed_output);
         }
     }
 }
@@ -205,7 +220,9 @@ test "two RHS blocks reject late invalid indices before touching any output" {
     const result = try sparse.matrix(f64, &output, .{ .row_count = 65, .column_count = 8 });
     for (0..65) |bad_position| {
         indices[bad_position] = 1;
-        try std.testing.expectError(error.InvalidColumnIndex, sparse.matrixMultiply(.{ .left_matrix = a, .right_matrix = right, .result_matrix = result, .product_scale = 0 }));
+        for ([_]f64{ 0, 1 }) |alpha| {
+            try std.testing.expectError(error.InvalidColumnIndex, sparse.matrixMultiply(.{ .left_matrix = a, .right_matrix = right, .result_matrix = result, .product_scale = alpha }));
+        }
         indices[bad_position] = 0;
     }
     for (output) |value| try std.testing.expectEqual(@as(f64, 77), value);

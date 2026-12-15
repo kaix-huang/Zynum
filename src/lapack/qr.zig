@@ -11,12 +11,10 @@ const execution = @import("zynum-execution");
 const std = @import("std");
 const views = @import("../blas/api/views.zig");
 const validation = @import("validation.zig");
-pub const QOperation = enum { normal, transposed, conjugate_transposed };
-pub const QSide = enum { left, right };
-/// Closed numerical policy, independent of external signature or resource ownership.
-/// IEEE projection may store infinities/NaNs and returns zero on arithmetic range
-/// events. It does not promise vendor payload, rounding or exception trajectories.
-pub const Contract = enum { checked, lapack_ieee_v1 };
+const qr_contract = @import("qr_contract.zig");
+pub const QOperation = qr_contract.QOperation;
+pub const QSide = qr_contract.QSide;
+pub const Contract = qr_contract.Contract;
 
 fn compensatedAdd(sum: *f64, correction: *f64, value: f64) void {
     const adjusted = value - correction.*;

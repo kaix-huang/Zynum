@@ -70,7 +70,16 @@ class BuildProfileTests(unittest.TestCase):
                 self.assertNotIn(f"{runner}.step.dependOn(b.getInstallStep())", source)
                 self.assertIn(f"{runner}.addFileArg(lib.getEmittedBin())", source)
         self.assertIn("run_gemm_sweep.step.dependOn(&install_dynamic_lib.step)", source)
-        self.assertIn('b.graph.path(.install_prefix, "gemm_sweep.csv")', source)
+        report_options = (REPOSITORY_ROOT / "build/bench_options.zig").read_text(encoding="utf-8")
+        self.assertIn('const bench_options = @import("build/bench_options.zig");', source)
+        self.assertIn('run.addArg("--csv");', report_options)
+        self.assertIn("run.addFileArg2(graph.path(.install_prefix, csv), .{});", report_options)
+        for runner in ("gemm_sweep", "gemm_sweep_isolated"):
+            with self.subTest(report=runner):
+                self.assertIn(
+                    f'bench_options.addReportPath(b.graph, run_{runner}, "{runner}.csv");',
+                    source,
+                )
         # Standalone runs stay narrow while the default install still ships both
         # libraries and the benchmark executables.
         self.assertIn("b.getInstallStep().dependOn(install_static_lib)", source)

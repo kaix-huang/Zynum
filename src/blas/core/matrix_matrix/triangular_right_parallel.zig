@@ -1,6 +1,8 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
+//! Right-side parallel candidate exercised by triangular_parallel_test.zig.
+//! Production routing lives in triangular.zig.
 const std = @import("std");
 const builtin = @import("builtin");
 

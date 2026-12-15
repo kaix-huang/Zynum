@@ -1,27 +1,49 @@
-# Contributing
+# Contributing to Zynum
 
-Contributions are distributed under the project's GNU LGPL-3.0-or-later
-license. Preserve SPDX notices, copyright lines, and source attribution when
-moving or adapting code. Use synthetic inputs for examples and test fixtures.
+Start with the [architecture](docs/architecture.md). Find the public contract
+that a change affects and include a regression test for it. Explain any
+change in precision, aliasing, workspace, lifetime or failure behavior.
+Follow the [Code of Conduct](CODE_OF_CONDUCT.md) and the
+[security policy](SECURITY.md).
 
-Use Zig 0.17.1. Exercise the baseline numerical contract in all three modes
-and run the standalone consumer from an external build prefix.
+Use the [contributor checks](docs/contributors/README.md) for the affected
+profiles, generators, installed consumers and device tests. State which checks
+ran on hardware. For a performance change, include a reproducible fixture,
+peer version and configuration, raw samples and an independent numerical
+check. The [measurement guide](docs/performance/README.md) separates setup
+costs from steady-state work.
+
+## Inspect public declarations
+
+The source classifier works from a checkout or an extracted archive.
+It checks the BLAS declarations against the generated headers and export
+lists, and records the CPU SDK and GPU declarations separately.
 
 ```sh
 build_root=$(mktemp -d)
-export ZIG_LOCAL_CACHE_DIR="$build_root/zig-local"
-export ZIG_GLOBAL_CACHE_DIR="$build_root/zig-global"
-for mode in Debug ReleaseSafe ReleaseFast; do
-  zig build test -Dcpu=baseline -Doptimize="$mode"
-done
-zig build --build-file examples/zig/build.zig run -Doptimize=ReleaseFast
+zig build test-abi-observer
+python3 -B tools/observe_abi_baseline.py --source-only --root . \
+  --policy tools/abi_baseline_observation.json --output "$build_root/declarations.json"
 ```
 
-For CPU SDK changes, run the [C11 reference suite](README.md#cpu-reference-workloads)
-against a relocated installation. The OpenBLAS preflight is optional.
+Use the installed-library checks for binary exports and linking. The
+observer retains a historical Zig 0.16.0 artifact policy for reproducibility.
+It rejects new binaries under that policy. A source report records no
+binary or consumer results.
 
-Discuss an interface's data layout, aliasing, workspace, lifetime, and
-failure behavior when it changes. Performance submissions should report the
-fixture, compiler, CPU, thread policy, raw samples, and independent numerical
-check. Follow the [Code of Conduct](CODE_OF_CONDUCT.md) and the
-[security policy](SECURITY.md).
+## Source manifest
+
+Stage the intended source changes first. From the root of a Git checkout,
+regenerate the manifest with LF line endings and check it before submitting.
+Use an environment with zero-terminated `sort`, `xargs` and `sha256sum`.
+
+```sh
+git ls-files -z -- ':!SOURCE-SHA256SUMS' | LC_ALL=C sort -z |
+  xargs -0 sha256sum > SOURCE-SHA256SUMS
+sha256sum --check --strict SOURCE-SHA256SUMS
+git add SOURCE-SHA256SUMS
+```
+
+The manifest covers tracked files including new tests, examples and docs.
+Review the diff before committing. Keep builds, local measurements and
+machine-specific configuration outside the tracked tree.

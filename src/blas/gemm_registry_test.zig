@@ -558,10 +558,61 @@ fn testForcedComplexPaths(comptime T: type) !void {
     try std.testing.expect(column_edge.usedRequested());
 }
 
+fn testCompactComplexFusedRounding(comptime T: type, comptime rows: usize, comptime cols: usize, comptime depth: usize) !void {
+    const double = T == complex_gemm.ComplexF64;
+    const vector_rows = if (double) 2 else 4;
+    const fused_rows = rows - rows % vector_rows;
+    const kernel: catalog.ComplexKernelId = if (double) .compact_c64 else .compact_c32;
+    const lda = rows + 2;
+    const ldb = depth + 3;
+    const ldc = rows + 4;
+    const padding = complexValue(T, 73, -19);
+    const nan = complexValue(T, std.math.nan(scalar.Real(T)), std.math.nan(scalar.Real(T)));
+    const one = scalar.one(T);
+    const zero = scalar.zero(T);
+    var a: [lda * depth]T = @splat(nan);
+    var b: [ldb * cols]T = @splat(nan);
+    var c: [ldc * cols]T = @splat(padding);
+
+    const perturbation: scalar.Real(T) = if (double) 0x1p-27 else 0x1p-13;
+    for (0..rows) |row| {
+        for (0..depth) |p| a[lda * p + row] = zero;
+        a[row] = one;
+        a[lda + row] = complexValue(T, 1 + perturbation, 0);
+    }
+    for (0..cols) |col| {
+        for (0..depth) |p| b[ldb * col + p] = zero;
+        b[ldb * col] = complexValue(T, -1, 0);
+        b[ldb * col + 1] = complexValue(T, 1 - perturbation, 0);
+        for (0..rows) |row| c[ldc * col + row] = nan;
+    }
+
+    const result = complex_gemm.executeForcedComplexKernel(T, kernel, .{}, .no_trans, .no_trans, rows, cols, depth, one, &a, lda, &b, ldb, zero, &c, ldc);
+    try std.testing.expect(result.usedRequested());
+    for (0..cols) |col| {
+        // Full blocks accumulate the products with fused operations.
+        // The scalar tail keeps its original rounded multiplication.
+        for (0..fused_rows) |row|
+            try std.testing.expectEqual(complexValue(T, -(perturbation * perturbation), 0), c[ldc * col + row]);
+        for (fused_rows..rows) |row|
+            try std.testing.expectEqual(zero, c[ldc * col + row]);
+        for (rows..ldc) |row| try std.testing.expectEqual(padding, c[ldc * col + row]);
+    }
+}
+
 test "forced complex GEMM stable IDs cover layouts epilogues vector edges and odd tails" {
     defer complex_gemm.freeCurrentThreadCaches();
     try testForcedComplexPaths(complex_gemm.ComplexF32);
     try testForcedComplexPaths(complex_gemm.ComplexF64);
+    inline for (.{ complex_gemm.ComplexF32, complex_gemm.ComplexF64 }) |C| {
+        const rows_per_vector = if (C == complex_gemm.ComplexF64) 2 else 4;
+        try testCompactComplexFusedRounding(C, rows_per_vector + 1, 6, 8);
+        try testCompactComplexFusedRounding(C, rows_per_vector + 1, 2, 2);
+        // Cover a wide vector and a paired wide block, then the narrow
+        // vector and scalar remainders on the AVX512 dynamic tier.
+        try testCompactComplexFusedRounding(C, 6 * rows_per_vector + 1, 7, 7);
+        try testCompactComplexFusedRounding(C, 9 * rows_per_vector + 1, 6, 8);
+    }
     const T = complex_gemm.ComplexF64;
     // Three independent real products share the original 3M reduction and
     // epilogue; cover padded and unpadded small-K panels in every layout.
