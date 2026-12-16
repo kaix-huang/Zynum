@@ -870,7 +870,7 @@ MAX_JSON_DEPTH = 128
 MAX_JSON_NODES = 262_144
 NATIVE_PROJECTION_SCHEMA_ID = "zynum-reviewed-native-test-projection-v1"
 NATIVE_PROJECTION_SCHEMA_VERSION = 1
-CURRENT_TEST_INVENTORY_SHA256 = '3d3d7ef9c4bc826366e73dbe88b0406bcd797f01e0f419d67fb1203d88771192'
+CURRENT_TEST_INVENTORY_SHA256 = 'e23dd863455e21ce346ee3739f1af5b38d29b66c0c51057e5bed7a4f107a307c'
 NEXT_TEST_INVENTORY_SHA256 = None
 CURRENT_NATIVE_PROJECTION_SHA256 = '20968da06237aae88f5509a4efb5224e1fe102b22e4eb79732d4e2fa7ac79d1c'
 NEXT_NATIVE_PROJECTION_SHA256: str | None = None
@@ -5700,6 +5700,11 @@ def _reviewed_architecture_source_refresh(
 # inventory and the independent discovery. Only the listed source facts can
 # differ when validating the old snapshot. Native evidence is checked separately.
 SOURCE_REFRESH_FIELDS = {
+    # Streamed MMA geometry and device planner coverage.
+    (
+        "3d3d7ef9c4bc826366e73dbe88b0406bcd797f01e0f419d67fb1203d88771192",
+        "f2ba70970aa0ed392ebc39fd5d0429f4a0397082240a279263c5ae0184a7382e",
+    ): ("correctness_only_roots", "zig_test_files"),
     # Host-only device GEMM planning with explicit Heteris contracts.
     (
         "796be592de290e1a54d24ad64cc748dac9d31df30f5f3e4f987c1fdff4c8e40b",

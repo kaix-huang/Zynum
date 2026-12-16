@@ -8228,7 +8228,7 @@
           "module": "device_plan",
           "attachment_owner": "device_adapter",
           "target": "requested-target",
-          "source_sha256": "9ec2765af80d91a10e31d9bdf0a3b88f0b59853d51137a2f38509c6c01b6e1f9",
+          "source_sha256": "351e2cebf9f55425facba8d5d2361e94136643638819f7dcea078d82ca89f59d",
           "build_contract_sha256": "f3a89d6d57d3e5756519c5227399804a43536668066ae7bb35a4692ebb6c00ce"
         }
       ]
@@ -10590,20 +10590,26 @@
         },
         {
           "id": "zig-decl:interfaces/production/adapters/numerics/cuda/gemm.zig:1",
-          "name": "device GEMM inactive products retain policy and null logical inputs",
+          "name": "device GEMM streamed MMA accepts scalar strides and shares the standalone grid",
           "ordinal": 1,
           "kind": "named"
         },
         {
           "id": "zig-decl:interfaces/production/adapters/numerics/cuda/gemm.zig:2",
-          "name": "device GEMM emits dense bindings and recognizes single-column overwrite",
+          "name": "device GEMM inactive products retain policy and null logical inputs",
           "ordinal": 2,
           "kind": "named"
         },
         {
           "id": "zig-decl:interfaces/production/adapters/numerics/cuda/gemm.zig:3",
-          "name": "device GEMM rejects overflow aliasing and bitwise nonzero inputs before writes",
+          "name": "device GEMM emits dense bindings and recognizes single-column overwrite",
           "ordinal": 3,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/gemm.zig:4",
+          "name": "device GEMM rejects overflow aliasing and bitwise nonzero inputs before writes",
+          "ordinal": 4,
           "kind": "named"
         }
       ],
@@ -13642,7 +13648,7 @@
         },
         {
           "id": "zig-decl:src/gpu/plan/gemm.zig:2",
-          "name": "single-warp raw launches validate ragged geometry and live strides",
+          "name": "ragged MMA launches validate geometry and live strides",
           "ordinal": 2,
           "kind": "named"
         }
@@ -68043,11 +68049,11 @@
     },
     "correctness_only_roots": {
       "count": 13,
-      "digest": "1bd2535d3147931695a143e119089982893b975ec98ee3623595673c558c5916"
+      "digest": "02312e53bceafc87152bf984094d1be199e9b289dd95d92fc1d884eda741e902"
     },
     "zig_test_files": {
       "count": 224,
-      "digest": "eb73e11b50f6852337c2c1487c95576443f55be26b9ce436c58c8cf3209344ce"
+      "digest": "98412ee6c4339ac9ce79346de93346e791a32808f2ea02995ae629cbd1315755"
     },
     "python_test_modules": {
       "count": 43,

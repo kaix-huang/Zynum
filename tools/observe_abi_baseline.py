@@ -977,7 +977,7 @@ DEVICE_EXPORT_SITES = {
         ("&Module(T, n).entry", "fft.kernel(T, n, .radix4).name"),
     },
     "src/gpu/kernels/blas/mma.zig": {
-        ('&zynum_gemm_nn_f64_tensor', '"zynum_gemm_nn_f64_tensor"'),
+        ("&Kernel(variant).entry", "variant.kernel().name"),
     },
     "src/gpu/kernels/blas/mma_aligned.zig": {
         ('&Small.entry', '"zynum_gemm_nn_f64_mma_32_16"'),
@@ -1072,6 +1072,7 @@ _ZIG_NON_CODE = re.compile(
 _GEMM_PLAN_SOURCE = "src/gpu/plan/gemm.zig"
 _GEMM_ALIGNED_SOURCE = "src/gpu/kernels/blas/gemm_aligned.zig"
 _GEMM_WARP_SOURCE = "src/gpu/kernels/blas/mma_warp.zig"
+_GEMM_TENSOR_SOURCE = "src/gpu/kernels/blas/mma.zig"
 
 # Related declaration slices are reviewed together. A matching @export
 # expression alone cannot bind the aliases, the loop variants or the ABI.
@@ -1103,12 +1104,25 @@ _GEMM_EXPORT_FORMS = {
         } }
         """,
     ),
+    _GEMM_TENSOR_SOURCE: (
+        ('const builtin = @import("builtin");',
+         "fn Kernel(comptime variant: plan.Variant) type { const tile = variant.kernel().tile;"),
+        """
+        comptime { if (builtin.target.cpu.arch == .nvptx64) {
+            for (.{ plan.Variant.tensor, plan.Variant.streamed }) |variant| {
+                @export(&Kernel(variant).entry, .{ .name = variant.kernel().name });
+            }
+        } }
+        """,
+    ),
 }
 _GEMM_VARIANT_NAMES = {
-    "f32_aligned": ("f32", "zynum_gemm_nn_f32_async_64_32", "aligned_tile"),
-    "f64_aligned": ("f64", "zynum_gemm_nn_f64_async_64_32", "aligned_tile"),
-    "warp_8": ("f64", "zynum_gemm_nn_f64_mma_8_16", ".init(8, 16, 4, 32)"),
-    "warp_16": ("f64", "zynum_gemm_nn_f64_mma_16_16", ".init(16, 16, 4, 32)"),
+    "f32_aligned": ("f32", "zynum_gemm_nn_f32_async_64_32", "aligned_tile", None),
+    "f64_aligned": ("f64", "zynum_gemm_nn_f64_async_64_32", "aligned_tile", "simt64"),
+    "warp_8": ("f64", "zynum_gemm_nn_f64_mma_8_16", ".init(8, 16, 4, 32)", "tensor"),
+    "warp_16": ("f64", "zynum_gemm_nn_f64_mma_16_16", ".init(16, 16, 4, 32)", "tensor"),
+    "tensor": ("f64", "zynum_gemm_nn_f64_tensor", ".init(64, 64, 16, 128)", None),
+    "streamed": ("f64", "zynum_gemm_nn_f64_mma_stream_32_32", ".init(32, 32, 16, 128)", "tensor"),
 }
 
 
@@ -1151,11 +1165,11 @@ def _verify_gemm_exports(text: str, code: str, source: str, plan_text: Optional[
     pointer = "allowzero " if aligned else ""
     signature = (
         f"fn entry(a: [*]{pointer}const {t}, b: [*]{pointer}const {t}, c: [*]{t}, "
-        f"m: u32, n: u32, k: u32, lda: u32, ldb: u32, ldc: u32, alpha: {t}, beta: {t}) "
-        "callconv(.nvptx_kernel) void"
+        f"m: u32, n: u32, k: u32, lda: u32, ldb: u32, ldc: u32, alpha: {t}, beta: {t}"
     )
     require(len(re.findall(r"\bfn\s+entry\s*\(", code)) == 1 and
-            _has_single_token_sequence(tokens, signature),
+            any(_has_single_token_sequence(tokens, f"{signature}{trailing}) callconv(.nvptx_kernel) void")
+                for trailing in ("", ",")),
             "changed or ambiguous GEMM device parameters")
 
     require(plan_text is not None, "missing reviewed GEMM export plan")
@@ -1179,7 +1193,7 @@ def _verify_gemm_exports(text: str, code: str, source: str, plan_text: Optional[
     end = _balanced(plan_code, start - 1, "{", "}")
     require(plan_code[end + 1 : stop].strip() == ";", "GEMM constructor has extra code")
     variant_tokens = _device_tokens(plan_text[start:end])
-    for variant, (scalar, symbol, tile) in _GEMM_VARIANT_NAMES.items():
+    for variant, (scalar, symbol, tile, legacy) in _GEMM_VARIANT_NAMES.items():
         require(variant_tokens.count(f'"{symbol}"') == 1,
                 f"missing or ambiguous GEMM symbol for {variant}")
         cases = list(re.finditer(rf"\.{variant}\s*=>\s*\.\{{", plan_code[start:end]))
@@ -1187,10 +1201,8 @@ def _verify_gemm_exports(text: str, code: str, source: str, plan_text: Optional[
         arm = start + cases[0].end()
         arm_end = _balanced(plan_code, arm - 1, "{", "}")
         fields = f'.scalar = {scalar}, .name = "{symbol}", .tile = {tile}'
-        if variant == "f64_aligned":
-            fields += ", .legacy = .simt64"
-        elif variant.startswith("warp_"):
-            fields += ", .legacy = .tensor"
+        if legacy is not None:
+            fields += f", .legacy = .{legacy}"
         require(_device_tokens(plan_text[arm:arm_end]) == _device_tokens(fields),
                 f"changed GEMM device entry for {variant}")
 

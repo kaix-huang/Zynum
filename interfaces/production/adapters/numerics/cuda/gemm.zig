@@ -261,6 +261,29 @@ test "device GEMM split preserves exact overwrite coverage and typed bytes" {
     try t.expectEqualDeep(buffer(1, first * 2 * 8, 5 * 8), invocations[1].args[2]);
 }
 
+test "device GEMM streamed MMA accepts scalar strides and shares the standalone grid" {
+    const t = std.testing;
+    var d = fixture();
+    d.m = 703;
+    d.n = 769;
+    d.k = 39;
+    d.lda = d.m;
+    d.ldb = d.k;
+    d.ldc = d.m + 2;
+    d.c_bytes = @as(u64, d.ldc) * d.n * @sizeOf(f64);
+    var manifest: Manifest = undefined;
+    var invocations: [1]Invocation = undefined;
+    var count: u32 = 0;
+    try t.expectEqual(c.ZYNUM_DEVICE_GEMM_OK, zynum_device_gemm_f64_v1(&d, 0.75, 0.5, &manifest, &invocations, 1, &count));
+    try t.expectEqual(@as(u32, 1), count);
+    try t.expectEqualStrings("zynum_gemm_nn_f64_mma_stream_32_32", std.mem.sliceTo(&manifest.symbol, 0));
+    try t.expectEqual([3]u32{ 128, 1, 1 }, manifest.block);
+    try t.expectEqual([3]u32{ 22, 25, 1 }, invocations[0].grid);
+    try t.expectEqual(c.ZYNUM_DEVICE_GEMM_FP64_MMA, manifest.policy);
+    for (manifest.params[0..3]) |binding| try t.expectEqual(@as(u32, 8), binding.alignment);
+    try t.expectEqual(c.HETERIS_KERNEL_READ_WRITE, manifest.params[2].kind);
+}
+
 test "device GEMM inactive products retain policy and null logical inputs" {
     const t = std.testing;
     var d = fixture();

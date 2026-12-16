@@ -18755,8 +18755,8 @@ class DevelopmentManifestTests(unittest.TestCase):
                 reference = self.interfaces.development_reference(path, text)
                 self.assertEqual((REPOSITORY_ROOT / path).read_bytes(), reference.encode())
                 digest.update(path.encode() + b"\0" + hashlib.sha256(text.encode()).digest())
-        # Complete v1 bytes include the reviewed shared-f64-batches-v1 source cut.
-        self.assertEqual(digest.hexdigest(), "d5b4c356d377221612b8da38f6109b5cf46569086e3b0688b8293b753cc70523")
+        # Complete v1 bytes include the reviewed arm64-f64-panels-v1 sources.
+        self.assertEqual(digest.hexdigest(), "1d704396a2e9da4aeb5ceb5419c9b8d185c5e14764c583e8be10f88179d1208d")
 
     def test_package_manifests_have_live_producers_and_install_edges(self):
         inventory = json.loads((REPOSITORY_ROOT / "tools/build_inventory.json").read_bytes())
