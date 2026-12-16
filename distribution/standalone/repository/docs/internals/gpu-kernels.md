@@ -163,7 +163,7 @@ select it explicitly.
 ## Map a periodic grid
 
 The [stencil plan](../../src/gpu/plan/periodic_stencil.zig) selects a
-three-dimensional launch for fused radius six when each dimension is
+three-dimensional launch for all three radius-six policies when each dimension is
 at least six, the point-lane count fits in 32 bits and both grid y
 and z fit in 16 bits. Threads in x cover contiguous lanes of a line.
 The [kernel](../../src/gpu/kernels/periodic_stencil.zig) can then wrap

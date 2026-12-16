@@ -1360,37 +1360,58 @@ fn stencilTest(d: *Device, shape: [3]u32, width: u32, order: u32) !void {
         .correction = corr,
     };
     var spec: gpu.poisson.Stencil = .{ .shape = shape, .order = order, .width = width, .divisor = 1.39, .arithmetic = .fused };
-    buffers.correction = try storage.slice(count, count + 1);
-    try t.expectError(error.BufferTooSmall, gpu.poisson.applyStencil(d, spec, buffers));
-    buffers.correction = try storage.slice(1, rows + 1);
-    try t.expectError(error.AliasingNotAllowed, gpu.poisson.applyStencil(d, spec, buffers));
-    buffers.correction = corr;
     const strides = [_]usize{ 1, shape[0], shape[0] * shape[1] };
-    for ([_]gpu.poisson.StencilArithmetic{ .separate, .fused_neighbors, .fused }) |mode| {
+    const modes = [_]gpu.poisson.StencilArithmetic{ .separate, .fused_neighbors, .fused };
+    const expected = try alloc.alloc([modes.len]u64, count);
+    defer alloc.free(expected);
+    var distinguishes_modes = false;
+    for (x, expected, 0..) |center, *bits, i| {
+        const row = i / width;
+        var separate = diagonal[row] * center;
+        var neighbors = separate;
+        for (shape, strides, 0..) |n, step, axis| {
+            const pos = row / step % n;
+            const base = row - pos * step;
+            for (1..order + 1) |j| {
+                const weight = c[axis * (order + 1) + j];
+                for ([_]usize{ (pos + j) % n, (pos + n - j % n) % n }) |other| {
+                    const value = x[(base + other * step) * width + i % width];
+                    separate = weight * value + separate;
+                    neighbors = @mulAdd(f64, weight, value, neighbors);
+                }
+            }
+        }
+        const factor = correction[row] / spec.divisor;
+        bits.* = .{
+            @bitCast(factor * center + separate),
+            @bitCast(factor * center + neighbors),
+            @bitCast(@mulAdd(f64, factor, center, neighbors)),
+        };
+        if (bits[0] != bits[1] and bits[1] != bits[2] and bits[0] != bits[2]) distinguishes_modes = true;
+    }
+    // Every order-six fixture must expose a wrong neighbor policy and a
+    // fused final correction at the same output, including the short-axis case.
+    if (order == 6) try t.expect(distinguishes_modes);
+
+    for (modes, 0..) |mode, index| {
         spec.arithmetic = mode;
+        var invalid = spec;
+        invalid.order = 10;
+        try t.expectError(error.InvalidShape, gpu.poisson.applyStencil(d, invalid, buffers));
+        invalid = spec;
+        invalid.divisor = -0.0;
+        try t.expectError(error.InvalidCoefficient, gpu.poisson.applyStencil(d, invalid, buffers));
+        buffers.correction = try storage.slice(count, count + 1);
+        try t.expectError(error.BufferTooSmall, gpu.poisson.applyStencil(d, spec, buffers));
+        buffers.correction = try storage.slice(1, rows + 1);
+        try t.expectError(error.AliasingNotAllowed, gpu.poisson.applyStencil(d, spec, buffers));
+        buffers.correction = corr;
         @memset(result, -777);
         try d.write(storage, result);
         try gpu.poisson.applyStencil(d, spec, buffers);
         try d.read(storage, result);
         try t.expect(result[0] == -777 and result[count + 1] == -777);
-        for (x, result[1 .. count + 1], 0..) |center, got, i| {
-            const row = i / width;
-            var want = diagonal[row] * center;
-            for (shape, strides, 0..) |n, step, axis| {
-                const pos = row / step % n;
-                const base = row - pos * step;
-                for (1..order + 1) |j| {
-                    const weight = c[axis * (order + 1) + j];
-                    for ([_]usize{ (pos + j) % n, (pos + n - j % n) % n }) |other| {
-                        const value = x[(base + other * step) * width + i % width];
-                        want = if (mode == .separate) weight * value + want else @mulAdd(f64, weight, value, want);
-                    }
-                }
-            }
-            const factor = correction[row] / spec.divisor;
-            want = if (mode == .fused) @mulAdd(f64, factor, center, want) else factor * center + want;
-            try t.expectEqual(@as(u64, @bitCast(want)), @as(u64, @bitCast(got)));
-        }
+        for (expected, result[1 .. count + 1]) |bits, got| try t.expectEqual(bits[index], @as(u64, @bitCast(got)));
     }
 }
 
@@ -1725,6 +1746,8 @@ pub fn main(init: std.process.Init) !void {
     try stencilTest(&d, .{ 3, 1, 5 }, 7, 1);
     try stencilTest(&d, .{ 2, 3, 4 }, 33, 6);
     try stencilTest(&d, .{ 8, 6, 9 }, 24, 6);
+    // Hold the 297-value line fixed while y crosses the six-tap threshold.
+    try stencilTest(&d, .{ 9, 5, 6 }, 33, 6);
     try stencilTest(&d, .{ 9, 7, 6 }, 33, 6);
     try t.expectEqual(0, (try d.info()).live_allocations);
     print("Ordered periodic stencil passed\n", .{});

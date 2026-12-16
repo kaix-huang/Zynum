@@ -13,7 +13,7 @@ inline fn add(comptime fused: bool, factor: f64, value: f64, sum: f64) f64 {
 }
 
 fn Stencil(comptime kernel: plan.Kernel) type {
-    const fast = kernel == .fused6;
+    const fast = kernel.byLine();
     const Index = if (fast) u32 else u64;
     const mode = kernel.arithmetic();
     return struct {

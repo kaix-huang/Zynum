@@ -24,7 +24,16 @@ pub const Kernel = enum {
     separate,
     fused_neighbors,
     fused,
+    separate6,
+    fused_neighbors6,
     fused6,
+
+    pub fn byLine(self: Kernel) bool {
+        return switch (self) {
+            .separate6, .fused_neighbors6, .fused6 => true,
+            .separate, .fused_neighbors, .fused => false,
+        };
+    }
 
     pub fn name(self: Kernel) [:0]const u8 {
         return switch (self) {
@@ -34,8 +43,8 @@ pub const Kernel = enum {
 
     pub fn arithmetic(self: Kernel) Arithmetic {
         return switch (self) {
-            .separate => .separate,
-            .fused_neighbors => .fused_neighbors,
+            .separate, .separate6 => .separate,
+            .fused_neighbors, .fused_neighbors6 => .fused_neighbors,
             .fused, .fused6 => .fused,
         };
     }
@@ -64,12 +73,12 @@ pub fn plan(s: Spec) Error!Launch {
 
     // A 3-D launch avoids repeated quotient/remainder calculations on
     // short x lines. Only this specialization uses 32-bit device offsets.
-    const fast = s.arithmetic == .fused and s.order == fast_order and
+    const fast = s.order == fast_order and
         @min(nx, ny, nz) >= fast_order and values <= std.math.maxInt(u32) and
         @max(ny, nz) <= std.math.maxInt(u16);
     const kernel: Kernel = switch (s.arithmetic) {
-        .separate => .separate,
-        .fused_neighbors => .fused_neighbors,
+        .separate => if (fast) .separate6 else .separate,
+        .fused_neighbors => if (fast) .fused_neighbors6 else .fused_neighbors,
         .fused => if (fast) .fused6 else .fused,
     };
     const blocks = 1 + (values - 1) / threads;

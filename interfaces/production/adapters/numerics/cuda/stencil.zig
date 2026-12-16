@@ -108,6 +108,17 @@ test "stencil shares readers and overwrites only a complete output" {
     try t.expectEqual(d.offsets[4], call.args[4].value);
     try t.expectEqual(@as(u64, @bitCast(d.divisor)), call.args[10].value);
 
+    inline for (.{
+        .{ c.ZYNUM_DEVICE_STENCIL_SEPARATE, "zynum_stencil_f64_separate6" },
+        .{ c.ZYNUM_DEVICE_STENCIL_FUSED_NEIGHBORS, "zynum_stencil_f64_fused_neighbors6" },
+    }) |case| {
+        d.arithmetic = case[0];
+        try t.expectEqual(c.ZYNUM_DEVICE_STENCIL_OK, zynum_device_stencil_f64_v1(&d, &m, &call));
+        try t.expectEqualStrings(case[1], std.mem.sliceTo(&m.symbol, 0));
+        try t.expectEqual(d.arithmetic, m.policy);
+        try t.expectEqual([3]u32{ 6, 40, 40 }, call.grid);
+    }
+
     d.ny = 1;
     d.offsets[1] = 8;
     d.arithmetic = c.ZYNUM_DEVICE_STENCIL_FUSED_NEIGHBORS;

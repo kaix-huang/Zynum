@@ -870,7 +870,7 @@ MAX_JSON_DEPTH = 128
 MAX_JSON_NODES = 262_144
 NATIVE_PROJECTION_SCHEMA_ID = "zynum-reviewed-native-test-projection-v1"
 NATIVE_PROJECTION_SCHEMA_VERSION = 1
-CURRENT_TEST_INVENTORY_SHA256 = 'a7de426885db37dee682c5467c709244ad0e361dfbcea78bae9b4c2ad7cd0c45'
+CURRENT_TEST_INVENTORY_SHA256 = '4f222a0a993865cc86dbef95b92d508534678ceafa5fc463a0ac2bda9eae84a4'
 NEXT_TEST_INVENTORY_SHA256 = None
 CURRENT_NATIVE_PROJECTION_SHA256 = '20968da06237aae88f5509a4efb5224e1fe102b22e4eb79732d4e2fa7ac79d1c'
 NEXT_NATIVE_PROJECTION_SHA256: str | None = None
@@ -5740,6 +5740,11 @@ SOURCE_REFRESH_FIELDS = {
         "796be592de290e1a54d24ad64cc748dac9d31df30f5f3e4f987c1fdff4c8e40b",
         "1ca4e9d3d230dc27e5d3218b23e64ff79cfb628736fd87f10e6ac030a1b19118",
     ): ("correctness_only_roots", "zig_test_files"),
+    # Device signatures cover each rounding policy on line and flat grids.
+    (
+        "a7de426885db37dee682c5467c709244ad0e361dfbcea78bae9b4c2ad7cd0c45",
+        "94c68f2278254bd443cd93d2237d0feb13e2a25420ec23ecdc96ea5ba97d992e",
+    ): ("correctness_only_roots",),
     # Prepared CSR rows, provider lifetime, numerical replay and checked layout.
     (
         "6261448839757fa6a77991645c59ceec30a3f7668ef6e47271a5ca49bff7ec59",

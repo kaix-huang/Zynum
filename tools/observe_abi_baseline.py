@@ -1389,7 +1389,13 @@ def _verify_gpu_catalog(root: Path) -> None:
         _reviewed_text(root, _STENCIL_PLAN_SOURCE), _STENCIL_PLAN_SOURCE, 'pub const threads = 256;',
         """
         pub const Kernel = enum {
-            separate, fused_neighbors, fused, fused6,
+            separate, fused_neighbors, fused, separate6, fused_neighbors6, fused6,
+            pub fn byLine(self: Kernel) bool {
+                return switch (self) {
+                    .separate6, .fused_neighbors6, .fused6 => true,
+                    .separate, .fused_neighbors, .fused => false,
+                };
+            }
             pub fn name(self: Kernel) [:0]const u8 {
                 return switch (self) {
                     inline else => |k| "zynum_stencil_f64_" ++ @tagName(k),

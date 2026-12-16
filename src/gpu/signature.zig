@@ -399,65 +399,109 @@ test "raw NT split validates the selected panel, planes and merge before submiss
 
 test "stencil launch checks arithmetic, geometry and every f64 range" {
     const expect = std.testing.expect;
-    const fast = comptime stencil.Kernel.fused6.name();
-    const general = comptime stencil.Kernel.fused.name();
-    const separate = comptime stencil.Kernel.separate.name();
     const Args = struct { u64, u64, u64, u64, u64, u32, u32, u32, u32, u32, f64 };
     const good: Args = .{ 0x1000, 0x2000000, 0x4000000, 0x4000000, 0x5000000, 40, 40, 40, 33, 6, 0.81 };
     const grid = [3]u32{ 6, 40, 40 };
-    try expect(validShape(fast, grid, good));
-    try expect(validShape(separate, .{ 8250, 1, 1 }, good));
-    try expect(!validShape(general, .{ 8250, 1, 1 }, good));
-    try expect(!validShape(fast, .{ 5, 40, 40 }, good));
-    try expect(!validateThreads(fast, 128));
-    inline for (0..5) |i| {
-        var bad = good;
-        bad[i] = 0;
-        try expect(!validShape(fast, grid, bad));
-        bad[i] = good[i] + 1;
-        try expect(!validShape(fast, grid, bad));
-        bad[i] = std.math.maxInt(u64) - 7;
-        try expect(!validShape(fast, grid, bad));
-        bad[i] = if (i == 1) good[0] + 8 else good[1] + 8;
-        try expect(!validShape(fast, grid, bad));
-    }
-    inline for (5..10) |i| {
-        var bad = good;
-        bad[i] = 0;
-        try expect(!validShape(fast, grid, bad));
-    }
-    var args = good;
-    args[10] = std.math.floatTrueMin(f64);
-    try expect(validShape(fast, grid, args));
-    for ([_]f64{ 0, -0.0, -1, std.math.inf(f64), std.math.nan(f64) }) |bad| {
-        args[10] = bad;
-        try expect(!validShape(fast, grid, args));
-    }
-    args = good;
-    args[5] = 1;
-    args[6] = 2;
-    args[7] = 3;
-    args[9] = 9;
-    try expect(validShape(general, .{ 1, 1, 1 }, args));
-    try expect(!validShape(fast, .{ 1, 2, 3 }, args));
-    args[9] = 10;
-    try expect(!validShape(general, .{ 1, 1, 1 }, args));
     const max = std.math.maxInt(u32);
-    var s: stencil.Spec = .{ .shape = .{ max, max, max }, .width = 1, .order = 6, .arithmetic = .fused, .divisor = 1 };
-    try std.testing.expectError(error.SizeOverflow, stencil.plan(s));
-    if (@sizeOf(usize) == 8) {
-        s.shape = .{ max, 1, 1 };
-        s.width = 512;
-        const large = try stencil.plan(s);
-        try expect(large.grid[0] == stencil.max_blocks and large.kernel == .fused);
-        // Hold grid geometry fixed across the 32-bit element boundary.
-        s.shape = .{ 65536, 8, 8 };
-        s.width = 1023;
-        try expect((try stencil.plan(s)).kernel == .fused6);
-        s.width = 1024;
-        try expect((try stencil.plan(s)).kernel == .fused);
-        s.shape = .{ 6, 65536, 6 };
-        s.width = 2;
-        try expect((try stencil.plan(s)).kernel == .fused);
+    const policies = [_]struct { stencil.Arithmetic, stencil.Kernel, stencil.Kernel }{
+        .{ .separate, .separate, .separate6 },
+        .{ .fused_neighbors, .fused_neighbors, .fused_neighbors6 },
+        .{ .fused, .fused, .fused6 },
+    };
+    // Shape, width, order and the exact grid. A 1-D grid must use the
+    // general kernel even if only one axis is too short for the sixth tap.
+    const cases = [_]struct { [3]u32, u32, u32, [3]u32 }{
+        .{ .{ 6, 6, 6 }, 1, 6, .{ 1, 6, 6 } },
+        .{ .{ 8, 6, 9 }, 32, 6, .{ 1, 6, 9 } },
+        .{ .{ 9, 7, 6 }, 33, 6, .{ 2, 7, 6 } },
+        .{ .{ 9, 7, 6 }, 33, 5, .{ 49, 1, 1 } },
+        .{ .{ 5, 7, 6 }, 33, 6, .{ 28, 1, 1 } },
+        .{ .{ 9, 5, 6 }, 33, 6, .{ 35, 1, 1 } },
+        .{ .{ 9, 7, 5 }, 33, 6, .{ 41, 1, 1 } },
+        .{ .{ 1, 2, 3 }, 33, 9, .{ 1, 1, 1 } },
+        .{ .{ 6, 65535, 6 }, 2, 6, .{ 1, 65535, 6 } },
+        .{ .{ 6, 65536, 6 }, 2, 6, .{ 18432, 1, 1 } },
+        .{ .{ 6, 6, 65535 }, 2, 6, .{ 1, 6, 65535 } },
+        .{ .{ 6, 6, 65536 }, 2, 6, .{ 18432, 1, 1 } },
+        .{ .{ 65536, 8, 8 }, 1023, 6, .{ 261888, 8, 8 } },
+        // Exactly 2^32 - 1 elements, then 2^32 elements.
+        .{ .{ 65537, 257, 17 }, 15, 6, .{ 3841, 257, 17 } },
+        .{ .{ 65536, 8, 8 }, 1024, 6, .{ 16777216, 1, 1 } },
+        .{ .{ max, 1, 1 }, 512, 6, .{ stencil.max_blocks, 1, 1 } },
+    };
+
+    inline for (policies) |policy| {
+        const mode, const flat, const line = policy;
+        const fast = comptime line.name();
+        const general = comptime flat.name();
+        try expect(line.arithmetic() == mode and flat.arithmetic() == mode);
+        inline for (.{ fast, general }) |symbol| {
+            validate(symbol, Args);
+            try expect(validateThreads(symbol, 256));
+            try expect(!validateThreads(symbol, 128));
+        }
+        for (cases) |case| {
+            const shape, const width, const order, const expected = case;
+            const nx, const ny, const nz = shape;
+            const spec: stencil.Spec = .{ .shape = shape, .width = width, .order = order, .arithmetic = mode, .divisor = 1 };
+            // Disjoint virtual ranges even for the capped grid. The read-only
+            // operands may legally alias one another.
+            const raw: Args = .{ 0x1000, 1 << 45, 1 << 46, 1 << 46, 1 << 46, nx, ny, nz, width, order, 1 };
+            if (@as(u64, nx) * ny * nz * width > std.math.maxInt(usize) / @sizeOf(f64)) {
+                try std.testing.expectError(error.SizeOverflow, stencil.plan(spec));
+                try expect(!validShape(fast, expected, raw) and !validShape(general, expected, raw));
+                continue;
+            }
+            const planned = try stencil.plan(spec);
+            const by_line = expected[1] > 1;
+            try expect(planned.kernel == (if (by_line) line else flat));
+            try std.testing.expectEqual(expected, planned.grid);
+            try expect(validShape(fast, expected, raw) == by_line);
+            try expect(validShape(general, expected, raw) != by_line);
+        }
+        try std.testing.expectError(error.SizeOverflow, stencil.plan(.{
+            .shape = .{ max, max, max },
+            .width = 1,
+            .order = 6,
+            .arithmetic = mode,
+            .divisor = 1,
+        }));
+        try expect(validShape(fast, grid, good));
+        try expect(!validShape(general, .{ 8250, 1, 1 }, good));
+        try expect(!validShape(fast, .{ 8250, 1, 1 }, good));
+        try expect(!validShape(fast, .{ 5, 40, 40 }, good));
+        try expect(!validShape(fast, .{ 6, 39, 40 }, good));
+        try expect(!validShape(fast, .{ 6, 40, 41 }, good));
+        inline for (0..5) |i| {
+            var bad = good;
+            bad[i] = 0;
+            try expect(!validShape(fast, grid, bad));
+            bad[i] = good[i] + 1;
+            try expect(!validShape(fast, grid, bad));
+            bad[i] = std.math.maxInt(u64) - 7;
+            try expect(!validShape(fast, grid, bad));
+            bad[i] = if (i == 1) good[0] + 8 else good[1] + 8;
+            try expect(!validShape(fast, grid, bad));
+        }
+        inline for (5..10) |i| {
+            var bad = good;
+            bad[i] = 0;
+            try expect(!validShape(fast, grid, bad));
+        }
+        var args = good;
+        args[10] = std.math.floatTrueMin(f64);
+        try expect(validShape(fast, grid, args));
+        for ([_]f64{ 0, -0.0, -1, std.math.inf(f64), std.math.nan(f64) }) |bad| {
+            args[10] = bad;
+            try expect(!validShape(fast, grid, args));
+        }
+        args = good;
+        args[5] = 9;
+        args[6] = 5;
+        args[7] = 6;
+        try expect(!validShape(fast, .{ 2, 5, 6 }, args));
+        try expect(!validShape(general, .{ 34, 1, 1 }, args));
+        args[9] = 10;
+        try expect(!validShape(general, .{ 35, 1, 1 }, args));
     }
 }
