@@ -26,6 +26,20 @@ pub inline fn visit(comptime op: Operation, width: usize, row: anytype) void {
     visitBlocks(native, if (cpu.arch == .x86_64) 12 else 17, width, row);
 }
 
+// Disjoint channel weights can share one indirect load. Leave room
+// for the source fragment and broadcasts alongside the accumulators.
+pub const many_registers = wide or cpu.arch == .aarch64;
+pub const pair_updates = cpu.arch == .aarch64 or
+    (cpu.arch == .x86_64 and std.Target.x86.featureSetHas(cpu.features, .fma));
+pub const wide_group = 8;
+pub const group_rows = if (wide) wide_group else 4;
+pub const prefetch_distance = if (wide) 8 else 16;
+
+pub inline fn visitShared(comptime channels: usize, width: usize, row: anytype) void {
+    const registers = if (many_registers) 24 else 12;
+    visitBlocks(if (wide) 8 else native, registers / channels, width, row);
+}
+
 fn visitBlocks(comptime lanes: usize, comptime capacity: usize, width: usize, row: anytype) void {
     const limit = capacity * lanes;
     var first: usize = 0;
@@ -73,13 +87,24 @@ fn Fragment(comptime n: usize, comptime count: usize) type {
             inline for (&self.values) |*v| v.* = alpha * v.*;
         }
 
-        pub inline fn add(self: *@This(), fused: bool, factor: f64, source: [*]const f64) void {
+        inline fn update(self: *@This(), comptime i: usize, fused: bool, factor: f64, value: Vec) void {
             @setFloatMode(.strict);
             const alpha: Vec = @splat(factor);
+            const acc = self.values[i];
+            self.values[i] = if (fused) @mulAdd(Vec, alpha, value, acc) else alpha * value + acc;
+        }
+
+        pub inline fn add(self: *@This(), fused: bool, factor: f64, source: [*]const f64) void {
+            inline for (0..count) |i|
+                self.update(i, fused, factor, source[self.at(i)..][0..n].*);
+        }
+
+        /// Consume each loaded vector across all destinations before
+        /// fetching the next. Only one source vector needs to stay live.
+        pub inline fn addShared(sums: anytype, fused: bool, factors: [sums.len]f64, source: [*]const f64) void {
             inline for (0..count) |i| {
-                const value: Vec = source[self.at(i)..][0..n].*;
-                const acc = self.values[i];
-                self.values[i] = if (fused) @mulAdd(Vec, alpha, value, acc) else alpha * value + acc;
+                const value: Vec = source[sums[0].at(i)..][0..n].*;
+                inline for (sums, factors) |*sum, factor| sum.update(i, fused, factor, value);
             }
         }
 

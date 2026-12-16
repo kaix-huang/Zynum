@@ -37,7 +37,7 @@ pub const threads = 4 * @import("limits.zig").width;
 pub const merge = "zynum_nt_merge_f64";
 pub const merge_threads = 128;
 pub const outputs = 8;
-const max_parts = 192;
+pub const max_parts = 192;
 
 width: Width,
 parts: u32,

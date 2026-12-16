@@ -30172,6 +30172,11 @@
           "id": "python-decl:test/build/test_build_inventory.py:505",
           "name": "DevelopmentManifestTests.test_package_manifests_have_live_producers_and_install_edges",
           "ordinal": 505
+        },
+        {
+          "id": "python-decl:test/build/test_build_inventory.py:506",
+          "name": "FiniteGenerationReviewTests.test_common_and_family_sources_match_the_frozen_snapshot",
+          "ordinal": 506
         }
       ],
       "root_ids": [
@@ -36205,7 +36210,7 @@
       "enumeration_source": "static"
     },
     {
-      "id": "set:python-root:build-inventory-direct:c59c52af5c0a855682283e5529370f57751a6b0380f6d0c2c6c447036f55155d",
+      "id": "set:python-root:build-inventory-direct:62ae3fe69ad6ae802dab69700c6e0683688acc363f319c41026d61e1cef217ee",
       "root_id": "python-root:build-inventory-direct",
       "tests": [
         {
@@ -38737,10 +38742,15 @@
           "id": "test:python-root-build-inventory-direct:505",
           "name": "test/build/test_build_inventory.py::DevelopmentManifestTests.test_package_manifests_have_live_producers_and_install_edges",
           "ordinal": 505
+        },
+        {
+          "id": "test:python-root-build-inventory-direct:506",
+          "name": "test/build/test_build_inventory.py::FiniteGenerationReviewTests.test_common_and_family_sources_match_the_frozen_snapshot",
+          "ordinal": 506
         }
       ],
-      "count": 506,
-      "digest": "c59c52af5c0a855682283e5529370f57751a6b0380f6d0c2c6c447036f55155d",
+      "count": 507,
+      "digest": "62ae3fe69ad6ae802dab69700c6e0683688acc363f319c41026d61e1cef217ee",
       "enumeration_source": "static"
     },
     {
@@ -58716,7 +58726,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-aarch64-linux-gnu-baseline:python-root-build-inventory-direct:debug",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:build-inventory-direct:c59c52af5c0a855682283e5529370f57751a6b0380f6d0c2c6c447036f55155d",
+      "expected_test_set_id": "set:python-root:build-inventory-direct:62ae3fe69ad6ae802dab69700c6e0683688acc363f319c41026d61e1cef217ee",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -58731,7 +58741,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-aarch64-linux-gnu-baseline:python-root-build-inventory-direct:fast",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:build-inventory-direct:c59c52af5c0a855682283e5529370f57751a6b0380f6d0c2c6c447036f55155d",
+      "expected_test_set_id": "set:python-root:build-inventory-direct:62ae3fe69ad6ae802dab69700c6e0683688acc363f319c41026d61e1cef217ee",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -58746,7 +58756,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-aarch64-linux-gnu-baseline:python-root-build-inventory-direct:safe",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:build-inventory-direct:c59c52af5c0a855682283e5529370f57751a6b0380f6d0c2c6c447036f55155d",
+      "expected_test_set_id": "set:python-root:build-inventory-direct:62ae3fe69ad6ae802dab69700c6e0683688acc363f319c41026d61e1cef217ee",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -60966,7 +60976,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-aarch64-macos-baseline:python-root-build-inventory-direct:debug",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:build-inventory-direct:c59c52af5c0a855682283e5529370f57751a6b0380f6d0c2c6c447036f55155d",
+      "expected_test_set_id": "set:python-root:build-inventory-direct:62ae3fe69ad6ae802dab69700c6e0683688acc363f319c41026d61e1cef217ee",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -60981,7 +60991,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-aarch64-macos-baseline:python-root-build-inventory-direct:fast",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:build-inventory-direct:c59c52af5c0a855682283e5529370f57751a6b0380f6d0c2c6c447036f55155d",
+      "expected_test_set_id": "set:python-root:build-inventory-direct:62ae3fe69ad6ae802dab69700c6e0683688acc363f319c41026d61e1cef217ee",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -60996,7 +61006,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-aarch64-macos-baseline:python-root-build-inventory-direct:safe",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:build-inventory-direct:c59c52af5c0a855682283e5529370f57751a6b0380f6d0c2c6c447036f55155d",
+      "expected_test_set_id": "set:python-root:build-inventory-direct:62ae3fe69ad6ae802dab69700c6e0683688acc363f319c41026d61e1cef217ee",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -63216,7 +63226,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-x86-64-linux-gnu-baseline:python-root-build-inventory-direct:debug",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:build-inventory-direct:c59c52af5c0a855682283e5529370f57751a6b0380f6d0c2c6c447036f55155d",
+      "expected_test_set_id": "set:python-root:build-inventory-direct:62ae3fe69ad6ae802dab69700c6e0683688acc363f319c41026d61e1cef217ee",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -63231,7 +63241,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-x86-64-linux-gnu-baseline:python-root-build-inventory-direct:fast",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:build-inventory-direct:c59c52af5c0a855682283e5529370f57751a6b0380f6d0c2c6c447036f55155d",
+      "expected_test_set_id": "set:python-root:build-inventory-direct:62ae3fe69ad6ae802dab69700c6e0683688acc363f319c41026d61e1cef217ee",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -63246,7 +63256,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-x86-64-linux-gnu-baseline:python-root-build-inventory-direct:safe",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:build-inventory-direct:c59c52af5c0a855682283e5529370f57751a6b0380f6d0c2c6c447036f55155d",
+      "expected_test_set_id": "set:python-root:build-inventory-direct:62ae3fe69ad6ae802dab69700c6e0683688acc363f319c41026d61e1cef217ee",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -68287,11 +68297,11 @@
     },
     "python_test_modules": {
       "count": 43,
-      "digest": "8cd2c1b874ebd8b846af67b1d75ab016951d48e265d429f707749b7dcb573cd9"
+      "digest": "8e02c3f229bdb8311294df31859ee99f04aedb4fb8b4a71f8f6cdaafb1a5265e"
     },
     "expected_test_sets": {
       "count": 77,
-      "digest": "406e826c8f01af5eec280984b31e809ab58b1116333d9b5834331754ef5ad3d4"
+      "digest": "7fc995d87b388c73bba2da19273f48ce756771d97eeabb6e4be553cd8162335c"
     },
     "native_observation_bindings": {
       "count": 294,
@@ -68299,7 +68309,7 @@
     },
     "test_mode_rows": {
       "count": 600,
-      "digest": "303516517d2ac64c2fe28bc2fbdf37776b655f30f30693b73fc4edf0903970e2"
+      "digest": "398c78d015375eee9be2d7ea7524afbc8ae35218b379ef4df052c62395efa383"
     },
     "workflow_mode_bindings": {
       "count": 4,

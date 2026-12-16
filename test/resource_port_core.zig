@@ -7,6 +7,7 @@ const core = @import("zynum-core");
 const native = core.native;
 const dense = core.internal.numerics.Dense;
 const ports = E.resource_port;
+const panel_marker = -0x1p20;
 const Fixture = struct {
     allocator: std.mem.Allocator,
     live: usize = 0,
@@ -20,6 +21,8 @@ const Fixture = struct {
     scratch_error: ?E.ExecutionError = null,
     scratch_backing: ?[]u8 = null,
     context: ?*E.Context = null,
+    panel_partitions: ?[]const []const f64 = null,
+    reverse_tasks: bool = false,
     const Lease = struct {
         owner: *Fixture,
         pointer: [*]u8,
@@ -63,7 +66,19 @@ const Fixture = struct {
             report.provider.state = .rejected;
             return error.ProviderRejected;
         }
-        for (0..batch.count) |i| batch.task_fn(batch.tasks, i);
+        const partitions = self.panel_partitions;
+        if (partitions) |parts| if (parts.len != batch.count) @panic("unexpected panel partition count");
+        for (0..batch.count) |i| {
+            const index = if (self.reverse_tasks) batch.count - 1 - i else i;
+            batch.task_fn(batch.tasks, index);
+            if (partitions) |parts| {
+                for (parts[index]) |value| if (value == panel_marker) @panic("panel leaves a row unwritten");
+                const pending = if (self.reverse_tasks) parts[0..index] else parts[index + 1 ..];
+                for (pending) |part| for (part) |value| {
+                    if (value != panel_marker) @panic("panel writes outside its task partition");
+                };
+            }
+        }
         report.provider.state = .quiescent;
         report.provider.callbacks_started = batch.count;
         report.provider.callbacks_completed = batch.count;
@@ -130,6 +145,157 @@ test "header-free single Core uses explicit resource port and preserves rejectio
     try std.testing.expectEqual(@as(usize, 1), fixture.releases);
 
     try checkOrderedBudget();
+    for ([_]usize{ 3, 33, 69 }) |width| try checkIndexedPartitions(width);
+}
+
+fn checkIndexedPartitions(width: usize) !void {
+    @setFloatMode(.strict);
+    const panels = core.explicit.real_panels;
+    const input_rows = 5;
+    const max_width = 69;
+    const rows_per_task = 16;
+    const row_count = 3 * rows_per_task - 1; // A shorter final partition.
+    const common_terms = 17;
+    const empty_row = 30;
+    const one_term_row = 31;
+    var fixture: Fixture = .{ .allocator = std.testing.allocator };
+    var port = fixture.port();
+    port.parallel_limit = 3;
+    var context = E.Context.initResources(port);
+    fixture.context = &context;
+    var report: E.CallReport = .{};
+
+    var input: [input_rows * max_width]f64 = undefined;
+    for (0..input_rows) |row| for (0..width) |col| {
+        input[row * width + col] = (@as(f64, @floatFromInt((11 * row + col) % 17)) - 8) / 8;
+    };
+    input[0] = 1;
+    input[width] = 1 + 0x1p-27;
+    input[1] = -0.0;
+    input[input_rows * width - 1] = std.math.inf(f64);
+
+    var shared = [_]i64{ 0, 1, 2, 0, 4, 3, 2, 1, 4, 0, 1, 2, 0, 3, 4, 1, 2, 3 };
+    comptime std.debug.assert(shared.len == common_terms + 1);
+    var distinct: [common_terms]i64 = undefined;
+    for (&distinct, shared[0..common_terms]) |*index, first| index.* = @mod(first + 1, input_rows);
+    var weights: [row_count][common_terms + 1]f64 = undefined;
+    for (&weights, 0..) |*coefficients, row| {
+        for (coefficients, 0..) |*weight, term|
+            weight.* = (@as(f64, @floatFromInt((row * 5 + term * 7) % 19)) - 9) / 8;
+        coefficients[0] = @as(f64, @floatFromInt(row + 1)) / 8;
+    }
+    @memset(&weights[0], 0);
+    weights[0][0..2].* = .{ -1, 1 - 0x1p-27 };
+    // Combining the two contributions to index 0 would keep the term
+    // between them that rounds away in the prescribed order.
+    @memset(&weights[1], 0);
+    weights[1][0..4].* = .{ 0x1p54, 1, 0, -0x1p54 };
+    weights[one_term_row][0] = 1;
+
+    const Channel = struct { indices: []const i64, weights: []const f64 };
+    var channels: [row_count]Channel = undefined;
+    var rows: [row_count]panels.IndexedRow = undefined;
+    for (&channels, &rows, 0..) |*channel, *row, i| {
+        // The first 24 equal channels span a task boundary. The second
+        // task also contains six channels that share a different list.
+        const indices: []const i64 = if (24 <= i and i < empty_row) &distinct else &shared;
+        const count: usize = switch (i) {
+            empty_row => 0,
+            one_term_row => 1,
+            row_count - 1 => common_terms + 1,
+            else => common_terms,
+        };
+        channel.* = .{ .indices = indices[0..count], .weights = weights[i][0..count] };
+        row.* = if (count == 0)
+            .{ .indices = null, .weights = null, .count = 0 }
+        else
+            try panels.IndexedRow.init(channel.indices, channel.weights);
+    }
+
+    var storage: [row_count * max_width + 2]f64 = undefined;
+    const output = storage[1..][0 .. row_count * width];
+    var partitions: [3][]const f64 = undefined;
+    for (&partitions, 0..) |*part, i|
+        part.* = output[i * rows_per_task * width .. @min((i + 1) * rows_per_task, row_count) * width];
+    fixture.panel_partitions = &partitions;
+    for ([_]panels.Arithmetic{ .separate, .fused }) |arithmetic| {
+        const panel: panels.Panel = .{
+            .width = width,
+            .input = input[0 .. input_rows * width],
+            .output = output,
+            .arithmetic = arithmetic,
+        };
+        for ([_]bool{ false, true }) |reverse| {
+            fixture.reverse_tasks = reverse;
+            @memset(&storage, panel_marker);
+            try panels.apply(&context, panel, .{ .gather = &rows }, &report);
+            try std.testing.expectEqual(@as(u64, 3), report.provider.callbacks_completed);
+            try std.testing.expectEqual(@as(usize, 0), fixture.live);
+            try std.testing.expectEqual(panel_marker, storage[0]);
+            try std.testing.expectEqual(panel_marker, storage[output.len + 1]);
+            for (channels, 0..) |channel, row| for (0..width) |col| {
+                var expected: f64 = 0;
+                for (channel.indices[0..channel.weights.len], channel.weights) |index, weight| {
+                    const term = input[@as(usize, @intCast(index)) * width + col];
+                    expected = if (arithmetic == .fused) @mulAdd(f64, weight, term, expected) else expected + weight * term;
+                }
+                const actual = output[row * width + col];
+                if (std.math.isNan(expected)) {
+                    try std.testing.expect(std.math.isNan(actual));
+                } else {
+                    try std.testing.expectEqual(@as(u64, @bitCast(expected)), @as(u64, @bitCast(actual)));
+                }
+            };
+            try std.testing.expectEqual(@as(f64, if (arithmetic == .fused) -0x1p-54 else 0), output[0]);
+            try std.testing.expectEqual(@as(u64, 0), @as(u64, @bitCast(output[width])));
+            try std.testing.expect(std.math.isNan(output[width - 1])); // Zero weight times infinity is a term.
+            try std.testing.expectEqual(@as(u64, 0), @as(u64, @bitCast(output[one_term_row * width + 1])));
+        }
+
+        // The last channel extends a valid prefix. The distinct index list
+        // follows an equal-length channel. Neither can bypass validation.
+        const valid_report = report;
+        const allocations = fixture.allocations;
+        const runs = fixture.runs;
+        @memset(&storage, panel_marker);
+        const invalid_indices = [_]struct { index: *i64, value: i64 }{
+            .{ .index = &shared[common_terms], .value = -1 },
+            .{ .index = &shared[common_terms], .value = input_rows },
+            .{ .index = &distinct[common_terms - 1], .value = input_rows },
+        };
+        for (invalid_indices) |invalid| {
+            const saved = invalid.index.*;
+            invalid.index.* = invalid.value;
+            defer invalid.index.* = saved;
+            try std.testing.expectError(error.InvalidArgument, panels.apply(&context, panel, .{ .gather = &rows }, &report));
+            try std.testing.expectEqualDeep(valid_report, report);
+            try std.testing.expectEqual(allocations, fixture.allocations);
+            try std.testing.expectEqual(runs, fixture.runs);
+            for (storage) |value| try std.testing.expectEqual(panel_marker, value);
+        }
+    }
+    // Identical CSR rows straddle each three-row partition. A pair
+    // must never claim the next task's first row, in either order.
+    const csr_output = output[0 .. 9 * width];
+    for (&partitions, 0..) |*part, i| part.* = csr_output[3 * i * width ..][0 .. 3 * width];
+    var entries: [9 * 4]panels.Entry = undefined;
+    for (&entries, 0..) |*term, i| term.* = .{ .index = i % 4, .weight = @floatFromInt(1 + i / 4) };
+    const csr: panels.Action = .{ .accumulate = .{ .offsets = &.{ 0, 4, 8, 12, 16, 20, 24, 28, 32, 36 }, .entries = &entries } };
+    const ones = input[0 .. 4 * width];
+    @memset(ones, 1);
+    for ([_]bool{ false, true }) |reverse| {
+        fixture.reverse_tasks = reverse;
+        @memset(&storage, panel_marker);
+        try panels.apply(&context, .{ .width = width, .input = ones, .output = csr_output, .arithmetic = .fused }, csr, &report);
+        try std.testing.expectEqual(@as(u64, 3), report.provider.callbacks_completed);
+        for (csr_output, 0..) |value, i|
+            try std.testing.expectEqual(panel_marker + @as(f64, @floatFromInt(4 * (1 + i / width))), value);
+        try std.testing.expectEqual(panel_marker, storage[0]);
+        try std.testing.expectEqual(panel_marker, storage[csr_output.len + 1]);
+    }
+    _ = context.requestClose();
+    try std.testing.expectEqual(E.CloseResult.closed, context.tryProgressClose(&report));
+    try std.testing.expectEqual(@as(usize, 1), fixture.releases);
 }
 
 fn checkOrderedBudget() !void {

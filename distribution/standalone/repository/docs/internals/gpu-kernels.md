@@ -56,6 +56,15 @@ its 64 × 64 entry before splitting the grid at the Y limit. Each slice
 advances B and C by their respective strides. A failed launch is never
 replayed.
 
+## Split a long NT reduction
+
+The [split plan](../../src/gpu/plan/gemm_split.zig) assigns interleaved
+four-term groups to independent planes. The [kernel](../../src/gpu/kernels/blas/gemm_nt_split.zig)
+advances each operand once per panel. Even strides and a 16-byte-aligned
+base allow paired loads for complete pairs. A tile ending on an odd row
+uses single-element loads for that operand. The merge visits each lane's planes
+in increasing order before combining the lane totals.
+
 ## Factor a batch
 
 The [Cholesky factorization](../../src/gpu/kernels/lapack/cholesky.zig) uses

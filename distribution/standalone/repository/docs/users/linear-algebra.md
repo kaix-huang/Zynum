@@ -115,6 +115,12 @@ columns. Keep output disjoint from inputs and descriptors through return.
 Use default floating-point controls on each worker. An incompatible x86-64
 or AArch64 worker returns `error.Unsupported`. Discard output after a failed
 submission, even if other rows completed.
+
+For several weighted sums over the same inputs, place the rows together.
+Pass the same index slice and a separate weight slice to each `IndexedRow.init`.
+Within a task, equal index spans can share input loads while each output
+keeps its own accumulation order.
+
 See the [executable examples](../../test/numerics/real_panels.zig) and
 [benchmark](../../bench/README.md#real-panels).
 

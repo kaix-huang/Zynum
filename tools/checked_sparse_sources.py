@@ -28,7 +28,7 @@ REVIEWED_SOURCES = {
     'src/sparse/plan.zig': 'cae39ef17e6cb3d7b3d9011aabcac3e5651a29fe9017d205aa3cd0e3702d3363',
     'src/sparse/scalar.zig': '38fbcd9ee593950826d640d58eaa537335531dfeefea3dc3ad7777dacbc5aedd',
     'src/sparse/views.zig': 'd77e6a9cf6ff8027f81876afd23812b43367ac6a6107c91a6a16fc1ad7fe26af',
-    'tools/checked_abi_schema.py': 'f485876aef2d97700c36b8f825ca21d725ed5cba6475af0c02124451eb97606b',
+    'tools/checked_abi_schema.py': '344b651c3efceba7f9853d4494a97fb1f11fdcc05cf0d29b0d4e387a45fdc4d7',
     'tools/checked_complex_wire.py': '8aabb44c94f1f0f6fce466af19d26cde86616b9855e63b7c8b030e520f1ed730',
     'tools/checked_sparse_profile.py': 'a8484cbc9963c6c14c1c7baaf02bc411902af51acd936c1faf7ebf80165dc280',
     'tools/checked_sparse_schema.py': '48d1236432d37c1a27115df9eb4afb6d3238b826192775d0225472c5f2ad7f0a',

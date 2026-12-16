@@ -63,6 +63,89 @@ test "ordered gather and accumulate from width zero through every vector tail" {
     }
 }
 
+fn expectOrdered(panel: panels.Panel, action: panels.Action, initial: []const f64) !void {
+    const fused = panel.arithmetic == .fused;
+    for (panel.output, 0..) |value, i| {
+        const row = i / panel.width;
+        const col = i % panel.width;
+        var want: f64 = 0;
+        switch (action) {
+            .gather => |rows| {
+                const terms = rows[row];
+                for (0..@as(usize, @intCast(terms.count))) |j| {
+                    const index: usize = @intCast(terms.indices.?[j]);
+                    want = sum(fused, terms.weights.?[j], panel.input[index * panel.width + col], want);
+                }
+            },
+            .accumulate => |csr| {
+                want = initial[i];
+                for (csr.entries[@intCast(csr.offsets[row])..@intCast(csr.offsets[row + 1])]) |term| {
+                    const index: usize = @intCast(term.index);
+                    want = sum(fused, term.weight, panel.input[index * panel.width + col], want);
+                }
+            },
+            .stencil => unreachable,
+        }
+        try std.testing.expectEqual(@as(u64, @bitCast(want)), @as(u64, @bitCast(value)));
+    }
+}
+
+fn checkSharedIndices(context: *explicit.Context) !void {
+    const width = 33;
+    const delta = 0x1p-27;
+    var input: [4 * width]f64 = undefined;
+    for (&input, 0..) |*value, i| value.* = (@as(f64, @floatFromInt(i)) - 57) / 8;
+    input[0] = -1;
+    input[width] = 1 + delta;
+    const lists = [2][4]i64{ .{ 0, 1, 2, 1 }, .{ 3, 1, 0, 2 } };
+    var weights: [14][4]f64 = undefined;
+    var rows: [14]panels.IndexedRow = undefined;
+    for (&rows, &weights, 0..) |*row, *coef, i| {
+        coef.* = .{ @as(f64, @floatFromInt(i + 1)) / 8, 1 - delta, -0.5, 0.25 };
+        row.* = try panels.IndexedRow.init(&lists[@intFromBool(i >= 6)], coef);
+    }
+    weights[0] = .{ 1, 1 - delta, 0, 0 };
+
+    var entries: [16]panels.Entry = undefined;
+    for (&entries, 0..) |*term, i| {
+        const j = i % 4;
+        term.* = .{ .index = @intCast(lists[0][j]), .weight = weights[1 + i / 4][j] };
+    }
+    entries[0..4].* = .{
+        .{ .index = 0, .weight = 0 }, .{ .index = 1, .weight = 1 - delta },
+        .{ .index = 2, .weight = 0 }, .{ .index = 1, .weight = 0 },
+    };
+    // The first pair can share loads. The second pair differs only at its final term.
+    entries[15].index = 3;
+    const scatter: panels.Action = .{ .accumulate = .{ .offsets = &.{ 0, 4, 8, 12, 16, 16 }, .entries = &entries } };
+
+    var gather_storage: [rows.len * width + 1]f64 = undefined;
+    const gathered = gather_storage[0 .. rows.len * width];
+    var output: [5 * width]f64 = undefined;
+    var initial: @TypeOf(output) = undefined;
+    for (&initial, 0..) |*value, i| value.* = @floatFromInt(2 * (i / width) + 1);
+    initial[0] = -1;
+    @memset(initial[4 * width ..], -0.0);
+
+    var report: explicit.CallReport = .{};
+    for ([_]panels.Arithmetic{ .separate, .fused }) |mode| {
+        const cancellation: f64 = if (mode == .fused) -0x1p-54 else 0;
+        @memset(&gather_storage, 11);
+        const gather: panels.Action = .{ .gather = &rows };
+        const gather_panel: panels.Panel = .{ .width = width, .input = &input, .output = gathered, .arithmetic = mode };
+        try panels.apply(context, gather_panel, gather, &report);
+        try expectOrdered(gather_panel, gather, &.{});
+        try std.testing.expectEqual(cancellation, gathered[0]);
+        try std.testing.expectEqual(@as(f64, 11), gather_storage[gathered.len]);
+
+        output = initial;
+        const scatter_panel: panels.Panel = .{ .width = width, .input = &input, .output = &output, .arithmetic = mode };
+        try panels.apply(context, scatter_panel, scatter, &report);
+        try expectOrdered(scatter_panel, scatter, &initial);
+        try std.testing.expectEqual(cancellation, output[0]);
+    }
+}
+
 test "zeros, NaN multiplication, and explicit contraction in both layouts" {
     var owner = explicit.SerialResources.init(std.testing.allocator, 4096);
     var ctx = owner.initContext();
@@ -97,6 +180,7 @@ test "zeros, NaN multiplication, and explicit contraction in both layouts" {
             try std.testing.expectEqual(@as(f64, if (mode == .fused) -0x1p-54 else 0), out[0]);
         }
     }
+    try checkSharedIndices(&ctx);
 }
 
 fn reject(_: *anyopaque, _: *const execution.resource_port.TaskBatch, report: *execution.CallReport) execution.ExecutionError!void {
@@ -130,6 +214,25 @@ test "validation, empty table, rejection and close leave caller storage intact" 
         try std.testing.expectError(case.expected, panels.apply(&ctx, panel, case.action, &report));
         try std.testing.expectEqual(.not_submitted, report.provider.state);
     }
+    const shared = [_]i64{ 0, 1, 2 };
+    const prefix = try panels.IndexedRow.init(&shared, &.{ 1, 1 });
+    const extension = try panels.IndexedRow.init(&shared, &.{ 1, 1, 1 });
+    const before = report;
+    try std.testing.expectError(error.InvalidArgument, panels.apply(&ctx, panel, .{ .gather = &.{ prefix, extension } }, &report));
+    try std.testing.expectEqualDeep(before, report);
+    try std.testing.expectEqualSlices(f64, &.{ 1, 2, 41, 42 }, &storage);
+
+    var invalid: [5]panels.Entry = @splat(.{ .index = 1, .weight = 2 });
+    const csr: panels.Action = .{ .accumulate = .{ .offsets = &.{ 0, 4, 5 }, .entries = &invalid } };
+    // Each independent maximum lane and the unrolled loop's tail must reject.
+    for (&invalid) |*entry| {
+        entry.index = 2;
+        defer entry.index = 1;
+        try std.testing.expectError(error.InvalidArgument, panels.apply(&ctx, panel, csr, &report));
+        try std.testing.expectEqualDeep(before, report);
+        try std.testing.expectEqualSlices(f64, &.{ 1, 2, 41, 42 }, &storage);
+    }
+
     var overlap = panel;
     overlap.input = storage[1..3];
     const good: panels.Action = .{ .gather = &.{ one, one } };

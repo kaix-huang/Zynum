@@ -7,6 +7,7 @@ pub extern fn @"llvm.nvvm.bar.warp.sync"(mask: u32) void;
 pub extern fn @"llvm.nvvm.barrier0"() void;
 pub extern fn @"llvm.nvvm.cp.async.ca.shared.global.8.s"(*addrspace(.shared) anyopaque, *addrspace(.global) const anyopaque, u32) void;
 pub extern fn @"llvm.nvvm.cp.async.cg.shared.global.16"(*addrspace(.shared) anyopaque, *addrspace(.global) const anyopaque) void;
+pub extern fn @"llvm.nvvm.cp.async.cg.shared.global.16.s"(*addrspace(.shared) anyopaque, *addrspace(.global) const anyopaque, u32) void;
 pub extern fn @"llvm.nvvm.cp.async.commit.group"() void;
 pub extern fn @"llvm.nvvm.cp.async.wait.group"(u32) void;
 pub extern fn @"llvm.nvvm.mma.m8n8k4.row.col.f64"(f64, f64, f64, f64) Pair;

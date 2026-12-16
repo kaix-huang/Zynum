@@ -17,15 +17,10 @@ const Matrix = struct {
     rows: usize,
     ld: u32,
 
-    // Call after validating the depth index. Both factors fit in u32,
-    // while the element offset may need all 64 bits.
-    inline fn address(self: Matrix, row: u32, global: usize) usize {
-        const p: u32 = @intCast(global);
-        return @as(usize, p) * self.ld + row;
-    }
-
-    inline fn aligned(self: Matrix, comptime side: u32) bool {
-        return self.rows >= side and self.ld % 2 == 0 and @intFromPtr(self.data) % 16 == 0;
+    inline fn canPair(self: Matrix, comptime side: u32) bool {
+        // A 16-byte transfer must fit even at the last allocated column.
+        // Padding between columns says nothing about the final allocation.
+        return @min(self.rows, side) % 2 == 0 and self.ld % 2 == 0 and @intFromPtr(self.data) % 16 == 0;
     }
 };
 
@@ -77,39 +72,38 @@ fn Kernel(comptime width: Split.Width) type {
             return p * side + (row ^ ((p % mma_depth) * 4));
         }
 
-        inline fn globalDepth(first: usize, step: usize, p: u32) usize {
-            return first + (p / mma_depth) * step + p % mma_depth;
-        }
-
+        // Advance the origin once for the entire panel. Relative K
+        // offsets remain small even when the matrix spans many GiB.
         inline fn copyOperand(
             comptime side: u32,
             shared: *addrspace(.shared) [depth * side]f64,
             matrix: Matrix,
             first: usize,
             step: usize,
-            k: usize,
+            remaining: usize,
             thread: u32,
-            full_depth: bool,
         ) void {
-            if (matrix.aligned(side) and full_depth) {
-                inline for (0..depth * side / (threads * 2)) |stripe| {
-                    const slot = 2 * (@as(u32, @intCast(stripe * threads)) + thread);
-                    const p = slot / side;
-                    const row = slot % side;
-                    const index = matrix.address(row, globalDepth(first, step, p));
-                    const src: *addrspace(.global) const f64 = @addrSpaceCast(&matrix.data[index]);
-                    nvvm.@"llvm.nvvm.cp.async.cg.shared.global.16"(&shared[at(side, p, row)], src);
-                }
-            } else {
-                inline for (0..depth * side / threads) |stripe| {
-                    const slot = @as(u32, @intCast(stripe * threads)) + thread;
-                    const p = slot / side;
-                    const row = slot % side;
-                    const global = globalDepth(first, step, p);
-                    const active = row < matrix.rows and global < k;
-                    const index = if (active) matrix.address(row, global) else 0;
-                    const src: *addrspace(.global) const f64 = @addrSpaceCast(&matrix.data[index]);
-                    nvvm.@"llvm.nvvm.cp.async.ca.shared.global.8.s"(&shared[at(side, p, row)], src, if (active) 8 else 0);
+            const base = matrix.data + first * matrix.ld;
+            // Each operand independently uses pairs or single elements.
+            // Inactive lanes zero-fill from a valid aligned address.
+            inline for (.{ 2, 1 }) |lanes| {
+                if (lanes == 1 or matrix.canPair(side)) {
+                    inline for (0..depth * side / (threads * lanes)) |stripe| {
+                        const slot = lanes * (@as(u32, @intCast(stripe * threads)) + thread);
+                        const p = slot / side;
+                        const row = slot % side;
+                        const offset = (p / mma_depth) * step + p % mma_depth;
+                        const active = row < matrix.rows and offset < remaining;
+                        const index = if (active) offset * matrix.ld + row else 0;
+                        const src: *addrspace(.global) const f64 = @addrSpaceCast(&base[index]);
+                        const dst = &shared[at(side, p, row)];
+                        if (lanes == 2) {
+                            nvvm.@"llvm.nvvm.cp.async.cg.shared.global.16.s"(dst, src, if (active) 16 else 0);
+                        } else {
+                            nvvm.@"llvm.nvvm.cp.async.ca.shared.global.8.s"(dst, src, if (active) 8 else 0);
+                        }
+                    }
+                    return;
                 }
             }
         }
@@ -124,9 +118,9 @@ fn Kernel(comptime width: Split.Width) type {
 
             inline fn copy(self: Tile, stage: u32, panel: usize) void {
                 const first = self.first + panel * panel_groups * self.step;
-                const full = globalDepth(first, self.step, depth - 1) < self.k;
-                copyOperand(rows, &left[stage], self.a, first, self.step, self.k, self.thread, full);
-                copyOperand(cols, &right[stage], self.b, first, self.step, self.k, self.thread, full);
+                const remaining = self.k - first;
+                copyOperand(rows, &left[stage], self.a, first, self.step, remaining, self.thread);
+                copyOperand(cols, &right[stage], self.b, first, self.step, remaining, self.thread);
                 nvvm.@"llvm.nvvm.cp.async.commit.group"();
             }
         };
@@ -248,23 +242,26 @@ var totals: [Split.merge_threads]f64 align(16) addrspace(.shared) = undefined;
 
 fn zynum_nt_merge_f64(tmp: [*]const f64, c: [*]f64, m: u32, n: u32, ldc: u32, parts: u32, alpha: f64, beta: f64) callconv(.nvptx_kernel) void {
     @setFloatMode(.strict);
-    const tid: usize = nvvm.@"llvm.nvvm.read.ptx.sreg.tid.x"();
-    const first = @as(usize, nvvm.@"llvm.nvvm.read.ptx.sreg.ctaid.x"()) * outputs;
+    const tid: u32 = nvvm.@"llvm.nvvm.read.ptx.sreg.tid.x"();
+    const first = @as(u32, nvvm.@"llvm.nvvm.read.ptx.sreg.ctaid.x"()) * outputs;
     const element = first + tid % outputs;
-    const area = @as(usize, m) * n;
-    var part = tid / outputs;
+    const area = m * n;
+    const part = tid / outputs;
     var sum: f64 = 0;
     if (element < area) {
-        while (part + 7 * merge_groups < parts) : (part += 8 * merge_groups) {
-            inline for (0..8) |q| sum += tmp[element + (part + q * merge_groups) * area];
+        // The planner bounds every dense plane to 64×64 elements.
+        // Unroll the fixed upper bound without changing addition order.
+        inline for (0..@divExact(Split.max_parts, merge_groups)) |q| {
+            const at = part + q * merge_groups;
+            if (at < parts) sum += tmp[element + at * area];
         }
-        while (part < parts) : (part += merge_groups) sum += tmp[element + part * area];
     }
     totals[tid] = sum;
     nvvm.@"llvm.nvvm.barrier0"();
     if (tid >= outputs or element >= area) return;
     inline for (1..merge_groups) |g| sum += totals[tid + g * outputs];
-    const dst = &c[(element / m) * ldc + element % m];
+    const index = if (ldc == m) element else @as(usize, element / m) * ldc + element % m;
+    const dst = &c[index];
     dst.* = if (beta == 0) (if (alpha == 1) sum else @mulAdd(f64, alpha, sum, 0)) else @mulAdd(f64, alpha, sum, if (beta == 1) dst.* else beta * dst.*);
 }
 

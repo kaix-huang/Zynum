@@ -2506,6 +2506,10 @@ class BuildInventoryTests(unittest.TestCase):
         })
         files.update(row["path"] for row in CHECKER.CHECKED_ABI_CLASSIFICATIONS)
         files.update(CHECKER.CHECKED_ABI_SOURCE_SHA256)
+        review = json.loads((REPOSITORY_ROOT / CHECKER._FINITE_GENERATION_REVIEW).read_bytes())
+        files.update(review["common_sources"])
+        for family in review["families"].values():
+            files.update(family["additional_sources"])
         files.update(row["path"] for row in CHECKER.ADDITIVE_SPARSE_CLASSIFICATIONS)
         files.update(CHECKER.ADDITIVE_SPARSE_GENERATOR_PINS)
         files.update(row["path"] for row in CHECKER.CHECKED_CHOLESKY_CLASSIFICATIONS)
@@ -18764,8 +18768,8 @@ class DevelopmentManifestTests(unittest.TestCase):
                 reference = self.interfaces.development_reference(path, text)
                 self.assertEqual((REPOSITORY_ROOT / path).read_bytes(), reference.encode())
                 digest.update(path.encode() + b"\0" + hashlib.sha256(text.encode()).digest())
-        # Complete v1 bytes include the reviewed explicit-real-panels-v1 sources.
-        self.assertEqual(digest.hexdigest(), "253fa652f604135dc59e2a3f37478551b0adfefd7c8919ceeb9a36be85dd38db")
+        # The v1 digest covers the selected plans and their reviewed source files.
+        self.assertEqual(digest.hexdigest(), "e0d3442fe4587c6d3fba7011d4bce4128860b27fd3b3015617889509ca015abc")
 
     def test_package_manifests_have_live_producers_and_install_edges(self):
         inventory = json.loads((REPOSITORY_ROOT / "tools/build_inventory.json").read_bytes())
@@ -18790,6 +18794,24 @@ class DevelopmentManifestTests(unittest.TestCase):
                 self.assertEqual(source.count(line), 1)
                 with self.assertRaisesRegex(CHECKER.InventoryError, "finite manifest helper changed"):
                     CHECKER._reviewed_configure_projection(source.replace(line, ""))
+
+
+class FiniteGenerationReviewTests(unittest.TestCase):
+    def test_common_and_family_sources_match_the_frozen_snapshot(self) -> None:
+        from dataclasses import replace
+
+        active = CHECKER._make_discovery_context(REPOSITORY_ROOT)
+        CHECKER._finite_generation_sources(active)
+        files = active.public_files
+        review = json.loads(files.node(CHECKER._FINITE_GENERATION_REVIEW).bytes)
+        paths = ["src/numerics/real_panels.zig"]
+        for family in review["families"].values():
+            paths.append(next(iter(family["additional_sources"])))
+        for path in paths:
+            changed = replace(files.node(path), sha256="0" * 64)
+            altered = files._replace(node_index={**files.node_index, path: changed})
+            with self.subTest(path=path), self.assertRaisesRegex(CHECKER.InventoryError, re.escape(path)):
+                CHECKER._finite_generation_sources(active._replace(public_files=altered))
 
 
 if __name__ == "__main__":

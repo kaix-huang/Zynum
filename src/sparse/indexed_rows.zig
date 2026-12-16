@@ -59,72 +59,178 @@ pub fn validate(rows: Rows, width: usize, input: []const f64, output: []f64) Err
     switch (rows) {
         .gather => |list| {
             if (list.len != n) return error.InvalidArgument;
+            var previous: ?[*]align(1) const i64 = null;
+            var checked: usize = 0;
             for (list) |row| {
                 if (row.count == 0) continue;
                 const count = std.math.cast(usize, row.count) orelse return error.ExtentOverflow;
+                // A second channel may extend or shorten a validated prefix.
+                if (row.indices != previous) checked = 0;
+                previous = row.indices;
+                if (count <= checked) continue;
                 // Negative signed indices sort after every valid row.
                 const indices: [*]const i64 = @alignCast(row.indices.?);
                 var largest: u64 = 0;
-                for (indices[0..count]) |i| largest = @max(largest, @as(u64, @bitCast(i)));
+                for (indices[checked..count]) |i| largest = @max(largest, @as(u64, @bitCast(i)));
                 if (largest >= available) return error.InvalidArgument;
+                checked = count;
             }
         },
         .accumulate => |csr| {
             if (csr.offsets.len != n + 1) return error.InvalidArgument;
             if (csr.offsets[0] != 0 or csr.offsets[n] != csr.entries.len) return error.InvalidArgument;
             for (csr.offsets[0..n], csr.offsets[1..]) |a, b| if (b < a) return error.InvalidArgument;
-            var largest: u64 = 0;
-            for (csr.entries) |entry| largest = @max(largest, entry.index);
-            if (csr.entries.len != 0 and largest >= available) return error.InvalidArgument;
+            if (blocks.many_registers) {
+                if (!validIndexVectors(csr.entries, available)) return error.InvalidArgument;
+            } else {
+                var largest: u64 = 0;
+                for (csr.entries) |entry| largest = @max(largest, entry.index);
+                if (csr.entries.len != 0 and largest >= available) return error.InvalidArgument;
+            }
         },
     }
 }
 
+fn validIndexVectors(entries: []const Entry, available: usize) bool {
+    // Four independent comparisons remove the serial maximum reduction.
+    // Only read indices. Weights may contain arbitrary floating-point bits.
+    const V = @Vector(4, u64);
+    const tiled = entries.len - entries.len % 4;
+    var invalid: @Vector(4, bool) = @splat(false);
+    var start: usize = 0;
+    while (start < tiled) : (start += 4) {
+        var indices: V = undefined;
+        inline for (0..4) |i| indices[i] = entries[start + i].index;
+        invalid |= indices >= @as(V, @splat(available));
+    }
+    if (@reduce(.Or, invalid)) return false;
+    for (entries[tiled..]) |entry| if (entry.index >= available) return false;
+    return true;
+}
+
 const blocks = @import("../numerics/row_block.zig");
 
-fn reduce(comptime fused: bool, terms: anytype, count: usize, input: []const f64, out: []f64) void {
+/// Every channel visits the same row indices in the same order, with
+/// its own weights and accumulator. Vector lanes follow contiguous RHSs.
+fn reduce(comptime fused: bool, sources: anytype, count: usize, width: usize, input: [*]const f64, output: [*]f64) void {
+    const channels = sources.len;
+    const overwrite = @TypeOf(sources[0]) == Split;
     const RowSum = struct {
-        source: @TypeOf(terms),
-        n: usize,
+        terms: @TypeOf(sources),
+        count: usize,
         x: [*]const f64,
         y: [*]f64,
         width: usize,
 
         pub fn block(self: @This(), comptime Fragment: type, first: usize, size: usize) void {
-            const result = self.y + first;
-            var sum = if (@TypeOf(terms) == Split) Fragment.zero(size) else Fragment.load(result, size);
-            for (0..self.n) |i| {
-                const entry = self.source.term(i);
-                const offset = @as(usize, @intCast(entry.index)) * self.width;
-                sum.add(fused, entry.weight, self.x + first + offset);
+            var sums: [channels]Fragment = undefined;
+            inline for (&sums, 0..) |*sum, j| {
+                sum.* = if (overwrite) Fragment.zero(size) else Fragment.load(self.y + j * self.width + first, size);
             }
-            sum.store(result);
+            const distance = blocks.prefetch_distance;
+            for (0..self.count) |i| {
+                if (overwrite and channels > 1 and self.count - i > distance) {
+                    const ahead: usize = @intCast(self.terms[0].indices[i + distance]);
+                    @prefetch(self.x + ahead * self.width + first, .{});
+                }
+                const index: usize = @intCast(self.terms[0].term(i).index);
+                var factors: [channels]f64 = undefined;
+                inline for (&factors, self.terms) |*factor, terms| factor.* = terms.term(i).weight;
+                Fragment.addShared(&sums, fused, factors, self.x + index * self.width + first);
+            }
+            inline for (&sums, 0..) |*sum, j| sum.store(self.y + j * self.width + first);
         }
     };
-    blocks.visit(if (@TypeOf(terms) == Split) .gather else .accumulate, out.len, RowSum{ .source = terms, .n = count, .x = input.ptr, .y = out.ptr, .width = out.len });
+    const sum = RowSum{ .terms = sources, .count = count, .x = input, .y = output, .width = width };
+    if (channels > 1) return blocks.visitShared(channels, width, sum);
+    blocks.visit(if (overwrite) .gather else .accumulate, width, sum);
+}
+
+/// Consecutive rows with the same index span share source loads. Call
+/// only on the part of the list owned by one task.
+fn commonPrefix(list: []const Row) usize {
+    const head = list[0];
+    var count: usize = 1;
+    while (count < list.len) : (count += 1) {
+        const next = list[count];
+        if (next.indices != head.indices or next.count != head.count) break;
+    }
+    return count;
+}
+
+fn groupSize(comptime primary: usize, run: usize) usize {
+    // A group of six uses the same register budget and can avoid
+    // several single-row tails on both the four- and eight-row paths.
+    if (run >= 6 and (run < primary or run % 6 < run % primary)) return 6;
+    return if (run >= primary) primary else 1;
+}
+
+/// The dispatching module can itself be built for baseline x86. Match
+/// the group width of the AVX-512 target before selecting its task.
+pub fn canUseWideGather(list: []const Row) bool {
+    var i: usize = 0;
+    while (i < list.len) {
+        const count = commonPrefix(list[i..]);
+        if (list[i].count != 0 and groupSize(blocks.wide_group, count) > 1) return true;
+        i += count;
+    }
+    return false;
+}
+
+fn gather(comptime fused: bool, list: []const Row, width: usize, input: []const f64, output: []f64) void {
+    var i: usize = 0;
+    while (i < list.len) {
+        const row = list[i];
+        if (row.count == 0) {
+            @memset(output[i * width ..][0..width], 0);
+            i += 1;
+            continue;
+        }
+        const stop = i + commonPrefix(list[i..]);
+        while (i < stop) {
+            switch (groupSize(blocks.group_rows, stop - i)) {
+                inline 1, 6, blocks.group_rows => |group| {
+                    var sources: [group]Split = undefined;
+                    inline for (&sources, 0..) |*src, j| src.* = Split.from(list[i + j]);
+                    reduce(fused, sources, @intCast(row.count), width, input.ptr, output.ptr + i * width);
+                    i += group;
+                },
+                else => unreachable,
+            }
+        }
+    }
+}
+
+fn sameIndices(a: []const Entry, b: []const Entry) bool {
+    if (a.len != b.len) return false;
+    for (a, b) |x, y| if (x.index != y.index) return false;
+    return true;
+}
+
+fn accumulate(comptime fused: bool, csr: Compressed, width: usize, input: []const f64, output: []f64, begin: usize, end: usize) void {
+    var i = begin;
+    while (i < end) : (i += 1) {
+        const middle: usize = @intCast(csr.offsets[i + 1]);
+        const row = csr.entries[@intCast(csr.offsets[i])..middle];
+        if (row.len == 0) continue;
+        const out = output.ptr + i * width;
+        if (fused and blocks.pair_updates and width >= 8 and row.len >= 4 and i + 1 < end) {
+            const next = csr.entries[middle..@intCast(csr.offsets[i + 2])];
+            if (sameIndices(row, next)) {
+                reduce(fused, [_]Interleaved{ .{ .records = row.ptr }, .{ .records = next.ptr } }, row.len, width, input.ptr, out);
+                i += 1;
+                continue;
+            }
+        }
+        reduce(fused, [_]Interleaved{.{ .records = row.ptr }}, row.len, width, input.ptr, out);
+    }
 }
 
 /// Call only after validate, keeping all input and metadata immutable.
 /// Concurrent ranges must be disjoint in the output.
 pub fn applyValidated(comptime fused: bool, rows: Rows, width: usize, input: []const f64, output: []f64, begin: usize, end: usize) void {
     switch (rows) {
-        .gather => |list| {
-            for (begin..end) |i| {
-                const row = list[i];
-                const out = output[i * width ..][0..width];
-                if (row.count == 0) {
-                    @memset(out, 0);
-                    continue;
-                }
-                reduce(fused, Split.from(row), @intCast(row.count), input, out);
-            }
-        },
-        .accumulate => |csr| {
-            for (begin..end) |i| {
-                const entries = csr.entries[@intCast(csr.offsets[i])..@intCast(csr.offsets[i + 1])];
-                if (entries.len == 0) continue;
-                reduce(fused, Interleaved{ .records = entries.ptr }, entries.len, input, output[i * width ..][0..width]);
-            }
-        },
+        .gather => |list| gather(fused, list[begin..end], width, input, output[begin * width .. end * width]),
+        .accumulate => |csr| accumulate(fused, csr, width, input, output, begin, end),
     }
 }
