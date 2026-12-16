@@ -47,6 +47,13 @@ does not create the standalone target even in an installation containing it.
 Use a fresh prefix for a clean artifact inventory: installing OFF over an old ON
 prefix does not delete artifacts owned by the earlier installation.
 
+For the optional host GEMM planner, supply a contract SDK that also includes
+`heteris_device_kernel.h` and configure with `-DZYNUM_BUILD_DEVICE=ON`.
+Request `find_package(Zynum CONFIG REQUIRED COMPONENTS device)` and link
+`Zynum::device`. Planning needs only the two C headers and the planner archive.
+[GPU execution](architecture.md#gpu-execution) requires the application to
+supply the trusted kernel image and a Heteris CUDA backend separately.
+
 Archive, header and config destinations follow `GNUInstallDirs`. Package paths
 are computed from the installed prefix; no source/build path is exported.
 The installed archive is the configuration selected by `cmake --install --config`
@@ -63,9 +70,9 @@ The full prerelease string remains `Zynum_VERSION`; range requests and numeric
 
 Installed `share/licenses/zynum` retains Zynum's LICENSE, COPYING, upstream source
 record and Zig MIT notice. Bundled Heteris contracts remain exact copies of the
-producer-selected canonical inputs; `HeterisContractHeaders.sha256` records their
-hashes. No Heteris implementation or new ABI definitions are added. The current
-selected Heteris source has no separate top-level license file; this package does
+selected Data, resource and provider headers, plus the device contract
+when enabled. `HeterisContractHeaders.sha256` records each of those inputs
+once. The selected Heteris source has no separate top-level license file; this package does
 not infer or relabel its licensing. Distribution provenance/permissions remain a
 separate delivery responsibility.
 
@@ -82,16 +89,16 @@ python3 integrations/heteris/tests/installed/check_package.py \
   --heteris-source /selected/original/heteris --run
 ```
 
-The dedicated check uses one external source-bound cache, Debug/Release producers,
-standalone OFF/ON, C11/C++20 linked consumers, existing explicit-provider lifecycle
-and Linux x86-64 complex ABI fixtures, missing/unknown/optional components,
-a non-default lib64 layout, dependency/tool poison guards, symbol inventory and
-relocation with the original install prefix absent. It checks the three canonical
-input hashes before and after. It is a Linux CPU packaging check, not full Core,
-material/SCF, GPU, MPI, Slurm or performance qualification. Release here uses the
-existing ReleaseSafe archive policy; existing ReleaseFast mathematical evidence
-is not rerun or enlarged by this package check. The parent integration/installed
-matrix remains required before a milestone.
+The four Debug/Release and standalone OFF/ON builds exercise C11 and C++20
+consumers, the explicit provider lifecycle, x86-64 complex ABI, component
+discovery, symbol visibility and relocation under `lib64`. The harness
+checks every installed contract header against its source and requires
+exactly one manifest entry per selected header.
+
+Add `--device` to both commands to include the fourth contract header and
+test the planner in Debug with standalone and Release without it. These
+Linux package checks run without a GPU. Release uses ReleaseSafe.
+The parent integration/installed matrix remains required before a milestone.
 
 ## Optional artifacts and repeated discovery
 

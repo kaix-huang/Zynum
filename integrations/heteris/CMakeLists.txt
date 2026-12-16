@@ -12,6 +12,7 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 include(CTest)
 option(ZYNUM_BUILD_STANDALONE "Build the explicit standalone resource provider" OFF)
+option(ZYNUM_BUILD_DEVICE "Build the host-only device GEMM planner" OFF)
 if(NOT HETERIS_ABI_INCLUDE_DIR)
     find_path(HETERIS_ABI_INCLUDE_DIR heteris.h REQUIRED)
 endif()
@@ -61,22 +62,19 @@ set(ZYNUM_HETERIS_HEADER_INPUTS
 if(EXISTS "${HETERIS_ABI_INCLUDE_DIR}/heteris_data.h")
     list(APPEND ZYNUM_HETERIS_HEADER_INPUTS "${HETERIS_ABI_INCLUDE_DIR}/heteris_data.h")
 endif()
-get_target_property(ZYNUM_HETERIS_CANONICAL_HEADERS ${ZYNUM_HETERIS_RESOURCE_TARGET}
+get_target_property(ZYNUM_HETERIS_SOURCE_HEADERS ${ZYNUM_HETERIS_RESOURCE_TARGET}
     HETERIS_CONTRACT_SOURCE_HEADERS)
 set(ZYNUM_ZIG_HETERIS_RESOURCE_INCLUDE "${HETERIS_ABI_INCLUDE_DIR}")
 set(ZYNUM_ZIG_HETERIS_DATA_INCLUDE "")
-if(ZYNUM_HETERIS_CANONICAL_HEADERS)
-    foreach(header IN LISTS ZYNUM_HETERIS_CANONICAL_HEADERS)
-        if(NOT IS_ABSOLUTE "${header}" OR NOT EXISTS "${header}")
-            message(FATAL_ERROR "Heteris canonical contract source must be an existing absolute header: ${header}")
-        endif()
-    endforeach()
+set(ZYNUM_HETERIS_CANONICAL_HEADERS "")
+if(ZYNUM_HETERIS_SOURCE_HEADERS)
     # The owning H target supplies exact canonical inputs. Never derive source
     # directories by walking upward from an abi/include compatibility forwarder.
     unset(ZYNUM_CANONICAL_RESOURCE_DIR)
     unset(ZYNUM_CANONICAL_PROVIDER_DIR)
     unset(ZYNUM_CANONICAL_DATA_DIR)
-    foreach(header IN LISTS ZYNUM_HETERIS_CANONICAL_HEADERS)
+    unset(ZYNUM_CANONICAL_DEVICE_HEADER)
+    foreach(header IN LISTS ZYNUM_HETERIS_SOURCE_HEADERS)
         get_filename_component(header_name "${header}" NAME)
         get_filename_component(header_directory "${header}" DIRECTORY)
         if(header_name STREQUAL "heteris.h")
@@ -94,8 +92,21 @@ if(ZYNUM_HETERIS_CANONICAL_HEADERS)
                 message(FATAL_ERROR "Heteris source contract has duplicate heteris_data.h authorities")
             endif()
             set(ZYNUM_CANONICAL_DATA_DIR "${header_directory}")
+        elseif(ZYNUM_BUILD_DEVICE AND header_name STREQUAL "heteris_device_kernel.h")
+            if(DEFINED ZYNUM_CANONICAL_DEVICE_HEADER AND NOT ZYNUM_CANONICAL_DEVICE_HEADER STREQUAL header)
+                message(FATAL_ERROR "Heteris source contract has duplicate heteris_device_kernel.h authorities")
+            endif()
+            set(ZYNUM_CANONICAL_DEVICE_HEADER "${header}")
+        else()
+            # Other Heteris components (e.g. MPI) own separate optional contracts.
+            continue()
         endif()
+        if(NOT IS_ABSOLUTE "${header}" OR NOT EXISTS "${header}" OR IS_DIRECTORY "${header}")
+            message(FATAL_ERROR "Heteris canonical contract source must be an existing absolute header: ${header}")
+        endif()
+        list(APPEND ZYNUM_HETERIS_CANONICAL_HEADERS "${header}")
     endforeach()
+    list(REMOVE_DUPLICATES ZYNUM_HETERIS_CANONICAL_HEADERS)
     if(NOT ZYNUM_CANONICAL_RESOURCE_DIR OR NOT ZYNUM_CANONICAL_PROVIDER_DIR OR
        NOT ZYNUM_CANONICAL_RESOURCE_DIR STREQUAL ZYNUM_CANONICAL_PROVIDER_DIR OR
        NOT ZYNUM_CANONICAL_DATA_DIR)
@@ -112,6 +123,21 @@ else()
         endif()
     endforeach()
 endif()
+if(ZYNUM_BUILD_DEVICE)
+    set(ZYNUM_HETERIS_DEVICE_HEADER "${ZYNUM_ZIG_HETERIS_RESOURCE_INCLUDE}/heteris_device_kernel.h")
+    if(ZYNUM_HETERIS_CANONICAL_HEADERS AND
+       NOT ZYNUM_CANONICAL_DEVICE_HEADER STREQUAL ZYNUM_HETERIS_DEVICE_HEADER)
+        message(FATAL_ERROR "ZYNUM_BUILD_DEVICE requires the canonical heteris_device_kernel.h in HETERIS_CONTRACT_SOURCE_HEADERS alongside heteris.h")
+    endif()
+    if(NOT EXISTS "${ZYNUM_HETERIS_DEVICE_HEADER}" OR IS_DIRECTORY "${ZYNUM_HETERIS_DEVICE_HEADER}")
+        message(FATAL_ERROR "ZYNUM_BUILD_DEVICE requires heteris_device_kernel.h from the selected Heteris contracts")
+    endif()
+    file(READ "${ZYNUM_HETERIS_DEVICE_HEADER}" header_contents)
+    if(header_contents MATCHES [=[#[ 	]*include[ 	]*[<"][^>"]*[.][.]/]=])
+        message(FATAL_ERROR "ZYNUM_BUILD_DEVICE requires the real Heteris device contract header; source-relative forwarding header: ${ZYNUM_HETERIS_DEVICE_HEADER}")
+    endif()
+    list(APPEND ZYNUM_HETERIS_HEADER_INPUTS "${ZYNUM_HETERIS_DEVICE_HEADER}")
+endif()
 list(REMOVE_DUPLICATES ZYNUM_HETERIS_HEADER_INPUTS)
 set(ZYNUM_ZIG_HETERIS_INCLUDE_ARGS "-Dheteris-include=${ZYNUM_ZIG_HETERIS_RESOURCE_INCLUDE}")
 if(ZYNUM_ZIG_HETERIS_DATA_INCLUDE)
@@ -119,24 +145,44 @@ if(ZYNUM_ZIG_HETERIS_DATA_INCLUDE)
 endif()
 # Per-configuration prefixes and caches keep concurrent Debug/Release builds isolated.
 set(ZYNUM_PREFIX "${CMAKE_CURRENT_BINARY_DIR}/zig/$<CONFIG>")
-set(ZYNUM_ARCHIVE "${ZYNUM_PREFIX}/lib/${CMAKE_STATIC_LIBRARY_PREFIX}zynum${CMAKE_STATIC_LIBRARY_SUFFIX}")
-set(ZYNUM_ARTIFACTS "${ZYNUM_ARCHIVE}")
+set(ZYNUM_CORE_FILENAME "${CMAKE_STATIC_LIBRARY_PREFIX}zynum${CMAKE_STATIC_LIBRARY_SUFFIX}")
+set(ZYNUM_STANDALONE_FILENAME "${CMAKE_STATIC_LIBRARY_PREFIX}zynum-standalone${CMAKE_STATIC_LIBRARY_SUFFIX}")
+set(ZYNUM_DEVICE_FILENAME "${CMAKE_STATIC_LIBRARY_PREFIX}zynum-device${CMAKE_STATIC_LIBRARY_SUFFIX}")
+set(ZYNUM_ARTIFACTS "${ZYNUM_PREFIX}/lib/${ZYNUM_CORE_FILENAME}")
+set(ZYNUM_DEVICE_HEADERS "")
+set(ZYNUM_DEVICE_BUILD_ARGS "")
+set(ZYNUM_DEVICE_TEST_ARGS "")
+set(ZYNUM_DEVICE_SOURCE_HEADER "")
+set(ZYNUM_KNOWN_CONFIGS "" Debug Release RelWithDebInfo MinSizeRel ${CMAKE_CONFIGURATION_TYPES} ${CMAKE_BUILD_TYPE})
+list(REMOVE_DUPLICATES ZYNUM_KNOWN_CONFIGS)
+function(_zynum_remove_optional_artifacts archive)
+    # Reconfiguring only removes this component's own build-tree outputs.
+    foreach(config IN LISTS ZYNUM_KNOWN_CONFIGS)
+        set(prefix "${CMAKE_CURRENT_BINARY_DIR}/zig/${config}")
+        file(REMOVE "${prefix}/lib/${archive}")
+        foreach(header IN LISTS ARGN)
+            file(REMOVE "${prefix}/include/${header}")
+        endforeach()
+    endforeach()
+endfunction()
+
 set(ZYNUM_STANDALONE_FLAG false)
 if(ZYNUM_BUILD_STANDALONE)
-    set(ZYNUM_STANDALONE_ARCHIVE "${ZYNUM_PREFIX}/lib/${CMAKE_STATIC_LIBRARY_PREFIX}zynum-standalone${CMAKE_STATIC_LIBRARY_SUFFIX}")
-    list(APPEND ZYNUM_ARTIFACTS "${ZYNUM_STANDALONE_ARCHIVE}")
+    list(APPEND ZYNUM_ARTIFACTS "${ZYNUM_PREFIX}/lib/${ZYNUM_STANDALONE_FILENAME}")
     set(ZYNUM_STANDALONE_FLAG true)
 else()
-    # Reusing an ON build directory must not advertise stale standalone output.
-    # Remove only the two files installed by this component in its Zig prefixes;
-    # an application's external install prefix is never modified here.
-    set(ZYNUM_KNOWN_CONFIGS "" Debug Release RelWithDebInfo MinSizeRel ${CMAKE_CONFIGURATION_TYPES} ${CMAKE_BUILD_TYPE})
-    list(REMOVE_DUPLICATES ZYNUM_KNOWN_CONFIGS)
-    foreach(config IN LISTS ZYNUM_KNOWN_CONFIGS)
-        file(REMOVE
-            "${CMAKE_CURRENT_BINARY_DIR}/zig/${config}/lib/${CMAKE_STATIC_LIBRARY_PREFIX}zynum-standalone${CMAKE_STATIC_LIBRARY_SUFFIX}"
-            "${CMAKE_CURRENT_BINARY_DIR}/zig/${config}/include/zynum_standalone.h")
-    endforeach()
+    _zynum_remove_optional_artifacts("${ZYNUM_STANDALONE_FILENAME}" zynum_standalone.h)
+endif()
+if(ZYNUM_BUILD_DEVICE)
+    list(APPEND ZYNUM_ARTIFACTS "${ZYNUM_PREFIX}/lib/${ZYNUM_DEVICE_FILENAME}")
+    set(ZYNUM_DEVICE_HEADERS
+        "${ZYNUM_PREFIX}/include/zynum_device_gemm.h"
+        "${ZYNUM_PREFIX}/include/heteris_device_kernel.h")
+    set(ZYNUM_DEVICE_BUILD_ARGS device-gemm -Ddevice-gemm=true)
+    set(ZYNUM_DEVICE_TEST_ARGS test-device-gemm -Ddevice-gemm=true)
+    set(ZYNUM_DEVICE_SOURCE_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/../../include/zynum_device_gemm.h")
+else()
+    _zynum_remove_optional_artifacts("${ZYNUM_DEVICE_FILENAME}" zynum_device_gemm.h heteris_device_kernel.h)
 endif()
 set(ZYNUM_OPTIMIZE "$<IF:$<CONFIG:Debug>,debug,$<IF:$<CONFIG:Release>,${ZYNUM_RELEASE_OPTIMIZE},safe>>")
 file(GLOB_RECURSE ZYNUM_ZIG_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.zig" "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/*.S" "${CMAKE_CURRENT_SOURCE_DIR}/../../src/*.zig"
@@ -146,9 +192,9 @@ list(APPEND ZYNUM_ZIG_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../../src/scientific_
     "${CMAKE_CURRENT_SOURCE_DIR}/../../src/blas/scalar.zig"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../src/numerics/recurrence_arithmetic.zig"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../src/numerics/execution/linux_x86_64_gnu_stack_probe.S")
-add_custom_command(OUTPUT ${ZYNUM_ARTIFACTS}
+add_custom_command(OUTPUT ${ZYNUM_ARTIFACTS} ${ZYNUM_DEVICE_HEADERS}
     COMMAND "${CMAKE_COMMAND}" -E env "ZIG_GLOBAL_CACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/zig-global-cache/$<CONFIG>"
-            "${ZYNUM_ZIG}" build platform -Dexecution-profile=integrated_native "-Dcpu=${ZYNUM_CPU}" -Doptimize=${ZYNUM_OPTIMIZE}
+            "${ZYNUM_ZIG}" build platform ${ZYNUM_DEVICE_BUILD_ARGS} -Dexecution-profile=integrated_native "-Dcpu=${ZYNUM_CPU}" -Doptimize=${ZYNUM_OPTIMIZE}
             -Dstandalone=${ZYNUM_STANDALONE_FLAG}
             ${ZYNUM_ZIG_HETERIS_INCLUDE_ARGS}
             --prefix "${ZYNUM_PREFIX}"
@@ -158,41 +204,40 @@ add_custom_command(OUTPUT ${ZYNUM_ARTIFACTS}
             "${CMAKE_CURRENT_SOURCE_DIR}/../../include/zynum_native.h"
             "${CMAKE_CURRENT_SOURCE_DIR}/../../include/zynum_native_spectral.h"
             include/zynum.h include/zynum_spectral.h include/zynum_standalone.h
-            ${ZYNUM_HETERIS_HEADER_INPUTS}
+            ${ZYNUM_HETERIS_HEADER_INPUTS} ${ZYNUM_DEVICE_SOURCE_HEADER}
     VERBATIM)
-add_custom_target(zynum_build ALL DEPENDS ${ZYNUM_ARTIFACTS})
-add_library(zynum STATIC IMPORTED GLOBAL)
-set_target_properties(zynum PROPERTIES IMPORTED_LOCATION "${ZYNUM_ARCHIVE}")
-# Imported locations do not evaluate generator expressions. Enumerate known configs.
-foreach(config Debug Release RelWithDebInfo MinSizeRel)
-    string(TOUPPER "${config}" config_upper)
-    set_property(TARGET zynum PROPERTY IMPORTED_LOCATION_${config_upper}
-        "${CMAKE_CURRENT_BINARY_DIR}/zig/${config}/lib/${CMAKE_STATIC_LIBRARY_PREFIX}zynum${CMAKE_STATIC_LIBRARY_SUFFIX}")
-endforeach()
-if(NOT CMAKE_CONFIGURATION_TYPES)
-    set_property(TARGET zynum PROPERTY IMPORTED_LOCATION
-        "${CMAKE_CURRENT_BINARY_DIR}/zig/${CMAKE_BUILD_TYPE}/lib/${CMAKE_STATIC_LIBRARY_PREFIX}zynum${CMAKE_STATIC_LIBRARY_SUFFIX}")
-endif()
-add_dependencies(zynum zynum_build)
+add_custom_target(zynum_build ALL DEPENDS ${ZYNUM_ARTIFACTS} ${ZYNUM_DEVICE_HEADERS})
+function(_zynum_import_archive target archive)
+    add_library(${target} STATIC IMPORTED GLOBAL)
+    # Imported locations do not evaluate generator expressions.
+    foreach(config IN LISTS ZYNUM_KNOWN_CONFIGS)
+        if(NOT config STREQUAL "")
+            string(TOUPPER "${config}" config_upper)
+            set_property(TARGET ${target} PROPERTY IMPORTED_LOCATION_${config_upper}
+                "${CMAKE_CURRENT_BINARY_DIR}/zig/${config}/lib/${archive}")
+        endif()
+    endforeach()
+    if(NOT CMAKE_CONFIGURATION_TYPES)
+        set_property(TARGET ${target} PROPERTY IMPORTED_LOCATION
+            "${CMAKE_CURRENT_BINARY_DIR}/zig/${CMAKE_BUILD_TYPE}/lib/${archive}")
+    endif()
+    add_dependencies(${target} zynum_build)
+endfunction()
+
+_zynum_import_archive(zynum "${ZYNUM_CORE_FILENAME}")
 target_include_directories(zynum INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/../../include")
 target_link_libraries(zynum INTERFACE ${ZYNUM_HETERIS_RESOURCE_TARGET})
 if(UNIX)
     target_link_libraries(zynum INTERFACE m)
 endif()
 if(ZYNUM_BUILD_STANDALONE)
-    add_library(zynum_standalone_provider STATIC IMPORTED GLOBAL)
-    set_target_properties(zynum_standalone_provider PROPERTIES IMPORTED_LOCATION "${ZYNUM_STANDALONE_ARCHIVE}")
-    foreach(config Debug Release RelWithDebInfo MinSizeRel)
-        string(TOUPPER "${config}" config_upper)
-        set_property(TARGET zynum_standalone_provider PROPERTY IMPORTED_LOCATION_${config_upper}
-            "${CMAKE_CURRENT_BINARY_DIR}/zig/${config}/lib/${CMAKE_STATIC_LIBRARY_PREFIX}zynum-standalone${CMAKE_STATIC_LIBRARY_SUFFIX}")
-    endforeach()
-    if(NOT CMAKE_CONFIGURATION_TYPES)
-        set_property(TARGET zynum_standalone_provider PROPERTY IMPORTED_LOCATION
-            "${CMAKE_CURRENT_BINARY_DIR}/zig/${CMAKE_BUILD_TYPE}/lib/${CMAKE_STATIC_LIBRARY_PREFIX}zynum-standalone${CMAKE_STATIC_LIBRARY_SUFFIX}")
-    endif()
-    add_dependencies(zynum_standalone_provider zynum_build)
+    _zynum_import_archive(zynum_standalone_provider "${ZYNUM_STANDALONE_FILENAME}")
     target_link_libraries(zynum_standalone_provider INTERFACE zynum)
+endif()
+if(ZYNUM_BUILD_DEVICE)
+    _zynum_import_archive(zynum_device "${ZYNUM_DEVICE_FILENAME}")
+    target_include_directories(zynum_device INTERFACE
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../include" "${ZYNUM_ZIG_HETERIS_RESOURCE_INCLUDE}")
 endif()
 if(BUILD_TESTING)
     add_custom_target(zynum_test_build DEPENDS zynum_build)
@@ -266,14 +311,24 @@ if(BUILD_TESTING)
         add_test(NAME zynum_standalone COMMAND zynum_standalone)
         add_dependencies(zynum_test_build zynum_standalone)
     endif()
+    if(ZYNUM_BUILD_DEVICE)
+        add_executable(zynum_native_device_gemm tests/native_device_gemm.c)
+        target_link_libraries(zynum_native_device_gemm PRIVATE zynum_device)
+        target_compile_features(zynum_native_device_gemm PRIVATE c_std_11)
+        add_test(NAME zynum_native_device_gemm COMMAND zynum_native_device_gemm)
+        add_dependencies(zynum_test_build zynum_native_device_gemm)
+    endif()
     add_test(NAME zynum_zig_tests
         COMMAND "${CMAKE_COMMAND}" -E env "ZIG_GLOBAL_CACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/zig-global-cache/$<CONFIG>"
-            "${ZYNUM_ZIG}" build test-platform -Dexecution-profile=integrated_native "-Dcpu=${ZYNUM_CPU}" -Doptimize=${ZYNUM_OPTIMIZE}
+            "${ZYNUM_ZIG}" build test-platform ${ZYNUM_DEVICE_TEST_ARGS} -Dexecution-profile=integrated_native "-Dcpu=${ZYNUM_CPU}" -Doptimize=${ZYNUM_OPTIMIZE}
             ${ZYNUM_ZIG_HETERIS_INCLUDE_ARGS}
             --cache-dir "${CMAKE_CURRENT_BINARY_DIR}/zig-test-cache/$<CONFIG>")
     set_tests_properties(zynum_zig_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../.." TIMEOUT 180)
 endif()
 install(FILES ${ZYNUM_ARTIFACTS} DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+if(ZYNUM_BUILD_DEVICE)
+    install(FILES "${ZYNUM_DEVICE_SOURCE_HEADER}" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+endif()
 if(ZYNUM_BUILD_STANDALONE)
     install(FILES include/zynum_standalone.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 endif()
@@ -284,6 +339,9 @@ if(ZYNUM_INSTALL_HETERIS_CONTRACT)
     set(ZYNUM_HETERIS_CONTRACT_HEADERS
         "${HETERIS_ABI_INCLUDE_DIR}/heteris.h"
         "${HETERIS_ABI_INCLUDE_DIR}/heteris_runtime_provider.h")
+    if(ZYNUM_BUILD_DEVICE)
+        list(APPEND ZYNUM_HETERIS_CONTRACT_HEADERS "${ZYNUM_HETERIS_DEVICE_HEADER}")
+    endif()
     set(ZYNUM_HETERIS_NEEDS_DATA_HEADER OFF)
     foreach(header IN LISTS ZYNUM_HETERIS_CONTRACT_HEADERS)
         file(READ "${header}" header_contents)
@@ -332,10 +390,16 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/ZynumConfig.cmake"
 
 # Preserve the exact producer-selected contract identity without exporting
 # machine-specific source paths or inventing a separate ABI authority.
-set(ZYNUM_PACKAGE_CONTRACT_INPUTS ${ZYNUM_HETERIS_CANONICAL_HEADERS})
-if(NOT ZYNUM_PACKAGE_CONTRACT_INPUTS)
+if(ZYNUM_HETERIS_CANONICAL_HEADERS)
+    set(ZYNUM_PACKAGE_CONTRACT_INPUTS ${ZYNUM_HETERIS_CANONICAL_HEADERS})
+elseif(ZYNUM_INSTALL_HETERIS_CONTRACT)
     set(ZYNUM_PACKAGE_CONTRACT_INPUTS ${ZYNUM_HETERIS_CONTRACT_HEADERS})
+else()
+    # An imported resource target may expose a flat SDK without source metadata.
+    set(ZYNUM_PACKAGE_CONTRACT_INPUTS ${ZYNUM_HETERIS_HEADER_INPUTS})
 endif()
+# Refresh provenance whenever one of the selected source headers changes.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ZYNUM_PACKAGE_CONTRACT_INPUTS})
 set(ZYNUM_PACKAGE_CONTRACT_MANIFEST "${CMAKE_CURRENT_BINARY_DIR}/HeterisContractHeaders.sha256")
 file(WRITE "${ZYNUM_PACKAGE_CONTRACT_MANIFEST}" "")
 foreach(header IN LISTS ZYNUM_PACKAGE_CONTRACT_INPUTS)

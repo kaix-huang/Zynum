@@ -3,6 +3,8 @@
 
 # The canonical Heteris Data/resource headers are bundled at installation.
 # They are contracts only: this package never discovers or starts a Runtime.
+set(Zynum_FOUND TRUE)
+unset(Zynum_NOT_FOUND_MESSAGE)
 set(Zynum_VERSION "@ZYNUM_PACKAGE_VERSION@")
 set_and_check(Zynum_INCLUDE_DIR "@PACKAGE_CMAKE_INSTALL_INCLUDEDIR@")
 set_and_check(Zynum_CORE_LIBRARY "@PACKAGE_CMAKE_INSTALL_LIBDIR@/@CMAKE_STATIC_LIBRARY_PREFIX@zynum@CMAKE_STATIC_LIBRARY_SUFFIX@")
@@ -22,15 +24,24 @@ if(@ZYNUM_BUILD_STANDALONE@ AND EXISTS "${Zynum_STANDALONE_LIBRARY}" AND
    EXISTS "${Zynum_INCLUDE_DIR}/zynum_standalone.h")
     set(Zynum_standalone_FOUND TRUE)
 endif()
+set(Zynum_DEVICE_LIBRARY "@PACKAGE_CMAKE_INSTALL_LIBDIR@/@ZYNUM_DEVICE_FILENAME@")
+set(Zynum_device_FOUND FALSE)
+if(@ZYNUM_BUILD_DEVICE@ AND EXISTS "${Zynum_DEVICE_LIBRARY}" AND
+   EXISTS "${Zynum_INCLUDE_DIR}/zynum_device_gemm.h" AND
+   EXISTS "${Zynum_INCLUDE_DIR}/heteris_device_kernel.h")
+    set(Zynum_device_FOUND TRUE)
+endif()
 if(NOT Zynum_FIND_COMPONENTS)
     set(Zynum_FIND_COMPONENTS core)
 endif()
 foreach(_zynum_component IN LISTS Zynum_FIND_COMPONENTS)
-    if(NOT _zynum_component STREQUAL "core" AND NOT _zynum_component STREQUAL "standalone")
+    if(NOT _zynum_component MATCHES "^(core|standalone|device)$")
         set(Zynum_${_zynum_component}_FOUND FALSE)
-        set(Zynum_NOT_FOUND_MESSAGE "Unknown Zynum component: ${_zynum_component}. Supported components: core, standalone.")
+        set(Zynum_NOT_FOUND_MESSAGE "Unknown Zynum component: ${_zynum_component}. Supported components: core, standalone, device.")
     elseif(_zynum_component STREQUAL "standalone" AND NOT Zynum_standalone_FOUND)
         set(Zynum_NOT_FOUND_MESSAGE "Zynum standalone is unavailable: it must be built with ZYNUM_BUILD_STANDALONE=ON and its archive/header must be installed.")
+    elseif(_zynum_component STREQUAL "device" AND NOT Zynum_device_FOUND)
+        set(Zynum_NOT_FOUND_MESSAGE "Zynum device is unavailable: it must be built with ZYNUM_BUILD_DEVICE=ON and its archive and both headers must be installed.")
     endif()
 endforeach()
 check_required_components(Zynum)
@@ -112,6 +123,13 @@ if(TARGET Zynum::standalone)
     _zynum_require_matching_target(Zynum::standalone "${Zynum_STANDALONE_LIBRARY}" "Zynum::core")
 endif()
 
+if(TARGET Zynum::device)
+    if(NOT Zynum_device_FOUND)
+        message(FATAL_ERROR "Zynum target origin conflict: the selected package does not provide device.")
+    endif()
+    _zynum_require_matching_target(Zynum::device "${Zynum_DEVICE_LIBRARY}" "")
+endif()
+
 if(NOT TARGET Zynum::core)
     add_library(Zynum::core STATIC IMPORTED)
     set_target_properties(Zynum::core PROPERTIES
@@ -126,5 +144,11 @@ if("standalone" IN_LIST Zynum_FIND_COMPONENTS AND Zynum_standalone_FOUND AND NOT
         IMPORTED_LOCATION "${Zynum_STANDALONE_LIBRARY}"
         INTERFACE_INCLUDE_DIRECTORIES "${Zynum_INCLUDE_DIR}"
         INTERFACE_LINK_LIBRARIES Zynum::core)
+endif()
+if("device" IN_LIST Zynum_FIND_COMPONENTS AND Zynum_device_FOUND AND NOT TARGET Zynum::device)
+    add_library(Zynum::device STATIC IMPORTED)
+    set_target_properties(Zynum::device PROPERTIES
+        IMPORTED_LOCATION "${Zynum_DEVICE_LIBRARY}"
+        INTERFACE_INCLUDE_DIRECTORIES "${Zynum_INCLUDE_DIR}")
 endif()
 unset(_zynum_component)

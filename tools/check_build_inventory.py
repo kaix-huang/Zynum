@@ -452,7 +452,7 @@ SOURCE_PROJECTION_FIELDS = (
     "conditional_link_guard_digests",
     "workflow_source_digests",
 )
-CURRENT_SOURCE_PROJECTION_SHA256 = 'b0bbad2b72afd9c28c3efb43c454b5026541cb0b5fecde3ce107f3baf87c46cb'
+CURRENT_SOURCE_PROJECTION_SHA256 = '354ba2a3f2f051f0e1071680dbd28a6065dda8119286a9a76fb6fbc774e4a817'
 NEXT_SOURCE_PROJECTION_SHA256 = None
 REVIEWED_TEST_INVENTORY_LOADER_CONTRACT_SHA256 = '2523922e498ca248ca4534e3bdc798141f764061e2dc77366e46179357b57a39'
 REVIEWED_TEST_INVENTORY_BOOTSTRAP_SHA256 = '6b49306b5d886d51812f5e119a3c54f662c3668a81f6e0340cb33bce72cffc54'
@@ -651,7 +651,7 @@ REQUIRED_GAP_FACT_DIGESTS = {
     "gap:process-bounds-deferred": "165ca9d0f5a67a60e33c0687c1752307caf444f89df7ff499cf7418694a22ee0",
     "gap:cross-target-benchmark-payload-execution": "b7173a413ffc971a81554ff46c4ceedaa68ae606106928b2ec03a75c9f4780a5"
 }
-REQUIRED_SECTION_FACT_DIGESTS = {'current_gaps': '781536f16eb764faa692240e7b2d052078e85efbc279e2f302ff6214aa44e0cd', 'derived_candidates': 'd3b624112579936861bf3a5d0eab993be64ce4721abaa26bf23aba6f32773aa0', 'option_surfaces': '5dbfaa81495897a9311c3958262df4c822c1ba8a63274aef970695e2f36561fd', 'repository_file_classifications': 'fb73bf58f0b6e77988a3d00ffae80a805f6005bb4b0a2792fa352ba85daec5ac'}
+REQUIRED_SECTION_FACT_DIGESTS = {'current_gaps': '781536f16eb764faa692240e7b2d052078e85efbc279e2f302ff6214aa44e0cd', 'derived_candidates': 'd3b624112579936861bf3a5d0eab993be64ce4721abaa26bf23aba6f32773aa0', 'option_surfaces': '02be59bff2474e84116ec4f4378004d205fc21302bd4264c060257fc82b48fed', 'repository_file_classifications': 'fb73bf58f0b6e77988a3d00ffae80a805f6005bb4b0a2792fa352ba85daec5ac'}
 REVIEWED_PYTHON_SCRIPT_STOP_DIGESTS = {
     # Six fixed non-option case operands; entire physical controller AST is pinned below.
     "test/runtime/run_blas_io_lifecycle.py:main": '684713805a1ac1750b35ee6985b357570c1848827f9c4b4947bd008fcb335d33',
@@ -6008,10 +6008,22 @@ INJECTION_SOURCE_CLASSIFICATIONS += ({'path': 'src/numerics/execution/resource_p
 INJECTION_SOURCE_SHA256.update({'integrations/heteris/src/spectral.zig': '43e13a1af86fb37086bdf30ac983919d74afc528851aa9398bd91d5a3a8d46f7'})
 
 HETERIS_HEADER_HELPER_PATH = 'interfaces/production/build/heteris_contract_headers.zig'
-HETERIS_HEADER_HELPER_SHA256 = '37c11937587ecef2f1d3c16d319bb9dc9206ab6f04948bc5c2791ce0c0e01478'
+HETERIS_HEADER_HELPER_SHA256 = 'd625c6f1bca004ee353e5de4edcc6fdd953306723bf9aef0d5e97953ec6a133a'
 HETERIS_HEADER_INSTALL_ID = "install:" + HETERIS_HEADER_HELPER_PATH + ":Headers.install:validated-local-closure"
 INJECTION_SOURCE_SHA256.update({HETERIS_HEADER_HELPER_PATH: HETERIS_HEADER_HELPER_SHA256})
 INJECTION_SOURCE_CLASSIFICATIONS += ({"path": HETERIS_HEADER_HELPER_PATH, "kind": "zig-source", "owner": "build-composition", "class": "non-generated-source"},)
+
+# Optional Heteris device planner, independent of the CPU provider and driver.
+INJECTION_SOURCE_SHA256.update({
+    "include/zynum_device_gemm.h": "60f4adf5f2d1882f0ecc924bb6dce019d5cd88f300eef283a997f0b8c130d10d",
+    "interfaces/production/adapters/numerics/cuda/gemm.zig": "7518def60735c07d6be858511a13701bce42aa0041d00065b8ef697c9e0d5557",
+    "integrations/heteris/tests/native_device_gemm.c": "a23040a7e491356172918f1bba4fda9a64608d180744d6b41cc7c1b6cd65b02d",
+})
+INJECTION_SOURCE_CLASSIFICATIONS += (
+    {"path": "include/zynum_device_gemm.h", "kind": "foreign-language-source", "owner": "public-api", "class": "non-generated-source"},
+    {"path": "interfaces/production/adapters/numerics/cuda/gemm.zig", "kind": "zig-source", "owner": "library-source", "class": "non-generated-source"},
+    {"path": "integrations/heteris/tests/native_device_gemm.c", "kind": "foreign-language-source", "owner": "test-infrastructure", "class": "non-generated-source"},
+)
 
 # Current native C128 solve and rotation owners, including included C test bodies.
 INJECTION_SOURCE_SHA256.update({
@@ -6032,7 +6044,8 @@ INJECTION_SOURCE_CLASSIFICATIONS += (
     {"path": "interfaces/production/build/cmake/ZynumConfig.cmake.in", "kind": "other-public-file", "owner": "build-composition", "class": "non-generated-source"},
     {"path": "interfaces/production/build/cmake/ZynumConfigVersion.cmake.in", "kind": "other-public-file", "owner": "build-composition", "class": "non-generated-source"},
 )
-INJECTION_HELPER_CONTRACT_SHA256 = {'translateProvider': 'b248eff7c405c20ca1c7a4e0041c37b176b9100f960f299e375792aa537e5f72', 'addNativeFacade': '1fbfddb74572b5a0dd4784004940f5e479ad1627062894a6bbb9a2217002df66', 'configureIntegrated': '12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3', 'addPlatformLibrary': '812a72a134664d7c6a2e0a7357ea6ee51a67e7e23e087bc1dd4711e85d92b2f1', 'configurePlatformCompilerRuntime': '54805d0de5547b72f6307170988f1199115f8d7020f23b72f3626950135102e7', 'headerIncludePath': 'e251242e158486b111384fcf75c35d06735d7546d326c1f28a6dd7671126e236', 'normalizeHeaderPath': '204ca243538d98fe227f28659ef2fa6806d23ff9534094261a0d918d5beb38b0', 'addHeterisResourceAdapter': '1ec9709f5c369f526a2fe941faed61b0f0f8e228df365ef70e8fd38047d5fafd', 'configureResourcePortCore': 'ca993ddf87fe990f00a4d6c93ec960b0f70939410c77f74e6c2f41ceac31784b', 'headerDataIncludePath': '93e6a3c02037e1f9d9b459d7c0a59e6434ce092be48a240cad9e68ad96311ad8', 'headerContractInputs': '0575d17ac76d1266eed0606b46caf86b7cd392f4a38b0eb4ae3f841c662989f6'}
+INJECTION_HELPER_CONTRACT_SHA256 = {'translateProvider': 'b248eff7c405c20ca1c7a4e0041c37b176b9100f960f299e375792aa537e5f72', 'addNativeFacade': '1fbfddb74572b5a0dd4784004940f5e479ad1627062894a6bbb9a2217002df66', 'configureIntegrated': 'bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802', 'addPlatformLibrary': '812a72a134664d7c6a2e0a7357ea6ee51a67e7e23e087bc1dd4711e85d92b2f1', 'configurePlatformCompilerRuntime': '54805d0de5547b72f6307170988f1199115f8d7020f23b72f3626950135102e7', 'headerIncludePath': 'e251242e158486b111384fcf75c35d06735d7546d326c1f28a6dd7671126e236', 'normalizeHeaderPath': '204ca243538d98fe227f28659ef2fa6806d23ff9534094261a0d918d5beb38b0', 'addHeterisResourceAdapter': '1ec9709f5c369f526a2fe941faed61b0f0f8e228df365ef70e8fd38047d5fafd', 'configureResourcePortCore': 'ca993ddf87fe990f00a4d6c93ec960b0f70939410c77f74e6c2f41ceac31784b', 'headerDataIncludePath': '93e6a3c02037e1f9d9b459d7c0a59e6434ce092be48a240cad9e68ad96311ad8', 'headerContractInputs': '0575d17ac76d1266eed0606b46caf86b7cd392f4a38b0eb4ae3f841c662989f6'}
+INJECTION_HELPER_CONTRACT_SHA256["addDeviceGemm"] = "f3a89d6d57d3e5756519c5227399804a43536668066ae7bb35a4692ebb6c00ce"
 INJECTION_PROFILE_PREFIX_SHA256 = '235105da6bcb6443f5e00bd74529f4f49054321b48ab6e241c481249a1d8288e'
 INJECTION_REFERENCE_TRAILER_SHA256 = 'be448bcc1c714a68a50b1383e6e5a81d3073dc6a3d2a145da8150e71c60bc526'
 
@@ -8204,7 +8217,7 @@ REQUIRED_DERIVED_CANDIDATE_IDS = REQUIRED_DERIVED_CANDIDATE_IDS | {"derived:inte
 
 # Exact current B05 generated/classification facts; no historical observation edits.
 REQUIRED_SECTION_FACT_DIGESTS.update({'derived_candidates': 'af72099bb6ecf7ad2dab087323a0ec7ebb3610657b9f88249a8aacd016f79ae5',
- 'repository_file_classifications': '6d05a4a7476075a234b0f98bbec5b765ce6fda216772f00c01b8f4bc6d9577d2'})
+ 'repository_file_classifications': '321e8812b0c1236f2f3d1c9f4daf8fef3ac66a17696f563af90342330a911f56'})
 REQUIRED_DERIVED_FACT_DIGESTS.update({'derived:include/zynum/checked/abi_manifest.json': 'f046b083b83c28ef5d5e1ba37420276cecc839c5c167e8e948a55377ab2b71cd',
  'derived:include/zynum/checked/checked.f90': '3c781236a2c83fd5f6fb5edeab331fa4dcf64ec55391fe9dfc6231c2c86e67e2',
  'derived:include/zynum/checked/checked.h': 'd60f97259e0e56b99571fbd4c0023ebfd9572d977e0e6fdf3767bdb2f4abd9b7',
@@ -8597,7 +8610,7 @@ def _discover_build_root(
             raise InventoryError("native configure prefix changed during discovery")
         prefix_context = ZigBuildContext("b", {"b": opening + 1}, opening + 1, prefix_end)
         observations.extend(_discover_reviewed_builder_calls(active, rel_path, source_text, source_text, prefix_context, "configure"))
-        for name in ("configureIntegrated", "addPlatformLibrary", "translateProvider", "headerIncludePath", "headerDataIncludePath", "configureResourcePortCore"):
+        for name in ("configureIntegrated", "addDeviceGemm", "addPlatformLibrary", "translateProvider", "headerIncludePath", "headerDataIncludePath", "configureResourcePortCore"):
             matches = list(re.finditer(r"\bfn\s+" + name + r"\s*\(", native_mask))
             if len(matches) != 1 or name not in INJECTION_HELPER_CONTRACT_SHA256:
                 raise InventoryError("unreviewed native Builder scope: " + name)
@@ -22401,7 +22414,7 @@ def _injection_observation_templates() -> dict[str, dict[str, Any]]:
     runtime = condition + "; explicit absolute heteris-runtime-archive supplied; named test step reached"
     for name in ("optimize", "target", "test-optimize", "dispatch",
                  "thread-limit", "default-owner", "compatibility-frontends", "host-tool-smoke",
-                 "shared", "standalone", "native-identity-tests", "poison-reference", "heteris-runtime-archive"):
+                 "shared", "standalone", "device-gemm", "native-identity-tests", "poison-reference", "heteris-runtime-archive"):
         rows["option:" + prefix + name] = {"owner": "build-composition"}
     for name in ("execution-profile", "reference-compat"):
         rows["option:build.zig:configure:" + name] = {"owner": "build-composition"}
@@ -22514,6 +22527,54 @@ def _injection_observation_templates() -> dict[str, dict[str, Any]]:
             "aggregate_test_membership": "not-member", "aggregate_condition": "not-applicable",
             "intentional_orphan": False, "orphan_reason": "explicit original-Core native package entry point",
             "step_role": "packaging" if name == "platform" else "correctness"}
+    device = "build.zig:addDeviceGemm:"
+    enabled = condition + "; device-gemm=true"
+    checks = enabled + "; test-device-gemm reached"
+    header = "include/zynum_device_gemm.h"
+    root = "interfaces/production/adapters/numerics/cuda/gemm.zig"
+    rows["compile:" + device + "translated"] = {
+        "owner": "build-composition", "artifact_kind": "translated-source",
+        "output_name": "zynum_device_gemm.zig", "root_source": [header],
+        "linkage": "not-applicable", "compile_for": "requested-target", "execute_on": "not-executable",
+        "optimize_source": "optimize", "condition": enabled,
+        "input_sha256": {header: INJECTION_SOURCE_SHA256[header]},
+        "external_include_dependencies": ["heteris_device_kernel.h"],
+        "produced_outputs": ["zynum_device_gemm.zig"], "install_destinations": [],
+        "native_inventory_evidence": False}
+    outputs = ["libzynum-device.a", "zynum-device.lib"]
+    destinations = ["zig-out/lib/" + filename for filename in outputs]
+    rows["compile:" + device + "library"] = {
+        **compile_row(root, "library", "zynum-device", enabled),
+        "linkage": "static", "produced_outputs": outputs, "install_destinations": destinations,
+        "produced_outputs_by_target": {
+            target: {"primary": outputs[int(target == "windows")]} for target in ("elf", "macho", "windows")},
+        "install_destinations_by_target": {
+            target: {"primary": destinations[int(target == "windows")]} for target in ("elf", "macho", "windows")}}
+    for key, producer, source, paths in (
+        ("installed", "compile:" + device + "library", "emitted artifact", destinations),
+        (header, "repository file", [header], ["zig-out/" + header]),
+        ("abi_header", "external Heteris Data SDK file", ["explicit validated heteris_device_kernel.h"],
+         ["zig-out/include/heteris_device_kernel.h"]),
+    ):
+        rows["install:" + device + key] = {
+            "owner": "build-composition", "producer": producer, "source": source,
+            "destination": paths, "condition": enabled}
+    rows["compile:" + device + "tests"] = compile_row(root, "test", "zynum-device-gemm-tests", checks)
+    rows["launch:" + device + "run"] = {
+        **rows["launch:" + core_prefix + "anonymous"],
+        "source_artifact": "compile:" + device + "tests", "condition": checks}
+    rows["step:" + device + "test-device-gemm"] = {
+        **rows["step:" + core_prefix + "test-resource-port-core"],
+        "description": "Check host GEMM planning without a device or driver",
+        "direct_dependencies": [{"id": "launch:" + device + "run", "condition": checks}],
+        "orphan_reason": "explicit host planning test"}
+    rows["step:" + device + "device-gemm"] = {
+        **rows["step:" + platform + "platform"],
+        "description": "Install the host GEMM planner and device ABI headers",
+        "direct_dependencies": [{"id": "install:" + device + key, "condition": enabled}
+                                for key in ("installed", header, "abi_header")]}
+    rows["step:" + platform + "platform"]["direct_dependencies"].append(
+        {"id": "step:" + device + "device-gemm", "condition": enabled})
     rows["compile:build.zig:translateProvider:translated"] = {
         "owner": "build-composition", "artifact_kind": "translated-source", "output_name": "zynum_native.zig",
         "root_source": ["include/zynum_native.h"], "linkage": "not-applicable",
@@ -22552,6 +22613,7 @@ def _injection_option_surfaces() -> list[dict[str, Any]]:
         ("heteris-include", "[]const u8", "explicit ZYNUM_HETERIS_INCLUDE fallback or unset", "Explicit absolute flat Heteris SDK or canonical resource-contract include directory", "headerIncludePath:heteris-include"),
         ("shared", "bool", "false", "Build the one main library as shared (default static)", "configureIntegrated:shared"),
         ("standalone", "bool", "false", "Emit separate explicit standalone adapter provider", "configureIntegrated:standalone"),
+        ("device-gemm", "bool", "false", "Build the Heteris device GEMM planner without CUDA", "configureIntegrated:device-gemm"),
         ("native-identity-tests", "bool", "false", "Test-only immutable loaded-image identity queries", "configureIntegrated:native-identity-tests"),
         ("poison-reference", "bool", "false", "Test-only poison for actual legacy reference imports", "build:poison-reference"),
         ("heteris-runtime-archive", "[]const u8", "unset", "Explicit absolute prebuilt formal Runtime archive; only enables requested provider test targets", "configureIntegrated:heteris-runtime-archive"),

@@ -7282,7 +7282,7 @@
           "attachment_owner": "adapter",
           "target": "requested-target",
           "source_sha256": "398e372953fe0df4e14da8af7be72934241a470674f551532c9e8d629133eada",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum_c",
@@ -7291,7 +7291,7 @@
           "attachment_owner": "adapter",
           "generator_observation_id": "compile:build.zig:addPlatformLibrary:translated",
           "external_input": "explicit Heteris Data SDK authoritative headers",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-build-options",
@@ -7300,7 +7300,7 @@
           "attachment_owner": "core",
           "generator_observation_id": "reviewed original-Core shared Options module",
           "external_input": "execution-profile=integrated_native; reference_compat=false",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-execution",
@@ -7309,7 +7309,7 @@
           "attachment_owner": "core",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-numerics-resources",
@@ -7318,7 +7318,7 @@
           "attachment_owner": "core",
           "target": "requested-target",
           "source_sha256": "c89a9c1cf24cf2bf53a8e3884ba66e41891bc2a7a06a352f8f41690baac37ac1",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-build-options",
@@ -7327,7 +7327,7 @@
           "attachment_owner": "execution",
           "generator_observation_id": "reviewed original-Core shared Options module",
           "external_input": "execution-profile=integrated_native; reference_compat=false",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-numerics-resources",
@@ -7336,7 +7336,7 @@
           "attachment_owner": "execution",
           "target": "requested-target",
           "source_sha256": "c89a9c1cf24cf2bf53a8e3884ba66e41891bc2a7a06a352f8f41690baac37ac1",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-core",
@@ -7345,7 +7345,7 @@
           "attachment_owner": "upstream",
           "target": "requested-target",
           "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         }
       ]
     },
@@ -7600,7 +7600,7 @@
           "attachment_owner": "core",
           "generator_observation_id": "reviewed original-Core shared Options module",
           "external_input": "execution-profile=integrated_native; reference_compat=false",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-execution",
@@ -7609,7 +7609,7 @@
           "attachment_owner": "core",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-numerics-resources",
@@ -7618,7 +7618,7 @@
           "attachment_owner": "core",
           "target": "requested-target",
           "source_sha256": "c89a9c1cf24cf2bf53a8e3884ba66e41891bc2a7a06a352f8f41690baac37ac1",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-build-options",
@@ -7627,7 +7627,7 @@
           "attachment_owner": "execution",
           "generator_observation_id": "reviewed original-Core shared Options module",
           "external_input": "execution-profile=integrated_native; reference_compat=false",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-numerics-resources",
@@ -7636,7 +7636,7 @@
           "attachment_owner": "execution",
           "target": "requested-target",
           "source_sha256": "c89a9c1cf24cf2bf53a8e3884ba66e41891bc2a7a06a352f8f41690baac37ac1",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "gemm-test-reference",
@@ -7645,7 +7645,7 @@
           "attachment_owner": "math_module",
           "target": "requested-target",
           "source_sha256": "575d972e9d9a5a69caff12130efddfefb9faf684a29b05e4da4b5a973e9b30af",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "heteris-provider-c",
@@ -7654,7 +7654,7 @@
           "attachment_owner": "math_module",
           "generator_observation_id": "compile:build.zig:translateProvider:translated",
           "external_input": "explicit Heteris Data SDK authoritative headers",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3",
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802",
           "input_sha256": {
             "include/zynum_native.h": "9889de08c40159c287552ecbc6ca7f9ca28544efd44f27997b429f40f5c13454",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
@@ -7671,7 +7671,7 @@
           "attachment_owner": "math_module",
           "target": "requested-target",
           "source_sha256": "7acaa979bc41f3d341685ea3db367119c9c5ccbce8f8aa4c5c3a87d02385d722",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-core",
@@ -7680,7 +7680,7 @@
           "attachment_owner": "math_module",
           "target": "requested-target",
           "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-execution",
@@ -7689,7 +7689,7 @@
           "attachment_owner": "math_module",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-resource-heteris",
@@ -7698,7 +7698,7 @@
           "attachment_owner": "math_module",
           "target": "requested-target",
           "source_sha256": "b87a43fae381c30c45998954da75b1ed48189681f7ca997ef5c27f46da0739bf",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "heteris-provider-c",
@@ -7707,7 +7707,7 @@
           "attachment_owner": "resource_adapter",
           "generator_observation_id": "compile:build.zig:translateProvider:translated",
           "external_input": "explicit Heteris Data SDK authoritative headers",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3",
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802",
           "input_sha256": {
             "include/zynum_native.h": "9889de08c40159c287552ecbc6ca7f9ca28544efd44f27997b429f40f5c13454",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
@@ -7724,7 +7724,7 @@
           "attachment_owner": "resource_adapter",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         }
       ]
     },
@@ -7992,7 +7992,7 @@
           "attachment_owner": "adapter",
           "target": "requested-target",
           "source_sha256": "398e372953fe0df4e14da8af7be72934241a470674f551532c9e8d629133eada",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum_c",
@@ -8001,7 +8001,7 @@
           "attachment_owner": "adapter",
           "generator_observation_id": "compile:build.zig:addPlatformLibrary:translated",
           "external_input": "explicit Heteris Data SDK authoritative headers",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-build-options",
@@ -8010,7 +8010,7 @@
           "attachment_owner": "core",
           "generator_observation_id": "reviewed original-Core shared Options module",
           "external_input": "execution-profile=integrated_native; reference_compat=false",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-execution",
@@ -8019,7 +8019,7 @@
           "attachment_owner": "core",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-numerics-resources",
@@ -8028,7 +8028,7 @@
           "attachment_owner": "core",
           "target": "requested-target",
           "source_sha256": "c89a9c1cf24cf2bf53a8e3884ba66e41891bc2a7a06a352f8f41690baac37ac1",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-build-options",
@@ -8037,7 +8037,7 @@
           "attachment_owner": "execution",
           "generator_observation_id": "reviewed original-Core shared Options module",
           "external_input": "execution-profile=integrated_native; reference_compat=false",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-numerics-resources",
@@ -8046,7 +8046,7 @@
           "attachment_owner": "execution",
           "target": "requested-target",
           "source_sha256": "c89a9c1cf24cf2bf53a8e3884ba66e41891bc2a7a06a352f8f41690baac37ac1",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "adapter-root",
@@ -8055,7 +8055,7 @@
           "attachment_owner": "main",
           "target": "requested-target",
           "source_sha256": "c2bf8a075b52a04d224b57061d20a83d7d1f96fb5534eb3c066faf70439307d0",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "heteris-provider-c",
@@ -8064,7 +8064,7 @@
           "attachment_owner": "main",
           "generator_observation_id": "compile:build.zig:translateProvider:translated",
           "external_input": "explicit Heteris Data SDK authoritative headers",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3",
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802",
           "input_sha256": {
             "include/zynum_native.h": "9889de08c40159c287552ecbc6ca7f9ca28544efd44f27997b429f40f5c13454",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
@@ -8081,7 +8081,7 @@
           "attachment_owner": "main",
           "generator_observation_id": "reviewed original-Core shared Options module",
           "external_input": "execution-profile=integrated_native; reference_compat=false",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-core",
@@ -8090,7 +8090,7 @@
           "attachment_owner": "main",
           "target": "requested-target",
           "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-execution",
@@ -8099,7 +8099,7 @@
           "attachment_owner": "main",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-native",
@@ -8108,7 +8108,7 @@
           "attachment_owner": "main",
           "target": "requested-target",
           "source_sha256": "7af091a89e396ae03c6aba7532ac186575c5248aba51fa2452b00c9df87b5c4b",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-resource-heteris",
@@ -8117,7 +8117,7 @@
           "attachment_owner": "main",
           "target": "requested-target",
           "source_sha256": "b87a43fae381c30c45998954da75b1ed48189681f7ca997ef5c27f46da0739bf",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-core",
@@ -8126,7 +8126,7 @@
           "attachment_owner": "native",
           "target": "requested-target",
           "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-execution",
@@ -8135,7 +8135,7 @@
           "attachment_owner": "native",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-resource-heteris",
@@ -8144,7 +8144,7 @@
           "attachment_owner": "native",
           "target": "requested-target",
           "source_sha256": "b87a43fae381c30c45998954da75b1ed48189681f7ca997ef5c27f46da0739bf",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "heteris-provider-c",
@@ -8153,7 +8153,7 @@
           "attachment_owner": "resource_adapter",
           "generator_observation_id": "compile:build.zig:translateProvider:translated",
           "external_input": "explicit Heteris Data SDK authoritative headers",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3",
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802",
           "input_sha256": {
             "include/zynum_native.h": "9889de08c40159c287552ecbc6ca7f9ca28544efd44f27997b429f40f5c13454",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
@@ -8170,7 +8170,7 @@
           "attachment_owner": "resource_adapter",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
         },
         {
           "alias": "zynum-core",
@@ -8179,7 +8179,57 @@
           "attachment_owner": "upstream",
           "target": "requested-target",
           "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
-          "build_contract_sha256": "12874864b975d67768d48394b259b7693146d368ef8b2c429158920e405182a3"
+          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+        }
+      ]
+    },
+    {
+      "id": "correctness-root:device-gemm",
+      "language": "zig",
+      "physical_path": "interfaces/production/adapters/numerics/cuda/gemm.zig",
+      "compile_observation_id": "compile:build.zig:addDeviceGemm:tests",
+      "launch_observation_ids": [
+        "launch:build.zig:addDeviceGemm:run"
+      ],
+      "selector_step_observation_id": "step:build.zig:addDeviceGemm:test-device-gemm",
+      "guard": "integrated_native; device-gemm=true; explicit test-device-gemm step",
+      "executor_guard_dependency": null,
+      "process_environments": [
+        {}
+      ],
+      "enumeration_source": "static-source-reachability-only",
+      "native_inventory_evidence": false,
+      "source_reachability": [
+        "interfaces/production/adapters/numerics/cuda/gemm.zig",
+        "src/gpu/plan/gemm.zig",
+        "src/gpu/plan/gemm_tile.zig",
+        "src/gpu/plan/limits.zig",
+        "src/gpu/plan/scalar.zig"
+      ],
+      "named_dependency_sources": [
+        {
+          "alias": "zynum-device-gemm-c",
+          "source_kind": "generated-non-source",
+          "module": "device_c",
+          "attachment_owner": "device_adapter",
+          "generator_observation_id": "compile:build.zig:addDeviceGemm:translated",
+          "external_input": "explicit Heteris device contract",
+          "build_contract_sha256": "f3a89d6d57d3e5756519c5227399804a43536668066ae7bb35a4692ebb6c00ce",
+          "input_sha256": {
+            "include/zynum_device_gemm.h": "60f4adf5f2d1882f0ecc924bb6dce019d5cd88f300eef283a997f0b8c130d10d"
+          },
+          "external_include_dependencies": [
+            "heteris_device_kernel.h"
+          ]
+        },
+        {
+          "alias": "zynum-gemm-plan",
+          "path": "src/gpu/plan/gemm.zig",
+          "module": "device_plan",
+          "attachment_owner": "device_adapter",
+          "target": "requested-target",
+          "source_sha256": "9ec2765af80d91a10e31d9bdf0a3b88f0b59853d51137a2f38509c6c01b6e1f9",
+          "build_contract_sha256": "f3a89d6d57d3e5756519c5227399804a43536668066ae7bb35a4692ebb6c00ce"
         }
       ]
     },
@@ -10524,6 +10574,41 @@
       ],
       "reaching_root_ids": [
         "correctness-root:checked-cholesky-lifecycle"
+      ],
+      "gap_id": null
+    },
+    {
+      "id": "zig-file:interfaces/production/adapters/numerics/cuda/gemm.zig",
+      "path": "interfaces/production/adapters/numerics/cuda/gemm.zig",
+      "classification": "logical-root",
+      "declarations": [
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/gemm.zig:0",
+          "name": "device GEMM split preserves exact overwrite coverage and typed bytes",
+          "ordinal": 0,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/gemm.zig:1",
+          "name": "device GEMM inactive products retain policy and null logical inputs",
+          "ordinal": 1,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/gemm.zig:2",
+          "name": "device GEMM emits dense bindings and recognizes single-column overwrite",
+          "ordinal": 2,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/gemm.zig:3",
+          "name": "device GEMM rejects overflow aliasing and bitwise nonzero inputs before writes",
+          "ordinal": 3,
+          "kind": "named"
+        }
+      ],
+      "reaching_root_ids": [
+        "correctness-root:device-gemm"
       ],
       "gap_id": null
     },
@@ -13563,6 +13648,7 @@
         }
       ],
       "reaching_root_ids": [
+        "correctness-root:device-gemm",
         "correctness-root:standalone-gpu-host"
       ],
       "gap_id": null
@@ -67956,12 +68042,12 @@
       "digest": "5f1008d8db3e93c08d9618fb30beb339a381c41584e5c48f03b38a0a0871b3d9"
     },
     "correctness_only_roots": {
-      "count": 12,
-      "digest": "ee978bdb8e6122041ee71416958199d4de861b66e44ab33c2c4746882479cb1c"
+      "count": 13,
+      "digest": "1bd2535d3147931695a143e119089982893b975ec98ee3623595673c558c5916"
     },
     "zig_test_files": {
-      "count": 223,
-      "digest": "439131839a17df5ff12b4105094cafb1ee9c6ba4d507f0c1b6884abfa418e769"
+      "count": 224,
+      "digest": "eb73e11b50f6852337c2c1487c95576443f55be26b9ce436c58c8cf3209344ce"
     },
     "python_test_modules": {
       "count": 43,

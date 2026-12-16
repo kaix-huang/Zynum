@@ -15,6 +15,20 @@ pub const Headers = struct {
         if (self.data_dir) |path| if (!std.mem.eql(u8, path, self.resource_dir))
             target.addIncludePath(.{ .cwd_relative = path });
     }
+    /// The optional device contract is a flat, self-contained resource
+    /// header. Resolve it only when the device planner is requested.
+    pub fn deviceKernel(self: Headers, io: std.Io, allocator: Allocator) !HeaderFile {
+        const file = try selectedFile(io, allocator, self.resource_dir, self.data_dir, "heteris_device_kernel.h");
+        if (!within(self.resource_dir, file.source)) return error.MissingRequiredContractHeader;
+        const contents = try std.Io.Dir.cwd().readFileAlloc(io, file.source, allocator, .limited(1024 * 1024));
+        defer allocator.free(contents);
+        var lines = std.mem.splitScalar(u8, contents, '\n');
+        while (lines.next()) |line| {
+            const dependency = (try include(line)) orelse continue;
+            if (dependency.local) return error.DeviceContractNotSelfContained;
+        }
+        return file;
+    }
     pub fn install(self: Headers, b: *std.Build) void {
         for (self.files) |file|
             b.getInstallStep().dependOn(&b.addInstallFileWithDir(.{ .cwd_relative = file.source }, .header, file.name).step);
@@ -159,6 +173,11 @@ test "explicit canonical directories resolve cross-directory dependencies and fl
     try fixtureFile(temp.dir, "resources/heteris_data.h", "#include <stdint.h>\n");
     const flat = try resolve(std.testing.io, allocator, resources, null);
     try std.testing.expectEqual(@as(usize, 3), flat.files.len);
+    try std.testing.expectError(error.MissingRequiredContractHeader, flat.deviceKernel(std.testing.io, allocator));
+    try fixtureFile(temp.dir, "resources/heteris_device_kernel.h", "#include <stdint.h>\n");
+    try std.testing.expectEqualStrings("heteris_device_kernel.h", (try flat.deviceKernel(std.testing.io, allocator)).name);
+    try fixtureFile(temp.dir, "resources/heteris_device_kernel.h", "#include \"../../hidden.h\"\n");
+    try std.testing.expectError(error.SourceRelativeHeaderForwarder, flat.deviceKernel(std.testing.io, allocator));
     // Same bytes in distinct input directories still have ambiguous authority.
     try std.testing.expectError(error.DuplicateHeaderAuthority, resolve(std.testing.io, allocator, resources, data));
 }

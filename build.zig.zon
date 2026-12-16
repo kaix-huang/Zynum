@@ -18,6 +18,7 @@
         "src",
         "bindings/cpu",
         "interfaces/production/profiles/abplas_lp64",
+        "interfaces/production/adapters/numerics/cuda",
         "interfaces/production/adapters/resources/heteris",
         "interfaces/production/adapters/c/cholesky",
         "interfaces/production/public",

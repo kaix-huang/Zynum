@@ -11,6 +11,9 @@ import subprocess
 import sys
 
 SOURCE = Path(__file__).resolve().parents[4]
+DEVICE_HEADER = "heteris_device_kernel.h"
+DEVICE_ARCHIVE = "lib64/libzynum-device.a"
+DEVICE_ARTIFACTS = (DEVICE_ARCHIVE, "include/zynum_device_gemm.h", "include/" + DEVICE_HEADER)
 HEADERS = {
     "heteris.h": "resources/include/heteris.h",
     "heteris_runtime_provider.h": "resources/include/heteris_runtime_provider.h",
@@ -21,6 +24,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache-root", required=True, type=Path)
     parser.add_argument("--heteris-source", required=True, type=Path)
+    parser.add_argument("--device", action="store_true",
+                        help="Also qualify the optional host-only device GEMM planner")
     parser.add_argument("--install-root", type=Path, help="Separate installs/logs inside cache; reuses producer build directories")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--plan", action="store_true")
@@ -35,9 +40,17 @@ def main():
         parser.error("cache must be outside the source and its ancestors")
     contract = heteris / "interfaces/production/public/contracts"
     inputs = {name: contract / relative for name, relative in HEADERS.items()}
+    if args.device:
+        inputs[DEVICE_HEADER] = contract / "resources/include" / DEVICE_HEADER
+        if not inputs[DEVICE_HEADER].is_file():
+            parser.error("--device requires the canonical " + DEVICE_HEADER)
     hashes = {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in inputs.items()}
     version = re.search(r'[.]version\s*=\s*"([^"]+)"', (SOURCE / "build.zig.zon").read_text()).group(1)
     cases = [(config, enabled) for config in ("Debug", "Release") for enabled in (False, True)]
+    def device_enabled(config, standalone):
+        # Cover device both with and without standalone within the same four builds.
+        return args.device and standalone == (config == "Debug")
+
     plan = {
         "source": str(SOURCE), "version": version, "cache": str(cache), "install_root": str(install_root), "heteris_source": str(heteris),
         "contract_sha256": hashes,
@@ -58,6 +71,14 @@ def main():
         ],
         "boundaries": "C11/C++20 Linux CPU package only; no full Core, material, MPI, GPU, performance or cluster qualification",
     }
+    if args.device:
+        for case in plan["cases"]:
+            case["device"] = device_enabled(case["configuration"], case["standalone"])
+        plan["commands"] += [
+            "set -DZYNUM_BUILD_DEVICE=ON for Debug with standalone and Release without standalone using CACHE/sdk-device/include",
+            "required device discovery before and after relocation, optional discovery after relocation; C11/C++20 link only Zynum::device",
+            "required missing device archive or either header fails; OPTIONAL device leaves core usable",
+        ]
     print(json.dumps(plan, indent=2))
     if not args.run:
         return 0
@@ -67,7 +88,7 @@ def main():
     if binding.exists() and binding.read_text().strip() != str(SOURCE):
         parser.error("cache belongs to a different source")
     binding.write_text(str(SOURCE) + "\n")
-    sdk = cache / "sdk/include"
+    sdk = cache / ("sdk-device/include" if args.device else "sdk/include")
     sdk.mkdir(parents=True, exist_ok=True)
     for name, path in inputs.items():
         shutil.copyfile(path, sdk / name)
@@ -106,17 +127,22 @@ endmacro()
                 raise RuntimeError("unexpected command result")
             return result.stdout
 
-        def consumer(case, label, prefix, components="", expected=0, optional=False):
+        def consumer(case, label, prefix, components="", expected=0, optional="", optional_found=False):
             build = case / label
             command = ["cmake", "-S", SOURCE / "integrations/heteris/tests/installed", "-B", build, "-G", "Ninja",
                        "-DCMAKE_PREFIX_PATH=" + str(prefix), "-DCMAKE_BUILD_TYPE=" + case.name.split("-")[0],
                        "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON", "-DZYNUM_TEST_COMPONENTS=" + components,
                        "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + str(guard),
-                       "-DZYNUM_TEST_OPTIONAL_STANDALONE=" + ("ON" if optional else "OFF")]
+                       "-DZYNUM_TEST_OPTIONAL_COMPONENT=" + optional,
+                       "-DZYNUM_TEST_OPTIONAL_FOUND=" + ("ON" if optional_found else "OFF"),
+                       "-DZYNUM_TEST_OPTIONAL_STANDALONE=OFF"]
             output = run(command, expected)
             if expected:
-                if "standalone" not in output and "Unknown Zynum component" not in output:
-                    raise RuntimeError("negative case failed for an unrelated reason")
+                diagnostic = ("Zynum device is unavailable" if components == "device" else
+                              "Zynum standalone is unavailable" if components == "standalone" else
+                              "Unknown Zynum component")
+                if diagnostic not in output:
+                    raise RuntimeError("negative case failed for an unrelated reason: " + label)
                 return
             run(["cmake", "--build", build, "--parallel", "2"])
             run(["ctest", "--test-dir", build, "--output-on-failure"])
@@ -129,14 +155,35 @@ endmacro()
                     raise RuntimeError("source/producer include path leaked: " + forbidden)
             if str(prefix / "include") not in compile_commands or str(prefix / "lib64/libzynum.a") not in links:
                 raise RuntimeError("installed target include/archive closure missing")
-            for forbidden in ("libheteris_runtime", "libmpi", "libcuda", "libcudart", "libzynum-standalone.a" if not components else "unused-sentinel"):
+            linked_components = components.split(";")
+            if optional_found:
+                linked_components.append(optional)
+            forbidden_links = ["libheteris_runtime", "libmpi", "libcuda", "libcudart"]
+            if "standalone" not in linked_components:
+                forbidden_links.append("libzynum-standalone.a")
+            if "device" in linked_components:
+                device_links = run(["ninja", "-C", build, "-t", "commands",
+                                    "package_device_c", "package_device_cpp"])
+                if str(prefix / DEVICE_ARCHIVE) not in device_links:
+                    raise RuntimeError("installed device archive missing from link")
+                for forbidden in ("libzynum.a", "libzynum-standalone.a"):
+                    if forbidden in device_links:
+                        raise RuntimeError("unexpected device link dependency: " + forbidden)
+            else:
+                forbidden_links.append("libzynum-device.a")
+            for forbidden in forbidden_links:
                 if forbidden in links:
                     raise RuntimeError("unexpected link dependency: " + forbidden)
 
+        def case_name(config, standalone):
+            suffix = "-on" if standalone else "-off"
+            return config + suffix + ("-device" if device_enabled(config, standalone) else "")
+
         for config, enabled in cases:
-            case_name = config + ("-on" if enabled else "-off")
-            case = install_root / case_name
-            producer = cache / case_name / "producer"
+            name = case_name(config, enabled)
+            device = device_enabled(config, enabled)
+            case = install_root / name
+            producer = cache / name / "producer"
             prefix, relocated = case / "original", case / "relocated"
             # A previous accepted relocation is reused as the next install
             # prefix; no recursive deletion or extra source/compiler copy.
@@ -145,6 +192,7 @@ endmacro()
             run(["cmake", "-S", SOURCE, "-B", producer, "-G", "Ninja",
                  "-DBUILD_TESTING=OFF", "-DCMAKE_BUILD_TYPE=" + config,
                  "-DHETERIS_ABI_INCLUDE_DIR=" + str(sdk), "-DZYNUM_BUILD_STANDALONE=" + ("ON" if enabled else "OFF"),
+                 "-DZYNUM_BUILD_DEVICE=" + ("ON" if device else "OFF"),
                  "-DCMAKE_INSTALL_PREFIX=" + str(prefix), "-DCMAKE_INSTALL_LIBDIR=lib64",
                  "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + str(guard)])
             run(["cmake", "--build", producer, "--parallel", "2"])
@@ -156,6 +204,16 @@ endmacro()
                 raise RuntimeError("standalone provider leaked into core")
             if not enabled and ((prefix / "lib64/libzynum-standalone.a").exists() or (prefix / "include/zynum_standalone.h").exists()):
                 raise RuntimeError("core-only installation contains standalone artifacts")
+            selected = {name: digest for name, digest in hashes.items() if device or name != DEVICE_HEADER}
+            manifest = prefix / "share/licenses/zynum/HeterisContractHeaders.sha256"
+            expected = sorted(f"{digest}  {name}" for name, digest in selected.items())
+            if sorted(manifest.read_text().splitlines()) != expected:
+                raise RuntimeError("expected one manifest entry per selected Heteris header")
+            for header, digest in selected.items():
+                if hashlib.sha256((prefix / "include" / header).read_bytes()).hexdigest() != digest:
+                    raise RuntimeError(f"installed Heteris header differs from the selected input: {header}")
+            if not device and any((prefix / relative).exists() for relative in DEVICE_ARTIFACTS):
+                raise RuntimeError("device-disabled installation contains device artifacts")
             consumer(case, "consumer-default", prefix)
             consumer(case, "consumer-core", prefix, "core")
             consumer(case, "unknown-required", prefix, "not_a_component", expected=1)
@@ -163,29 +221,47 @@ endmacro()
                 consumer(case, "consumer-standalone", prefix, "core;standalone")
             else:
                 consumer(case, "missing-standalone", prefix, "standalone", expected=1)
-                consumer(case, "optional-missing-standalone", prefix, optional=True)
+                consumer(case, "optional-missing-standalone", prefix, optional="standalone")
+            if args.device:
+                if device:
+                    consumer(case, "consumer-device", prefix, "device")
+                else:
+                    consumer(case, "missing-device", prefix, "device", expected=1)
+                    consumer(case, "optional-missing-device", prefix, optional="device")
             prefix.rename(relocated)
             if prefix.exists():
                 raise RuntimeError("original prefix still available")
-            consumer(case, "consumer-relocated", relocated, "core;standalone" if enabled else "core")
+            components = "core;standalone" if enabled else "core"
+            if device:
+                components += ";device"
+            consumer(case, "consumer-relocated", relocated, components)
+            if device:
+                consumer(case, "optional-device-relocated", relocated, optional="device", optional_found=True)
         # These regressions reproduce real discovery failures independently of
         # target generation. Missing optional artifacts also get linked callers.
-        selected = install_root / "Debug-on/relocated"
-        other = install_root / "Release-on/relocated"
-        for relative in ("lib64/libzynum-standalone.a", "include/zynum_standalone.h"):
-            artifact = selected / relative
-            saved = artifact.with_name(artifact.name + ".package-probe-saved")
-            if not artifact.resolve().is_relative_to(install_root) or saved.exists():
-                raise RuntimeError("unsafe or stale optional-artifact probe")
-            label = "missing-" + artifact.name.replace(".", "-")
-            try:
+        selected = install_root / case_name("Debug", True) / "relocated"
+        other = install_root / case_name("Release", True) / "relocated"
+        optional_artifacts = {
+            "standalone": ("lib64/libzynum-standalone.a", "include/zynum_standalone.h"),
+        }
+        if args.device:
+            optional_artifacts["device"] = DEVICE_ARTIFACTS
+        for component, paths in optional_artifacts.items():
+            for relative in paths:
+                artifact = selected / relative
+                saved = artifact.with_name(artifact.name + ".package-probe-saved")
+                if not artifact.resolve().is_relative_to(install_root) or saved.exists():
+                    raise RuntimeError("unsafe or stale optional-artifact probe")
+                label = "missing-" + artifact.name.replace(".", "-")
                 artifact.rename(saved)
-                consumer(install_root / "Debug-on", label + "-default", selected)
-                consumer(install_root / "Debug-on", label + "-core", selected, "core")
-                consumer(install_root / "Debug-on", label + "-optional", selected, optional=True)
-                consumer(install_root / "Debug-on", label + "-required", selected, "standalone", expected=1)
-            finally:
-                saved.rename(artifact)
+                try:
+                    if component == "standalone":
+                        consumer(selected.parent, label + "-default", selected)
+                        consumer(selected.parent, label + "-core", selected, "core")
+                    consumer(selected.parent, label + "-optional", selected, optional=component)
+                    consumer(selected.parent, label + "-required", selected, component, expected=1)
+                finally:
+                    saved.rename(artifact)
 
         def find(prefix, components="core"):
             return ('set(Zynum_DIR "' + str(prefix / "share/cmake/Zynum") + '")\n'

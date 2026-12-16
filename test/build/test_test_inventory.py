@@ -2084,6 +2084,7 @@ class TestInventoryTests(unittest.TestCase):
                 "correctness-root:heteris-adapter-package",
                 "correctness-root:native-provider-math_tests",
                 "correctness-root:native-provider-c_tests",
+                "correctness-root:device-gemm",
                 "correctness-root:neutral-resource-core",
                 CHECKER.STANDALONE_GPU_HOST_ID,
                 CHECKER.STANDALONE_GPU_SESSION_ID,
@@ -2099,6 +2100,10 @@ class TestInventoryTests(unittest.TestCase):
         self.assertEqual("correctness-root:checked-cholesky-lifecycle", correctness_roots[1]["id"])
         self.assertFalse(correctness_roots[1]["native_inventory_evidence"])
         self.assertEqual([{}], correctness_roots[1]["process_environments"])
+        device = next(root for root in correctness_roots if root["id"] == "correctness-root:device-gemm")
+        self.assertFalse(device["native_inventory_evidence"])
+        self.assertEqual("step:build.zig:addDeviceGemm:test-device-gemm", device["selector_step_observation_id"])
+        self.assertEqual(["launch:build.zig:addDeviceGemm:run"], device["launch_observation_ids"])
         self.assertNotIn("correctness_only_roots", CHECKER._native_projection(self.inventory))
         self.assertEqual(25, sum(root["language"] == "zig" for root in self.inventory["test_roots"]))
         numerics_root_id = "zig-root:numerics-contract-tests"
