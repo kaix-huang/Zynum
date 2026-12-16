@@ -10,7 +10,26 @@ const max_samples = 200;
 const marker = -713.25;
 
 const Profile = enum { smoke, standard, large };
-const Selection = enum { all, gemm, fft, sparse, poisson, chebyshev, cholesky, eigen };
+const Selection = enum {
+    all,
+    gemm,
+    @"gemm-tn",
+    @"gemm-nt",
+    @"gemm-nt-split",
+    fft,
+    sparse,
+    poisson,
+    chebyshev,
+    cholesky,
+    eigen,
+
+    fn transposedGemm(selection: Selection) bool {
+        return switch (selection) {
+            .@"gemm-tn", .@"gemm-nt", .@"gemm-nt-split" => true,
+            else => false,
+        };
+    }
+};
 const Precision = enum { all, f32, f64 };
 
 const Options = struct {
@@ -35,6 +54,7 @@ const usage =
     \\Options
     \\  --profile smoke|standard|large          (standard)
     \\  --operation all|gemm|fft|sparse|poisson|chebyshev|cholesky|eigen
+    \\              gemm-tn|gemm-nt|gemm-nt-split (FP64 only, explicit selection)
     \\  --precision all|f32|f64                (all)
     \\  --device ORDINAL                       (0)
     \\  --memory-mib 1..4096                    (256)
@@ -98,6 +118,7 @@ fn parse(args: anytype) !Options {
     }
     if (result.fp64_mma and (result.precision == .f32 or (result.operation != .all and result.operation != .gemm)))
         return error.Fp64MmaRequiresFp64Gemm;
+    if (result.precision == .f32 and result.operation.transposedGemm()) return error.TransposedGemmRequiresFp64;
     if (result.factorizations and result.operation != .all) return error.FactorizationsFlagRequiresAll;
     return result;
 }
@@ -231,41 +252,52 @@ fn gemmExpected(i: usize, j: usize, m: [2][2]f64) f64 {
         a[1] * (m[1][0] * b[0] + m[1][1] * b[1]);
 }
 
-fn gemm(comptime T: type, ctx: Context, dims: [3]u32, padded: bool, mode: gpu.blas.Accumulation) !void {
-    const m, const n, const k = dims;
-    const g = gpu.blas.Gemm{
-        .m = m,
-        .n = n,
-        .k = k,
-        .lda = m + @as(u32, if (padded) 8 else 0),
-        .ldb = k + @as(u32, if (padded) 8 else 0),
-        .ldc = m + @as(u32, if (padded) 7 else 0),
-        .accumulation = mode,
-    };
-    const left = try ctx.alloc.alloc(T, @as(usize, g.lda) * k);
-    defer ctx.alloc.free(left);
-    const right = try ctx.alloc.alloc(T, @as(usize, g.ldb) * n);
-    defer ctx.alloc.free(right);
-    const output = try ctx.alloc.alloc(T, @as(usize, g.ldc) * n);
-    defer ctx.alloc.free(output);
+const GemmLayout = @FieldType(gpu.blas.Gemm, "layout");
+
+fn gemmInputs(comptime T: type, g: gpu.blas.Gemm, left: []T, right: []T) void {
     @memset(left, marker);
     @memset(right, marker);
-    @memset(output, marker);
-    for (0..k) |j| {
-        const f = innerFactors(j);
-        for (0..m) |i| {
-            const a = rowFactors(i);
+    const lhs = g.layout.left(g.m, g.k);
+    const rhs = g.layout.right(g.n, g.k);
+    for (0..lhs.columns) |j| {
+        for (0..lhs.rows) |i| {
+            const a = rowFactors(if (g.layout == .tn) j else i);
+            const f = innerFactors(if (g.layout == .tn) i else j);
             left[j * g.lda + i] = @floatCast((a[0] * f[0] + a[1] * f[1]) / 16);
         }
     }
-    for (0..n) |j| {
-        const b = columnFactors(j);
-        for (0..k) |i| {
-            const f = innerFactors(i);
+    for (0..rhs.columns) |j| {
+        for (0..rhs.rows) |i| {
+            const b = columnFactors(if (g.layout == .nt) i else j);
+            const f = innerFactors(if (g.layout == .nt) j else i);
             right[j * g.ldb + i] = @floatCast((b[0] * f[0] + b[1] * f[1]) / 16);
         }
-        @memset(output[j * g.ldc ..][0..m], std.math.nan(T));
     }
+}
+
+fn gemm(comptime T: type, ctx: Context, dims: [3]u32, padded: bool, layout: GemmLayout, mode: gpu.blas.Accumulation) !void {
+    const m, const n, const k = dims;
+    const lhs = layout.left(m, k);
+    const rhs = layout.right(n, k);
+    const g = gpu.blas.Gemm{
+        .layout = layout,
+        .m = m,
+        .n = n,
+        .k = k,
+        .lda = lhs.rows + @as(u32, if (padded) 8 else 0),
+        .ldb = rhs.rows + @as(u32, if (padded) 8 else 0),
+        .ldc = m + @as(u32, if (padded) 7 else 0),
+        .accumulation = mode,
+    };
+    const left = try ctx.alloc.alloc(T, @as(usize, g.lda) * lhs.columns);
+    defer ctx.alloc.free(left);
+    const right = try ctx.alloc.alloc(T, @as(usize, g.ldb) * rhs.columns);
+    defer ctx.alloc.free(right);
+    const output = try ctx.alloc.alloc(T, @as(usize, g.ldc) * n);
+    defer ctx.alloc.free(output);
+    gemmInputs(T, g, left, right);
+    @memset(output, marker);
+    for (0..n) |j| @memset(output[j * g.ldc ..][0..m], std.math.nan(T));
 
     const d = ctx.device;
     const a = try upload(d, T, left);
@@ -274,15 +306,24 @@ fn gemm(comptime T: type, ctx: Context, dims: [3]u32, padded: bool, mode: gpu.bl
     defer d.free(b) catch {};
     const c = try upload(d, T, output);
     defer d.free(c) catch {};
+    const workspace = if (T == f64 and mode == .fp64_split)
+        try d.alloc(T, try gpu.blas.gemmSplitWorkspaceLen(g))
+    else
+        null;
+    defer if (workspace) |work| d.free(work) catch {};
     const Action = struct {
         arg: gpu.blas.Gemm,
         a: gpu.Buffer(T),
         b: gpu.Buffer(T),
         c: gpu.Buffer(T),
+        workspace: ?gpu.Buffer(T),
         readback: []T,
         oracle: [2][2]f64,
 
         fn run(self: @This(), device: *gpu.Device) !void {
+            if (T == f64) if (self.workspace) |work| {
+                return gpu.blas.gemmSplit(device, self.arg, 1, self.a, self.b, 0, self.c, work);
+            };
             try gpu.blas.gemm(T, device, self.arg, 1, self.a, self.b, 0, self.c);
         }
         fn check(self: @This(), runner: Context) !void {
@@ -296,14 +337,18 @@ fn gemm(comptime T: type, ctx: Context, dims: [3]u32, padded: bool, mode: gpu.bl
         }
     };
     try timed(T, ctx, .{
-        .operation = "gemm",
+        .operation = switch (layout) {
+            .nn => "gemm",
+            .tn => "gemm-tn",
+            .nt => if (mode == .fp64_split) "gemm-nt-split" else "gemm-nt",
+        },
         .mode = @tagName(mode),
         .layout = if (padded) "padded" else "packed",
         .shape = dims,
-        .inputs = .{ g.lda, g.ldb, g.ldc, 0 },
+        .inputs = .{ g.lda, g.ldb, g.ldc, if (workspace) |work| @intCast(work.len) else 0 },
         .unit = .flop,
         .work = 2 * @as(u64, m) * n * k,
-    }, Action{ .arg = g, .a = a, .b = b, .c = c, .readback = output, .oracle = moments(k) });
+    }, Action{ .arg = g, .a = a, .b = b, .c = c, .workspace = workspace, .readback = output, .oracle = moments(k) });
 }
 
 const FftShape = struct { length: u32, batch: u32, padded: bool = false };
@@ -1029,12 +1074,22 @@ fn suite(comptime T: type, ctx: Context) !void {
     const cases = Cases.select(ctx.options.profile);
     const family = ctx.options.operation;
     if (family == .all or family == .gemm) {
-        try gemm(T, ctx, cases.square, false, .ordered_fma);
-        try gemm(T, ctx, cases.rectangle, true, .ordered_fma);
+        try gemm(T, ctx, cases.square, false, .nn, .ordered_fma);
+        try gemm(T, ctx, cases.rectangle, true, .nn, .ordered_fma);
         if (T == f64 and ctx.options.fp64_mma) {
-            try gemm(T, ctx, cases.square, false, .fp64_mma);
-            try gemm(T, ctx, cases.rectangle, true, .fp64_mma);
+            try gemm(T, ctx, cases.square, false, .nn, .fp64_mma);
+            try gemm(T, ctx, cases.rectangle, true, .nn, .fp64_mma);
         }
+    }
+    if (T == f64 and family.transposedGemm()) {
+        const layout: GemmLayout = if (family == .@"gemm-tn") .tn else .nt;
+        const dims: [3]u32 = switch (ctx.options.profile) {
+            .smoke => if (layout == .tn) .{ 257, 13, 11 } else .{ 9, 13, 259 },
+            .standard => if (layout == .tn) .{ 32768, 24, 24 } else .{ 16, 16, 32768 },
+            .large => if (layout == .tn) .{ 65536, 32, 32 } else .{ 24, 24, 32768 },
+        };
+        const split = family == .@"gemm-nt-split";
+        try gemm(f64, ctx, dims, ctx.options.profile == .smoke, layout, if (split) .fp64_split else .ordered_fma);
     }
     if (family == .all or family == .fft) for (cases.transforms) |shape| try fft(T, ctx, shape);
     if (family == .all or family == .sparse) try sparse(T, ctx, cases.sparse);
@@ -1112,18 +1167,37 @@ test "nearest rank percentiles do not discard a small tail" {
 
 test "GEMM moment oracle agrees with a direct scalar product" {
     const validation = std.testing;
-    const depth = 71;
-    const summary = moments(depth);
-    for (0..19) |i| for (0..23) |j| {
-        const a = rowFactors(i);
-        const b = columnFactors(j);
-        var sum: f64 = 0;
-        for (0..depth) |q| {
-            const x = innerFactors(q);
-            sum += ((a[0] * x[0] + a[1] * x[1]) / 16) * ((b[0] * x[0] + b[1] * x[1]) / 16);
-        }
-        try validation.expectEqual(sum, gemmExpected(i, j, summary));
-    };
+    const m = 19;
+    const n = 23;
+    const k = 71;
+    const summary = moments(k);
+    for ([_]GemmLayout{ .nn, .tn, .nt }) |layout| {
+        const lhs = layout.left(m, k);
+        const rhs = layout.right(n, k);
+        const g: gpu.blas.Gemm = .{
+            .layout = layout,
+            .m = m,
+            .n = n,
+            .k = k,
+            .lda = lhs.rows + 1,
+            .ldb = rhs.rows + 1,
+            .ldc = m,
+        };
+        var left: [(m + 1) * (k + 1)]f64 = undefined;
+        var right: [(n + 1) * (k + 1)]f64 = undefined;
+        gemmInputs(f64, g, &left, &right);
+        for (0..lhs.columns) |j| try validation.expectEqual(marker, left[j * g.lda + lhs.rows]);
+        for (0..rhs.columns) |j| try validation.expectEqual(marker, right[j * g.ldb + rhs.rows]);
+        for (0..m) |i| for (0..n) |j| {
+            var sum: f64 = 0;
+            for (0..k) |p| {
+                const ai = if (layout == .tn) i * g.lda + p else p * g.lda + i;
+                const bi = if (layout == .nt) p * g.ldb + j else j * g.ldb + p;
+                sum += left[ai] * right[bi];
+            }
+            try validation.expectEqual(sum, gemmExpected(i, j, summary));
+        };
+    }
 }
 
 test "dense FFT signal agrees with its analytic spectrum" {
@@ -1166,6 +1240,12 @@ test "argument parser validates expensive or incompatible options" {
     try std.testing.expectError(error.OptionValueOutOfRange, parse(&too_many));
     var bad = Reader{ .fields = &.{ "--precision", "f32", "--fp64-mma" } };
     try std.testing.expectError(error.Fp64MmaRequiresFp64Gemm, parse(&bad));
+    for ([_]Selection{ .@"gemm-tn", .@"gemm-nt", .@"gemm-nt-split" }) |operation| {
+        var transposed = Reader{ .fields = &.{ "--operation", @tagName(operation) } };
+        try std.testing.expectEqual(operation, (try parse(&transposed)).operation);
+        var transposed_f32 = Reader{ .fields = &.{ "--operation", @tagName(operation), "--precision", "f32" } };
+        try std.testing.expectError(error.TransposedGemmRequiresFp64, parse(&transposed_f32));
+    }
     var both = Reader{ .fields = &.{"--factorizations"} };
     try std.testing.expect((try parse(&both)).factorizations);
     var cholesky_only = Reader{ .fields = &.{ "--operation", "cholesky" } };

@@ -293,3 +293,190 @@ test "standalone FP64 GEMM resolves old images before selecting the launch geome
         try t.expectEqualDeep(legacy, Fake.slices[0]);
     }
 }
+
+test "standalone transposed GEMM preflights both split stages before submitting" {
+    const std = @import("std");
+    const t = std.testing;
+    const cuda = gpu.cuda;
+    const Handle = cuda.Handle;
+    const Kernel = enum { partials, merge, tn, nt };
+    const names = [_][:0]const u8{
+        "zynum_nt_partials_f64",
+        "zynum_nt_merge_f64",
+        "zynum_gemm_tn_f64_16",
+        "zynum_gemm_nt_f64",
+    };
+    const Fake = struct {
+        const context: Handle = @ptrFromInt(0x1000);
+        const module: Handle = @ptrFromInt(0x2000);
+        const stream: Handle = @ptrFromInt(0x3000);
+        const Mode = enum { ready, missing_merge, limited_merge, fail_merge };
+        const Call = struct { kernel: Kernel, grid: [3]u32, threads: u32, words: [11]u64 };
+        const State = struct {
+            mode: Mode = .ready,
+            lookups: [names.len]u32 = @splat(0),
+            attributes: [names.len]u32 = @splat(0),
+            count: usize = 0,
+            attempts: usize = 0,
+            calls: [2]Call = undefined,
+        };
+        var state: State = .{};
+        var scratch: *f64 = undefined;
+        var result: *f64 = undefined;
+
+        fn handle(kernel: Kernel) Handle {
+            return @ptrFromInt(0x4000 + 16 * @as(usize, @backingInt(kernel)));
+        }
+        fn current(out: *Handle) callconv(.c) c_int {
+            out.* = context;
+            return 0;
+        }
+        fn function(out: *Handle, image: Handle, name: [*:0]const u8) callconv(.c) c_int {
+            if (image != module) return 400;
+            inline for (names, 0..) |expected, i| {
+                if (std.mem.eql(u8, std.mem.span(name), expected)) {
+                    state.lookups[i] += 1;
+                    const kernel: Kernel = @fromBackingInt(@intCast(i));
+                    if (kernel == .merge and state.mode == .missing_merge) return 500;
+                    out.* = handle(kernel);
+                    return 0;
+                }
+            }
+            return 500;
+        }
+        fn attribute(out: *c_int, key: c_int, f: Handle) callconv(.c) c_int {
+            if (key != 0) return 400;
+            inline for (names, 0..) |name, i| {
+                const kernel: Kernel = @fromBackingInt(@intCast(i));
+                if (f == handle(kernel)) {
+                    state.attributes[i] += 1;
+                    const required = (comptime cuda.signature(name).?).threads;
+                    out.* = @intCast(if (kernel == .merge and state.mode == .limited_merge) required - 1 else required);
+                    return 0;
+                }
+            }
+            return 400;
+        }
+        fn launch(f: Handle, gx: u32, gy: u32, gz: u32, bx: u32, by: u32, bz: u32, smem: u32, queue: Handle, args: ?[*]Handle, extra: ?[*]Handle) callconv(.c) c_int {
+            state.attempts += 1;
+            if (queue != stream or by != 1 or bz != 1 or smem != 0 or extra != null) return 1;
+            if (state.count == state.calls.len) return 1;
+            const argv = args orelse return 1;
+            inline for (names, 0..) |name, i| {
+                const kernel: Kernel = @fromBackingInt(@intCast(i));
+                if (f == handle(kernel)) {
+                    if (kernel == .merge and state.mode == .fail_merge) return 719;
+                    var words: [11]u64 = @splat(0);
+                    inline for ((comptime cuda.signature(name).?).parameters, 0..) |T, j| {
+                        const value = @as(*const T, @ptrCast(@alignCast(argv[j].?))).*;
+                        words[j] = if (T == f64) @bitCast(value) else value;
+                    }
+                    state.calls[state.count] = .{ .kernel = kernel, .grid = .{ gx, gy, gz }, .threads = bx, .words = words };
+                    state.count += 1;
+                    // Stand-ins for observable writes by enqueued work.
+                    if (kernel == .partials) scratch.* = 17 else result.* = 23;
+                    return 0;
+                }
+            }
+            return 400;
+        }
+    };
+
+    const g: gpu.blas.Gemm = .{ .layout = .nt, .accumulation = .fp64_split, .m = 9, .n = 13, .k = 19, .lda = 22, .ldb = 23, .ldc = 12 };
+    const workspace_len = try gpu.blas.gemmSplitWorkspaceLen(g);
+    const area = g.m * g.n;
+    try t.expectEqual(@as(usize, 0), workspace_len % area);
+    const parts = workspace_len / area;
+    try t.expect(parts >= 2);
+    const b_start = @max(workspace_len, @as(usize, g.k) * g.lda);
+    const c_start = b_start + @as(usize, g.k) * g.ldb;
+    const work_start = c_start + @as(usize, g.n) * g.ldc;
+    const host = try t.allocator.alloc(f64, work_start + workspace_len);
+    defer t.allocator.free(host);
+    const base = @intFromPtr(host.ptr);
+    Fake.scratch = &host[work_start];
+    Fake.result = &host[c_start];
+    Fake.scratch.* = -71;
+    Fake.result.* = -73;
+
+    var slots = [_]gpu.Slot{.{ .address = base, .bytes = host.len * @sizeOf(f64), .generation = 1, .kind = .scalar64 }};
+    var d: gpu.Device = .{ .session = 1, .slots = &slots };
+    d.owner = &d;
+    d.ctx.driver.api.cuCtxGetCurrent = Fake.current;
+    d.ctx.driver.api.cuModuleGetFunction = Fake.function;
+    d.ctx.driver.api.cuFuncGetAttribute = Fake.attribute;
+    d.ctx.driver.api.cuLaunchKernel = Fake.launch;
+    const binding: @TypeOf(d.binding) = .{
+        .context = Fake.context,
+        .module = Fake.module,
+        .stream = Fake.stream,
+        .marker = @ptrFromInt(0x6000),
+        .limits = .{ .sm = 80, .multiprocessors = 64, .grid = .{ 65535, 65535, 65535 }, .threads = 1024 },
+    };
+    const arena: gpu.Buffer(f64) = .{ .token = .{ .owner = &d, .session = 1, .index = 0, .generation = 1 }, .offset = 0, .len = host.len };
+    const a = try arena.slice(0, b_start);
+    const b = try arena.slice(b_start, c_start);
+    const c = try arena.slice(c_start, work_start);
+    const work = try arena.slice(work_start, host.len);
+    const alpha: f64 = 1.5;
+    const beta: f64 = -0.5;
+    const alpha_bits: u64 = @bitCast(alpha);
+    const beta_bits: u64 = @bitCast(beta);
+    const b_addr = base + b_start * @sizeOf(f64);
+    const c_addr = @intFromPtr(Fake.result);
+    const work_addr = @intFromPtr(Fake.scratch);
+
+    for ([_]Fake.Mode{ .missing_merge, .limited_merge }) |mode| {
+        Fake.state = .{ .mode = mode };
+        d.binding = binding;
+        try t.expectError(if (mode == .missing_merge) error.InvalidModule else error.InvalidLaunch, gpu.blas.gemmSplit(&d, g, alpha, a, b, beta, c, work));
+        try t.expectEqual([4]u32{ 1, 1, 0, 0 }, Fake.state.lookups);
+        try t.expectEqual([4]u32{ 1, @intFromBool(mode == .limited_merge), 0, 0 }, Fake.state.attributes);
+        try t.expectEqual(0, Fake.state.attempts);
+        try t.expectEqual(@as(f64, -71), Fake.scratch.*);
+        try t.expectEqual(@as(f64, -73), Fake.result.*);
+    }
+
+    Fake.state = .{ .mode = .fail_merge };
+    d.binding = binding;
+    try t.expectError(error.LaunchFailed, gpu.blas.gemmSplit(&d, g, alpha, a, b, beta, c, work));
+    try t.expectEqual([4]u32{ 1, 1, 0, 0 }, Fake.state.lookups);
+    try t.expectEqual(2, Fake.state.attempts);
+    try t.expectEqual(1, Fake.state.count);
+    try t.expectEqual(Kernel.partials, Fake.state.calls[0].kernel);
+    try t.expectEqual(@as(f64, 17), Fake.scratch.*);
+    try t.expectEqual(@as(f64, -73), Fake.result.*);
+
+    Fake.scratch.* = -71;
+    Fake.state = .{};
+    d.binding = binding;
+    var ordered = g;
+    ordered.accumulation = .ordered_fma;
+    try t.expectError(error.UnsupportedMode, gpu.blas.gemm(f64, &d, g, alpha, a, b, beta, c));
+    try t.expectError(error.UnsupportedMode, gpu.blas.gemmSplit(&d, ordered, alpha, a, b, beta, c, work));
+    try t.expectError(error.AliasingNotAllowed, gpu.blas.gemmSplit(&d, g, alpha, a, b, beta, c, try a.slice(0, workspace_len)));
+    try t.expectEqual([4]u32{ 0, 0, 0, 0 }, Fake.state.lookups);
+    try t.expectEqual(0, Fake.state.attempts);
+    try t.expectEqual(@as(f64, -71), Fake.scratch.*);
+    try t.expectEqual(@as(f64, -73), Fake.result.*);
+
+    try gpu.blas.gemmSplit(&d, g, alpha, a, b, beta, c, work);
+    try t.expectEqual(2, Fake.state.count);
+    try t.expectEqualDeep([2]Fake.Call{
+        .{ .kernel = .partials, .grid = .{ 1, 1, @intCast(parts) }, .threads = (comptime cuda.signature(names[0]).?).threads, .words = .{ base, b_addr, work_addr, g.m, g.n, g.k, g.lda, g.ldb, parts, 0, 0 } },
+        .{ .kernel = .merge, .grid = .{ (area + 7) / 8, 1, 1 }, .threads = (comptime cuda.signature(names[1]).?).threads, .words = .{ work_addr, c_addr, g.m, g.n, g.ldc, parts, alpha_bits, beta_bits, 0, 0, 0 } },
+    }, Fake.state.calls);
+    try t.expectEqual(@as(f64, 17), Fake.scratch.*);
+    try t.expectEqual(@as(f64, 23), Fake.result.*);
+
+    Fake.state = .{};
+    inline for (.{ .tn, .nt }, .{ Kernel.tn, Kernel.nt }) |layout, kernel| {
+        ordered.layout = layout;
+        try gpu.blas.gemm(f64, &d, ordered, alpha, a, b, beta, c);
+        const call = Fake.state.calls[@backingInt(kernel) - 2];
+        try t.expectEqual(kernel, call.kernel);
+        try t.expectEqual((comptime cuda.signature(names[@backingInt(kernel)]).?).threads, call.threads);
+        try t.expectEqual([11]u64{ base, b_addr, c_addr, g.m, g.n, g.k, g.lda, g.ldb, g.ldc, alpha_bits, beta_bits }, call.words);
+    }
+    try t.expectEqual(2, Fake.state.count);
+}

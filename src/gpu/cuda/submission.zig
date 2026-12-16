@@ -191,16 +191,35 @@ pub const Binding = struct {
     }
 
     pub fn launch(self: *Binding, api: *const Api, comptime name: [:0]const u8, geometry: Launch, args: anytype) Error!void {
-        comptime signature.validate(name, @TypeOf(args));
+        return self.sequence(api, &.{name}, .{geometry}, .{args});
+    }
+
+    /// Resolve every symbol and check every argument before the first
+    /// enqueue. A driver error may still leave work on the caller's stream.
+    pub fn sequence(
+        self: *Binding,
+        api: *const Api,
+        comptime names: []const [:0]const u8,
+        geometries: [names.len]Launch,
+        arguments: anytype,
+    ) Error!void {
+        if (names.len == 0 or names.len != arguments.len) @compileError("one argument tuple per kernel");
         try requireCurrent(api, self.context);
-        try geometry.validate(self.limits.grid, self.limits.threads);
-        if (!signature.validateThreads(name, geometry.threads)) return error.InvalidLaunch;
-        if (!signature.validShape(name, geometry.grid, args)) return error.InvalidLaunch;
-        const kernel = try self.entry(api, name);
-        if (geometry.threads > kernel.threads) return error.InvalidLaunch;
-        var copy = kernel_launch.materialize(args);
-        var params = kernel_launch.pointers(@TypeOf(copy), &copy);
-        try check(api.cuLaunchKernel(kernel.function, geometry.grid[0], geometry.grid[1], geometry.grid[2], geometry.threads, 1, 1, 0, self.stream, if (params.len == 0) null else &params, null));
+        var functions: [names.len]Handle = undefined;
+        inline for (names, geometries, arguments, 0..) |name, geometry, args, i| {
+            comptime signature.validate(name, @TypeOf(args));
+            try geometry.validate(self.limits.grid, self.limits.threads);
+            if (!signature.validateThreads(name, geometry.threads) or
+                !signature.validShape(name, geometry.grid, args)) return error.InvalidLaunch;
+            const kernel = try self.entry(api, name);
+            if (geometry.threads > kernel.threads) return error.InvalidLaunch;
+            functions[i] = kernel.function;
+        }
+        inline for (functions, geometries, arguments) |function_handle, geometry, args| {
+            var copy = kernel_launch.materialize(args);
+            var params = kernel_launch.pointers(@TypeOf(copy), &copy);
+            try check(api.cuLaunchKernel(function_handle, geometry.grid[0], geometry.grid[1], geometry.grid[2], geometry.threads, 1, 1, 0, self.stream, if (params.len == 0) null else &params, null));
+        }
     }
 };
 

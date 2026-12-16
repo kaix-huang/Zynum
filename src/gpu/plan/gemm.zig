@@ -11,8 +11,33 @@ pub const Accumulation = enum {
     /// Binary64 matrix instructions with a hardware-defined four-term order.
     /// This never enables TF32 or substitutes a lower-precision operand.
     fp64_mma,
+    /// Explicit workspace and two launches. Only the NT split API accepts it.
+    fp64_split,
 };
+/// The transpose is logical. No operand is materialized or repacked.
+pub const Layout = enum {
+    nn,
+    tn,
+    nt,
+
+    pub const Extent = struct { rows: u32, columns: u32 };
+
+    pub fn left(layout: Layout, m: u32, k: u32) Extent {
+        return if (layout == .tn) .{ .rows = k, .columns = m } else .{ .rows = m, .columns = k };
+    }
+
+    pub fn right(layout: Layout, n: u32, k: u32) Extent {
+        return if (layout == .nt) .{ .rows = n, .columns = k } else .{ .rows = k, .columns = n };
+    }
+
+    /// Slicing the result along N advances through rows of a stored Bᵀ.
+    pub fn rightStep(layout: Layout, ldb: u32) u32 {
+        return if (layout == .nt) 1 else ldb;
+    }
+};
+
 pub const Gemm = struct {
+    layout: Layout = .nn,
     m: u32,
     n: u32,
     k: u32,
@@ -72,13 +97,7 @@ pub fn alignedInputs(comptime T: type, a: u64, b: u64, lda: u32, ldb: u32) bool 
     return (a | b) % aligned_copy_bytes == 0 and lda % stride == 0 and ldb % stride == 0;
 }
 
-// Each extent is u32, so the element count fits u64. Check the byte
-// length and end address together without forming a wrapping product.
-fn addressable(comptime T: type, base: u64, rows: u32, columns: u32, ld: u32) bool {
-    if (ld < rows) return false;
-    const elements = @as(u64, columns - 1) * ld + rows;
-    return elements <= (@import("std").math.maxInt(u64) - base) / @sizeOf(T);
-}
+const addressable = gemm_tile.addressable;
 
 /// Reject invalid raw argument layouts before enqueue. Device allocation,
 /// buffer extents and disjointness remain the raw caller's responsibility.
@@ -90,29 +109,38 @@ pub fn validLaunch(comptime variant: Variant, grid: [3]u32, args: anytype) bool 
     const n = args[4];
     const k = args[5];
     const full_tile = variant.needsAlignedInputs();
+    const layout = variant.layout();
     const active = k != 0 and !scalar.isZero(args[9]);
 
     // The asynchronous and SIMT entries leave both input pointers
     // unobserved on the scale-only path. C always remains addressable.
-    const permits_null = variant == .simt32 or variant == .simt64 or
+    const permits_null = layout != .nn or variant == .simt32 or variant == .simt64 or
         variant == .f32_aligned or variant == .f64_aligned;
     if (args[2] == 0 or args[2] % @sizeOf(T) != 0) return false;
     if ((active or !permits_null) and
         (args[0] == 0 or args[1] == 0 or (args[0] | args[1]) % @sizeOf(T) != 0))
         return false;
-    const exact_grid = full_tile or variant == .warp_8 or variant == .warp_16 or variant == .streamed;
+    if (grid[2] != 1) return false;
+    const exact_grid = layout != .nn or full_tile or variant == .warp_8 or variant == .warp_16 or variant == .streamed;
     if (m == 0 or n == 0) return !exact_grid;
     if (full_tile and !tile.complete(m, n, k)) return false;
     if (exact_grid) {
         const expected = tile.grid(m, n);
-        if (grid[0] != expected[0] or grid[1] != expected[1] or grid[2] != 1) return false;
+        if (grid[0] != expected[0] or grid[1] != expected[1]) return false;
     }
     if (!active and scalar.isOne(args[10])) return true;
     if (!addressable(T, args[2], m, n, args[8])) return false;
     if (!active) return true;
-    if (!addressable(T, args[0], m, k, args[6]) or !addressable(T, args[1], k, n, args[7])) return false;
+    const a = layout.left(m, k);
+    const b = layout.right(n, k);
+    if (!addressable(T, args[0], a.rows, a.columns, args[6]) or
+        !addressable(T, args[1], b.rows, b.columns, args[7])) return false;
     return !full_tile or alignedInputs(T, args[0], args[1], args[6], args[7]);
 }
+
+/// Separate from single-launch variants. Split-K uses a different
+/// summation order and requires caller-owned scratch.
+pub const Split = @import("gemm_split.zig");
 
 pub const Variant = enum {
     simt32,
@@ -126,6 +154,22 @@ pub const Variant = enum {
     medium,
     large,
     streamed,
+    tn16,
+    tn24,
+    tn32,
+    tn40,
+    tn48,
+    tn64,
+    nt,
+
+    pub fn layout(v: Variant) Layout {
+        return switch (v) {
+            .tn16, .tn24, .tn32, .tn40, .tn48, .tn64 => .tn,
+            .nt => .nt,
+            else => .nn,
+        };
+    }
+
     pub fn needsAlignedInputs(k: Variant) bool {
         return switch (k) {
             .f32_aligned, .f64_aligned, .small, .medium, .large => true,
@@ -139,6 +183,13 @@ pub const Variant = enum {
             .simt64 => .{ .scalar = f64, .name = "zynum_gemm_nn_f64", .tile = simtLaunch(f64_tile) },
             .f32_aligned => .{ .scalar = f32, .name = "zynum_gemm_nn_f32_async_64_32", .tile = aligned_tile },
             .f64_aligned => .{ .scalar = f64, .name = "zynum_gemm_nn_f64_async_64_32", .tile = aligned_tile, .legacy = .simt64 },
+            .tn16 => .{ .scalar = f64, .name = "zynum_gemm_tn_f64_16", .tile = .init(16, 32, 8, 64) },
+            .tn24 => .{ .scalar = f64, .name = "zynum_gemm_tn_f64_24", .tile = .init(24, 32, 8, 64) },
+            .tn32 => .{ .scalar = f64, .name = "zynum_gemm_tn_f64_32", .tile = .init(32, 32, 16, 128) },
+            .tn40 => .{ .scalar = f64, .name = "zynum_gemm_tn_f64_40", .tile = .init(40, 32, 8, 64) },
+            .tn48 => .{ .scalar = f64, .name = "zynum_gemm_tn_f64_48", .tile = .init(48, 32, 8, 64) },
+            .tn64 => .{ .scalar = f64, .name = "zynum_gemm_tn_f64_64", .tile = .init(64, 32, 16, 128) },
+            .nt => .{ .scalar = f64, .name = "zynum_gemm_nt_f64", .tile = .init(2, 2, 64, 32) },
             .tensor => .{ .scalar = f64, .name = "zynum_gemm_nn_f64_tensor", .tile = .init(64, 64, 16, 128) },
             .streamed => .{ .scalar = f64, .name = "zynum_gemm_nn_f64_mma_stream_32_32", .tile = .init(32, 32, 16, 128), .legacy = .tensor },
             .warp_8 => .{ .scalar = f64, .name = "zynum_gemm_nn_f64_mma_8_16", .tile = .init(8, 16, 4, 32), .legacy = .tensor },
@@ -154,6 +205,21 @@ pub const Variant = enum {
 /// shared panels. On the remaining shapes, single-warp blocks expose more
 /// parallel work when the result would occupy only a few blocks per SM.
 pub fn select(comptime T: type, g: Gemm, a: u64, b: u64, multiprocessors: u32) error{UnsupportedPrecision}!Variant {
+    if (g.accumulation == .fp64_split) return error.UnsupportedPrecision;
+    if (g.layout != .nn) {
+        if (T != f64 or g.accumulation != .ordered_fma) return error.UnsupportedPrecision;
+        if (g.layout == .nt) return .nt;
+        // For a block rotation the short axis counts bands. Avoid empty
+        // rows of accumulators while keeping each specialization static.
+        return switch (g.m) {
+            0...16 => .tn16,
+            17...24 => .tn24,
+            25...32 => .tn32,
+            33...40 => .tn40,
+            41...48 => .tn48,
+            else => .tn64,
+        };
+    }
     const aligned = alignedInputs(T, a, b, g.lda, g.ldb);
     if (g.accumulation == .ordered_fma) {
         if (aligned and aligned_tile.complete(g.m, g.n, g.k))

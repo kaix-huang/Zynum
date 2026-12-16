@@ -81,6 +81,10 @@ const Catalog = struct {
 
     fn populate(self: *Catalog) void {
         for (.{ f32, f64 }) |T| self.precision(T);
+        const split = gemm.Split;
+        for (std.enums.values(split.Width)) |width|
+            self.add(width.name(), split.threads, &.{ u64, u64, u64, u32, u32, u32, u32, u32, u32 });
+        self.add(split.merge, split.merge_threads, &.{ u64, u64, u32, u32, u32, u32, f64, f64 });
         for (std.enums.values(gemm.Variant)) |variant| {
             const k = variant.kernel();
             self.append(.{
@@ -138,6 +142,10 @@ pub fn validateThreads(comptime name: [:0]const u8, threads: u32) bool {
 
 /// Validate launch geometry and scalar-dependent buffer access.
 pub fn validShape(comptime name: [:0]const u8, grid: [3]u32, args: anytype) bool {
+    inline for (comptime std.enums.values(gemm.Split.Width)) |width| {
+        if (comptime std.mem.eql(u8, name, width.name())) return gemm.Split.validPartials(width, grid, args);
+    }
+    if (comptime std.mem.eql(u8, name, gemm.Split.merge)) return gemm.Split.validMerge(grid, args);
     inline for (comptime std.enums.values(gemm.Variant)) |variant| {
         const kernel = comptime variant.kernel();
         if (comptime std.mem.eql(u8, name, kernel.name))
@@ -247,6 +255,7 @@ test "raw GEMM keeps pointer and scalar contracts across active and inactive pat
         const valid: struct { u64, u64, u64, u32, u32, u32, u32, u32, u32, T, T } =
             .{ 16, 32, 16 + @sizeOf(T), rows, cols, depth, rows + 4, depth + 4, rows + 1, 1, 0 };
         try expect(validShape(kernel.name, grid, valid));
+        try expect(!validShape(kernel.name, .{ 1, 1, 2 }, valid));
         for ([_]T{ tiny, -tiny, signaling }) |alpha| {
             var args = valid;
             args[9] = alpha;
@@ -268,7 +277,7 @@ test "raw GEMM keeps pointer and scalar contracts across active and inactive pat
         // active element, including the leading dimension between columns.
         inline for (0..3) |operand| {
             var offset = valid;
-            offset[operand] = std.math.maxInt(u64) - 127;
+            offset[operand] = std.math.maxInt(u64) - 15;
             try expect(!validShape(kernel.name, grid, offset));
             offset[9] = -0.0;
             try expect(validShape(kernel.name, grid, offset) == (operand != 2));
@@ -280,7 +289,7 @@ test "raw GEMM keeps pointer and scalar contracts across active and inactive pat
         }
 
         const allow_empty_inputs = switch (variant) {
-            .simt32, .simt64, .f32_aligned, .f64_aligned => true,
+            .simt32, .simt64, .f32_aligned, .f64_aligned, .tn16, .tn24, .tn32, .tn40, .tn48, .tn64, .nt => true,
             else => false,
         };
         var inactive = valid;
@@ -314,4 +323,51 @@ test "raw GEMM keeps pointer and scalar contracts across active and inactive pat
         inactive[10] = 1;
         try expect(validShape(kernel.name, grid, inactive));
     }
+}
+
+test "raw NT split validates the selected panel, planes and merge before submission" {
+    const expect = std.testing.expect;
+    const Split = gemm.Split;
+    inline for (comptime std.enums.values(Split.Width)) |width| {
+        const m = @backingInt(width);
+        const config = Split.init(m, m, 1027).?;
+        const symbol = comptime width.name();
+        const grid = config.partial_grid;
+        const args: struct { u64, u64, u64, u32, u32, u32, u32, u32, u32 } = .{ 8, 16, 24, m, m, 1027, m, m, config.parts };
+        try expect(validShape(symbol, grid, args));
+        try expect(!validShape(symbol, .{ 2, 1, config.parts }, args));
+        try expect(!validShape(symbol, .{ 1, 1, config.parts - 1 }, args));
+        var bad = args;
+        bad[3] = if (m == 16) 17 else 16;
+        bad[4] = bad[3];
+        bad[6] = bad[3];
+        bad[7] = bad[3];
+        try expect(!validShape(symbol, grid, bad));
+        bad = args;
+        bad[6] -= 1;
+        try expect(!validShape(symbol, grid, bad));
+        bad = args;
+        bad[8] -= 1;
+        try expect(!validShape(symbol, grid, bad));
+        bad = args;
+        bad[2] = std.math.maxInt(u64) - 7;
+        try expect(!validShape(symbol, grid, bad));
+
+        const reduce: struct { u64, u64, u32, u32, u32, u32, f64, f64 } = .{ 24, 32, m, m, m, config.parts, 1, 0 };
+        try expect(validShape(Split.merge, config.merge_grid, reduce));
+        try expect(!validShape(Split.merge, grid, reduce));
+        var invalid = reduce;
+        invalid[4] -= 1;
+        try expect(!validShape(Split.merge, config.merge_grid, invalid));
+        invalid = reduce;
+        invalid[5] = std.math.maxInt(u32);
+        try expect(!validShape(Split.merge, config.merge_grid, invalid));
+        invalid = reduce;
+        invalid[6] = -0.0;
+        try expect(!validShape(Split.merge, config.merge_grid, invalid));
+    }
+    try expect(Split.init(1, 65, 1024) == null);
+    try expect(Split.init(64, 1, 7) == null);
+    const largest = Split.init(64, 64, std.math.maxInt(u32)).?;
+    try expect(largest.workspace_len == 64 * 64 * largest.parts);
 }

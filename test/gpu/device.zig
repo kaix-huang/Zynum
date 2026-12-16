@@ -343,6 +343,163 @@ fn denseTest(comptime T: type, d: *Device, m: u32, n: u32, k: u32, mode: gpu.bla
     }
 }
 
+const TransposeCase = enum { tn, nt, nt_aligned, split };
+
+fn transposedSplit(d: *Device, g: gpu.blas.Gemm, a: Buffer(f64), b: Buffer(f64), c: Buffer(f64), initial: []const f64) !void {
+    const alloc = std.heap.page_allocator;
+    const len = try gpu.blas.gemmSplitWorkspaceLen(g);
+    const guard: f64 = -123456.5;
+    const host = try alloc.alloc(f64, len + 4);
+    defer alloc.free(host);
+    @memset(host, guard);
+    const work = try upload(f64, d, host);
+    defer d.free(work) catch {};
+    const scratch = try work.slice(2, len + 2);
+    try t.expectError(error.BufferTooSmall, gpu.blas.gemmSplit(d, g, 0.75, a, b, 0.5, c, try scratch.slice(0, len - 1)));
+    const shared = try d.alloc(f64, @max(a.len, len));
+    defer d.free(shared) catch {};
+    try t.expectError(error.AliasingNotAllowed, gpu.blas.gemmSplit(d, g, 0.75, shared, b, 0.5, c, try shared.slice(0, len)));
+    var too_short = g;
+    too_short.k = 7;
+    if (gpu.blas.gemmSplitWorkspaceLen(too_short)) |_| return error.ExpectedSplitRejection else |_| {}
+    try d.read(work, host);
+    for (host) |value| try t.expectEqual(guard, value);
+    const unchanged = try alloc.alloc(f64, c.len);
+    defer alloc.free(unchanged);
+    try d.read(c, unchanged);
+    try t.expectEqualSlices(f64, initial, unchanged);
+
+    try gpu.blas.gemmSplit(d, g, 0.75, a, b, 0.5, c, scratch);
+    try d.read(work, host);
+    try t.expectEqualSlices(f64, &.{ guard, guard }, host[0..2]);
+    try t.expectEqualSlices(f64, &.{ guard, guard }, host[len + 2 ..]);
+    for (host[2 .. len + 2]) |value| try t.expect(std.math.isFinite(value) and value != guard);
+}
+
+fn transposedDense(d: *Device, m: u32, n: u32, k: u32, mode: TransposeCase) !void {
+    @setFloatMode(.strict);
+    const alloc = std.heap.page_allocator;
+    const tn = mode == .tn;
+    const split = mode == .split;
+    const g: gpu.blas.Gemm = .{
+        .layout = if (tn) .tn else .nt,
+        .m = m,
+        .n = n,
+        .k = k,
+        .lda = (if (tn) k else m) + 2,
+        .ldb = (if (tn) k else n) + 2,
+        .ldc = m + 3,
+        .accumulation = if (split) .fp64_split else .ordered_fma,
+    };
+    const offset: usize = if (mode == .nt_aligned or (split and m % 2 == 0)) 0 else 1;
+    const a_len = @as(usize, (if (tn) m else k) - 1) * g.lda + (if (tn) k else m);
+    const b_len = @as(usize, (if (tn) n else k) - 1) * g.ldb + (if (tn) k else n);
+    const a = try alloc.alloc(f64, offset + a_len);
+    defer alloc.free(a);
+    const b = try alloc.alloc(f64, offset + b_len);
+    defer alloc.free(b);
+    const c = try alloc.alloc(f64, 2 + @as(usize, g.ldc) * n);
+    defer alloc.free(c);
+    @memset(a, std.math.nan(f64));
+    @memset(b, std.math.nan(f64));
+    @memset(c, -71);
+    for (0..k) |p| {
+        for (0..m) |i| a[offset + (if (tn) i * g.lda + p else p * g.lda + i)] =
+            if (!split and i == 0) switch (p) {
+                0 => -1,
+                1 => 1 + 0x1p-27,
+                else => 0,
+            } else (@as(f64, @floatFromInt((5 * i + 7 * p) % 17)) - 8) / 16;
+        for (0..n) |j| b[offset + (if (tn) j * g.ldb + p else p * g.ldb + j)] =
+            if (!split and j == 0 and p <= 1)
+                (if (p == 0) @as(f64, 1) else 1 - 0x1p-27)
+            else
+                (@as(f64, @floatFromInt((7 * j + 3 * p) % 13)) - 6) / 8;
+    }
+    for (0..n) |j| @memset(c[1 + j * g.ldc ..][0..m], -6);
+    c[1] = 0;
+    const left = try upload(f64, d, a);
+    defer d.free(left) catch {};
+    const right = try upload(f64, d, b);
+    defer d.free(right) catch {};
+    const out = try upload(f64, d, c);
+    defer d.free(out) catch {};
+    const av = try left.slice(offset, a.len);
+    const bv = try right.slice(offset, b.len);
+    const cv = try out.slice(1, c.len - 1);
+
+    if (split) {
+        try transposedSplit(d, g, av, bv, cv, c[1 .. c.len - 1]);
+    } else {
+        if (m == 16 and tn or m == 7 and !tn) {
+            const unused = try av.slice(0, 0);
+            try gpu.blas.gemm(f64, d, g, -0.0, unused, unused, -2, cv);
+            const scaled = try alloc.alloc(f64, c.len);
+            defer alloc.free(scaled);
+            try d.read(out, scaled);
+            for (scaled, c, 0..) |actual, old, index| {
+                const active = index > 0 and index + 1 < c.len and (index - 1) % g.ldc < m;
+                const want = if (active) -2 * old else old;
+                try t.expectEqual(@as(u64, @bitCast(want)), @as(u64, @bitCast(actual)));
+            }
+            try d.write(out, c);
+        }
+        try gpu.blas.gemm(f64, d, g, 0.75, av, bv, 0.5, cv);
+    }
+
+    try d.read(out, c);
+    try t.expectEqual(@as(f64, -71), c[0]);
+    try t.expectEqual(@as(f64, -71), c[c.len - 1]);
+    for (0..n) |j| {
+        for (0..m) |i| {
+            var sum: f64 = 0;
+            for (0..k) |p| {
+                const ai = offset + (if (tn) i * g.lda + p else p * g.lda + i);
+                const bi = offset + (if (tn) j * g.ldb + p else p * g.ldb + j);
+                sum = @mulAdd(f64, a[ai], b[bi], sum);
+            }
+            const prior: f64 = if (i == 0 and j == 0) 0 else -3;
+            const want = @mulAdd(f64, 0.75, sum, prior);
+            if (!split and i == 0 and j == 0) try t.expectEqual(@as(f64, -0x1.8p-55), want);
+            try t.expectEqual(@as(u64, @bitCast(want)), @as(u64, @bitCast(c[1 + j * g.ldc + i])));
+        }
+        for (c[1 + j * g.ldc + m ..][0 .. g.ldc - m]) |pad| try t.expectEqual(@as(f64, -71), pad);
+    }
+}
+
+fn splitReductionOrder(d: *Device) !void {
+    const k = 1088;
+    var a: [k]f64 = @splat(0);
+    const b: [k]f64 = @splat(1);
+    // At K=1088 the 17 planes put terms 0, 4, and 64 in planes
+    // 0, 1, and 16. The merge combines planes 0 and 16 first.
+    a[0] = 0x1p54;
+    a[4] = 1;
+    a[64] = -0x1p54;
+    const left = try upload(f64, d, &a);
+    defer d.free(left) catch {};
+    const right = try upload(f64, d, &b);
+    defer d.free(right) catch {};
+    const out = try d.alloc(f64, 1);
+    defer d.free(out) catch {};
+
+    var g: gpu.blas.Gemm = .{ .layout = .nt, .accumulation = .fp64_split, .m = 1, .n = 1, .k = k, .lda = 1, .ldb = 1, .ldc = 1 };
+    const len = try gpu.blas.gemmSplitWorkspaceLen(g);
+    try t.expectEqual(17, len);
+    const work = try d.alloc(f64, len);
+    defer d.free(work) catch {};
+
+    var result: [1]f64 = undefined;
+    try gpu.blas.gemmSplit(d, g, 1, left, right, 0, out, work);
+    try d.read(out, &result);
+    try t.expectEqual(@as(f64, 1), result[0]);
+
+    g.accumulation = .ordered_fma;
+    try gpu.blas.gemm(f64, d, g, 1, left, right, 0, out);
+    try d.read(out, &result);
+    try t.expectEqual(@as(f64, 0), result[0]);
+}
+
 fn gemvTest(comptime T: type, d: *Device, comptime m: u32, comptime n: u32, comptime transposed: bool) !void {
     @setFloatMode(.strict);
     const lda = m + 3;
@@ -1386,6 +1543,22 @@ pub fn main(init: std.process.Init) !void {
     try borrowedOperations(&d, code);
     try resetAndNesting(&d, options);
     try splitRhs(&d);
+    for ([_]u32{ 16, 17, 25, 33, 41, 49 }) |m| try transposedDense(&d, m, 13, 19, .tn);
+    try transposedDense(&d, 7, 9, 17, .nt);
+    try transposedDense(&d, 16, 17, 32769, .nt);
+    try transposedDense(&d, 16, 16, 32769, .nt_aligned);
+    // Exercise each plane cap with a partial final K group.
+    try transposedDense(&d, 16, 16, 8193, .split);
+    try transposedDense(&d, 17, 13, 259, .split);
+    try transposedDense(&d, 15, 61, 1075, .split);
+    try transposedDense(&d, 29, 51, 1031, .split);
+    try transposedDense(&d, 32, 32, 1025, .split);
+    try transposedDense(&d, 33, 43, 1031, .split);
+    try transposedDense(&d, 48, 48, 12289, .split);
+    try transposedDense(&d, 61, 64, 8, .split);
+    try transposedDense(&d, 64, 64, 6913, .split);
+    try splitReductionOrder(&d);
+    print("FP64 TN, NT and explicit split-K GEMM passed\n", .{});
     inline for (.{ f32, f64 }) |T| {
         try tinyScalars(T, &d);
         try extremeDiagonal(T, &d, 4);

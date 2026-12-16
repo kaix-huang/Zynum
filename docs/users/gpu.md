@@ -35,10 +35,10 @@ supported by that toolkit. The dependency exports `zynum-gpu-ptx` and
 `zynum-gpu-fatbin` as lazy paths. Use a trusted image from the matching
 revision. The family marker alone cannot authenticate the code.
 
-A standalone session checks for optional GEMM entries when it opens a v1
-image. If an entry is absent, it selects the existing kernel with the same
-precision and accumulation order. A borrowed launch requires the named
-entry. Neither path retries a failed launch.
+A session checks the image when it opens. Optional NN specializations can
+use a compatible entry with the same precision and reduction order. TN, NT
+and split NT need their own entries. A borrowed launch requires the exact
+symbol. A failed launch is never retried.
 
 To test an existing file, run `zig build test-gpu -- /absolute/path/kernels.fatbin`.
 The same command accepts a `.cubin` file.
@@ -160,7 +160,7 @@ explicitly permits overlap.
 
 | Operation | Entry point | Data and numerical contract |
 | --- | --- | --- |
-| Vector and matrix operations | [`gpu.blas`](../../src/gpu/ops/blas.zig) | AXPBY, diagonal products, [GEMV](#matrix-vector-products) and non-transposed GEMM. Default GEMM uses increasing K and FMA in the requested precision. Explicit `.fp64_mma` uses binary64 matrix operations with a different summation order. Neither option enables TF32. |
+| Vector and matrix operations | [`gpu.blas`](../../src/gpu/ops/blas.zig) | AXPBY, diagonal products, [GEMV](#matrix-vector-products) and [GEMM](#matrix-products) |
 | Cholesky | [`gpu.lapack.potrf` and `potrs`](#batched-cholesky-solves) | Batches of order 1–32, with 1–8 right-hand sides per system. Only the lower triangle is used. A failing pivot is one-based. |
 | Symmetric eigenproblem | [`gpu.eigensolver.syev`](../../src/gpu/ops/lapack.zig) | Batches of order 1–32. Supply a finite, bitwise symmetric matrix. Eigenvalues are ascending and eigenvectors are columns. Each successful result passes residual and orthogonality checks. |
 | Complex FFT | [`gpu.fft.Plan(T)`](../../src/gpu/ops/fft.zig) | Out-of-place batches of power-of-two lengths from 1 to 1024. Strides count complex elements. Both directions are unnormalized. Scale by `1/n` after a round trip. |
@@ -172,6 +172,28 @@ For factorizations, triangular solves and eigensolves, read the `u32` status arr
 submission. Each matrix has its own status. A nonzero entry leaves that
 matrix's output unpublished, while other entries can succeed. Check
 individual statuses before consuming a batch.
+
+## Matrix products
+
+`gpu.blas.gemm` computes `C = alpha op(A) op(B) + beta C`. Choose the
+layout of the stored matrices. Leading dimensions count elements.
+
+| `layout` | A | B | Precision | Use |
+|---|---|---|---|---|
+| `.nn` | m × k | k × n | f32 or f64 | AB |
+| `.tn` | k × m | k × n | f64 | AᵀB, including block rotations |
+| `.nt` | m × k | n × k | f64 | ABᵀ, including Gram matrices |
+
+Default `.ordered_fma` traverses K in order. NN also accepts `.fp64_mma`
+for f64. The matrix instructions use binary64 and can round differently.
+
+For a long reduction over an NT product, choose `.fp64_split` explicitly
+and call `gpu.blas.gemmSplit` with nonzero alpha, 1–64 rows and columns
+and `k >= 8`. Allocate `try gpu.blas.gemmSplitWorkspaceLen(g)` **f64
+elements** distinct from A, B and C. The first kernel writes partial
+products. The second merges them in a fixed tree and applies alpha and
+beta once. Keep all four buffers live until the stream completes, even
+if the second launch fails. [Compare both orders](../performance/gpu.md).
 
 ## Batched Cholesky solves
 

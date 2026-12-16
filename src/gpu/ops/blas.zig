@@ -175,16 +175,67 @@ pub fn diagonal(comptime T: type, d: *Device, diag: Buffer(T), x: Buffer(T), y: 
     if (x.len == 0) return;
     try mem.launch(d, "zynum_gpu_diagonal_" ++ @typeName(T), .{ try mem.blocks(x.len), 1, 1 }, 256, .{ a.address, b.address, c.address, @as(u64, x.len) });
 }
-/// C = alpha*A*B + beta*C. Input buffers may be shared. A and B are
+const RunRegions = struct {
+    left: mem.Region,
+    right: mem.Region,
+    result: mem.Region,
+};
+
+fn regions(comptime T: type, d: *Device, g: Gemm, active: bool, a: Buffer(T), b: Buffer(T), c: Buffer(T)) Error!RunRegions {
+    const lhs = g.layout.left(g.m, g.k);
+    const rhs = g.layout.right(g.n, g.k);
+    const left = try d.region(T, a, if (active) try mem.extent(lhs.rows, lhs.columns, g.lda) else 0);
+    const right = try d.region(T, b, if (active) try mem.extent(rhs.rows, rhs.columns, g.ldb) else 0);
+    const result = try d.region(T, c, try mem.extent(g.m, g.n, g.ldc));
+    try left.disjoint(result);
+    try right.disjoint(result);
+    return .{ .left = left, .right = right, .result = result };
+}
+
+const Split = gemm_plan.Split;
+fn splitPlan(g: Gemm) Error!Split {
+    if (g.layout != .nt or g.accumulation != .fp64_split) return error.UnsupportedMode;
+    return Split.init(g.m, g.n, g.k) orelse error.UnsupportedLength;
+}
+
+/// Required number of f64 elements for an explicitly split NT product.
+pub fn gemmSplitWorkspaceLen(g: Gemm) Error!usize {
+    return (try splitPlan(g)).workspace_len;
+}
+
+/// Compute C = alpha*A*Bᵀ + beta*C using FP64 MMA and a fixed reduction
+/// tree. Supply active inputs and a distinct workspace. All four buffers
+/// remain live on the device until the stream completes. This also applies
+/// after a launch error because an earlier stage may already be queued.
+pub fn gemmSplit(d: *Device, g: Gemm, alpha: f64, a: Buffer(f64), b: Buffer(f64), beta: f64, c: Buffer(f64), workspace: Buffer(f64)) Error!void {
+    const config = try splitPlan(g);
+    if (mem.isZero(alpha)) return error.UnsupportedMode;
+    const buffers = try regions(f64, d, g, true, a, b, c);
+    const tmp = try d.region(f64, workspace, config.workspace_len);
+    try tmp.disjoint(buffers.left);
+    try tmp.disjoint(buffers.right);
+    try tmp.disjoint(buffers.result);
+    switch (config.width) {
+        inline else => |width| try mem.sequence(d, &.{ width.name(), Split.merge }, .{
+            .{ .grid = config.partial_grid, .threads = Split.threads },
+            .{ .grid = config.merge_grid, .threads = Split.merge_threads },
+        }, .{
+            .{ buffers.left.address, buffers.right.address, tmp.address, g.m, g.n, g.k, g.lda, g.ldb, config.parts },
+            .{ tmp.address, buffers.result.address, g.m, g.n, g.ldc, config.parts, alpha, beta },
+        }),
+    }
+}
+
+/// C = alpha*op(A)*op(B) + beta*C. Input buffers may be shared. A and B are
 /// not read when alpha or K is zero. beta=0 never reads the old C.
 pub fn gemm(comptime T: type, d: *Device, g: Gemm, alpha: T, a: Buffer(T), b: Buffer(T), beta: T, c: Buffer(T)) Error!void {
     comptime mem.real(T);
     const active = !mem.isZero(alpha) and g.k != 0 and g.m != 0 and g.n != 0;
-    const left = try d.region(T, a, if (active) try mem.extent(g.m, g.k, g.lda) else 0);
-    const right = try d.region(T, b, if (active) try mem.extent(g.k, g.n, g.ldb) else 0);
-    const result = try d.region(T, c, try mem.extent(g.m, g.n, g.ldc));
-    try left.disjoint(result);
-    try right.disjoint(result);
+    if (g.accumulation == .fp64_split) return error.UnsupportedMode;
+    const buffers = try regions(T, d, g, active, a, b, c);
+    const left = buffers.left;
+    const right = buffers.right;
+    const result = buffers.result;
     const requested = try gemm_plan.select(T, g, left.address, right.address, d.binding.limits.multiprocessors);
     if (g.m == 0 or g.n == 0 or (!active and mem.isOne(beta))) return;
     const kind = switch (requested) {
@@ -203,7 +254,7 @@ pub fn gemm(comptime T: type, d: *Device, g: Gemm, alpha: T, a: Buffer(T), b: Bu
             const tile = kernel.tile;
             for (0..tile.sliceCount(g.n)) |i| {
                 const part = tile.slice(g.m, g.n, @intCast(i));
-                const b_addr = if (active) right.address + part.byteOffset(T, g.ldb) else right.address;
+                const b_addr = if (active) right.address + part.byteOffset(T, g.layout.rightStep(g.ldb)) else right.address;
                 const c_addr = result.address + part.byteOffset(T, g.ldc);
                 try mem.launch(d, kernel.name, part.grid, tile.threads, .{
                     left.address, b_addr, c_addr, g.m, part.columns, g.k, g.lda, g.ldb, g.ldc, alpha, beta,
