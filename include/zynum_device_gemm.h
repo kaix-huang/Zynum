@@ -10,6 +10,7 @@ extern "C" {
 #define ZYNUM_DEVICE_GEMM_ABI_VERSION 1u
 #define ZYNUM_DEVICE_GEMM_ORDERED_FMA 1u
 #define ZYNUM_DEVICE_GEMM_FP64_MMA 2u
+#define ZYNUM_DEVICE_GEMM_FP64_SPLIT 3u
 
 typedef int32_t zynum_device_gemm_status;
 enum {
@@ -18,7 +19,8 @@ enum {
  ZYNUM_DEVICE_GEMM_INSUFFICIENT_CAPACITY=4, ZYNUM_DEVICE_GEMM_OVERFLOW=13
 };
 
-/* Column-major NN. bindings and alignment are in A, B, C order.
+/* Column-major op(A)[m,k] * op(B)[k,n]. The entry point specifies
+   the stored orientation. bindings and alignment are in A, B, C order.
    Number distinct resources consecutively from zero. A and B may share a
    read-only resource. C must be separate. When k or alpha is zero only C
    is used, with index 0. Zero-work requests need no bindings.
@@ -46,6 +48,37 @@ zynum_device_gemm_status zynum_device_gemm_f64_v1(
  const zynum_device_gemm_desc_v1 *, double alpha, double beta,
  heteris_kernel_manifest_v1 *, heteris_kernel_invocation_v1 *, uint32_t capacity,
  uint32_t *count);
+
+/* Ordered binary64 products. TN stores A[k,m], B[k,n]. NT stores
+   A[m,k], B[n,k]. Use the same pointers and strides over row-major
+   scientific panels to compute rotations and Grams without a transpose. */
+zynum_device_gemm_status zynum_device_gemm_tn_f64_v1(
+ const zynum_device_gemm_desc_v1 *, double alpha, double beta,
+ heteris_kernel_manifest_v1 *, heteris_kernel_invocation_v1 *, uint32_t capacity,
+ uint32_t *count);
+zynum_device_gemm_status zynum_device_gemm_nt_f64_v1(
+ const zynum_device_gemm_desc_v1 *, double alpha, double beta,
+ heteris_kernel_manifest_v1 *, heteris_kernel_invocation_v1 *, uint32_t capacity,
+ uint32_t *count);
+
+/* Explicit FP64_SPLIT policy for active NT products, 1 <= m,n <= 64,
+   k >= 8. Four-term matrix instructions and a fixed reduction tree can
+   round differently from ORDERED_FMA. Provide a distinct workspace at
+   workspace_binding (the next index), exactly workspace_bytes long.
+   Submit both stages in order on one stream. The first overwrites the
+   workspace, the second reads it and applies alpha and beta once.
+   Both host objects must be live, aligned and disjoint. On error the
+   output is unchanged. No workspace or device resource is allocated. */
+typedef struct zynum_device_gemm_split_plan_v1 {
+ uint64_t workspace_bytes;
+ uint32_t workspace_binding, workspace_alignment, parts, reserved;
+ heteris_kernel_manifest_v1 partials, merge;
+ heteris_kernel_invocation_v1 partials_call, merge_call;
+} zynum_device_gemm_split_plan_v1;
+zynum_device_gemm_status zynum_device_gemm_nt_split_f64_v1(
+ const zynum_device_gemm_desc_v1 *, double alpha, double beta,
+ zynum_device_gemm_split_plan_v1 *);
+
 #ifdef __cplusplus
 }
 #endif

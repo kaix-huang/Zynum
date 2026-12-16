@@ -341,17 +341,33 @@ class SourceTests(unittest.TestCase):
             {(path, name) for path, names in observer.CPU_SOURCE_EXPORTS.items() for name in names},
             {(item["source_path"], item["exported_name"]) for item in cpu},
         )
-        device = [
-            item for item in declarations if item["category"] == "separate_device_interface"
-        ]
-        self.assertEqual(29, len(device))
-        self.assertEqual(361 if STANDALONE_SOURCE_PACKAGE else 502, len(declarations) - len(device))
-        self.assertTrue(all(item["declaration_kind"] == "at_export" for item in device))
+        device = [item for item in declarations
+                  if item["category"] == "separate_device_interface" and item["declaration_kind"] == "at_export"]
+        planner = [item for item in declarations
+                   if item["category"] == "separate_device_interface" and item["declaration_kind"] == "export_fn"]
+        planner_names = {
+            "zynum_device_gemm_f32_v1", "zynum_device_gemm_f64_v1",
+            "zynum_device_gemm_tn_f64_v1", "zynum_device_gemm_nt_f64_v1",
+            "zynum_device_gemm_nt_split_f64_v1",
+        }
+        self.assertEqual(0 if STANDALONE_SOURCE_PACKAGE else 5, len(planner))
+        self.assertEqual(set() if STANDALONE_SOURCE_PACKAGE else planner_names,
+                         {item["exported_name"] for item in planner})
+        self.assertTrue(all(
+            item["callconv"] == "c" and item["visibility"] == "default"
+            and item["source_path"] == "interfaces/production/adapters/numerics/cuda/gemm.zig"
+            for item in planner
+        ))
+        self.assertTrue(planner_names.isdisjoint(public | hidden))
+        self.assertEqual(33, len(device))
+        self.assertEqual(361 if STANDALONE_SOURCE_PACKAGE else 502,
+                         len(declarations) - len(device) - len(planner))
         self.assertTrue(all(item["visibility"] == "default" for item in device))
         generated = [item for item in device if item["exported_name"] == "not_observed"]
-        self.assertEqual(24, len(generated))
+        self.assertEqual(27, len(generated))
         self.assertEqual(
-            [("src/gpu/kernels/blas/mma.zig", "variant.kernel().name")],
+            [("src/gpu/kernels/blas/gemm_tn.zig", "variant.kernel().name"),
+             ("src/gpu/kernels/blas/mma.zig", "variant.kernel().name")],
             [(item["source_path"], item["name_expression"]) for item in generated
              if item["source_target"] == "Kernel(variant).entry"],
         )
@@ -365,7 +381,7 @@ class SourceTests(unittest.TestCase):
         self.assertIn("fft.kernel(f32, 512, .narrow).name", {item["name_expression"] for item in generated})
         self.assertTrue(all(item["name_expression"] and item["reason"] for item in generated))
         device_names = {item["exported_name"] for item in device if item not in generated}
-        self.assertEqual(5, len(device_names))
+        self.assertEqual(6, len(device_names))
         self.assertTrue(device_names.isdisjoint(public | hidden))
         self.assertEqual(
             {(path, target, name) for path, sites in observer.DEVICE_EXPORT_SITES.items()
@@ -471,6 +487,85 @@ class SourceTests(unittest.TestCase):
 
         with self.assertRaisesRegex(observer.ObservationError, "missing reviewed GEMM export plan"):
             observer.scan_device_exports(aligned, aligned_path)
+
+    def test_ordered_and_split_device_exports_reject_abi_drift(self) -> None:
+        plan = (ROOT / observer._GEMM_PLAN_SOURCE).read_text(encoding="utf-8")
+        split = (ROOT / observer._GEMM_SPLIT_PLAN_SOURCE).read_text(encoding="utf-8")
+        for source, plan_change, old, replacement in (
+            (observer._GEMM_TN_SOURCE, False, "plan.Variant.tn48", "plan.Variant.tn40"),
+            (observer._GEMM_TN_SOURCE, False, "variant.kernel().tile", "plan.Variant.tn16.kernel().tile"),
+            (observer._GEMM_TN_SOURCE, True, "zynum_gemm_tn_f64_24", "zynum_changed"),
+            (observer._GEMM_TN_SOURCE, True, ".tn16 => .{", ".extra => .{ .name = \"extra\" }, .tn16 => .{"),
+            (observer._GEMM_NT_SOURCE, False, "plan.Variant.nt.kernel()", "plan.Variant.tn16.kernel()"),
+            (observer._GEMM_NT_SOURCE, False, "[*]allowzero const f64", "[*]const f64"),
+            (observer._GEMM_NT_SOURCE, True, ".init(2, 2, 64, 32)", ".init(2, 2, 64, 64)"),
+            (observer._GEMM_SPLIT_SOURCE, False, "values(Split.Width)", "values(Wrong.Width)"),
+            (observer._GEMM_SPLIT_SOURCE, False, "Kernel(width).entry", "Kernel(.w16).entry"),
+            (observer._GEMM_SPLIT_SOURCE, False, "tmp: [*]const f64", "tmp: [*]f64"),
+            (observer._GEMM_SPLIT_SOURCE, True, "w48 = 48", "w48 = 56"),
+            (observer._GEMM_SPLIT_SOURCE, True, "zynum_nt_partials_f64_64", "zynum_changed"),
+            (observer._GEMM_SPLIT_SOURCE, True, 'merge = "zynum_nt_merge_f64"', 'merge = "zynum_changed"'),
+        ):
+            text = (ROOT / source).read_text(encoding="utf-8")
+            kwargs = {"gemm_plan": plan, "split_plan": split}
+            key = "split_plan" if source == observer._GEMM_SPLIT_SOURCE else "gemm_plan"
+            fixture = kwargs[key] if plan_change else text
+            self.assertIn(old, fixture)
+            if plan_change:
+                kwargs[key] = fixture.replace(old, replacement)
+            else:
+                text = fixture.replace(old, replacement)
+            with self.subTest(source=source, replacement=replacement):
+                with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                    observer.scan_device_exports(text, source, **kwargs)
+
+    def test_gpu_catalog_rejects_parameter_and_image_drift(self) -> None:
+        original = observer._reviewed_text
+        for source, old, replacement in (
+            ("src/gpu/signature.zig", "self.add(width.name(), split.threads, &.{ u64,",
+             "self.add(width.name(), split.threads, &.{ u32,"),
+            ("src/gpu/image.zig", "kernels/blas/gemm_nt_split.zig", "kernels/blas/gemm_nt.zig"),
+        ):
+            text = original(ROOT, source)
+            self.assertIn(old, text)
+            changed = text.replace(old, replacement)
+            with self.subTest(source=source, replacement=replacement):
+                with mock.patch.object(observer, "_reviewed_text", side_effect=lambda root, path:
+                                       changed if path == source else original(root, path)):
+                    with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                        observer._verify_gpu_catalog(ROOT)
+
+    def test_host_planner_rejects_exports_aliases_and_descriptor_drift(self) -> None:
+        if STANDALONE_SOURCE_PACKAGE:
+            self.assertFalse((ROOT / observer._GEMM_PLANNER_SOURCE).exists())
+            self.assertFalse((ROOT / observer._GEMM_PLANNER_HEADER).exists())
+            return
+        text = (ROOT / observer._GEMM_PLANNER_SOURCE).read_text(encoding="utf-8")
+        header = (ROOT / observer._GEMM_PLANNER_HEADER).read_text(encoding="utf-8")
+        for old, changed in (
+            ("build(f64, .tn, d", "build(f64, .nt, d"),
+            ("const Desc = c.zynum_device_gemm_desc_v1;", "const Desc = c.zynum_device_gemm_split_plan_v1;"),
+            ("invocations: ?[*]align(1) Invocation", "invocations: ?*align(1) Invocation"),
+            ("initManifest(partials, width.name()", "initManifest(partials, Split.Width.w16.name()"),
+            ("value(d.lda),                      value(d.ldb)", "value(d.ldb), value(d.lda)"),
+            ("const Split = plan.Split;", 'const Split = @import("other");'),
+            ("partials.params[2] = param(", "partials.params[1] = param("),
+        ):
+            self.assertIn(old, text)
+            with self.subTest(replacement=changed):
+                with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                    observer._scan_gemm_planner(text.replace(old, changed), header)
+        for other_text, other_header in (
+            (text + "\nexport fn unknown() void {}", header),
+            (text + "\nexport threadlocal var unknown: u32 = 0;", header),
+            (text, header.replace("#ifdef __cplusplus\n}", "int unreviewed_entry(void);\n#ifdef __cplusplus\n}")),
+            (text, header.replace("#ifdef __cplusplus\n}", "extern int unreviewed_data;\n#ifdef __cplusplus\n}")),
+            (text + "\n" + text[text.index("export fn zynum_device_gemm_f32_v1"):], header),
+            (text, header.replace("partials_call, merge_call", "merge_call, partials_call")),
+            (text, header.replace("uint32_t *count", "uint64_t *count")),
+        ):
+            with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                observer._scan_gemm_planner(other_text, other_header)
 
     def test_source_only_classification_runs_without_git_or_external_commands(self) -> None:
         with mock.patch.object(observer, "run_command", side_effect=AssertionError("subprocess")):
@@ -621,6 +716,7 @@ class SourceTests(unittest.TestCase):
                 plain.replace(".nvptx_kernel", ".c"),
                 'export fn @"dgemm_"() callconv(.nvptx_kernel) void {}',
                 'pub export fn zynum_gpu_module_v1() callconv(.nvptx_kernel) void {}',
+                plain + "\nexport threadlocal var unknown: u32 = 0;",
             ):
                 with self.subTest(plain_device_export=text):
                     marker.write_text(text + "\n", encoding="utf-8")

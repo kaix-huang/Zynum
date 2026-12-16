@@ -116,11 +116,12 @@ caller-supplied context, stream and module. A standalone [device session](../src
 can instead own those objects and bounded device allocations. The caller
 selects the device and keeps borrowed resources alive until completion.
 
-For managed column-major NN GEMM the optional [host planner](../include/zynum_device_gemm.h)
-uses the same kernel selection and grid slicing. It emits a manifest and logical
-bindings for the Heteris CUDA backend. The application supplies a matching
-trusted image. Heteris owns allocation, streams and completion. The host
-RuntimeProvider ABI and the direct CUDA path remain independent.
+The optional [C planner](../include/zynum_device_gemm.h) shares the Zig
+layout and grid rules for NN, TN and NT. It returns manifests and logical
+buffer bindings. With explicit FP64 split NT it also sizes scratch and
+describes two ordered submissions. Heteris owns memory, ordering and
+completion. Applications supply a matching trusted image. Standalone
+launches and the host RuntimeProvider ABI remain independent.
 
 ## Changes and evidence
 

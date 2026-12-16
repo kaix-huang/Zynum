@@ -452,7 +452,7 @@ SOURCE_PROJECTION_FIELDS = (
     "conditional_link_guard_digests",
     "workflow_source_digests",
 )
-CURRENT_SOURCE_PROJECTION_SHA256 = 'a5861e6c728312d715da02ae15a3335062af7d12c6db0cfdcc86ca1966922685'
+CURRENT_SOURCE_PROJECTION_SHA256 = '5d22a4020ac2b023f317777f5a5575363567535408b83c11b9822497550eddf5'
 NEXT_SOURCE_PROJECTION_SHA256 = None
 REVIEWED_TEST_INVENTORY_LOADER_CONTRACT_SHA256 = '2523922e498ca248ca4534e3bdc798141f764061e2dc77366e46179357b57a39'
 REVIEWED_TEST_INVENTORY_BOOTSTRAP_SHA256 = '6b49306b5d886d51812f5e119a3c54f662c3668a81f6e0340cb33bce72cffc54'
@@ -6021,9 +6021,9 @@ INJECTION_SOURCE_CLASSIFICATIONS += ({"path": HETERIS_HEADER_HELPER_PATH, "kind"
 
 # Optional Heteris device planner, independent of the CPU provider and driver.
 INJECTION_SOURCE_SHA256.update({
-    "include/zynum_device_gemm.h": "60f4adf5f2d1882f0ecc924bb6dce019d5cd88f300eef283a997f0b8c130d10d",
-    "interfaces/production/adapters/numerics/cuda/gemm.zig": "97b65f0ce5dd9998fcde0daa95a0d4cb5eaee35b3a7229166317eb985bdfc28e",
-    "integrations/heteris/tests/native_device_gemm.c": "a23040a7e491356172918f1bba4fda9a64608d180744d6b41cc7c1b6cd65b02d",
+    "include/zynum_device_gemm.h": "705d8bc24ed0ed46c2adeffcab2ae719798cc73787b49676596b2fac8892e76d",
+    "interfaces/production/adapters/numerics/cuda/gemm.zig": "bc124705f400e72a93bae9ca7d4989c0c94a850123266845edd037d0a1dde3a4",
+    "integrations/heteris/tests/native_device_gemm.c": "e90ddc5668c377bb467ca92c6ea9a7416dde3ad9f956c8c7ce76596f9b920ed2",
 })
 INJECTION_SOURCE_CLASSIFICATIONS += (
     {"path": "include/zynum_device_gemm.h", "kind": "foreign-language-source", "owner": "public-api", "class": "non-generated-source"},
@@ -8244,7 +8244,7 @@ REQUIRED_DERIVED_CANDIDATE_IDS = REQUIRED_DERIVED_CANDIDATE_IDS | {"derived:inte
 
 # Exact current B05 generated/classification facts; no historical observation edits.
 REQUIRED_SECTION_FACT_DIGESTS.update({'derived_candidates': '2208171ecb304c2af5fa7e3fa9da7681cc1121cc62da025aa9c42890149479a9',
- 'repository_file_classifications': 'd2ed7a6b6074183aa6bb6426172f4076e1450cc3cbaee13433700c8186ff6da9'})
+ 'repository_file_classifications': 'b8a2b3199fd361631c20297a9fe6013768c22bb5b4a353cea04653c90bb6467e'})
 REQUIRED_DERIVED_FACT_DIGESTS.update({'derived:include/zynum/checked/abi_manifest.json': 'f046b083b83c28ef5d5e1ba37420276cecc839c5c167e8e948a55377ab2b71cd',
  'derived:include/zynum/checked/checked.f90': '3c781236a2c83fd5f6fb5edeab331fa4dcf64ec55391fe9dfc6231c2c86e67e2',
  'derived:include/zynum/checked/checked.h': 'd60f97259e0e56b99571fbd4c0023ebfd9572d977e0e6fdf3767bdb2f4abd9b7',
@@ -21402,6 +21402,11 @@ def _apply_reviewed_build_inventory_migrations(inventory: dict[str, Any]) -> Non
         ("src/gpu/kernels/fft/fft_register.zig", "zig-source", "library-source"),
         ("src/gpu/kernels/blas/gemm.zig", "zig-source", "library-source"),
         ("src/gpu/kernels/blas/gemm_aligned.zig", "zig-source", "library-source"),
+        ("src/gpu/kernels/blas/gemm_nt.zig", "zig-source", "library-source"),
+        ("src/gpu/kernels/blas/gemm_nt_split.zig", "zig-source", "library-source"),
+        ("src/gpu/kernels/blas/gemm_output.zig", "zig-source", "library-source"),
+        ("src/gpu/kernels/blas/gemm_tn.zig", "zig-source", "library-source"),
+        ("src/gpu/plan/gemm_split.zig", "zig-source", "library-source"),
         ("src/gpu/kernels/blas/gemv.zig", "zig-source", "library-source"),
         ("src/gpu/image.zig", "zig-source", "library-source"),
         ("src/gpu/kernels/nvvm.zig", "zig-source", "library-source"),

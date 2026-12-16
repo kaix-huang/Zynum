@@ -7,6 +7,9 @@
 export fn zynum_gpu_module_v1() callconv(.nvptx_kernel) void {}
 comptime {
     _ = @import("kernels/blas/gemm.zig");
+    _ = @import("kernels/blas/gemm_tn.zig");
+    _ = @import("kernels/blas/gemm_nt.zig");
+    _ = @import("kernels/blas/gemm_nt_split.zig");
     _ = @import("kernels/blas/gemv.zig");
     _ = @import("kernels/blas/mma.zig");
     _ = @import("kernels/blas/mma_warp.zig");

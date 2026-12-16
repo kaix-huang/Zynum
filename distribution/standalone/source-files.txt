@@ -305,6 +305,10 @@ src/gpu/image.zig
 src/gpu/kernels/arithmetic.zig
 src/gpu/kernels/blas/gemm.zig
 src/gpu/kernels/blas/gemm_aligned.zig
+src/gpu/kernels/blas/gemm_nt.zig
+src/gpu/kernels/blas/gemm_nt_split.zig
+src/gpu/kernels/blas/gemm_output.zig
+src/gpu/kernels/blas/gemm_tn.zig
 src/gpu/kernels/blas/gemv.zig
 src/gpu/kernels/blas/mma.zig
 src/gpu/kernels/blas/mma_aligned.zig
@@ -334,6 +338,7 @@ src/gpu/plan/batch.zig
 src/gpu/plan/csr.zig
 src/gpu/plan/fft.zig
 src/gpu/plan/gemm.zig
+src/gpu/plan/gemm_split.zig
 src/gpu/plan/gemm_tile.zig
 src/gpu/plan/gemv.zig
 src/gpu/plan/limits.zig

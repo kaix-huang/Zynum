@@ -68,3 +68,11 @@ pub const Tile = struct {
             @compileError("GEMM warp tiles must cover the block output exactly");
     }
 };
+
+// For a nonempty matrix, each extent is u32, so the element count fits u64. Check the byte
+// length and end address together without forming a wrapping product.
+pub fn addressable(comptime T: type, base: u64, rows: u32, columns: u32, ld: u32) bool {
+    if (ld < rows) return false;
+    const elements = @as(u64, columns - 1) * ld + rows;
+    return elements <= (@import("std").math.maxInt(u64) - base) / @sizeOf(T);
+}

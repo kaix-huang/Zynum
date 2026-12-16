@@ -321,6 +321,11 @@ pub fn launch(self: *Device, comptime name: [:0]const u8, grid: [3]u32, threads:
     try self.binding.launch(&self.ctx.driver.api, name, geometry, args);
 }
 
+pub fn sequence(self: *Device, comptime names: []const [:0]const u8, geometries: [names.len]Launch, arguments: anytype) Error!void {
+    try self.check();
+    try self.binding.sequence(&self.ctx.driver.api, names, geometries, arguments);
+}
+
 /// Opaque plans are uploaded once. No mutable data buffer can address their
 /// structural indices, regardless of forged slices or a stale generation.
 pub fn uploadPlan(d: *Device, comptime T: type, comptime family: PlanKind, geometry: Geometry, parts: []const []const u8) Error!Token {

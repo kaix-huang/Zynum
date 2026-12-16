@@ -18,7 +18,7 @@ and the [implementation guide](internals/README.md) for source locations.
 | Periodic Poisson | [Periodic Laplacian, iterative solves and Fourier plans](../src/poisson) | The iterative and Fourier entry points have different residual and zero-mode contracts. See [grid operations](../distribution/standalone/repository/docs/users/transforms.md#periodic-poisson). |
 | Eigenproblems | Complex Hermitian standard/generalized and real symmetric routes | Finite generated drivers and application selection. ELPA is qualified separately. |
 | Standalone GPU | [Zig kernels and CUDA launches](architecture.md#gpu-execution) through a borrowed stream or an explicit session | See [device operation limits](../distribution/standalone/repository/docs/users/gpu.md#choose-the-operation). |
-| Integrated GPU | [Host GEMM planner](cmake-package.md) for f32/f64 NN through `Zynum::device` | Heteris binds storage, streams and completion to the selected CUDA module. The caller supplies a matching kernel image. |
+| Integrated GPU | [Host GEMM planner](cmake-package.md) for NN (f32/f64), TN and NT (f64) through `Zynum::device` | Heteris binds storage, streams and completion to the selected CUDA module. The caller supplies a matching kernel image. |
 | Common operators | Chebyshev, normalized recurrence, Lanczos/chain, subspace projection, BiCGStab, rational filtering and contour composition | Native algorithms and optional checked callback/agreement interfaces; full FEAST compatibility is unqualified |
 
 The exact callable selection is its generated manifest plus the build flags.

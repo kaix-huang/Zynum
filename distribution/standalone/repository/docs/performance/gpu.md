@@ -34,6 +34,7 @@ The CPU library and its default build can be used independently.
 |---|---|---|
 | Ordered F32 and F64 GEMM | Two floating-point operations per multiply-accumulate, `2*m*n*k` per invocation | Every output against an analytic rank-two input product, including untouched leading-dimension padding |
 | Opt-in F64 MMA GEMM | Same arithmetic work and shapes, in separate rows with its own accumulation mode | Same oracle as ordered GEMM |
+| Explicit F64 `gemm-tn`, `gemm-nt` and `gemm-nt-split` | `2*m*n*k` for either reduction order | Same oracle for the stored operand layouts |
 | Complex FFT | Batched unnormalized forward transforms | Every bin against the analytic spectrum of two dense tones and two impulses, including stride padding |
 | CSR SpMV and SpMM | `2*nnz*rhs` floating-point operations per invocation | Direct binary64 CSR products with deterministic irregular rows and padded dense operands |
 | Periodic Poisson | Grid points solved per invocation | Manufactured quarter-wave eigenmodes with anisotropic spacing and a constant right-hand-side component |
@@ -66,6 +67,13 @@ ignored upper triangle to NaN and checks that the output upper triangle
 stays unchanged. Input upload, status and output readback, diagnostics
 and per-matrix numerical checks are outside the timing window.
 
+Select transposed products by name. They run separately from `all` and
+`gemm`. Use `--profile standard --operation gemm-nt` and change only
+the operation to `gemm-nt-split` to compare a 16 × 16 × 32768 product.
+The large profile uses 24 × 24 × 32768. The split timer includes both
+kernels. See [matrix products](../users/gpu.md#matrix-products) for
+storage and precision.
+
 The default device memory cap is 256 MiB. Use `--memory-mib` to control
 the byte limit of allocations made through the GPU API. CUDA context
 resources and host verification buffers are separate from that cap.
@@ -97,9 +105,9 @@ and order followed by zeros for Cholesky and eigen. `batch` is the
 number of FFT transforms or matrices in an invocation and 1 for the
 other operations. `nnz` is set for CSR cases.
 
-The layout parameters are `lda,ldb,ldc,0` for GEMM and
-input stride, input distance, output stride and output distance in
-complex elements for FFT. CSR uses `ldx,ldy,degree_parameter,0`.
+GEMM records `lda,ldb,ldc` and the workspace length in f64 elements
+(zero for a single launch). FFT records input stride, input distance,
+output stride and output distance in complex elements. CSR uses `ldx,ldy,degree_parameter,0`.
 Poisson and Chebyshev use zero for these parameters. Cholesky and eigen
 use input leading dimension, output leading dimension, input matrix
 distance and output matrix distance in elements. The eigenvalue distance

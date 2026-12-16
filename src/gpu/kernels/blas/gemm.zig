@@ -38,7 +38,8 @@ fn DeviceGemm(comptime T: type, comptime tile: Tile) type {
     }
 
     return struct {
-        const Sums = [tile.columns_per_thread][tile.row_groups]T;
+        const Output = @import("gemm_output.zig").Output(T, tile, 1);
+        const Sums = Output.Sums;
         var left: [tile.depth][tile.rows]T align(16) addrspace(.shared) = undefined;
         // A warp spans two column groups. Adding one slot per column keeps
         // those two simultaneous broadcasts in distinct shared banks.
@@ -51,64 +52,6 @@ fn DeviceGemm(comptime T: type, comptime tile: Tile) type {
                 const bv = right[qj + j][p];
                 inline for (0..tile.row_groups) |group| {
                     sums[j][group] = @mulAdd(T, av[group], bv, sums[j][group]);
-                }
-            }
-        }
-
-        inline fn scaleOutput(
-            c: [*]T,
-            m: usize,
-            n: usize,
-            ldc: usize,
-            beta: T,
-            row_base: usize,
-            column_base: usize,
-        ) void {
-            if (beta == 1) return;
-            inline for (0..tile.columns_per_thread) |j| {
-                const column = column_base + j;
-                if (column < n) {
-                    inline for (0..tile.row_groups) |group| {
-                        const row = row_base + group * tile.thread_rows;
-                        if (row < m) {
-                            const at = matrixIndex(ldc, row, column);
-                            c[at] = if (beta == 0) @as(T, 0) else beta * c[at];
-                        }
-                    }
-                }
-            }
-        }
-
-        const Epilogue = enum { direct, product, accumulate_old, scale_old };
-
-        inline fn storeOutput(
-            comptime epilogue: Epilogue,
-            comptime full_tile: bool,
-            c: [*]T,
-            m: usize,
-            n: usize,
-            ldc: usize,
-            alpha: T,
-            beta: T,
-            row_base: usize,
-            column_base: usize,
-            sums: Sums,
-        ) void {
-            inline for (0..tile.columns_per_thread) |j| {
-                const column = column_base + j;
-                if (full_tile or column < n) {
-                    inline for (0..tile.row_groups) |group| {
-                        const row = row_base + group * tile.thread_rows;
-                        if (full_tile or row < m) {
-                            const dst = c + matrixIndex(ldc, row, column);
-                            dst[0] = switch (epilogue) {
-                                .direct => sums[j][group],
-                                .product => @mulAdd(T, alpha, sums[j][group], 0),
-                                .accumulate_old => @mulAdd(T, alpha, sums[j][group], dst[0]),
-                                .scale_old => @mulAdd(T, alpha, sums[j][group], beta * dst[0]),
-                            };
-                        }
-                    }
                 }
             }
         }
@@ -174,7 +117,7 @@ fn DeviceGemm(comptime T: type, comptime tile: Tile) type {
             // This exit is uniform over the block. No lanes skip a barrier.
             if (m == 0 or n == 0) return;
             if (alpha == 0 or k == 0)
-                return scaleOutput(c, m, n, ldc, beta, row_base, column_base);
+                return Output.scale(c, m, n, ldc, beta, row_base, column_base);
 
             // Inactive products may omit both read bindings. Establish
             // non-null input pointers only after the uniform scale exit.
@@ -199,17 +142,7 @@ fn DeviceGemm(comptime T: type, comptime tile: Tile) type {
                 nvvm.@"llvm.nvvm.barrier0"();
                 first += depth;
             }
-            if (beta == 0) {
-                if (alpha == 1) {
-                    if (interior)
-                        return storeOutput(.direct, true, c, m, n, ldc, alpha, beta, row_base, column_base, sums);
-                    return storeOutput(.direct, false, c, m, n, ldc, alpha, beta, row_base, column_base, sums);
-                }
-                return storeOutput(.product, false, c, m, n, ldc, alpha, beta, row_base, column_base, sums);
-            }
-            if (beta == 1)
-                return storeOutput(.accumulate_old, false, c, m, n, ldc, alpha, beta, row_base, column_base, sums);
-            storeOutput(.scale_old, false, c, m, n, ldc, alpha, beta, row_base, column_base, sums);
+            Output.finish(c, m, n, ldc, alpha, beta, row_base, column_base, interior, sums);
         }
     };
 }

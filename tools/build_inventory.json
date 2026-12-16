@@ -1873,7 +1873,7 @@
       "optimize_source": "optimize",
       "condition": "execution-profile=integrated_native; device-gemm=true",
       "input_sha256": {
-        "include/zynum_device_gemm.h": "60f4adf5f2d1882f0ecc924bb6dce019d5cd88f300eef283a997f0b8c130d10d"
+        "include/zynum_device_gemm.h": "705d8bc24ed0ed46c2adeffcab2ae719798cc73787b49676596b2fac8892e76d"
       },
       "external_include_dependencies": [
         "heteris_device_kernel.h"
@@ -43263,6 +43263,30 @@
       "class": "non-generated-source"
     },
     {
+      "path": "src/gpu/kernels/blas/gemm_nt.zig",
+      "kind": "zig-source",
+      "owner": "library-source",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "src/gpu/kernels/blas/gemm_nt_split.zig",
+      "kind": "zig-source",
+      "owner": "library-source",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "src/gpu/kernels/blas/gemm_output.zig",
+      "kind": "zig-source",
+      "owner": "library-source",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "src/gpu/kernels/blas/gemm_tn.zig",
+      "kind": "zig-source",
+      "owner": "library-source",
+      "class": "non-generated-source"
+    },
+    {
       "path": "src/gpu/kernels/blas/gemv.zig",
       "kind": "zig-source",
       "owner": "library-source",
@@ -43435,6 +43459,12 @@
       "kind": "zig-source",
       "class": "non-generated-source",
       "owner": "library-source"
+    },
+    {
+      "path": "src/gpu/plan/gemm_split.zig",
+      "kind": "zig-source",
+      "owner": "library-source",
+      "class": "non-generated-source"
     },
     {
       "path": "src/gpu/plan/gemm_tile.zig",
@@ -46155,7 +46185,7 @@
       "owner": "developer-tooling"
     }
   ],
-  "repository_file_classifications_digest": "d2ed7a6b6074183aa6bb6426172f4076e1450cc3cbaee13433700c8186ff6da9",
+  "repository_file_classifications_digest": "b8a2b3199fd361631c20297a9fe6013768c22bb5b4a353cea04653c90bb6467e",
   "derived_candidates": [
     {
       "id": "derived:docs/assets/benchmarks/current/gemm-recheck.csv",
