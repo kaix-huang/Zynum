@@ -23574,253 +23574,258 @@
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:14",
-          "name": "SourceTests.test_synthetic_unknown_default_hidden_and_duplicate_sites",
+          "name": "SourceTests.test_register_gemv_export_is_specific_to_one_kernel_and_plan",
           "ordinal": 14
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:15",
-          "name": "SourceTests.test_projection_preserves_type_and_fortran_details",
+          "name": "SourceTests.test_synthetic_unknown_default_hidden_and_duplicate_sites",
           "ordinal": 15
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:16",
-          "name": "MetadataTests.test_architecture_aliases_are_canonical_and_universal_is_preserved",
+          "name": "SourceTests.test_projection_preserves_type_and_fortran_details",
           "ordinal": 16
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:17",
-          "name": "MetadataTests.test_object_magic_binds_archive_members_to_platform_formats",
+          "name": "MetadataTests.test_architecture_aliases_are_canonical_and_universal_is_preserved",
           "ordinal": 17
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:18",
-          "name": "MetadataTests.test_nm_symbol_fields_are_explicit_or_fail_closed",
+          "name": "MetadataTests.test_object_magic_binds_archive_members_to_platform_formats",
           "ordinal": 18
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:19",
-          "name": "MetadataTests.test_binary_header_detection_is_independent_of_file_description",
+          "name": "MetadataTests.test_nm_symbol_fields_are_explicit_or_fail_closed",
           "ordinal": 19
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:20",
-          "name": "MetadataTests.test_elf_fixture",
+          "name": "MetadataTests.test_binary_header_detection_is_independent_of_file_description",
           "ordinal": 20
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:21",
-          "name": "MetadataTests.test_macho_fixture",
+          "name": "MetadataTests.test_elf_fixture",
           "ordinal": 21
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:22",
-          "name": "MetadataTests.test_pe_fixture",
+          "name": "MetadataTests.test_macho_fixture",
           "ordinal": 22
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:23",
-          "name": "BoundaryTests.test_windows_supervisor_preserves_argv_behind_internal_gate",
+          "name": "MetadataTests.test_pe_fixture",
           "ordinal": 23
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:24",
-          "name": "BoundaryTests.test_windows_supervisor_is_bound_before_gate_release",
+          "name": "BoundaryTests.test_windows_supervisor_preserves_argv_behind_internal_gate",
           "ordinal": 24
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:25",
-          "name": "BoundaryTests.test_missing_artifact_and_tool_are_observations",
+          "name": "BoundaryTests.test_windows_supervisor_is_bound_before_gate_release",
           "ordinal": 25
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:26",
-          "name": "BoundaryTests.test_timeout_and_output_bound",
+          "name": "BoundaryTests.test_missing_artifact_and_tool_are_observations",
           "ordinal": 26
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:27",
-          "name": "BoundaryTests.test_parent_exit_still_cleans_descendant_before_return",
+          "name": "BoundaryTests.test_timeout_and_output_bound",
           "ordinal": 27
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:28",
-          "name": "BoundaryTests.test_candidate_runtime_refuses_platform_without_strict_containment",
+          "name": "BoundaryTests.test_parent_exit_still_cleans_descendant_before_return",
           "ordinal": 28
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:29",
-          "name": "BoundaryTests.test_darwin_candidate_runtime_denies_escape_and_host_access",
+          "name": "BoundaryTests.test_candidate_runtime_refuses_platform_without_strict_containment",
           "ordinal": 29
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:30",
-          "name": "BoundaryTests.test_darwin_candidate_runtime_denies_non_allowlisted_file_data",
+          "name": "BoundaryTests.test_darwin_candidate_runtime_denies_escape_and_host_access",
           "ordinal": 30
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:31",
-          "name": "BoundaryTests.test_volatile_addresses_are_normalized_before_hashing",
+          "name": "BoundaryTests.test_darwin_candidate_runtime_denies_non_allowlisted_file_data",
           "ordinal": 31
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:32",
-          "name": "BoundaryTests.test_composite_arguments_normalize_transient_paths",
+          "name": "BoundaryTests.test_volatile_addresses_are_normalized_before_hashing",
           "ordinal": 32
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:33",
-          "name": "BoundaryTests.test_darwin_sandbox_profile_is_transient_root_deterministic",
+          "name": "BoundaryTests.test_composite_arguments_normalize_transient_paths",
           "ordinal": 33
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:34",
-          "name": "BoundaryTests.test_archive_observer_only_uses_read_only_queries",
+          "name": "BoundaryTests.test_darwin_sandbox_profile_is_transient_root_deterministic",
           "ordinal": 34
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:35",
-          "name": "BoundaryTests.test_artifact_visibility_matching_and_wrong_kind_are_fail_closed",
+          "name": "BoundaryTests.test_archive_observer_only_uses_read_only_queries",
           "ordinal": 35
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:36",
-          "name": "BoundaryTests.test_failed_consumers_never_become_pass",
+          "name": "BoundaryTests.test_artifact_visibility_matching_and_wrong_kind_are_fail_closed",
           "ordinal": 36
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:37",
-          "name": "BoundaryTests.test_installed_consumers_forward_observation_roots_to_runtime_profile",
+          "name": "BoundaryTests.test_failed_consumers_never_become_pass",
           "ordinal": 37
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:38",
-          "name": "BoundaryTests.test_truncated_successful_consumer_steps_fail_closed",
+          "name": "BoundaryTests.test_installed_consumers_forward_observation_roots_to_runtime_profile",
           "ordinal": 38
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:39",
-          "name": "BoundaryTests.test_clean_source_row_runs_the_zig_consumer_example",
+          "name": "BoundaryTests.test_truncated_successful_consumer_steps_fail_closed",
           "ordinal": 39
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:40",
-          "name": "BoundaryTests.test_every_consumer_row_records_runtime_assurance",
+          "name": "BoundaryTests.test_clean_source_row_runs_the_zig_consumer_example",
           "ordinal": 40
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:41",
-          "name": "BoundaryTests.test_archive_extraction_rejects_file_count_size_and_sparse_budgets",
+          "name": "BoundaryTests.test_every_consumer_row_records_runtime_assurance",
           "ordinal": 41
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:42",
-          "name": "BoundaryTests.test_archive_extraction_rejects_total_ratio_and_time_budgets",
+          "name": "BoundaryTests.test_archive_extraction_rejects_file_count_size_and_sparse_budgets",
           "ordinal": 42
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:43",
-          "name": "BoundaryTests.test_platform_matrix_is_fail_closed",
+          "name": "BoundaryTests.test_archive_extraction_rejects_total_ratio_and_time_budgets",
           "ordinal": 43
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:44",
-          "name": "BoundaryTests.test_artifacts_require_one_known_target",
+          "name": "BoundaryTests.test_platform_matrix_is_fail_closed",
           "ordinal": 44
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:45",
-          "name": "BoundaryTests.test_artifact_target_must_match_canonical_build_configuration",
+          "name": "BoundaryTests.test_artifacts_require_one_known_target",
           "ordinal": 45
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:46",
-          "name": "BoundaryTests.test_missing_symbol_or_metadata_query_marks_artifact_failed",
+          "name": "BoundaryTests.test_artifact_target_must_match_canonical_build_configuration",
           "ordinal": 46
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:47",
-          "name": "BoundaryTests.test_universal_dynamic_artifact_fails_closed",
+          "name": "BoundaryTests.test_missing_symbol_or_metadata_query_marks_artifact_failed",
           "ordinal": 47
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:48",
-          "name": "BoundaryTests.test_dynamic_artifact_rejects_file_description_header_mismatch",
+          "name": "BoundaryTests.test_universal_dynamic_artifact_fails_closed",
           "ordinal": 48
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:49",
-          "name": "BoundaryTests.test_dynamic_artifact_rejects_unrecognized_symbol_fields",
+          "name": "BoundaryTests.test_dynamic_artifact_rejects_file_description_header_mismatch",
           "ordinal": 49
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:50",
-          "name": "BoundaryTests.test_dynamic_artifact_rejects_multiple_described_architectures",
+          "name": "BoundaryTests.test_dynamic_artifact_rejects_unrecognized_symbol_fields",
           "ordinal": 50
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:51",
-          "name": "BoundaryTests.test_fat_archive_with_unknown_slice_fails_closed",
+          "name": "BoundaryTests.test_dynamic_artifact_rejects_multiple_described_architectures",
           "ordinal": 51
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:52",
-          "name": "BoundaryTests.test_static_archive_rejects_mixed_unknown_and_duplicate_members",
+          "name": "BoundaryTests.test_fat_archive_with_unknown_slice_fails_closed",
           "ordinal": 52
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:53",
-          "name": "BoundaryTests.test_missing_nm_query_and_failed_artifact_propagate",
+          "name": "BoundaryTests.test_static_archive_rejects_mixed_unknown_and_duplicate_members",
           "ordinal": 53
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:54",
-          "name": "BoundaryTests.test_truncated_required_query_and_oversized_archive_fail_closed",
+          "name": "BoundaryTests.test_missing_nm_query_and_failed_artifact_propagate",
           "ordinal": 54
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:55",
-          "name": "BoundaryTests.test_unknown_source_classification_raises",
+          "name": "BoundaryTests.test_truncated_required_query_and_oversized_archive_fail_closed",
           "ordinal": 55
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:56",
-          "name": "BoundaryTests.test_schema_rejects_reasonless_not_observed",
+          "name": "BoundaryTests.test_unknown_source_classification_raises",
           "ordinal": 56
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:57",
-          "name": "GitObservationTests.test_git_observation_uses_one_coherent_repository_identity",
+          "name": "BoundaryTests.test_schema_rejects_reasonless_not_observed",
           "ordinal": 57
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:58",
-          "name": "GitObservationTests.test_any_git_failure_marks_every_git_fact_not_observed",
+          "name": "GitObservationTests.test_git_observation_uses_one_coherent_repository_identity",
           "ordinal": 58
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:59",
-          "name": "GitObservationTests.test_repository_without_head_marks_every_git_fact_not_observed",
+          "name": "GitObservationTests.test_any_git_failure_marks_every_git_fact_not_observed",
           "ordinal": 59
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:60",
-          "name": "DeterminismTests.test_source_only_observation_is_byte_deterministic",
+          "name": "GitObservationTests.test_repository_without_head_marks_every_git_fact_not_observed",
           "ordinal": 60
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:61",
-          "name": "DeterminismTests.test_policy_hash_remains_in_the_subject",
+          "name": "DeterminismTests.test_source_only_observation_is_byte_deterministic",
           "ordinal": 61
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:62",
-          "name": "CholeskyProductionDeclarationTests.test_relocated_decoder_admission_and_tests_retain_source_commitments",
+          "name": "DeterminismTests.test_policy_hash_remains_in_the_subject",
           "ordinal": 62
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:63",
-          "name": "CholeskyProductionDeclarationTests.test_relocated_eight_cholesky_exports_remain_observed_outside_blas_set",
+          "name": "CholeskyProductionDeclarationTests.test_relocated_decoder_admission_and_tests_retain_source_commitments",
           "ordinal": 63
+        },
+        {
+          "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:64",
+          "name": "CholeskyProductionDeclarationTests.test_relocated_eight_cholesky_exports_remain_observed_outside_blas_set",
+          "ordinal": 64
         }
       ],
       "root_ids": [
@@ -31976,7 +31981,7 @@
       "enumeration_source": "static"
     },
     {
-      "id": "set:python-root:abi-baseline-discovery:584de8fe70fc10cf9c976fe9829c39cc5ed85a8a74d91e63b8b196b78f9a88b3",
+      "id": "set:python-root:abi-baseline-discovery:ac89c769766a970b7f13393c04c8d7d9de62b58cd5598187aa94262328c4db2b",
       "root_id": "python-root:abi-baseline-discovery",
       "tests": [
         {
@@ -32306,677 +32311,682 @@
         },
         {
           "id": "test:python-root-abi-baseline-discovery:65",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_synthetic_unknown_default_hidden_and_duplicate_sites",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_register_gemv_export_is_specific_to_one_kernel_and_plan",
           "ordinal": 65
         },
         {
           "id": "test:python-root-abi-baseline-discovery:66",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_projection_preserves_type_and_fortran_details",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_synthetic_unknown_default_hidden_and_duplicate_sites",
           "ordinal": 66
         },
         {
           "id": "test:python-root-abi-baseline-discovery:67",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_architecture_aliases_are_canonical_and_universal_is_preserved",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_projection_preserves_type_and_fortran_details",
           "ordinal": 67
         },
         {
           "id": "test:python-root-abi-baseline-discovery:68",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_object_magic_binds_archive_members_to_platform_formats",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_architecture_aliases_are_canonical_and_universal_is_preserved",
           "ordinal": 68
         },
         {
           "id": "test:python-root-abi-baseline-discovery:69",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_nm_symbol_fields_are_explicit_or_fail_closed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_object_magic_binds_archive_members_to_platform_formats",
           "ordinal": 69
         },
         {
           "id": "test:python-root-abi-baseline-discovery:70",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_binary_header_detection_is_independent_of_file_description",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_nm_symbol_fields_are_explicit_or_fail_closed",
           "ordinal": 70
         },
         {
           "id": "test:python-root-abi-baseline-discovery:71",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_elf_fixture",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_binary_header_detection_is_independent_of_file_description",
           "ordinal": 71
         },
         {
           "id": "test:python-root-abi-baseline-discovery:72",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_macho_fixture",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_elf_fixture",
           "ordinal": 72
         },
         {
           "id": "test:python-root-abi-baseline-discovery:73",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_pe_fixture",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_macho_fixture",
           "ordinal": 73
         },
         {
           "id": "test:python-root-abi-baseline-discovery:74",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_windows_supervisor_preserves_argv_behind_internal_gate",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_pe_fixture",
           "ordinal": 74
         },
         {
           "id": "test:python-root-abi-baseline-discovery:75",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_windows_supervisor_is_bound_before_gate_release",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_windows_supervisor_preserves_argv_behind_internal_gate",
           "ordinal": 75
         },
         {
           "id": "test:python-root-abi-baseline-discovery:76",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_missing_artifact_and_tool_are_observations",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_windows_supervisor_is_bound_before_gate_release",
           "ordinal": 76
         },
         {
           "id": "test:python-root-abi-baseline-discovery:77",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_timeout_and_output_bound",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_missing_artifact_and_tool_are_observations",
           "ordinal": 77
         },
         {
           "id": "test:python-root-abi-baseline-discovery:78",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_parent_exit_still_cleans_descendant_before_return",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_timeout_and_output_bound",
           "ordinal": 78
         },
         {
           "id": "test:python-root-abi-baseline-discovery:79",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_candidate_runtime_refuses_platform_without_strict_containment",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_parent_exit_still_cleans_descendant_before_return",
           "ordinal": 79
         },
         {
           "id": "test:python-root-abi-baseline-discovery:80",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_darwin_candidate_runtime_denies_escape_and_host_access",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_candidate_runtime_refuses_platform_without_strict_containment",
           "ordinal": 80
         },
         {
           "id": "test:python-root-abi-baseline-discovery:81",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_darwin_candidate_runtime_denies_non_allowlisted_file_data",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_darwin_candidate_runtime_denies_escape_and_host_access",
           "ordinal": 81
         },
         {
           "id": "test:python-root-abi-baseline-discovery:82",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_volatile_addresses_are_normalized_before_hashing",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_darwin_candidate_runtime_denies_non_allowlisted_file_data",
           "ordinal": 82
         },
         {
           "id": "test:python-root-abi-baseline-discovery:83",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_composite_arguments_normalize_transient_paths",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_volatile_addresses_are_normalized_before_hashing",
           "ordinal": 83
         },
         {
           "id": "test:python-root-abi-baseline-discovery:84",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_darwin_sandbox_profile_is_transient_root_deterministic",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_composite_arguments_normalize_transient_paths",
           "ordinal": 84
         },
         {
           "id": "test:python-root-abi-baseline-discovery:85",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_archive_observer_only_uses_read_only_queries",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_darwin_sandbox_profile_is_transient_root_deterministic",
           "ordinal": 85
         },
         {
           "id": "test:python-root-abi-baseline-discovery:86",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_artifact_visibility_matching_and_wrong_kind_are_fail_closed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_archive_observer_only_uses_read_only_queries",
           "ordinal": 86
         },
         {
           "id": "test:python-root-abi-baseline-discovery:87",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_failed_consumers_never_become_pass",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_artifact_visibility_matching_and_wrong_kind_are_fail_closed",
           "ordinal": 87
         },
         {
           "id": "test:python-root-abi-baseline-discovery:88",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_installed_consumers_forward_observation_roots_to_runtime_profile",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_failed_consumers_never_become_pass",
           "ordinal": 88
         },
         {
           "id": "test:python-root-abi-baseline-discovery:89",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_truncated_successful_consumer_steps_fail_closed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_installed_consumers_forward_observation_roots_to_runtime_profile",
           "ordinal": 89
         },
         {
           "id": "test:python-root-abi-baseline-discovery:90",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_clean_source_row_runs_the_zig_consumer_example",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_truncated_successful_consumer_steps_fail_closed",
           "ordinal": 90
         },
         {
           "id": "test:python-root-abi-baseline-discovery:91",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_every_consumer_row_records_runtime_assurance",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_clean_source_row_runs_the_zig_consumer_example",
           "ordinal": 91
         },
         {
           "id": "test:python-root-abi-baseline-discovery:92",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_archive_extraction_rejects_file_count_size_and_sparse_budgets",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_every_consumer_row_records_runtime_assurance",
           "ordinal": 92
         },
         {
           "id": "test:python-root-abi-baseline-discovery:93",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_archive_extraction_rejects_total_ratio_and_time_budgets",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_archive_extraction_rejects_file_count_size_and_sparse_budgets",
           "ordinal": 93
         },
         {
           "id": "test:python-root-abi-baseline-discovery:94",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_platform_matrix_is_fail_closed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_archive_extraction_rejects_total_ratio_and_time_budgets",
           "ordinal": 94
         },
         {
           "id": "test:python-root-abi-baseline-discovery:95",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_artifacts_require_one_known_target",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_platform_matrix_is_fail_closed",
           "ordinal": 95
         },
         {
           "id": "test:python-root-abi-baseline-discovery:96",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_artifact_target_must_match_canonical_build_configuration",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_artifacts_require_one_known_target",
           "ordinal": 96
         },
         {
           "id": "test:python-root-abi-baseline-discovery:97",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_missing_symbol_or_metadata_query_marks_artifact_failed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_artifact_target_must_match_canonical_build_configuration",
           "ordinal": 97
         },
         {
           "id": "test:python-root-abi-baseline-discovery:98",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_universal_dynamic_artifact_fails_closed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_missing_symbol_or_metadata_query_marks_artifact_failed",
           "ordinal": 98
         },
         {
           "id": "test:python-root-abi-baseline-discovery:99",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_dynamic_artifact_rejects_file_description_header_mismatch",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_universal_dynamic_artifact_fails_closed",
           "ordinal": 99
         },
         {
           "id": "test:python-root-abi-baseline-discovery:100",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_dynamic_artifact_rejects_unrecognized_symbol_fields",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_dynamic_artifact_rejects_file_description_header_mismatch",
           "ordinal": 100
         },
         {
           "id": "test:python-root-abi-baseline-discovery:101",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_dynamic_artifact_rejects_multiple_described_architectures",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_dynamic_artifact_rejects_unrecognized_symbol_fields",
           "ordinal": 101
         },
         {
           "id": "test:python-root-abi-baseline-discovery:102",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_fat_archive_with_unknown_slice_fails_closed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_dynamic_artifact_rejects_multiple_described_architectures",
           "ordinal": 102
         },
         {
           "id": "test:python-root-abi-baseline-discovery:103",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_static_archive_rejects_mixed_unknown_and_duplicate_members",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_fat_archive_with_unknown_slice_fails_closed",
           "ordinal": 103
         },
         {
           "id": "test:python-root-abi-baseline-discovery:104",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_missing_nm_query_and_failed_artifact_propagate",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_static_archive_rejects_mixed_unknown_and_duplicate_members",
           "ordinal": 104
         },
         {
           "id": "test:python-root-abi-baseline-discovery:105",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_truncated_required_query_and_oversized_archive_fail_closed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_missing_nm_query_and_failed_artifact_propagate",
           "ordinal": 105
         },
         {
           "id": "test:python-root-abi-baseline-discovery:106",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_unknown_source_classification_raises",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_truncated_required_query_and_oversized_archive_fail_closed",
           "ordinal": 106
         },
         {
           "id": "test:python-root-abi-baseline-discovery:107",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_schema_rejects_reasonless_not_observed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_unknown_source_classification_raises",
           "ordinal": 107
         },
         {
           "id": "test:python-root-abi-baseline-discovery:108",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::GitObservationTests.test_git_observation_uses_one_coherent_repository_identity",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_schema_rejects_reasonless_not_observed",
           "ordinal": 108
         },
         {
           "id": "test:python-root-abi-baseline-discovery:109",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::GitObservationTests.test_any_git_failure_marks_every_git_fact_not_observed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::GitObservationTests.test_git_observation_uses_one_coherent_repository_identity",
           "ordinal": 109
         },
         {
           "id": "test:python-root-abi-baseline-discovery:110",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::GitObservationTests.test_repository_without_head_marks_every_git_fact_not_observed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::GitObservationTests.test_any_git_failure_marks_every_git_fact_not_observed",
           "ordinal": 110
         },
         {
           "id": "test:python-root-abi-baseline-discovery:111",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::DeterminismTests.test_source_only_observation_is_byte_deterministic",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::GitObservationTests.test_repository_without_head_marks_every_git_fact_not_observed",
           "ordinal": 111
         },
         {
           "id": "test:python-root-abi-baseline-discovery:112",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::DeterminismTests.test_policy_hash_remains_in_the_subject",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::DeterminismTests.test_source_only_observation_is_byte_deterministic",
           "ordinal": 112
         },
         {
           "id": "test:python-root-abi-baseline-discovery:113",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::CholeskyProductionDeclarationTests.test_relocated_decoder_admission_and_tests_retain_source_commitments",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::DeterminismTests.test_policy_hash_remains_in_the_subject",
           "ordinal": 113
         },
         {
           "id": "test:python-root-abi-baseline-discovery:114",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::CholeskyProductionDeclarationTests.test_relocated_eight_cholesky_exports_remain_observed_outside_blas_set",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::CholeskyProductionDeclarationTests.test_relocated_decoder_admission_and_tests_retain_source_commitments",
           "ordinal": 114
         },
         {
           "id": "test:python-root-abi-baseline-discovery:115",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_path_forbidden_names_are_matched_by_component",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::CholeskyProductionDeclarationTests.test_relocated_eight_cholesky_exports_remain_observed_outside_blas_set",
           "ordinal": 115
         },
         {
           "id": "test:python-root-abi-baseline-discovery:116",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_allowlist_excludes_ignored_files",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_path_forbidden_names_are_matched_by_component",
           "ordinal": 116
         },
         {
           "id": "test:python-root-abi-baseline-discovery:117",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_allowlist_omits_tracked_files_deleted_from_worktree",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_allowlist_excludes_ignored_files",
           "ordinal": 117
         },
         {
           "id": "test:python-root-abi-baseline-discovery:118",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_allowlist_rejects_deleted_file_reappearing_after_boundary",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_allowlist_omits_tracked_files_deleted_from_worktree",
           "ordinal": 118
         },
         {
           "id": "test:python-root-abi-baseline-discovery:119",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_allowlist_rejects_disappearance_after_presence_boundary",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_allowlist_rejects_deleted_file_reappearing_after_boundary",
           "ordinal": 119
         },
         {
           "id": "test:python-root-abi-baseline-discovery:120",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_allowlist_rejects_real_disappearance_after_listing",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_allowlist_rejects_disappearance_after_presence_boundary",
           "ordinal": 120
         },
         {
           "id": "test:python-root-abi-baseline-discovery:121",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_malformed_duplicate_and_overlapping_paths",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_allowlist_rejects_real_disappearance_after_listing",
           "ordinal": 121
         },
         {
           "id": "test:python-root-abi-baseline-discovery:122",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_symlinks_and_nonregular_files",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_malformed_duplicate_and_overlapping_paths",
           "ordinal": 122
         },
         {
           "id": "test:python-root-abi-baseline-discovery:123",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_forbidden_local_metadata",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_symlinks_and_nonregular_files",
           "ordinal": 123
         },
         {
           "id": "test:python-root-abi-baseline-discovery:124",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_mode_fails_closed_on_invalid_git_marker",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_forbidden_local_metadata",
           "ordinal": 124
         },
         {
           "id": "test:python-root-abi-baseline-discovery:125",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_mode_rejects_git_top_level_mismatch",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_mode_fails_closed_on_invalid_git_marker",
           "ordinal": 125
         },
         {
           "id": "test:python-root-abi-baseline-discovery:126",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_marker_is_bound_before_executable_resolution",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_mode_rejects_git_top_level_mismatch",
           "ordinal": 126
         },
         {
           "id": "test:python-root-abi-baseline-discovery:127",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_output_and_path_counts_are_bounded",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_marker_is_bound_before_executable_resolution",
           "ordinal": 127
         },
         {
           "id": "test:python-root-abi-baseline-discovery:128",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_strictly_decodes_one_top_level_path_line",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_output_and_path_counts_are_bounded",
           "ordinal": 128
         },
         {
           "id": "test:python-root-abi-baseline-discovery:129",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_accepts_windows_separator_and_case_spellings",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_strictly_decodes_one_top_level_path_line",
           "ordinal": 129
         },
         {
           "id": "test:python-root-abi-baseline-discovery:130",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_mode_rejects_every_ambient_git_name",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_accepts_windows_separator_and_case_spellings",
           "ordinal": 130
         },
         {
           "id": "test:python-root-abi-baseline-discovery:131",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_ignores_ambient_git_names_without_invoking_git",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_mode_rejects_every_ambient_git_name",
           "ordinal": 131
         },
         {
           "id": "test:python-root-abi-baseline-discovery:132",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_ignores_parent_home_and_global_configuration",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_ignores_ambient_git_names_without_invoking_git",
           "ordinal": 132
         },
         {
           "id": "test:python-root-abi-baseline-discovery:133",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_pins_worktree_excludes_and_fsmonitor_policy",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_ignores_parent_home_and_global_configuration",
           "ordinal": 133
         },
         {
           "id": "test:python-root-abi-baseline-discovery:134",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_supports_an_exact_linked_worktree",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_pins_worktree_excludes_and_fsmonitor_policy",
           "ordinal": 134
         },
         {
           "id": "test:python-root-abi-baseline-discovery:135",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_accepts_full_static_zon_syntax",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_supports_an_exact_linked_worktree",
           "ordinal": 135
         },
         {
           "id": "test:python-root-abi-baseline-discovery:136",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_manifest_leaf_and_parent_symlinks",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_accepts_full_static_zon_syntax",
           "ordinal": 136
         },
         {
           "id": "test:python-root-abi-baseline-discovery:137",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_special_manifest_file",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_manifest_leaf_and_parent_symlinks",
           "ordinal": 137
         },
         {
           "id": "test:python-root-abi-baseline-discovery:138",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_nested_manifest_before_read",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_special_manifest_file",
           "ordinal": 138
         },
         {
           "id": "test:python-root-abi-baseline-discovery:139",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_manifest_leaf_replaced_during_parsing",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_nested_manifest_before_read",
           "ordinal": 139
         },
         {
           "id": "test:python-root-abi-baseline-discovery:140",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_same_inode_change_during_manifest_read",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_manifest_leaf_replaced_during_parsing",
           "ordinal": 140
         },
         {
           "id": "test:python-root-abi-baseline-discovery:141",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_manifest_snapshot_rejects_change_between_parse_and_enumeration",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_same_inode_change_during_manifest_read",
           "ordinal": 141
         },
         {
           "id": "test:python-root-abi-baseline-discovery:142",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_are_immutable",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_manifest_snapshot_rejects_change_between_parse_and_enumeration",
           "ordinal": 142
         },
         {
           "id": "test:python-root-abi-baseline-discovery:143",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_declares_and_returns_immutable_type_state",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_are_immutable",
           "ordinal": 143
         },
         {
           "id": "test:python-root-abi-baseline-discovery:144",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_manifest_snapshot_rejects_change_between_enumeration_and_archive",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_declares_and_returns_immutable_type_state",
           "ordinal": 144
         },
         {
           "id": "test:python-root-abi-baseline-discovery:145",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_nonstatic_or_malformed_zon",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_manifest_snapshot_rejects_change_between_enumeration_and_archive",
           "ordinal": 145
         },
         {
           "id": "test:python-root-abi-baseline-discovery:146",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_oversized_input_before_execution",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_nonstatic_or_malformed_zon",
           "ordinal": 146
         },
         {
           "id": "test:python-root-abi-baseline-discovery:147",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_path_decoder_accepts_compatible_zig_patch_releases",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_oversized_input_before_execution",
           "ordinal": 147
         },
         {
           "id": "test:python-root-abi-baseline-discovery:148",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_path_decoder_rejects_incompatible_or_malformed_zig_versions",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_path_decoder_accepts_compatible_zig_patch_releases",
           "ordinal": 148
         },
         {
           "id": "test:python-root-abi-baseline-discovery:149",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_untrusted_helper_output",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_path_decoder_rejects_incompatible_or_malformed_zig_versions",
           "ordinal": 149
         },
         {
           "id": "test:python-root-abi-baseline-discovery:150",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_cannot_create_a_release_archive",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_untrusted_helper_output",
           "ordinal": 150
         },
         {
           "id": "test:python-root-abi-baseline-discovery:151",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_inspection_snapshots_cannot_cross_publication_boundary",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_cannot_create_a_release_archive",
           "ordinal": 151
         },
         {
           "id": "test:python-root-abi-baseline-discovery:152",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_publishable_factory_rejects_plain_rewritten_and_wrong_root_paths",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_inspection_snapshots_cannot_cross_publication_boundary",
           "ordinal": 152
         },
         {
           "id": "test:python-root-abi-baseline-discovery:153",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_publishable_factory_requires_parsed_manifest_in_membership",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_publishable_factory_rejects_plain_rewritten_and_wrong_root_paths",
           "ordinal": 153
         },
         {
           "id": "test:python-root-abi-baseline-discovery:154",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_publication_proof_rejects_forgery_rebinding_and_transplant",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_publishable_factory_requires_parsed_manifest_in_membership",
           "ordinal": 154
         },
         {
           "id": "test:python-root-abi-baseline-discovery:155",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_publication_proof_rejects_git_membership_drift_before_side_effects",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_publication_proof_rejects_forgery_rebinding_and_transplant",
           "ordinal": 155
         },
         {
           "id": "test:python-root-abi-baseline-discovery:156",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_cli_rejects_dirty_publication_subject_before_side_effects",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_publication_proof_rejects_git_membership_drift_before_side_effects",
           "ordinal": 156
         },
         {
           "id": "test:python-root-abi-baseline-discovery:157",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_clean_archive_cli_matches_committed_tree_and_summary",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_cli_rejects_dirty_publication_subject_before_side_effects",
           "ordinal": 157
         },
         {
           "id": "test:python-root-abi-baseline-discovery:158",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_cli_rejects_tracked_bytes_hidden_from_status",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_clean_archive_cli_matches_committed_tree_and_summary",
           "ordinal": 158
         },
         {
           "id": "test:python-root-abi-baseline-discovery:159",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_bytes_and_metadata_are_normalized",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_cli_rejects_tracked_bytes_hidden_from_status",
           "ordinal": 159
         },
         {
           "id": "test:python-root-abi-baseline-discovery:160",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_publishable_factory_archive_is_deterministic",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_bytes_and_metadata_are_normalized",
           "ordinal": 160
         },
         {
           "id": "test:python-root-abi-baseline-discovery:161",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_publication_rolls_back_source_mutation_at_replace",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_publishable_factory_archive_is_deterministic",
           "ordinal": 161
         },
         {
           "id": "test:python-root-abi-baseline-discovery:162",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_prepared_artifact_content_mutation",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_publication_rolls_back_source_mutation_at_replace",
           "ordinal": 162
         },
         {
           "id": "test:python-root-abi-baseline-discovery:163",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_temporary_path_swap_without_deleting_foreign_path",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_prepared_artifact_content_mutation",
           "ordinal": 163
         },
         {
           "id": "test:python-root-abi-baseline-discovery:164",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_symlink_and_special_destination",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_temporary_path_swap_without_deleting_foreign_path",
           "ordinal": 164
         },
         {
           "id": "test:python-root-abi-baseline-discovery:165",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_replace_failure_preserves_existing_destination",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_symlink_and_special_destination",
           "ordinal": 165
         },
         {
           "id": "test:python-root-abi-baseline-discovery:166",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rollback_races_and_quarantine_cleanup_fail_closed",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_replace_failure_preserves_existing_destination",
           "ordinal": 166
         },
         {
           "id": "test:python-root-abi-baseline-discovery:167",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_external_destination_replacement_is_not_overwritten",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rollback_races_and_quarantine_cleanup_fail_closed",
           "ordinal": 167
         },
         {
           "id": "test:python-root-abi-baseline-discovery:168",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_published_digest_mismatch_is_quarantined",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_external_destination_replacement_is_not_overwritten",
           "ordinal": 168
         },
         {
           "id": "test:python-root-abi-baseline-discovery:169",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_absent_rollback_preserves_concurrent_replacement",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_published_digest_mismatch_is_quarantined",
           "ordinal": 169
         },
         {
           "id": "test:python-root-abi-baseline-discovery:170",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_success_removes_transaction_sidecars",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_absent_rollback_preserves_concurrent_replacement",
           "ordinal": 170
         },
         {
           "id": "test:python-root-abi-baseline-discovery:171",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_parent_swap_fails_closed_at_every_publication_boundary",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_success_removes_transaction_sidecars",
           "ordinal": 171
         },
         {
           "id": "test:python-root-abi-baseline-discovery:172",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_existing_destination_durability_failure_rolls_back",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_parent_swap_fails_closed_at_every_publication_boundary",
           "ordinal": 172
         },
         {
           "id": "test:python-root-abi-baseline-discovery:173",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_backup_cleanup_failure_keeps_new_archive_and_recovery",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_existing_destination_durability_failure_rolls_back",
           "ordinal": 173
         },
         {
           "id": "test:python-root-abi-baseline-discovery:174",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_sidecar_operations_use_anchored_directories",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_backup_cleanup_failure_keeps_new_archive_and_recovery",
           "ordinal": 174
         },
         {
           "id": "test:python-root-abi-baseline-discovery:175",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_destination_hardlink_replacement_fails_closed",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_sidecar_operations_use_anchored_directories",
           "ordinal": 175
         },
         {
           "id": "test:python-root-abi-baseline-discovery:176",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_member_replaced_after_enumeration",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_destination_hardlink_replacement_fails_closed",
           "ordinal": 176
         },
         {
           "id": "test:python-root-abi-baseline-discovery:177",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_member_replaced_during_addfile",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_member_replaced_after_enumeration",
           "ordinal": 177
         },
         {
           "id": "test:python-root-abi-baseline-discovery:178",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_enumeration_rejects_parent_replaced_after_git_listing",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_member_replaced_during_addfile",
           "ordinal": 178
         },
         {
           "id": "test:python-root-abi-baseline-discovery:179",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_enumeration_rejects_nested_directory_mixed_snapshot",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_enumeration_rejects_parent_replaced_after_git_listing",
           "ordinal": 179
         },
         {
           "id": "test:python-root-abi-baseline-discovery:180",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_validation_fails_closed_without_openat_support",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_enumeration_rejects_nested_directory_mixed_snapshot",
           "ordinal": 180
         },
         {
           "id": "test:python-root-abi-baseline-discovery:181",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_parent_directory_replaced_after_enumeration",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_validation_fails_closed_without_openat_support",
           "ordinal": 181
         },
         {
           "id": "test:python-root-abi-baseline-discovery:182",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_regular_file_identity_change",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_parent_directory_replaced_after_enumeration",
           "ordinal": 182
         },
         {
           "id": "test:python-root-abi-baseline-discovery:183",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_same_inode_content_change_with_restored_metadata",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_regular_file_identity_change",
           "ordinal": 183
         },
         {
           "id": "test:python-root-abi-baseline-discovery:184",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_content_change_during_read",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_same_inode_content_change_with_restored_metadata",
           "ordinal": 184
         },
         {
           "id": "test:python-root-abi-baseline-discovery:185",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_addition_between_pre_and_post_snapshots_is_rejected",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_content_change_during_read",
           "ordinal": 185
         },
         {
           "id": "test:python-root-abi-baseline-discovery:186",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_untracked_and_newly_staged_additions",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_addition_between_pre_and_post_snapshots_is_rejected",
           "ordinal": 186
         },
         {
           "id": "test:python-root-abi-baseline-discovery:187",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_disappearance_restore_and_content_replacement",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_untracked_and_newly_staged_additions",
           "ordinal": 187
         },
         {
           "id": "test:python-root-abi-baseline-discovery:188",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_directory_swap_to_external_symlink",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_disappearance_restore_and_content_replacement",
           "ordinal": 188
         },
         {
           "id": "test:python-root-abi-baseline-discovery:189",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_late_file_in_walked_directory",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_directory_swap_to_external_symlink",
           "ordinal": 189
         },
         {
           "id": "test:python-root-abi-baseline-discovery:190",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_snapshot_is_immutable_and_sequence_compatible",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_late_file_in_walked_directory",
           "ordinal": 190
         },
         {
           "id": "test:python-root-abi-baseline-discovery:191",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_shared_snapshot_preserves_raw_symlink_target_without_following",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_snapshot_is_immutable_and_sequence_compatible",
           "ordinal": 191
         },
         {
           "id": "test:python-root-abi-baseline-discovery:192",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_package_admits_selected_root_before_content_read",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_shared_snapshot_preserves_raw_symlink_target_without_following",
           "ordinal": 192
         },
         {
           "id": "test:python-root-abi-baseline-discovery:193",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_root_snapshot_rejects_root_and_nested_entry_changes",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_package_admits_selected_root_before_content_read",
           "ordinal": 193
         },
         {
           "id": "test:python-root-abi-baseline-discovery:194",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_root_snapshot_ignores_nested_excluded_component_churn",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_root_snapshot_rejects_root_and_nested_entry_changes",
           "ordinal": 194
         },
         {
           "id": "test:python-root-abi-baseline-discovery:195",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_root_snapshot_rejects_top_level_directory_symlink_swap",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_root_snapshot_ignores_nested_excluded_component_churn",
           "ordinal": 195
         },
         {
           "id": "test:python-root-abi-baseline-discovery:196",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_non_utf8_directory_entry",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_root_snapshot_rejects_top_level_directory_symlink_swap",
           "ordinal": 196
         },
         {
           "id": "test:python-root-abi-baseline-discovery:197",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_real_repository_archive_has_no_ignored_or_private_metadata",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_non_utf8_directory_entry",
           "ordinal": 197
         },
         {
           "id": "test:python-root-abi-baseline-discovery:198",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_distribution_license_documents_are_complete_and_archivable",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_real_repository_archive_has_no_ignored_or_private_metadata",
           "ordinal": 198
+        },
+        {
+          "id": "test:python-root-abi-baseline-discovery:199",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_distribution_license_documents_are_complete_and_archivable",
+          "ordinal": 199
         }
       ],
-      "count": 199,
-      "digest": "584de8fe70fc10cf9c976fe9829c39cc5ed85a8a74d91e63b8b196b78f9a88b3",
+      "count": 200,
+      "digest": "ac89c769766a970b7f13393c04c8d7d9de62b58cd5598187aa94262328c4db2b",
       "enumeration_source": "static"
     },
     {
@@ -56623,7 +56633,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-aarch64-linux-gnu-baseline:python-root-abi-baseline-discovery:debug",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:abi-baseline-discovery:584de8fe70fc10cf9c976fe9829c39cc5ed85a8a74d91e63b8b196b78f9a88b3",
+      "expected_test_set_id": "set:python-root:abi-baseline-discovery:ac89c769766a970b7f13393c04c8d7d9de62b58cd5598187aa94262328c4db2b",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -56638,7 +56648,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-aarch64-linux-gnu-baseline:python-root-abi-baseline-discovery:fast",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:abi-baseline-discovery:584de8fe70fc10cf9c976fe9829c39cc5ed85a8a74d91e63b8b196b78f9a88b3",
+      "expected_test_set_id": "set:python-root:abi-baseline-discovery:ac89c769766a970b7f13393c04c8d7d9de62b58cd5598187aa94262328c4db2b",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -56653,7 +56663,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-aarch64-linux-gnu-baseline:python-root-abi-baseline-discovery:safe",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:abi-baseline-discovery:584de8fe70fc10cf9c976fe9829c39cc5ed85a8a74d91e63b8b196b78f9a88b3",
+      "expected_test_set_id": "set:python-root:abi-baseline-discovery:ac89c769766a970b7f13393c04c8d7d9de62b58cd5598187aa94262328c4db2b",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -58873,7 +58883,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-aarch64-macos-baseline:python-root-abi-baseline-discovery:debug",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:abi-baseline-discovery:584de8fe70fc10cf9c976fe9829c39cc5ed85a8a74d91e63b8b196b78f9a88b3",
+      "expected_test_set_id": "set:python-root:abi-baseline-discovery:ac89c769766a970b7f13393c04c8d7d9de62b58cd5598187aa94262328c4db2b",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -58888,7 +58898,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-aarch64-macos-baseline:python-root-abi-baseline-discovery:fast",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:abi-baseline-discovery:584de8fe70fc10cf9c976fe9829c39cc5ed85a8a74d91e63b8b196b78f9a88b3",
+      "expected_test_set_id": "set:python-root:abi-baseline-discovery:ac89c769766a970b7f13393c04c8d7d9de62b58cd5598187aa94262328c4db2b",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -58903,7 +58913,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-aarch64-macos-baseline:python-root-abi-baseline-discovery:safe",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:abi-baseline-discovery:584de8fe70fc10cf9c976fe9829c39cc5ed85a8a74d91e63b8b196b78f9a88b3",
+      "expected_test_set_id": "set:python-root:abi-baseline-discovery:ac89c769766a970b7f13393c04c8d7d9de62b58cd5598187aa94262328c4db2b",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -61123,7 +61133,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-x86-64-linux-gnu-baseline:python-root-abi-baseline-discovery:debug",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:abi-baseline-discovery:584de8fe70fc10cf9c976fe9829c39cc5ed85a8a74d91e63b8b196b78f9a88b3",
+      "expected_test_set_id": "set:python-root:abi-baseline-discovery:ac89c769766a970b7f13393c04c8d7d9de62b58cd5598187aa94262328c4db2b",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -61138,7 +61148,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-x86-64-linux-gnu-baseline:python-root-abi-baseline-discovery:fast",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:abi-baseline-discovery:584de8fe70fc10cf9c976fe9829c39cc5ed85a8a74d91e63b8b196b78f9a88b3",
+      "expected_test_set_id": "set:python-root:abi-baseline-discovery:ac89c769766a970b7f13393c04c8d7d9de62b58cd5598187aa94262328c4db2b",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -61153,7 +61163,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-x86-64-linux-gnu-baseline:python-root-abi-baseline-discovery:safe",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:abi-baseline-discovery:584de8fe70fc10cf9c976fe9829c39cc5ed85a8a74d91e63b8b196b78f9a88b3",
+      "expected_test_set_id": "set:python-root:abi-baseline-discovery:ac89c769766a970b7f13393c04c8d7d9de62b58cd5598187aa94262328c4db2b",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -66362,11 +66372,11 @@
     },
     "python_test_modules": {
       "count": 43,
-      "digest": "62ccc5e980e0df76c7fbe6a4959bb63cdb44b1e09b9aaf8b186088cbbfca10bb"
+      "digest": "8fe067860c617163e75c3ca0665d4c4d3da37c0aa31cdf6cbab09a5ca5962d8b"
     },
     "expected_test_sets": {
       "count": 74,
-      "digest": "c4d139c295f98ccbdd76061d6bb781768d766bbf1262007d7d9d2a763302b369"
+      "digest": "0f8c460b27cf2fe8db5fe3adce28c326ad7c5851305cb2d63a2b4cfa6e59453d"
     },
     "native_observation_bindings": {
       "count": 222,
@@ -66374,7 +66384,7 @@
     },
     "test_mode_rows": {
       "count": 600,
-      "digest": "ff79bffadfb79aa983fb4b6920f69438ca758de109a3f8c79759e68b188ec5f7"
+      "digest": "931043da6dc93ff0ed1b7421e539866f9b441d7eae3e5f33a223b26325dc31bf"
     },
     "workflow_mode_bindings": {
       "count": 4,
