@@ -1651,6 +1651,10 @@ fn expectTopLevelFlatAliases() !void {
     expectType(surface.explicit.SerialResources, surface.execution.SerialResources);
     const panels = surface.explicit.real_panels;
     expectType(fn (*surface.explicit.Context, panels.Panel, panels.Action, *surface.explicit.CallReport) panels.Error!void, @TypeOf(panels.apply));
+    try std.testing.expect(@typeInfo(panels.PreparedRows) == .@"opaque");
+    expectType(fn (*surface.explicit.Context, usize, panels.Compressed, *surface.explicit.CallReport) panels.Error!*panels.PreparedRows, @TypeOf(panels.prepareRows));
+    expectType(fn (*surface.explicit.Context, panels.Panel, *const panels.PreparedRows, *surface.explicit.CallReport) panels.Error!void, @TypeOf(panels.accumulatePrepared));
+    expectType(fn (*surface.explicit.Context, *panels.PreparedRows, *surface.explicit.CallReport) panels.Error!void, @TypeOf(panels.releaseRows));
     try std.testing.expect(!@hasDecl(panels, "adapter"));
     try std.testing.expect(!@hasDecl(panels, "applyBorrowed"));
     expectType(surface.explicit.factorization, surface.dense.factorization);
@@ -2202,7 +2206,7 @@ test "inventory is a complete three-surface partition with numerical modules" {
     @setEvalBranchQuota(1_000_000);
     try std.testing.expectEqual(@as(usize, 34), inventory.namespaces.len);
     try std.testing.expectEqual(@as(usize, 15), inventory.signature_closure.len);
-    try std.testing.expectEqual(@as(usize, 154), inventory.owner_declarations.len);
+    try std.testing.expectEqual(@as(usize, 158), inventory.owner_declarations.len);
     try std.testing.expectEqual(@as(usize, 222), inventory.facade_forwarding.len);
     inline for (inventory.namespaces, 0..) |entry, index| {
         try std.testing.expect(entry.namespace_path.len != 0);

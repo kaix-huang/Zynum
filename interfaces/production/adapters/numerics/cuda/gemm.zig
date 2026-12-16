@@ -3,17 +3,19 @@
 
 //! Host-only GEMM planning for the optional Heteris device KernelABI.
 const std = @import("std");
-// A C caller receives status codes for invalid input. Keep internal
-// safety traps independent of the Zig diagnostic and I/O runtime.
-pub const panic = std.debug.no_panic;
-
+const abi = @import("abi.zig");
+const Range = abi.Range;
+const param = abi.param;
+const value = abi.value;
+const buffer = abi.buffer;
+const initManifest = abi.initManifest;
+const initInvocation = abi.initInvocation;
 const math = std.math;
-const plan = @import("zynum-gemm-plan");
-const c = @import("zynum-device-gemm-c");
+const plan = @import("zynum-device-plan").gemm;
+const c = @import("zynum-device-c");
 const Desc = c.zynum_device_gemm_desc_v1;
 const Manifest = c.heteris_kernel_manifest_v1;
 const Invocation = c.heteris_kernel_invocation_v1;
-const Arg = c.heteris_kernel_arg_v1;
 const Status = c.zynum_device_gemm_status;
 const no_binding = c.HETERIS_KERNEL_NO_BINDING;
 
@@ -23,23 +25,6 @@ fn isZero(comptime T: type, raw: u64) bool {
     const sign: u64 = 1 << (@bitSizeOf(T) - 1);
     return raw & ~sign == 0;
 }
-
-const Range = struct {
-    lo: usize,
-    hi: usize,
-
-    fn init(address: usize, comptime T: type, count: usize) ?Range {
-        if (count == 0) return .{ .lo = 0, .hi = 0 };
-        if (address == 0 or address % @alignOf(T) != 0) return null;
-        const len = math.mul(usize, count, @sizeOf(T)) catch return null;
-        const end = math.add(usize, address, len) catch return null;
-        return .{ .lo = address, .hi = end };
-    }
-
-    fn overlaps(a: Range, b: Range) bool {
-        return a.lo < b.hi and b.lo < a.hi;
-    }
-};
 
 fn extent(comptime T: type, rows: u32, columns: u32, ld: u32) ?u64 {
     if (rows == 0 or columns == 0) return 0;
@@ -58,16 +43,6 @@ fn validBindings(bindings: [3]u32, active: bool) bool {
 
 fn validAlignment(comptime T: type, alignment: u32) bool {
     return alignment >= @sizeOf(T) and math.isPowerOfTwo(alignment);
-}
-
-fn param(kind: u32, alignment: u32) c.heteris_kernel_param_v1 {
-    return .{ .kind = kind, .alignment = alignment };
-}
-fn value(raw: u64) Arg {
-    return .{ .binding = no_binding, .reserved = 0, .value = raw, .bytes = 0 };
-}
-fn buffer(binding: u32, offset: u64, len: u64) Arg {
-    return .{ .binding = binding, .reserved = 0, .value = offset, .bytes = len };
 }
 
 const Spans = struct { a: u64, b: u64, c: u64 };
@@ -95,24 +70,6 @@ fn outputKind(comptime T: type, d: Desc, beta: u64, span: u64) u32 {
         c.HETERIS_KERNEL_OVERWRITE
     else
         c.HETERIS_KERNEL_READ_WRITE;
-}
-
-fn initManifest(descriptor: *Manifest, comptime name: []const u8, threads: u32, policy: u32, count: u32) void {
-    @memset(std.mem.asBytes(descriptor), 0);
-    descriptor.abi_version = c.HETERIS_KERNEL_ABI_VERSION;
-    descriptor.struct_size = @sizeOf(Manifest);
-    descriptor.param_count = count;
-    descriptor.policy = policy;
-    descriptor.min_sm = 80;
-    descriptor.block = .{ threads, 1, 1 };
-    @memcpy(descriptor.symbol[0..name.len], name);
-}
-
-fn initInvocation(invocation: *Invocation, grid: [3]u32) void {
-    @memset(std.mem.asBytes(invocation), 0);
-    invocation.abi_version = c.HETERIS_KERNEL_ABI_VERSION;
-    invocation.struct_size = @sizeOf(Invocation);
-    invocation.grid = grid;
 }
 
 fn build(

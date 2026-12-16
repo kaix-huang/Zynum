@@ -1106,11 +1106,14 @@ def _assert_shared_f64_batch_closure(
         "src/blas/core/matrix_matrix/explicit_f64.zig",
         "src/blas/core/matrix_matrix/task_plan.zig",
         "src/blas/cpu/dispatch.zig",
+        "src/numerics/panel_memory.zig",
         "src/numerics/panel_task.zig",
+        "src/numerics/prepared_panel.zig",
         "src/numerics/real_panels.zig",
         "src/numerics/row_block.zig",
         "src/poisson/periodic_stencil.zig",
         "src/sparse/indexed_rows.zig",
+        "src/sparse/prepared_rows.zig",
     }
     old, new = "src/blas/hardware.zig", "src/blas/cpu/features.zig"
     test.assertIn(new, closure)
@@ -2096,7 +2099,7 @@ class TestInventoryTests(unittest.TestCase):
                 "correctness-root:heteris-adapter-package",
                 "correctness-root:native-provider-math_tests",
                 "correctness-root:native-provider-c_tests",
-                "correctness-root:device-gemm",
+                "correctness-root:device-planners",
                 "correctness-root:neutral-resource-core",
                 CHECKER.STANDALONE_GPU_HOST_ID,
                 CHECKER.STANDALONE_GPU_SESSION_ID,
@@ -2112,10 +2115,19 @@ class TestInventoryTests(unittest.TestCase):
         self.assertEqual("correctness-root:checked-cholesky-lifecycle", correctness_roots[1]["id"])
         self.assertFalse(correctness_roots[1]["native_inventory_evidence"])
         self.assertEqual([{}], correctness_roots[1]["process_environments"])
-        device = next(root for root in correctness_roots if root["id"] == "correctness-root:device-gemm")
+        device = next(root for root in correctness_roots if root["id"] == "correctness-root:device-planners")
         self.assertFalse(device["native_inventory_evidence"])
-        self.assertEqual("step:build.zig:addDeviceGemm:test-device-gemm", device["selector_step_observation_id"])
-        self.assertEqual(["launch:build.zig:addDeviceGemm:run"], device["launch_observation_ids"])
+        self.assertEqual("interfaces/production/adapters/numerics/cuda/root.zig", device["physical_path"])
+        for relative in ("interfaces/production/adapters/numerics/cuda/gemm.zig",
+                         "interfaces/production/adapters/numerics/cuda/stencil.zig",
+                         "src/gpu/plan/gemm.zig", "src/gpu/plan/periodic_stencil.zig"):
+            self.assertIn(relative, device["source_reachability"])
+        headers = [r["input_sha256"] for r in device["named_dependency_sources"] if "input_sha256" in r]
+        self.assertEqual(1, len(headers))
+        self.assertEqual({"include/zynum_device.h", "include/zynum_device_gemm.h",
+                          "include/zynum_device_stencil.h"}, set(headers[0]))
+        self.assertEqual("step:build.zig:addDevicePlanners:test-device-gemm", device["selector_step_observation_id"])
+        self.assertEqual(["launch:build.zig:addDevicePlanners:run"], device["launch_observation_ids"])
         self.assertNotIn("correctness_only_roots", CHECKER._native_projection(self.inventory))
         self.assertEqual(25, sum(root["language"] == "zig" for root in self.inventory["test_roots"]))
         numerics_root_id = "zig-root:numerics-contract-tests"

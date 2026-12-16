@@ -3471,8 +3471,9 @@ fn configureIntegrated(b: *std.Build, heteris_headers: contract_headers.Headers)
     const graph_file = b.addWriteFiles().add("native-graph.json", "{\"profile\":\"integrated_native\",\"single_core_execution_resources\":true,\"reference_compat\":false}\n");
     const graph_install = b.addInstallFileWithDir(graph_file, .prefix, "share/zynum/native-graph.json");
     b.step("native-graph", "Validate exact original module identities without compiling mathematical functions").dependOn(&graph_install.step);
-    if (b.option(bool, "device-gemm", "Build the Heteris device GEMM planner without CUDA") orelse false)
-        addDeviceGemm(b, target, optimize, heteris_headers);
+    // Keep the original Zig selector for existing integrated builds.
+    if (b.option(bool, "device-gemm", "Build the Heteris device planners without CUDA") orelse false)
+        addDevicePlanners(b, target, optimize, heteris_headers);
     const library = addPlatformLibrary(b, target, optimize, heteris_headers, graph, shared, standalone);
     var complete = graph;
     complete.main_library = library;
@@ -3530,30 +3531,30 @@ fn configurePlatformCompilerRuntime(b: *std.Build, target: std.Build.ResolvedTar
     }
 }
 
-fn addDeviceGemm(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, headers: contract_headers.Headers) void {
+fn addDevicePlanners(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, headers: contract_headers.Headers) void {
     const abi = headers.deviceKernel(b.graph.io, b.allocator) catch |err|
         std.debug.panic("Invalid Heteris device contract: {s}", .{@errorName(err)});
     const translated = b.addTranslateC(.{
-        .root_source_file = b.path("include/zynum_device_gemm.h"),
+        .root_source_file = b.path("include/zynum_device.h"),
         .target = target,
         .optimize = optimize,
     });
     headers.addIncludePaths(translated);
     const device_plan = b.createModule(.{
-        .root_source_file = b.path("src/gpu/plan/gemm.zig"),
+        .root_source_file = b.path("src/gpu/signature.zig"),
         .target = target,
         .optimize = optimize,
     });
     const device_adapter = b.createModule(.{
-        .root_source_file = b.path("interfaces/production/adapters/numerics/cuda/gemm.zig"),
+        .root_source_file = b.path("interfaces/production/adapters/numerics/cuda/root.zig"),
         .target = target,
         .optimize = optimize,
         .pic = true,
         .link_libc = true,
     });
     const device_c = translated.createModule();
-    device_adapter.addImport("zynum-device-gemm-c", device_c);
-    device_adapter.addImport("zynum-gemm-plan", device_plan);
+    device_adapter.addImport("zynum-device-c", device_c);
+    device_adapter.addImport("zynum-device-plan", device_plan);
     const library = b.addLibrary(.{
         .name = "zynum-device",
         .root_module = device_adapter,
@@ -3564,17 +3565,19 @@ fn addDeviceGemm(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.
     // in the C sanitizer runtime also brings in tracing and thread support.
     library.bundle_ubsan_rt = false;
     library.bundle_compiler_rt = false;
-    const device = b.step("device-gemm", "Install the host GEMM planner and device ABI headers");
+    const device = b.step("device-gemm", "Install the host planners and device ABI headers");
     const installed = b.addInstallArtifact(library, .{});
     device.dependOn(&installed.step);
+    device.dependOn(&b.addInstallFileWithDir(b.path("include/zynum_device.h"), .header, "zynum_device.h").step);
     device.dependOn(&b.addInstallFileWithDir(b.path("include/zynum_device_gemm.h"), .header, "zynum_device_gemm.h").step);
+    device.dependOn(&b.addInstallFileWithDir(b.path("include/zynum_device_stencil.h"), .header, "zynum_device_stencil.h").step);
     const abi_header = b.addInstallFileWithDir(.{ .cwd_relative = abi.source }, .header, abi.name);
     device.dependOn(&abi_header.step);
     b.getInstallStep().dependOn(device);
 
-    const tests = b.addTest(.{ .name = "zynum-device-gemm-tests", .root_module = device_adapter });
+    const tests = b.addTest(.{ .name = "zynum-device-planner-tests", .root_module = device_adapter });
     const run = b.addRunArtifact(tests);
-    b.step("test-device-gemm", "Check host GEMM planning without a device or driver").dependOn(&run.step);
+    b.step("test-device-gemm", "Check host planning without a device or driver").dependOn(&run.step);
 }
 
 fn addPlatformLibrary(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize, heteris_headers: contract_headers.Headers, graph: ImplementationGraph, shared: bool, standalone: bool) *std.Build.Step.Compile {

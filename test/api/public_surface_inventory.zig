@@ -374,6 +374,10 @@ pub const real_panels_declarations: []const []const u8 = &.{
     "Action",
     "Error",
     "apply",
+    "PreparedRows",
+    "prepareRows",
+    "accumulatePrepared",
+    "releaseRows",
 };
 
 pub const explicit_declarations: []const []const u8 = &.{
@@ -822,6 +826,10 @@ pub const owner_declarations = [_]OwnerDeclaration{
     owner("zynum.explicit.real_panels", "Action", "src/numerics/real_panels.zig", .type_alias, "const Action = kernel.Action", "gather, accumulation or periodic stencil"),
     owner("zynum.explicit.real_panels", "Error", "src/numerics/real_panels.zig", .error_set, "const Error = CallError", "validation and provider errors"),
     owner("zynum.explicit.real_panels", "apply", "src/numerics/real_panels.zig", .function, "fn (*Context, Panel, Action, *CallReport) Error!void", "synchronous checked row operation"),
+    owner("zynum.explicit.real_panels", "PreparedRows", "src/numerics/real_panels.zig", .type_alias, "const PreparedRows = plans.Handle", "opaque context-bound compressed row plan"),
+    owner("zynum.explicit.real_panels", "prepareRows", "src/numerics/real_panels.zig", .function, "fn (*Context, usize, Compressed, *CallReport) Error!*PreparedRows", "validate and retain a private row copy"),
+    owner("zynum.explicit.real_panels", "accumulatePrepared", "src/numerics/real_panels.zig", .function, "fn (*Context, Panel, *const PreparedRows, *CallReport) Error!void", "accumulate the prepared rows in stored order"),
+    owner("zynum.explicit.real_panels", "releaseRows", "src/numerics/real_panels.zig", .function, "fn (*Context, *PreparedRows, *CallReport) Error!void", "release the retained row plan"),
     owner("zynum.explicit.eigen", "WorkspaceRequirement", "src/lapack/explicit_eigen.zig", .nominal_type, "struct { bytes: usize, alignment: usize }", "workspace size and alignment"),
     owner("zynum.explicit.eigen", "symmetricF64Workspace", "src/lapack/explicit_eigen.zig", .function, "fn (order: usize) error{ExtentOverflow}!WorkspaceRequirement", "workspace for a real symmetric definite pencil"),
     owner("zynum.explicit.eigen", "hermitianC128Workspace", "src/lapack/explicit_eigen.zig", .function, "fn (order: usize) error{ExtentOverflow, InvalidLength}!WorkspaceRequirement", "workspace for a complex Hermitian definite pencil"),

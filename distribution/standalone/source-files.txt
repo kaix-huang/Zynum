@@ -325,6 +325,7 @@ src/gpu/kernels/lapack/cholesky_solve.zig
 src/gpu/kernels/lapack/eigen.zig
 src/gpu/kernels/lapack/matrix_batch.zig
 src/gpu/kernels/nvvm.zig
+src/gpu/kernels/periodic_stencil.zig
 src/gpu/kernels/sparse/csr.zig
 src/gpu/kernels/warp.zig
 src/gpu/launch.zig
@@ -342,6 +343,7 @@ src/gpu/plan/gemm_split.zig
 src/gpu/plan/gemm_tile.zig
 src/gpu/plan/gemv.zig
 src/gpu/plan/limits.zig
+src/gpu/plan/periodic_stencil.zig
 src/gpu/plan/scalar.zig
 src/gpu/plan/solve.zig
 src/gpu/root.zig
@@ -426,8 +428,10 @@ src/numerics/execution/test_root.zig
 src/numerics/execution/test_support.zig
 src/numerics/floating_point.zig
 src/numerics/foreign_storage.zig
+src/numerics/panel_memory.zig
 src/numerics/panel_task.zig
 src/numerics/pivot.zig
+src/numerics/prepared_panel.zig
 src/numerics/real_panels.zig
 src/numerics/recurrence_arithmetic.zig
 src/numerics/reductions.zig
@@ -464,6 +468,7 @@ src/sparse/operations.zig
 src/sparse/operator.zig
 src/sparse/pattern.zig
 src/sparse/plan.zig
+src/sparse/prepared_rows.zig
 src/sparse/scalar.zig
 src/sparse/triangular.zig
 src/sparse/views.zig

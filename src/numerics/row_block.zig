@@ -58,7 +58,9 @@ fn visitBlocks(comptime lanes: usize, comptime capacity: usize, width: usize, ro
     }
 }
 
-fn Fragment(comptime n: usize, comptime count: usize) type {
+/// For kernels that select a register count once before traversing a grid.
+/// The last vector ends at the logical row boundary, even for an odd width.
+pub fn Fragment(comptime n: usize, comptime count: usize) type {
     const Vec = @Vector(n, f64);
     return struct {
         values: [count]Vec,

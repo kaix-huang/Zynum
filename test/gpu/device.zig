@@ -470,36 +470,42 @@ fn transposedDense(d: *Device, m: u32, n: u32, k: u32, mode: TransposeCase) !voi
 }
 
 fn splitReductionOrder(d: *Device) !void {
+    // At K=1088, group 17 wraps to plane 0 with 17 planes, so the
+    // large terms cancel before adding 1. With 32 planes it combines
+    // with plane 1 first and rounds away its unit contribution.
+    try checkSplitTree(d, 1, 17, 1);
+    try checkSplitTree(d, 16, 32, 0);
+}
+
+fn checkSplitTree(d: *Device, comptime side: u32, parts: usize, expected: f64) !void {
     const k = 1088;
-    var a: [k]f64 = @splat(0);
-    const b: [k]f64 = @splat(1);
-    // At K=1088 the 17 planes put terms 0, 4, and 64 in planes
-    // 0, 1, and 16. The merge combines planes 0 and 16 first.
+    var a: [side * k]f64 = @splat(0);
+    const b: [side * k]f64 = @splat(1);
     a[0] = 0x1p54;
-    a[4] = 1;
-    a[64] = -0x1p54;
+    a[4 * side] = 1;
+    a[68 * side] = -0x1p54;
     const left = try upload(f64, d, &a);
     defer d.free(left) catch {};
     const right = try upload(f64, d, &b);
     defer d.free(right) catch {};
-    const out = try d.alloc(f64, 1);
+    const out = try d.alloc(f64, side * side);
     defer d.free(out) catch {};
 
-    var g: gpu.blas.Gemm = .{ .layout = .nt, .accumulation = .fp64_split, .m = 1, .n = 1, .k = k, .lda = 1, .ldb = 1, .ldc = 1 };
+    var g: gpu.blas.Gemm = .{ .layout = .nt, .accumulation = .fp64_split, .m = side, .n = side, .k = k, .lda = side, .ldb = side, .ldc = side };
     const len = try gpu.blas.gemmSplitWorkspaceLen(g);
-    try t.expectEqual(17, len);
+    try t.expectEqual(parts * side * side, len);
     const work = try d.alloc(f64, len);
     defer d.free(work) catch {};
 
-    var result: [1]f64 = undefined;
+    var result: [side * side]f64 = undefined;
     try gpu.blas.gemmSplit(d, g, 1, left, right, 0, out, work);
     try d.read(out, &result);
-    try t.expectEqual(@as(f64, 1), result[0]);
+    for (result, 0..) |value, i| try t.expectEqual(if (i % side == 0) expected else 0, value);
 
     g.accumulation = .ordered_fma;
     try gpu.blas.gemm(f64, d, g, 1, left, right, 0, out);
     try d.read(out, &result);
-    try t.expectEqual(@as(f64, 0), result[0]);
+    for (result) |value| try t.expectEqual(@as(f64, 0), value);
 }
 
 fn gemvTest(comptime T: type, d: *Device, comptime m: u32, comptime n: u32, comptime transposed: bool) !void {
@@ -1315,6 +1321,79 @@ fn fftTest(comptime T: type, d: *Device, n: u32, batch: u32) !void {
     try plan.deinit(d);
     try t.expectError(error.StaleBuffer, plan.length(d));
 }
+fn stencilTest(d: *Device, shape: [3]u32, width: u32, order: u32) !void {
+    @setFloatMode(.strict);
+    const rows = shape[0] * shape[1] * shape[2];
+    const count = rows * width;
+    const alloc = std.heap.page_allocator;
+    const x = try alloc.alloc(f64, count);
+    defer alloc.free(x);
+    const result = try alloc.alloc(f64, count + 2);
+    defer alloc.free(result);
+    const diagonal = try alloc.alloc(f64, rows);
+    defer alloc.free(diagonal);
+    const correction = try alloc.alloc(f64, rows);
+    defer alloc.free(correction);
+    var c: [30]f64 = undefined;
+    for (x, 0..) |*v, i| v.* = @as(f64, @floatFromInt(i % 113)) / 109 - 0.47;
+    for (diagonal, correction, 0..) |*a, *b, i| {
+        a.* = @as(f64, @floatFromInt(i % 11)) / 17 - 0.5;
+        b.* = @as(f64, @floatFromInt(i % 19)) / 23 - 0.36;
+    }
+    for (&c, 0..) |*v, i| v.* = if (i % (order + 1) == 0) std.math.nan(f64) else @as(f64, @floatFromInt(i)) / 29 - 0.4;
+
+    const src = try upload(f64, d, x);
+    defer d.free(src) catch {};
+    const storage = try d.alloc(f64, result.len);
+    defer d.free(storage) catch {};
+    const diag = try upload(f64, d, diagonal);
+    defer d.free(diag) catch {};
+    const coeff = try upload(f64, d, c[0 .. 3 * (order + 1)]);
+    defer d.free(coeff) catch {};
+    const corr = try upload(f64, d, correction);
+    defer d.free(corr) catch {};
+    var buffers: gpu.poisson.StencilBuffers = .{
+        .input = src,
+        .output = try storage.slice(1, count + 1),
+        .diagonal = diag,
+        .coefficients = coeff,
+        .correction = corr,
+    };
+    var spec: gpu.poisson.Stencil = .{ .shape = shape, .order = order, .width = width, .divisor = 1.39, .arithmetic = .fused };
+    buffers.correction = try storage.slice(count, count + 1);
+    try t.expectError(error.BufferTooSmall, gpu.poisson.applyStencil(d, spec, buffers));
+    buffers.correction = try storage.slice(1, rows + 1);
+    try t.expectError(error.AliasingNotAllowed, gpu.poisson.applyStencil(d, spec, buffers));
+    buffers.correction = corr;
+    const strides = [_]usize{ 1, shape[0], shape[0] * shape[1] };
+    for ([_]gpu.poisson.StencilArithmetic{ .separate, .fused_neighbors, .fused }) |mode| {
+        spec.arithmetic = mode;
+        @memset(result, -777);
+        try d.write(storage, result);
+        try gpu.poisson.applyStencil(d, spec, buffers);
+        try d.read(storage, result);
+        try t.expect(result[0] == -777 and result[count + 1] == -777);
+        for (x, result[1 .. count + 1], 0..) |center, got, i| {
+            const row = i / width;
+            var want = diagonal[row] * center;
+            for (shape, strides, 0..) |n, step, axis| {
+                const pos = row / step % n;
+                const base = row - pos * step;
+                for (1..order + 1) |j| {
+                    const weight = c[axis * (order + 1) + j];
+                    for ([_]usize{ (pos + j) % n, (pos + n - j % n) % n }) |other| {
+                        const value = x[(base + other * step) * width + i % width];
+                        want = if (mode == .separate) weight * value + want else @mulAdd(f64, weight, value, want);
+                    }
+                }
+            }
+            const factor = correction[row] / spec.divisor;
+            want = if (mode == .fused) @mulAdd(f64, factor, center, want) else factor * center + want;
+            try t.expectEqual(@as(u64, @bitCast(want)), @as(u64, @bitCast(got)));
+        }
+    }
+}
+
 fn poissonTest(comptime T: type, d: *Device, dims: [3]u32) !void {
     const grid = gpu.poisson.Grid{ .lengths = dims, .spacing = .{ 1, 0.5, 2 } };
     const count = try grid.points();
@@ -1565,6 +1644,8 @@ pub fn main(init: std.process.Init) !void {
     try transposedDense(&d, 48, 48, 12289, .split);
     try transposedDense(&d, 61, 64, 8, .split);
     try transposedDense(&d, 64, 64, 6913, .split);
+    try transposedDense(&d, 64, 64, 2048, .split);
+    try transposedDense(&d, 33, 49, 32769, .split_mixed);
     try splitReductionOrder(&d);
     print("FP64 TN, NT and explicit split-K GEMM passed\n", .{});
     inline for (.{ f32, f64 }) |T| {
@@ -1640,6 +1721,13 @@ pub fn main(init: std.process.Init) !void {
         print("{s} periodic Poisson passed\n", .{@typeName(T)});
         try t.expectEqual(0, (try d.info()).live_allocations);
     }
+    try stencilTest(&d, .{ 1, 2, 3 }, 1, 9);
+    try stencilTest(&d, .{ 3, 1, 5 }, 7, 1);
+    try stencilTest(&d, .{ 2, 3, 4 }, 33, 6);
+    try stencilTest(&d, .{ 8, 6, 9 }, 24, 6);
+    try stencilTest(&d, .{ 9, 7, 6 }, 33, 6);
+    try t.expectEqual(0, (try d.info()).live_allocations);
+    print("Ordered periodic stencil passed\n", .{});
     try d.synchronize();
     try d.close();
     try t.expectError(error.Closed, d.synchronize());

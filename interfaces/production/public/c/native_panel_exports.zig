@@ -141,22 +141,18 @@ const Call = struct {
     }
 
     fn run(self: *const Call, action: panels.Action) i32 {
+        return self.submit(native.panel_adapter.applyBorrowed, action);
+    }
+
+    fn submit(self: *const Call, comptime operation: anytype, action: anytype) i32 {
         var result: native.CallReport = .{};
-        const code: i32 = if (native.panel_adapter.applyBorrowed(self.context.core(), self.panel, action, &result, .{
+        operation(self.context.core(), self.panel, action, &result, .{
             .owner = std.mem.asBytes(self.context),
             .result = std.mem.asBytes(self.report),
             .panel = self.descriptor,
             .stencil = self.geometry,
-        }))
-            c.ZYNUM_NATIVE_OK
-        else |err| switch (err) {
-            error.InvalidArgument, error.Aliasing => return c.ZYNUM_NATIVE_INVALID_ARGUMENT,
-            error.ExtentOverflow => return c.ZYNUM_NATIVE_OVERFLOW,
-            else => |failure| contract.errorStatus(failure),
-        };
-        const out = contract.reportPointer(self.report, self.context, @sizeOf(Context)) orelse unreachable;
-        contract.reportResult(out, result);
-        return code;
+        }) catch |err| return finish(self.context, self.report, result, err);
+        return finish(self.context, self.report, result, null);
     }
 };
 
@@ -177,4 +173,79 @@ export fn zynum_native_periodic_stencil_f64_v1(storage: ?*anyopaque, panel: ?*al
     var call = Call.init(storage, panel, report) catch |err| return status(err);
     const action = call.stencil(stencil) catch |err| return status(err);
     return call.run(action);
+}
+
+// Keep validation failures transactional across both the Zig and C APIs.
+// Execution diagnostics are published only after all control spans pass.
+fn finish(context: *Context, report: *Report, result: native.CallReport, failure: ?panels.Error) i32 {
+    const code: i32 = if (failure) |err| switch (err) {
+        error.InvalidArgument, error.Aliasing => return c.ZYNUM_NATIVE_INVALID_ARGUMENT,
+        error.ExtentOverflow => return c.ZYNUM_NATIVE_OVERFLOW,
+        else => |reason| contract.errorStatus(reason),
+    } else c.ZYNUM_NATIVE_OK;
+    const out = contract.reportPointer(report, context, @sizeOf(Context)) orelse unreachable;
+    contract.reportResult(out, result);
+    return code;
+}
+
+const Prepared = c.zynum_native_prepared_rows_f64_v1;
+const Slot = ?*Prepared;
+
+const PlanCall = struct {
+    context: *Context,
+    report: *Report,
+    slot: *Slot,
+
+    fn init(storage: ?*anyopaque, raw: ?*align(1) Slot, result: ?*align(1) Report) Error!PlanCall {
+        const ctx = contract.contextPointer(storage) orelse return error.InvalidArgument;
+        const context = try Address.init(Context, storage, 1);
+        const report = try Address.init(Report, result, 1);
+        const slot = try Address.init(Slot, raw, 1);
+        try context.separate(report);
+        try context.separate(slot);
+        try report.separate(slot);
+        return .{ .context = ctx, .report = @ptrFromInt(report.base), .slot = @ptrFromInt(slot.base) };
+    }
+};
+
+export fn zynum_native_prepare_rows_f64_v1(storage: ?*anyopaque, input_rows: u64, offsets: ?*align(1) const u64, count: u64, entries: ?*align(1) const c.zynum_native_row_term_f64_v1, terms: u64, out: ?*align(1) Slot, report: ?*align(1) Report) i32 {
+    const call = PlanCall.init(storage, out, report) catch |err| return status(err);
+    const indices = Address.init(u64, offsets, count) catch |err| return status(err);
+    const values = Address.init(panels.Entry, entries, terms) catch |err| return status(err);
+    // Check the slot before reading its value. Replacing an outstanding
+    // handle would strand its provider lease and pin the context.
+    const slot = Address.init(Slot, call.slot, 1) catch unreachable;
+    slot.separate(indices) catch |err| return status(err);
+    slot.separate(values) catch |err| return status(err);
+    if (call.slot.* != null) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
+    var result: native.CallReport = .{};
+    const handle = native.panel_adapter.prepareRows(call.context.core(), size(input_rows) catch |err| return status(err), .{
+        .offsets = indices.view(u64),
+        .entries = values.view(panels.Entry),
+    }, &result, .{
+        .owner = std.mem.asBytes(call.context),
+        .result = std.mem.asBytes(call.report),
+        .slot = std.mem.asBytes(call.slot),
+    }) catch |err| return finish(call.context, call.report, result, err);
+    call.slot.* = @ptrCast(handle);
+    return finish(call.context, call.report, result, null);
+}
+
+export fn zynum_native_accumulate_prepared_f64_v1(storage: ?*anyopaque, panel: ?*align(1) const Descriptor, handle: ?*const Prepared, report: ?*align(1) Report) i32 {
+    const call = Call.init(storage, panel, report) catch |err| return status(err);
+    const rows: *const panels.PreparedRows = @ptrCast(handle orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT);
+    return call.submit(native.panel_adapter.applyPrepared, rows);
+}
+
+export fn zynum_native_release_rows_f64_v1(storage: ?*anyopaque, handle: ?*align(1) Slot, report: ?*align(1) Report) i32 {
+    const call = PlanCall.init(storage, handle, report) catch |err| return status(err);
+    const rows: *panels.PreparedRows = @ptrCast(call.slot.* orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT);
+    var result: native.CallReport = .{};
+    native.panel_adapter.releaseRows(call.context.core(), rows, &result, .{
+        .owner = std.mem.asBytes(call.context),
+        .result = std.mem.asBytes(call.report),
+        .slot = std.mem.asBytes(call.slot),
+    }) catch |err| return finish(call.context, call.report, result, err);
+    call.slot.* = null;
+    return finish(call.context, call.report, result, null);
 }

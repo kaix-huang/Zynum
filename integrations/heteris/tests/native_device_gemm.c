@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: LGPL-3.0-or-later */
 #include <stdio.h>
 #include <string.h>
-#include <zynum_device_gemm.h>
+#include <zynum_device.h>
 
 static uint64_t span(uint32_t rows, uint32_t columns, uint32_t ld) {
     return ((uint64_t)(columns - 1) * ld + rows) * sizeof(double);
@@ -124,7 +124,53 @@ static int split_plan(zynum_device_gemm_desc_v1 d) {
     return 0;
 }
 
+static int stencil_plan(void) {
+    const heteris_kernel_param_v1 params[] = {
+        {HETERIS_KERNEL_READ, 8}, {HETERIS_KERNEL_OVERWRITE, 8},
+        {HETERIS_KERNEL_READ, 8}, {HETERIS_KERNEL_READ, 8}, {HETERIS_KERNEL_READ, 8},
+        {HETERIS_KERNEL_U32, 4}, {HETERIS_KERNEL_U32, 4}, {HETERIS_KERNEL_U32, 4},
+        {HETERIS_KERNEL_U32, 4}, {HETERIS_KERNEL_U32, 4}, {HETERIS_KERNEL_F64, 8}
+    };
+    const uint64_t rows = 19 * 8 * 9;
+    zynum_device_stencil_desc_v1 d = {
+        ZYNUM_DEVICE_STENCIL_ABI_VERSION, (uint32_t)sizeof(d),
+        19, 8, 9, 33, 6, ZYNUM_DEVICE_STENCIL_FUSED, 1.5,
+        {0, 1, 2, 2, 2}, 0, {0, 0, 0, rows * 8, (rows + 21) * 8}, rows * 33 * 8
+    };
+    heteris_kernel_manifest_v1 m;
+    heteris_kernel_invocation_v1 call;
+    if (zynum_device_stencil_f64_v1(&d, &m, &call) != ZYNUM_DEVICE_STENCIL_OK ||
+        !params_are(&m, params, 11) || m.policy != d.arithmetic ||
+        strncmp((const char *)m.symbol, "zynum_stencil_f64_fused6", sizeof(m.symbol)) != 0 ||
+        m.block[0] != 256 || m.block[1] != 1 || m.block[2] != 1 ||
+        call.grid[0] != 3 || call.grid[1] != 8 || call.grid[2] != 9 ||
+        !buffer_is(call.args[0], 0, 0, rows * 33 * 8) ||
+        !buffer_is(call.args[1], 1, 0, d.output_bytes) ||
+        !buffer_is(call.args[2], 2, 0, rows * 8) ||
+        !buffer_is(call.args[3], 2, rows * 8, 21 * 8) ||
+        !buffer_is(call.args[4], 2, (rows + 21) * 8, rows * 8))
+        return 11;
+    const uint64_t scalars[] = {19, 8, 9, 33, 6, UINT64_C(0x3ff8000000000000)};
+    for (size_t i = 0; i < 6; ++i)
+        if (!buffer_is(call.args[5 + i], HETERIS_KERNEL_NO_BINDING, scalars[i], 0))
+            return 11;
+    d.arithmetic = ZYNUM_DEVICE_STENCIL_SEPARATE;
+    d.ny = 1;
+    d.offsets[1] = 16;
+    if (zynum_device_stencil_f64_v1(&d, &m, &call) != ZYNUM_DEVICE_STENCIL_OK ||
+        strncmp((const char *)m.symbol, "zynum_stencil_f64_separate", sizeof(m.symbol)) != 0 ||
+        m.params[1].kind != HETERIS_KERNEL_READ_WRITE ||
+        !buffer_is(call.args[1], 1, 16, 19 * 9 * 33 * 8))
+        return 12;
+    d.bindings[3] = d.bindings[1];
+    if (zynum_device_stencil_f64_v1(&d, &m, &call) != ZYNUM_DEVICE_STENCIL_INVALID_ARGUMENT)
+        return 13;
+    return 0;
+}
+
 int main(void) {
+    const int stencil = stencil_plan();
+    if (stencil) return stencil;
     zynum_device_gemm_desc_v1 desc = {
         ZYNUM_DEVICE_GEMM_ABI_VERSION, (uint32_t)sizeof(desc),
         7, 11, 5, 7, 5, 7, ZYNUM_DEVICE_GEMM_ORDERED_FMA, 80,

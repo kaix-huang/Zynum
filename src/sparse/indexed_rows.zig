@@ -76,18 +76,22 @@ pub fn validate(rows: Rows, width: usize, input: []const f64, output: []f64) Err
                 checked = count;
             }
         },
-        .accumulate => |csr| {
-            if (csr.offsets.len != n + 1) return error.InvalidArgument;
-            if (csr.offsets[0] != 0 or csr.offsets[n] != csr.entries.len) return error.InvalidArgument;
-            for (csr.offsets[0..n], csr.offsets[1..]) |a, b| if (b < a) return error.InvalidArgument;
-            if (blocks.many_registers) {
-                if (!validIndexVectors(csr.entries, available)) return error.InvalidArgument;
-            } else {
-                var largest: u64 = 0;
-                for (csr.entries) |entry| largest = @max(largest, entry.index);
-                if (csr.entries.len != 0 and largest >= available) return error.InvalidArgument;
-            }
-        },
+        .accumulate => |csr| try validateCompressed(csr, available, n),
+    }
+}
+
+/// Validate CSR metadata against logical panel row counts.
+pub fn validateCompressed(csr: Compressed, available: usize, n: usize) Error!void {
+    const offset_count = std.math.add(usize, n, 1) catch return error.ExtentOverflow;
+    if (csr.offsets.len != offset_count) return error.InvalidArgument;
+    if (csr.offsets[0] != 0 or csr.offsets[n] != csr.entries.len) return error.InvalidArgument;
+    for (csr.offsets[0..n], csr.offsets[1..]) |a, b| if (b < a) return error.InvalidArgument;
+    if (blocks.many_registers) {
+        if (!validIndexVectors(csr.entries, available)) return error.InvalidArgument;
+    } else {
+        var largest: u64 = 0;
+        for (csr.entries) |entry| largest = @max(largest, entry.index);
+        if (csr.entries.len != 0 and largest >= available) return error.InvalidArgument;
     }
 }
 
@@ -112,7 +116,7 @@ const blocks = @import("../numerics/row_block.zig");
 
 /// Every channel visits the same row indices in the same order, with
 /// its own weights and accumulator. Vector lanes follow contiguous RHSs.
-fn reduce(comptime fused: bool, sources: anytype, count: usize, width: usize, input: [*]const f64, output: [*]f64) void {
+pub fn reduce(comptime fused: bool, sources: anytype, count: usize, width: usize, input: [*]const f64, output: [*]f64) void {
     const channels = sources.len;
     const overwrite = @TypeOf(sources[0]) == Split;
     const RowSum = struct {
@@ -165,6 +169,55 @@ fn groupSize(comptime primary: usize, run: usize) usize {
     return if (run >= primary) primary else 1;
 }
 
+/// Split whole rows, trying to keep groups that share source loads together.
+/// Only replace the ordinary partition if peak work drops. Ties can split a shared run.
+/// The caller provides one end index per task. No indices or weights are read.
+pub fn balanceGather(list: []const Row, ends: []usize) bool {
+    const parts = ends.len;
+    std.debug.assert(parts > 0 and parts <= list.len);
+    if (parts == 1 or parts == list.len) return false;
+
+    // An empty row still writes its output. The sum of one u64 per row
+    // fits in u128 for any addressable slice, even with shared storage.
+    var remaining: u128 = 0;
+    var peak: u128 = 0;
+    var begin: usize = 0;
+    for (0..parts) |i| {
+        const end = begin + list.len / parts + @intFromBool(i < list.len % parts);
+        var work: u128 = 0;
+        for (list[begin..end]) |row| work += @max(1, row.count);
+        remaining += work;
+        peak = @max(peak, work);
+        begin = end;
+    }
+    if (peak == 1 + (remaining - 1) / parts) return false;
+
+    begin = 0;
+    var run_end: usize = 0;
+    for (ends[0 .. parts - 1], 0..) |*cut, i| {
+        const target = 1 + (remaining - 1) / (parts - i);
+        const limit = list.len - (parts - i - 1);
+        var end = begin;
+        var work: u128 = 0;
+        while (end < limit and work < target) {
+            if (end == run_end) run_end += commonPrefix(list[end..]);
+            const cost = @max(list[end].count, 1);
+            const group = groupSize(blocks.wide_group, run_end - end);
+            const size = if (list[end].count == 0 or @as(u128, group) * cost > target) 1 else @min(group, limit - end);
+            const next = work + @as(u128, size) * cost;
+            if (end != begin and next >= target and next - target >= target - work) break;
+            work = next;
+            end += size;
+        }
+        if (work >= peak) return false;
+        cut.* = end;
+        remaining -= work;
+        begin = end;
+    }
+    ends[parts - 1] = list.len;
+    return remaining < peak;
+}
+
 /// The dispatching module can itself be built for baseline x86. Match
 /// the group width of the AVX-512 target before selecting its task.
 pub fn canUseWideGather(list: []const Row) bool {
@@ -201,9 +254,18 @@ fn gather(comptime fused: bool, list: []const Row, width: usize, input: []const 
     }
 }
 
-fn sameIndices(a: []const Entry, b: []const Entry) bool {
+pub fn sameIndices(a: []const Entry, b: []const Entry) bool {
     if (a.len != b.len) return false;
-    for (a, b) |x, y| if (x.index != y.index) return false;
+    // Equal runs are common. Check four complete entries per branch,
+    // then handle the remaining terms without reading a neighboring row.
+    const full = a.len - a.len % 4;
+    var start: usize = 0;
+    while (start < full) : (start += 4) {
+        var difference: u64 = 0;
+        inline for (0..4) |j| difference |= a[start + j].index ^ b[start + j].index;
+        if (difference != 0) return false;
+    }
+    for (a[full..], b[full..]) |x, y| if (x.index != y.index) return false;
     return true;
 }
 

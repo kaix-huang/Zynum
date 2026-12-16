@@ -345,26 +345,25 @@ class SourceTests(unittest.TestCase):
                   if item["category"] == "separate_device_interface" and item["declaration_kind"] == "at_export"]
         planner = [item for item in declarations
                    if item["category"] == "separate_device_interface" and item["declaration_kind"] == "export_fn"]
-        planner_names = {
-            "zynum_device_gemm_f32_v1", "zynum_device_gemm_f64_v1",
-            "zynum_device_gemm_tn_f64_v1", "zynum_device_gemm_nt_f64_v1",
-            "zynum_device_gemm_nt_split_f64_v1",
+        planner_paths = {
+            **{name: observer._GEMM_PLANNER_SOURCE for name in (
+                "zynum_device_gemm_f32_v1", "zynum_device_gemm_f64_v1",
+                "zynum_device_gemm_tn_f64_v1", "zynum_device_gemm_nt_f64_v1",
+                "zynum_device_gemm_nt_split_f64_v1",
+            )},
+            "zynum_device_stencil_f64_v1": observer._STENCIL_PLANNER_SOURCE,
         }
-        self.assertEqual(0 if STANDALONE_SOURCE_PACKAGE else 5, len(planner))
-        self.assertEqual(set() if STANDALONE_SOURCE_PACKAGE else planner_names,
-                         {item["exported_name"] for item in planner})
-        self.assertTrue(all(
-            item["callconv"] == "c" and item["visibility"] == "default"
-            and item["source_path"] == "interfaces/production/adapters/numerics/cuda/gemm.zig"
-            for item in planner
-        ))
-        self.assertTrue(planner_names.isdisjoint(public | hidden))
-        self.assertEqual(33, len(device))
+        self.assertEqual(0 if STANDALONE_SOURCE_PACKAGE else 6, len(planner))
+        self.assertEqual({} if STANDALONE_SOURCE_PACKAGE else planner_paths,
+                         {item["exported_name"]: item["source_path"] for item in planner})
+        self.assertTrue(all(item["callconv"] == "c" and item["visibility"] == "default" for item in planner))
+        self.assertTrue(set(planner_paths).isdisjoint(public | hidden))
+        self.assertEqual(34, len(device))
         self.assertEqual(361 if STANDALONE_SOURCE_PACKAGE else 502,
                          len(declarations) - len(device) - len(planner))
         self.assertTrue(all(item["visibility"] == "default" for item in device))
         generated = [item for item in device if item["exported_name"] == "not_observed"]
-        self.assertEqual(27, len(generated))
+        self.assertEqual(28, len(generated))
         self.assertEqual(
             [("src/gpu/kernels/blas/gemm_tn.zig", "variant.kernel().name"),
              ("src/gpu/kernels/blas/mma.zig", "variant.kernel().name")],
@@ -525,6 +524,11 @@ class SourceTests(unittest.TestCase):
             ("src/gpu/signature.zig", "self.add(width.name(), split.threads, &.{ u64,",
              "self.add(width.name(), split.threads, &.{ u32,"),
             ("src/gpu/image.zig", "kernels/blas/gemm_nt_split.zig", "kernels/blas/gemm_nt.zig"),
+            ("src/gpu/image.zig", "kernels/periodic_stencil.zig", "plan/periodic_stencil.zig"),
+            ("src/gpu/signature.zig", "u32, u32, u32, u32, u32, f64 });", "u32, u32, u32, u32, u32, u64 });"),
+            (observer._STENCIL_SOURCE, "std.enums.values(plan.Kernel)", ".{plan.Kernel.fused}"),
+            (observer._STENCIL_SOURCE, "output: [*]f64", "output: [*]const f64"),
+            (observer._STENCIL_PLAN_SOURCE, "++ @tagName(k)", '++ "only_one"'),
         ):
             text = original(ROOT, source)
             self.assertIn(old, text)
@@ -542,6 +546,7 @@ class SourceTests(unittest.TestCase):
             return
         text = (ROOT / observer._GEMM_PLANNER_SOURCE).read_text(encoding="utf-8")
         header = (ROOT / observer._GEMM_PLANNER_HEADER).read_text(encoding="utf-8")
+        provider = observer._planner_header_provider(header, observer._GEMM_PLANNER_HEADER)
         for old, changed in (
             ("build(f64, .tn, d", "build(f64, .nt, d"),
             ("const Desc = c.zynum_device_gemm_desc_v1;", "const Desc = c.zynum_device_gemm_split_plan_v1;"),
@@ -549,12 +554,13 @@ class SourceTests(unittest.TestCase):
             ("initManifest(partials, width.name()", "initManifest(partials, Split.Width.w16.name()"),
             ("value(d.lda),                      value(d.ldb)", "value(d.ldb), value(d.lda)"),
             ("const Split = plan.Split;", 'const Split = @import("other");'),
+            ("const Range = abi.Range;", "const Range = plan.Range;"),
             ("partials.params[2] = param(", "partials.params[1] = param("),
         ):
             self.assertIn(old, text)
             with self.subTest(replacement=changed):
                 with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
-                    observer._scan_gemm_planner(text.replace(old, changed), header)
+                    observer._scan_gemm_planner(text.replace(old, changed), header, provider)
         for other_text, other_header in (
             (text + "\nexport fn unknown() void {}", header),
             (text + "\nexport threadlocal var unknown: u32 = 0;", header),
@@ -565,7 +571,91 @@ class SourceTests(unittest.TestCase):
             (text, header.replace("uint32_t *count", "uint64_t *count")),
         ):
             with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
-                observer._scan_gemm_planner(other_text, other_header)
+                observer._scan_gemm_planner(other_text, other_header, provider)
+
+    def test_stencil_planner_rejects_exports_aliases_and_descriptor_drift(self) -> None:
+        source = ROOT / observer._STENCIL_PLANNER_SOURCE
+        if STANDALONE_SOURCE_PACKAGE:
+            self.assertFalse(source.exists())
+            return
+        text = source.read_text(encoding="utf-8")
+        header = (ROOT / observer._STENCIL_PLANNER_HEADER).read_text(encoding="utf-8")
+        provider = observer._planner_header_provider(header, observer._STENCIL_PLANNER_HEADER)
+        constants = f"{provider.upper()}_KERNEL"
+        for old, changed in (
+            ("const Desc = c.zynum_device_stencil_desc_v1;", "const Desc = c.zynum_device_gemm_desc_v1;"),
+            ('@import("zynum-device-plan").stencil', '@import("zynum-device-plan").gemm'),
+            ("invocation: ?*align(1) Invocation", "invocation: ?[*]align(1) Invocation"),
+            ("abi.value(d.nx), abi.value(d.ny)", "abi.value(d.ny), abi.value(d.nx)"),
+            (f"else c.{constants}_READ_WRITE", f"else c.{constants}_OVERWRITE"),
+        ):
+            self.assertIn(old, text)
+            with self.subTest(replacement=changed):
+                with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                    observer._scan_stencil_planner(text.replace(old, changed), header, provider)
+        for old, changed in (
+            ("uint32_t bindings[5]", "uint32_t bindings[4]"),
+            ("double divisor;", "float divisor;"),
+            (f"{provider}_kernel_invocation_v1 *", f"const {provider}_kernel_invocation_v1 *"),
+            ('#ifdef __cplusplus\nextern "C" {', '#ifdef __cplusplus extern "C" {'),
+        ):
+            self.assertIn(old, header)
+            with self.subTest(replacement=changed):
+                with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                    observer._scan_stencil_planner(text, header.replace(old, changed), provider)
+        with self.assertRaisesRegex(observer.ObservationError, "unreviewed or duplicate planner export"):
+            observer._scan_stencil_planner(text + '\ncomptime { @export(&other, .{ .name = "extra" }); }', header, provider)
+
+    def test_planner_repository_checks_optional_file_set_and_source_commitments(self) -> None:
+        sources = (*observer._DEVICE_PLANNER_SOURCES, *observer._DEVICE_PLANNER_HEADERS)
+        if STANDALONE_SOURCE_PACKAGE:
+            self.assertTrue(all(not (ROOT / source).exists() for source in sources))
+            self.assertEqual([], observer._scan_repository_planners(ROOT))
+            return
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for source in sources:
+                path = root / source
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes((ROOT / source).read_bytes())
+            self.assertEqual(6, len(observer._scan_repository_planners(root)))
+            self.assertEqual(
+                {source: observer.sha256_file(root / source) for source in sources},
+                {row["path"]: row["sha256"] for row in observer.repository_source_commitment(root)},
+            )
+            gemm_header = (root / observer._GEMM_PLANNER_HEADER).read_text(encoding="utf-8")
+            provider = observer._planner_header_provider(gemm_header, observer._GEMM_PLANNER_HEADER)
+            include = f"#include <{provider}_device_kernel.h>"
+            for source, old, changed in (
+                (observer._GEMM_PLANNER_HEADER, include, ""),
+                (observer._GEMM_PLANNER_HEADER, include, include + "\n#include <other_sdk_device_kernel.h>"),
+                (observer._STENCIL_PLANNER_HEADER, include, "#include <other_sdk_device_kernel.h>"),
+                (observer._DEVICE_PLANNER_ABI, f"c.{provider}_kernel_arg_v1", "c.other_sdk_kernel_arg_v1"),
+                (observer._DEVICE_PLANNER_ROOT, '_ = @import("stencil.zig");', ''),
+                (observer._DEVICE_PLANNER_ABI, 'return a.lo < b.hi and b.lo < a.hi;', 'return false;'),
+                (observer._DEVICE_PLANNER_ABI, '.value = offset, .bytes = len', '.value = len, .bytes = offset'),
+                (observer._DEVICE_PLANNER_HEADER, '#include "zynum_device_stencil.h"', ''),
+                (observer._DEVICE_PLANNER_HEADER, '#endif\n', '#endif\nint unreviewed(void);\n'),
+            ):
+                path = root / source
+                original = path.read_text(encoding="utf-8")
+                self.assertIn(old, original)
+                with self.subTest(source=source, replacement=changed):
+                    path.write_text(original.replace(old, changed), encoding="utf-8")
+                    with self.assertRaisesRegex(observer.ObservationError, source):
+                        observer._scan_repository_planners(root)
+                    path.write_text(original, encoding="utf-8")
+
+            extra = root / observer._DEVICE_PLANNER_DIR / "unreviewed.zig"
+            extra.write_text("export fn unreviewed() void {}\n", encoding="utf-8")
+            with self.assertRaisesRegex(observer.ObservationError, "unreviewed planner sources"):
+                observer._scan_repository_planners(root)
+            extra.unlink()
+
+            (root / "SOURCE-SHA256SUMS").touch()
+            (root / observer._STENCIL_PLANNER_HEADER).unlink()
+            with self.assertRaisesRegex(observer.ObservationError, observer._STENCIL_PLANNER_HEADER):
+                observer._scan_repository_planners(root)
 
     def test_source_only_classification_runs_without_git_or_external_commands(self) -> None:
         with mock.patch.object(observer, "run_command", side_effect=AssertionError("subprocess")):

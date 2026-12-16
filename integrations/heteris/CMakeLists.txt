@@ -12,7 +12,7 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 include(CTest)
 option(ZYNUM_BUILD_STANDALONE "Build the explicit standalone resource provider" OFF)
-option(ZYNUM_BUILD_DEVICE "Build the host-only device GEMM planner" OFF)
+option(ZYNUM_BUILD_DEVICE "Build host planners for device GEMM and periodic stencils" OFF)
 if(NOT HETERIS_ABI_INCLUDE_DIR)
     find_path(HETERIS_ABI_INCLUDE_DIR heteris.h REQUIRED)
 endif()
@@ -156,7 +156,7 @@ set(ZYNUM_ARTIFACTS "${ZYNUM_PREFIX}/lib/${ZYNUM_CORE_FILENAME}")
 set(ZYNUM_DEVICE_HEADERS "")
 set(ZYNUM_DEVICE_BUILD_ARGS "")
 set(ZYNUM_DEVICE_TEST_ARGS "")
-set(ZYNUM_DEVICE_SOURCE_HEADER "")
+set(ZYNUM_DEVICE_SOURCE_HEADERS "")
 set(ZYNUM_KNOWN_CONFIGS "" Debug Release RelWithDebInfo MinSizeRel ${CMAKE_CONFIGURATION_TYPES} ${CMAKE_BUILD_TYPE})
 list(REMOVE_DUPLICATES ZYNUM_KNOWN_CONFIGS)
 function(_zynum_remove_optional_artifacts archive)
@@ -180,13 +180,18 @@ endif()
 if(ZYNUM_BUILD_DEVICE)
     list(APPEND ZYNUM_ARTIFACTS "${ZYNUM_PREFIX}/lib/${ZYNUM_DEVICE_FILENAME}")
     set(ZYNUM_DEVICE_HEADERS
+        "${ZYNUM_PREFIX}/include/zynum_device.h"
         "${ZYNUM_PREFIX}/include/zynum_device_gemm.h"
+        "${ZYNUM_PREFIX}/include/zynum_device_stencil.h"
         "${ZYNUM_PREFIX}/include/heteris_device_kernel.h")
     set(ZYNUM_DEVICE_BUILD_ARGS device-gemm -Ddevice-gemm=true)
     set(ZYNUM_DEVICE_TEST_ARGS test-device-gemm -Ddevice-gemm=true)
-    set(ZYNUM_DEVICE_SOURCE_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/../../include/zynum_device_gemm.h")
+    set(ZYNUM_DEVICE_SOURCE_HEADERS
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../include/zynum_device.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../include/zynum_device_gemm.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../include/zynum_device_stencil.h")
 else()
-    _zynum_remove_optional_artifacts("${ZYNUM_DEVICE_FILENAME}" zynum_device_gemm.h heteris_device_kernel.h)
+    _zynum_remove_optional_artifacts("${ZYNUM_DEVICE_FILENAME}" zynum_device.h zynum_device_gemm.h zynum_device_stencil.h heteris_device_kernel.h)
 endif()
 set(ZYNUM_OPTIMIZE "$<IF:$<CONFIG:Debug>,debug,$<IF:$<CONFIG:Release>,${ZYNUM_RELEASE_OPTIMIZE},safe>>")
 file(GLOB_RECURSE ZYNUM_ZIG_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.zig" "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/*.S" "${CMAKE_CURRENT_SOURCE_DIR}/../../src/*.zig"
@@ -208,7 +213,7 @@ add_custom_command(OUTPUT ${ZYNUM_ARTIFACTS} ${ZYNUM_DEVICE_HEADERS}
             "${CMAKE_CURRENT_SOURCE_DIR}/../../include/zynum_native.h"
             "${CMAKE_CURRENT_SOURCE_DIR}/../../include/zynum_native_spectral.h"
             include/zynum.h include/zynum_spectral.h include/zynum_standalone.h
-            ${ZYNUM_HETERIS_HEADER_INPUTS} ${ZYNUM_DEVICE_SOURCE_HEADER}
+            ${ZYNUM_HETERIS_HEADER_INPUTS} ${ZYNUM_DEVICE_SOURCE_HEADERS}
     VERBATIM)
 add_custom_target(zynum_build ALL DEPENDS ${ZYNUM_ARTIFACTS} ${ZYNUM_DEVICE_HEADERS})
 function(_zynum_import_archive target archive)
@@ -331,7 +336,7 @@ if(BUILD_TESTING)
 endif()
 install(FILES ${ZYNUM_ARTIFACTS} DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 if(ZYNUM_BUILD_DEVICE)
-    install(FILES "${ZYNUM_DEVICE_SOURCE_HEADER}" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+    install(FILES ${ZYNUM_DEVICE_SOURCE_HEADERS} DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 endif()
 if(ZYNUM_BUILD_STANDALONE)
     install(FILES include/zynum_standalone.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")

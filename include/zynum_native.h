@@ -370,6 +370,30 @@ zynum_native_status zynum_native_accumulate_rows_f64_v1(void *storage,
  const zynum_native_row_term_f64_v1 *terms, uint64_t term_count,
  zynum_native_report_v1 *report);
 
+/* A prepared scatter copies the CSR into one provider-owned host lease.
+   Its context stays pinned until release. Prepare reads offsets and terms
+   only until return. Supply offset_count = output_rows + 1. A later apply
+   may change the width and arithmetic, keeping both row counts fixed.
+   Prepare and release report NOT_SUBMITTED, OUTPUT_UNCHANGED and zero
+   callbacks. Initialize *out to NULL. Only a successful prepare writes
+   *out and it never replaces a live handle. Context, report and
+   handle slot must be writable and disjoint from one another and the CSR.
+   The handle is opaque. Keep it live and its storage inaccessible to caller
+   writes. Pass the original context to every operation. Serialize release
+   against all uses and aliases. Successful release clears *handle and is
+   allowed during context close. Invalid calls leave outputs unchanged. */
+typedef struct zynum_native_prepared_rows_f64_v1 zynum_native_prepared_rows_f64_v1;
+
+zynum_native_status zynum_native_prepare_rows_f64_v1(void *storage,
+ uint64_t input_rows, const uint64_t *offsets, uint64_t offset_count,
+ const zynum_native_row_term_f64_v1 *terms, uint64_t term_count,
+ zynum_native_prepared_rows_f64_v1 **out, zynum_native_report_v1 *report);
+zynum_native_status zynum_native_accumulate_prepared_f64_v1(void *storage,
+ const zynum_native_panel_f64_v1 *panel,
+ const zynum_native_prepared_rows_f64_v1 *handle, zynum_native_report_v1 *report);
+zynum_native_status zynum_native_release_rows_f64_v1(void *storage,
+ zynum_native_prepared_rows_f64_v1 **handle, zynum_native_report_v1 *report);
+
 /* Same panel and lifetime rules. Grid rows vary fastest along axis 0.
    For each row, begin with diagonal[row] * input[row]. Visit axes 0..2,
    distances 1..order (1 through 9), positive then negative. Each axis

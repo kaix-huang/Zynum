@@ -27,7 +27,9 @@ endif()
 set(Zynum_DEVICE_LIBRARY "@PACKAGE_CMAKE_INSTALL_LIBDIR@/@ZYNUM_DEVICE_FILENAME@")
 set(Zynum_device_FOUND FALSE)
 if(@ZYNUM_BUILD_DEVICE@ AND EXISTS "${Zynum_DEVICE_LIBRARY}" AND
+   EXISTS "${Zynum_INCLUDE_DIR}/zynum_device.h" AND
    EXISTS "${Zynum_INCLUDE_DIR}/zynum_device_gemm.h" AND
+   EXISTS "${Zynum_INCLUDE_DIR}/zynum_device_stencil.h" AND
    EXISTS "${Zynum_INCLUDE_DIR}/heteris_device_kernel.h")
     set(Zynum_device_FOUND TRUE)
 endif()

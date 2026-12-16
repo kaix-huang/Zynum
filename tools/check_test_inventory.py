@@ -41,8 +41,8 @@ INVENTORY_PATH = "tools/test_inventory.json"
 BUILD_INVENTORY_PATH = "tools/build_inventory.json"
 HETERIS_ADAPTER_COMPILE_ID = "compile:build.zig:addPlatformLibrary:tests"
 HETERIS_ADAPTER_ROOT_ID = "correctness-root:heteris-adapter-package"
-DEVICE_GEMM_ROOT_ID = "correctness-root:device-gemm"
-DEVICE_GEMM_COMPILE_ID = "compile:build.zig:addDeviceGemm:tests"
+DEVICE_PLANNER_ROOT_ID = "correctness-root:device-planners"
+DEVICE_PLANNER_COMPILE_ID = "compile:build.zig:addDevicePlanners:tests"
 SELF_TEST_PATH = "test/build/test_test_inventory.py"
 AGGREGATE_STEP_ID = "step:build.zig:build:test"
 HOST_TOOL_SMOKE_STEP_ID = "step:build.zig:build:test-host-tool-smoke"
@@ -870,7 +870,7 @@ MAX_JSON_DEPTH = 128
 MAX_JSON_NODES = 262_144
 NATIVE_PROJECTION_SCHEMA_ID = "zynum-reviewed-native-test-projection-v1"
 NATIVE_PROJECTION_SCHEMA_VERSION = 1
-CURRENT_TEST_INVENTORY_SHA256 = 'f94258cbc047f5f1ba5770bc17db3bd892e34589654fb68387d86dd9a8079187'
+CURRENT_TEST_INVENTORY_SHA256 = 'a7de426885db37dee682c5467c709244ad0e361dfbcea78bae9b4c2ad7cd0c45'
 NEXT_TEST_INVENTORY_SHA256 = None
 CURRENT_NATIVE_PROJECTION_SHA256 = '20968da06237aae88f5509a4efb5224e1fe102b22e4eb79732d4e2fa7ac79d1c'
 NEXT_NATIVE_PROJECTION_SHA256: str | None = None
@@ -2474,7 +2474,7 @@ def _native_source_closure(
     masked = BUILD_CHECKER._code_mask(text)
     modules: dict[str, str] = {}
     imports: dict[str, dict[str, str]] = {}
-    for helper in ("configureIntegrated", "addNativeFacade", "addPlatformLibrary", "addHeterisResourceAdapter", "configureResourcePortCore", "addDeviceGemm"):
+    for helper in ("configureIntegrated", "addNativeFacade", "addPlatformLibrary", "addHeterisResourceAdapter", "configureResourcePortCore", "addDevicePlanners"):
         match = re.search(r"\bfn\s+" + helper + r"\s*\(", masked)
         if match is None:
             raise InventoryError("native source helper is absent: " + helper)
@@ -2512,8 +2512,8 @@ def _native_source_closure(
                 "resources": "src/numerics/resources.zig", "adapter": "integrations/heteris/src/root.zig",
                 "math_module": "src/native_provider_math_test.zig",
                 "resource_adapter": "interfaces/production/adapters/resources/heteris/provider.zig",
-                "device_adapter": "interfaces/production/adapters/numerics/cuda/gemm.zig",
-                "device_plan": "src/gpu/plan/gemm.zig",
+                "device_adapter": "interfaces/production/adapters/numerics/cuda/root.zig",
+                "device_plan": "src/gpu/signature.zig",
                 "core_port_tests": "test/resource_port_core.zig"}
     # The two objects share one module declaration in a reviewed loop.
     # addOptions attaches per-tier values, separate from the core's options.
@@ -2526,7 +2526,7 @@ def _native_source_closure(
     if root_owner not in modules:
         raise InventoryError("unknown native source traversal owner: " + root_owner)
     selected_contract = BUILD_CHECKER.INJECTION_HELPER_CONTRACT_SHA256[
-        "addDeviceGemm" if root_owner == "device_adapter" else
+        "addDevicePlanners" if root_owner == "device_adapter" else
         "configureResourcePortCore" if root_owner == "core_port_tests" else "configureIntegrated"]
     pending = [(root_owner, modules[root_owner])]
     # core.addObject attaches ISA workers without a Zig import edge.
@@ -2563,7 +2563,7 @@ def _native_source_closure(
                                      "module": provider, "attachment_owner": owner,
                                      "generator_observation_id": ("compile:build.zig:translateProvider:translated" if provider == "provider_c"
                                                                   else "compile:build.zig:addPlatformLibrary:translated" if provider == "adapter_c"
-                                                                  else "compile:build.zig:addDeviceGemm:translated" if provider == "device_c"
+                                                                  else "compile:build.zig:addDevicePlanners:translated" if provider == "device_c"
                                                                   else "compile:build.zig:configureIntegrated:object" if provider == "tier"
                                                                   else "reviewed original-Core shared Options module"),
                                      "external_input": ("explicit Heteris Data SDK authoritative headers" if provider in {"provider_c", "adapter_c"}
@@ -2580,11 +2580,11 @@ def _native_source_closure(
                         }
                         receipt["external_include_dependencies"] = ["heteris.h", "heteris_runtime_provider.h"]
                     elif provider == "device_c":
-                        header = "include/zynum_device_gemm.h"
                         receipt["input_sha256"] = {
                             header: hashlib.sha256(BUILD_CHECKER._frozen_regular_bytes(
                                 context, header, "device planner translation header"
                             )).hexdigest()
+                            for header in BUILD_CHECKER.DEVICE_TRANSLATION_INPUTS
                         }
                         receipt["external_include_dependencies"] = ["heteris_device_kernel.h"]
                     receipts.append(receipt)
@@ -2828,7 +2828,7 @@ def discover(
             and item.get("id") != CHECKED_CHOLESKY_COMPILE_ID
             and item.get("id") != POSV_COMPILE_ID
             and item.get("id") != HETERIS_ADAPTER_COMPILE_ID
-            and item.get("id") != DEVICE_GEMM_COMPILE_ID
+            and item.get("id") != DEVICE_PLANNER_COMPILE_ID
             and item.get("id") != "compile:build.zig:configureIntegrated:math_tests"
             and item.get("id") != "compile:build.zig:configureResourcePortCore:artifact"
         ),
@@ -3203,8 +3203,8 @@ def discover(
         })
 
     # The optional device planner is a host test with no Runtime or driver.
-    device_prefix = "build.zig:addDeviceGemm:"
-    device_ids = (DEVICE_GEMM_COMPILE_ID, "launch:" + device_prefix + "run",
+    device_prefix = "build.zig:addDevicePlanners:"
+    device_ids = (DEVICE_PLANNER_COMPILE_ID, "launch:" + device_prefix + "run",
                   "step:" + device_prefix + "test-device-gemm")
     for identifier in device_ids:
         reviewed = BUILD_CHECKER.INJECTION_OBSERVATION_TEMPLATES[identifier]
@@ -3213,8 +3213,8 @@ def discover(
             raise InventoryError("device planner test graph changed: " + identifier)
     reached, receipts = _native_source_closure(zig_text, public_paths, context, "device_adapter")
     correctness_only_roots.append({
-        "id": DEVICE_GEMM_ROOT_ID, "language": "zig",
-        "physical_path": "interfaces/production/adapters/numerics/cuda/gemm.zig",
+        "id": DEVICE_PLANNER_ROOT_ID, "language": "zig",
+        "physical_path": "interfaces/production/adapters/numerics/cuda/root.zig",
         "compile_observation_id": device_ids[0], "launch_observation_ids": [device_ids[1]],
         "selector_step_observation_id": device_ids[2],
         "guard": "integrated_native; device-gemm=true; explicit test-device-gemm step",
@@ -3251,7 +3251,7 @@ def discover(
     # Track source declarations of the correctness-only root without adding native
     # protocol rows or manufacturing compiler-enumerated test names.
     for correctness_root in correctness_only_roots:
-        if correctness_root["id"] in {HETERIS_ADAPTER_ROOT_ID, DEVICE_GEMM_ROOT_ID, "correctness-root:neutral-resource-core", STANDALONE_GPU_HOST_ID, STANDALONE_GPU_SESSION_ID, STANDALONE_GPU_IMAGE_ID, STANDALONE_ZIG_TEST_ID} or correctness_root["id"].startswith("correctness-root:native-provider-"):
+        if correctness_root["id"] in {HETERIS_ADAPTER_ROOT_ID, DEVICE_PLANNER_ROOT_ID, "correctness-root:neutral-resource-core", STANDALONE_GPU_HOST_ID, STANDALONE_GPU_SESSION_ID, STANDALONE_GPU_IMAGE_ID, STANDALONE_ZIG_TEST_ID} or correctness_root["id"].startswith("correctness-root:native-provider-"):
             for path in correctness_root["source_reachability"]:
                 if path in zig_declarations:
                     root_reach[path].append(correctness_root["id"])
@@ -5740,6 +5740,17 @@ SOURCE_REFRESH_FIELDS = {
         "796be592de290e1a54d24ad64cc748dac9d31df30f5f3e4f987c1fdff4c8e40b",
         "1ca4e9d3d230dc27e5d3218b23e64ff79cfb628736fd87f10e6ac030a1b19118",
     ): ("correctness_only_roots", "zig_test_files"),
+    # Prepared CSR rows, provider lifetime, numerical replay and checked layout.
+    (
+        "6261448839757fa6a77991645c59ceec30a3f7668ef6e47271a5ca49bff7ec59",
+        "69d8986978024294de28f7ea3b4672733c6ac7a82cab8c6e06d45dd192ec1be3",
+    ): ("test_roots", "correctness_only_roots", "zig_test_files"),
+    # Host planners share launch metadata and expose the stencil descriptor.
+    (
+        "51787ec05d80cc5880ab288fcc8cf2788fcffb12c3e9ca22b55489209fa20b2e",
+        "aaf9ce99206d25d864923df5430bb282830d5e53c849efb00721c778f2880eee",
+    ): ("correctness_only_roots", "zig_test_files", "python_test_modules",
+        "expected_test_sets", "test_mode_rows"),
     # ABI observer checks indirect GEMM export bindings.
     (
         "fe8a683617d0cd55d96a50accf9c8632e6077445427b26d735948ddca7229372",
@@ -5775,6 +5786,10 @@ def _reviewed_source_fields(previous: dict[str, Any], current: dict[str, Any]) -
 # Pairs of prior inventory and raw discovery. Only standalone Zig declarations
 # may be stale when validating the base. Native expectations remain immutable.
 STANDALONE_DECLARATION_REFRESHES = frozenset({
+    (  # Concurrent weighted gathers and periodic panel edges.
+        "f94258cbc047f5f1ba5770bc17db3bd892e34589654fb68387d86dd9a8079187",
+        "3390d04777bce5a0f3ecb08ebbdd8a995fa7e8740c34be7af0ab94fd6d8faad9",
+    ),
     (  # Active-column exception coverage for CSR panel tails.
         "6dc23f6097f1aae5b5f466b20c62a3c3603cd901a58a9bdb457522f31db11987",
         "f95d820ef026e4663f13a95150a4d00ad4422bd72490d77cae718baab34fbff5",

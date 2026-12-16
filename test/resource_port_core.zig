@@ -145,16 +145,20 @@ test "header-free single Core uses explicit resource port and preserves rejectio
     try std.testing.expectEqual(@as(usize, 1), fixture.releases);
 
     try checkOrderedBudget();
-    for ([_]usize{ 3, 33, 69 }) |width| try checkIndexedPartitions(width);
+    for ([_]usize{ 3, 33, 69 }) |width| {
+        // Keep even cuts on a tie. With three more rows at the tail,
+        // shifting the boundaries reduces the maximum work.
+        try checkIndexedPartitions(width, .{ 16, 32, 47 });
+        try checkIndexedPartitions(width, .{ 16, 30, 50 });
+    }
 }
 
-fn checkIndexedPartitions(width: usize) !void {
+fn checkIndexedPartitions(width: usize, comptime gather_ends: [3]usize) !void {
     @setFloatMode(.strict);
     const panels = core.explicit.real_panels;
     const input_rows = 5;
     const max_width = 69;
-    const rows_per_task = 16;
-    const row_count = 3 * rows_per_task - 1; // A shorter final partition.
+    const row_count = gather_ends[2];
     const common_terms = 17;
     const empty_row = 30;
     const one_term_row = 31;
@@ -196,14 +200,14 @@ fn checkIndexedPartitions(width: usize) !void {
     var channels: [row_count]Channel = undefined;
     var rows: [row_count]panels.IndexedRow = undefined;
     for (&channels, &rows, 0..) |*channel, *row, i| {
-        // The first 24 equal channels span a task boundary. The second
-        // task also contains six channels that share a different list.
+        // The first 24 equal channels span a task boundary. The next six
+        // share a different list, and most later channels use a shorter prefix.
         const indices: []const i64 = if (24 <= i and i < empty_row) &distinct else &shared;
         const count: usize = switch (i) {
             empty_row => 0,
             one_term_row => 1,
             row_count - 1 => common_terms + 1,
-            else => common_terms,
+            else => if (i > one_term_row) 8 else common_terms,
         };
         channel.* = .{ .indices = indices[0..count], .weights = weights[i][0..count] };
         row.* = if (count == 0)
@@ -215,9 +219,17 @@ fn checkIndexedPartitions(width: usize) !void {
     var storage: [row_count * max_width + 2]f64 = undefined;
     const output = storage[1..][0 .. row_count * width];
     var partitions: [3][]const f64 = undefined;
-    for (&partitions, 0..) |*part, i|
-        part.* = output[i * rows_per_task * width .. @min((i + 1) * rows_per_task, row_count) * width];
+    // These expected ranges are independent of the scheduler implementation.
+    var start: usize = 0;
+    for (&partitions, gather_ends) |*part, end| {
+        part.* = output[start * width .. end * width];
+        start = end;
+    }
     fixture.panel_partitions = &partitions;
+    var single: Fixture = .{ .allocator = std.testing.allocator };
+    var single_context = E.Context.initResources(single.port());
+    single.context = &single_context;
+    var reference: [row_count * max_width]f64 = undefined;
     for ([_]panels.Arithmetic{ .separate, .fused }) |arithmetic| {
         const panel: panels.Panel = .{
             .width = width,
@@ -225,10 +237,18 @@ fn checkIndexedPartitions(width: usize) !void {
             .output = output,
             .arithmetic = arithmetic,
         };
+        var single_panel = panel;
+        single_panel.output = reference[0..output.len];
+        try panels.apply(&single_context, single_panel, .{ .gather = &rows }, &report);
+        try std.testing.expectEqual(@as(u64, 1), report.provider.callbacks_completed);
         for ([_]bool{ false, true }) |reverse| {
             fixture.reverse_tasks = reverse;
             @memset(&storage, panel_marker);
+            const allocations_before = fixture.allocations;
+            const runs_before = fixture.runs;
             try panels.apply(&context, panel, .{ .gather = &rows }, &report);
+            try std.testing.expectEqual(allocations_before + 1, fixture.allocations);
+            try std.testing.expectEqual(runs_before + 1, fixture.runs);
             try std.testing.expectEqual(@as(u64, 3), report.provider.callbacks_completed);
             try std.testing.expectEqual(@as(usize, 0), fixture.live);
             try std.testing.expectEqual(panel_marker, storage[0]);
@@ -243,6 +263,7 @@ fn checkIndexedPartitions(width: usize) !void {
                 if (std.math.isNan(expected)) {
                     try std.testing.expect(std.math.isNan(actual));
                 } else {
+                    try std.testing.expectEqual(@as(u64, @bitCast(reference[row * width + col])), @as(u64, @bitCast(actual)));
                     try std.testing.expectEqual(@as(u64, @bitCast(expected)), @as(u64, @bitCast(actual)));
                 }
             };
@@ -274,6 +295,9 @@ fn checkIndexedPartitions(width: usize) !void {
             for (storage) |value| try std.testing.expectEqual(panel_marker, value);
         }
     }
+    _ = single_context.requestClose();
+    try std.testing.expectEqual(E.CloseResult.closed, single_context.tryProgressClose(&report));
+    try std.testing.expectEqual(@as(usize, 1), single.releases);
     // Identical CSR rows straddle each three-row partition. A pair
     // must never claim the next task's first row, in either order.
     const csr_output = output[0 .. 9 * width];
@@ -350,6 +374,79 @@ fn checkOrderedBudget() !void {
     _ = context.requestClose();
     try std.testing.expectEqual(E.CloseResult.closed, context.tryProgressClose(&report));
     try std.testing.expectEqual(@as(usize, 1), fixture.releases);
+}
+
+test "prepared panel retains one lease across widths, partitions, failures and close" {
+    const panels = core.explicit.real_panels;
+    const expect = std.testing.expect;
+    const failure = std.testing.expectError;
+    var fixture: Fixture = .{ .allocator = std.testing.allocator, .budget = 0 };
+    var port = fixture.port();
+    port.parallel_limit = 3;
+    var ctx = E.Context.initResources(port);
+    fixture.context = &ctx;
+    var report: E.CallReport = .{};
+    var offsets = [_]u64{ 0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 27 };
+    var entries: [27]panels.Entry = undefined;
+    for (&entries, 0..) |*term, i| term.* = .{ .index = if (i % 3 == 1) 1 else 0, .weight = @floatFromInt(1 + i % 6) };
+    const source: panels.Compressed = .{ .offsets = &offsets, .entries = &entries };
+    try failure(error.ResourceBudgetExceeded, panels.prepareRows(&ctx, 2, source, &report));
+    try expect(ctx.snapshot().resource_pins == 0 and fixture.live == 0 and fixture.runs == 0);
+    fixture.budget = std.math.maxInt(usize);
+    var fake: [4096]u8 align(64) = @splat(0);
+    const alias: []panels.Entry = std.mem.bytesAsSlice(panels.Entry, fake[0 .. @sizeOf(panels.Entry) * entries.len]);
+    @memcpy(alias, &entries);
+    fixture.scratch_backing = &fake;
+    try failure(error.InvalidProvider, panels.prepareRows(&ctx, 2, .{ .offsets = &offsets, .entries = alias }, &report));
+    try expect(ctx.snapshot().resource_pins == 0 and fixture.live == 0);
+    try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(&entries), std.mem.sliceAsBytes(alias));
+    const handle = try panels.prepareRows(&ctx, 2, source, &report);
+    try expect(fixture.live == 1 and ctx.snapshot().resource_pins == 1 and fixture.runs == 0);
+    const saved = fake;
+    offsets[3] = 0;
+    for (&entries) |*e| e.index = 99;
+    var out: [10 * 35]f64 = undefined;
+    var in: [2 * 35]f64 = undefined;
+    @memset(&in, 1);
+    @memset(&out, 7);
+    const panel: panels.Panel = .{ .width = 35, .input = &in, .output = &out, .arithmetic = .fused };
+    // A provider may not lend any part of the live plan again for a batch.
+    try failure(error.InvalidProvider, panels.accumulatePrepared(&ctx, panel, handle, &report));
+    try std.testing.expectEqualSlices(u8, &saved, &fake);
+    try expect(fixture.live == 1 and fixture.runs == 0);
+    fixture.scratch_backing = null;
+    var other = E.Context.initResources(port);
+    try failure(error.InvalidArgument, panels.accumulatePrepared(&other, panel, handle, &report));
+    try failure(error.InvalidArgument, panels.releaseRows(&other, handle, &report));
+    var wrong = panel;
+    wrong.arithmetic = .fused_neighbors;
+    try failure(error.InvalidArgument, panels.accumulatePrepared(&ctx, wrong, handle, &report));
+    wrong = panel;
+    wrong.input = in[1..];
+    try failure(error.InvalidArgument, panels.accumulatePrepared(&ctx, wrong, handle, &report));
+    try expect(fixture.runs == 0);
+    fixture.reject = true;
+    try failure(error.ProviderRejected, panels.accumulatePrepared(&ctx, panel, handle, &report));
+    try expect(fixture.live == 1 and ctx.snapshot().resource_pins == 1);
+    fixture.reject = false;
+    for (out) |v| try expect(v == 7);
+    for ([_]usize{ 1, 7, 16, 33, 35 }, 0..) |width, i| {
+        fixture.reverse_tasks = i % 2 == 1;
+        @memset(&out, 7);
+        @memset(&in, @floatFromInt(i + 1));
+        try panels.accumulatePrepared(&ctx, .{ .width = width, .input = in[0 .. 2 * width], .output = out[0 .. 10 * width], .arithmetic = if (i % 2 == 0) .fused else .separate }, handle, &report);
+        try expect(report.provider.callbacks_completed == 3 and fixture.live == 1);
+        for (out, 0..) |v, j| {
+            const row = j / width;
+            const sum: usize = if (row >= 9) 0 else if (row % 2 == 0) 6 else 15;
+            try expect(v == 7 + @as(f64, @floatFromInt(sum * (i + 1))));
+        }
+    }
+    _ = ctx.requestClose();
+    try failure(error.ContextClosing, panels.accumulatePrepared(&ctx, panel, handle, &report));
+    try expect(ctx.tryProgressClose(&report) == .waiting_resources);
+    try panels.releaseRows(&ctx, handle, &report);
+    try expect(ctx.tryProgressClose(&report) == .closed and fixture.live == 0 and fixture.releases == 1);
 }
 
 test "neutral scratch keeps exact ownership and pin until released after operation" {

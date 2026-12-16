@@ -4,10 +4,11 @@
 //! Host-side ABI for the CUDA image. Reuse each kernel family's own variants
 //! and tile geometry. The image test checks every entry and argument in PTX.
 const std = @import("std");
-const gemm = @import("plan/gemm.zig");
+pub const gemm = @import("plan/gemm.zig");
 const gemv = @import("plan/gemv.zig");
 const fft = @import("plan/fft.zig");
 const csr = @import("plan/csr.zig");
+pub const stencil = @import("plan/periodic_stencil.zig");
 const batch = @import("plan/batch.zig");
 const solve = @import("plan/solve.zig");
 
@@ -81,6 +82,8 @@ const Catalog = struct {
 
     fn populate(self: *Catalog) void {
         for (.{ f32, f64 }) |T| self.precision(T);
+        for (std.enums.values(stencil.Kernel)) |kernel|
+            self.add(kernel.name(), stencil.threads, &.{ u64, u64, u64, u64, u64, u32, u32, u32, u32, u32, f64 });
         const split = gemm.Split;
         for (std.enums.values(split.Width)) |width|
             self.add(width.name(), split.threads, &.{ u64, u64, u64, u32, u32, u32, u32, u32, u32 });
@@ -142,6 +145,9 @@ pub fn validateThreads(comptime name: [:0]const u8, threads: u32) bool {
 
 /// Validate launch geometry and scalar-dependent buffer access.
 pub fn validShape(comptime name: [:0]const u8, grid: [3]u32, args: anytype) bool {
+    inline for (comptime std.enums.values(stencil.Kernel)) |kernel| {
+        if (comptime std.mem.eql(u8, name, kernel.name())) return stencil.validLaunch(kernel, grid, args);
+    }
     inline for (comptime std.enums.values(gemm.Split.Width)) |width| {
         if (comptime std.mem.eql(u8, name, width.name())) return gemm.Split.validPartials(width, grid, args);
     }
@@ -330,10 +336,10 @@ test "raw NT split validates the selected panel, planes and merge before submiss
     const Split = gemm.Split;
     inline for (comptime std.enums.values(Split.Width)) |width| {
         const m = @backingInt(width);
-        const config = Split.init(m, m, 1027).?;
+        const config = Split.init(m, m, 32769).?;
         const symbol = comptime width.name();
         const grid = config.partial_grid;
-        const args: struct { u64, u64, u64, u32, u32, u32, u32, u32, u32 } = .{ 8, 16, 24, m, m, 1027, m, m, config.parts };
+        const args: struct { u64, u64, u64, u32, u32, u32, u32, u32, u32 } = .{ 8, 16, 24, m, m, 32769, m, m, config.parts };
         try expect(validShape(symbol, grid, args));
         try expect(!validShape(symbol, .{ 2, 1, config.parts }, args));
         try expect(!validShape(symbol, .{ 1, 1, config.parts - 1 }, args));
@@ -368,6 +374,90 @@ test "raw NT split validates the selected panel, planes and merge before submiss
     }
     try expect(Split.init(1, 65, 1024) == null);
     try expect(Split.init(64, 1, 7) == null);
+    const tiny = Split.init(1, 1, 1088).?;
+    try expect(tiny.parts == 17);
+    const short = Split.init(64, 64, 2048).?;
+    try expect(short.width == .w16 and short.parts == 13);
+    try expect(short.partial_grid[0] == 4 and short.partial_grid[1] == 4);
+    const medium = Split.init(64, 64, 8192).?;
+    try expect(medium.width == .w32 and medium.parts == 54);
+    const lengths = [_]u32{ 8, 9, 127, 128, 257, 2304, 2305, 4096, 16384, 16385, 32768, 32769, std.math.maxInt(u32) };
+    for (lengths) |k| {
+        for (1..65) |m| {
+            for (1..65) |n| {
+                const p = Split.init(@intCast(m), @intCast(n), k).?;
+                try expect(p.parts >= 2 and p.parts <= Split.max_parts);
+                try expect((p.parts - 1) * 4 < k);
+                try expect(p.partial_grid[2] == p.parts and p.workspace_len == m * n * p.parts);
+                try expect(p.merge_grid[0] == (m * n + Split.outputs - 1) / Split.outputs);
+            }
+        }
+    }
     const largest = Split.init(64, 64, std.math.maxInt(u32)).?;
     try expect(largest.workspace_len == 64 * 64 * largest.parts);
+}
+
+test "stencil launch checks arithmetic, geometry and every f64 range" {
+    const expect = std.testing.expect;
+    const fast = comptime stencil.Kernel.fused6.name();
+    const general = comptime stencil.Kernel.fused.name();
+    const separate = comptime stencil.Kernel.separate.name();
+    const Args = struct { u64, u64, u64, u64, u64, u32, u32, u32, u32, u32, f64 };
+    const good: Args = .{ 0x1000, 0x2000000, 0x4000000, 0x4000000, 0x5000000, 40, 40, 40, 33, 6, 0.81 };
+    const grid = [3]u32{ 6, 40, 40 };
+    try expect(validShape(fast, grid, good));
+    try expect(validShape(separate, .{ 8250, 1, 1 }, good));
+    try expect(!validShape(general, .{ 8250, 1, 1 }, good));
+    try expect(!validShape(fast, .{ 5, 40, 40 }, good));
+    try expect(!validateThreads(fast, 128));
+    inline for (0..5) |i| {
+        var bad = good;
+        bad[i] = 0;
+        try expect(!validShape(fast, grid, bad));
+        bad[i] = good[i] + 1;
+        try expect(!validShape(fast, grid, bad));
+        bad[i] = std.math.maxInt(u64) - 7;
+        try expect(!validShape(fast, grid, bad));
+        bad[i] = if (i == 1) good[0] + 8 else good[1] + 8;
+        try expect(!validShape(fast, grid, bad));
+    }
+    inline for (5..10) |i| {
+        var bad = good;
+        bad[i] = 0;
+        try expect(!validShape(fast, grid, bad));
+    }
+    var args = good;
+    args[10] = std.math.floatTrueMin(f64);
+    try expect(validShape(fast, grid, args));
+    for ([_]f64{ 0, -0.0, -1, std.math.inf(f64), std.math.nan(f64) }) |bad| {
+        args[10] = bad;
+        try expect(!validShape(fast, grid, args));
+    }
+    args = good;
+    args[5] = 1;
+    args[6] = 2;
+    args[7] = 3;
+    args[9] = 9;
+    try expect(validShape(general, .{ 1, 1, 1 }, args));
+    try expect(!validShape(fast, .{ 1, 2, 3 }, args));
+    args[9] = 10;
+    try expect(!validShape(general, .{ 1, 1, 1 }, args));
+    const max = std.math.maxInt(u32);
+    var s: stencil.Spec = .{ .shape = .{ max, max, max }, .width = 1, .order = 6, .arithmetic = .fused, .divisor = 1 };
+    try std.testing.expectError(error.SizeOverflow, stencil.plan(s));
+    if (@sizeOf(usize) == 8) {
+        s.shape = .{ max, 1, 1 };
+        s.width = 512;
+        const large = try stencil.plan(s);
+        try expect(large.grid[0] == stencil.max_blocks and large.kernel == .fused);
+        // Hold grid geometry fixed across the 32-bit element boundary.
+        s.shape = .{ 65536, 8, 8 };
+        s.width = 1023;
+        try expect((try stencil.plan(s)).kernel == .fused6);
+        s.width = 1024;
+        try expect((try stencil.plan(s)).kernel == .fused);
+        s.shape = .{ 6, 65536, 6 };
+        s.width = 2;
+        try expect((try stencil.plan(s)).kernel == .fused);
+    }
 }

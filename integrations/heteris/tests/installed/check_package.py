@@ -13,7 +13,10 @@ import sys
 SOURCE = Path(__file__).resolve().parents[4]
 DEVICE_HEADER = "heteris_device_kernel.h"
 DEVICE_ARCHIVE = "lib64/libzynum-device.a"
-DEVICE_ARTIFACTS = (DEVICE_ARCHIVE, "include/zynum_device_gemm.h", "include/" + DEVICE_HEADER)
+DEVICE_ARTIFACTS = (
+    DEVICE_ARCHIVE, "include/zynum_device.h", "include/zynum_device_gemm.h",
+    "include/zynum_device_stencil.h", "include/" + DEVICE_HEADER,
+)
 HEADERS = {
     "heteris.h": "resources/include/heteris.h",
     "heteris_runtime_provider.h": "resources/include/heteris_runtime_provider.h",

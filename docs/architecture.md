@@ -88,7 +88,15 @@ provides no independent cross-device vector or tensor storage model.
 
 [Real panels](../src/numerics/real_panels.zig) batch independent right-hand
 sides. The outer call validates borrowed spans and submits a single batch.
-Each [task](../src/numerics/panel_task.zig) owns disjoint rows. Sparse sums
+Each [task](../src/numerics/panel_task.zig) owns disjoint rows.
+Repeated accumulation can use a [prepared panel](../src/numerics/prepared_panel.zig).
+The context pins one provider lease for the immutable
+[sparse snapshot](../src/sparse/prepared_rows.zig). The sparse code owns
+the packing format. The panel adapter owns admission, lifetime and bounds.
+[Gather](../src/sparse/indexed_rows.zig) moves whole sums between tasks
+only when this reduces the maximum term count. The
+[stencil](../src/poisson/periodic_stencil.zig) traverses nearby y and z
+lines within the worker's y range. Sparse sums
 and periodic stencils share [row fragments](../src/numerics/row_block.zig)
 that vectorize across columns and preserve term order. BLAS and panel calls
 share [CPU admission](../src/blas/cpu/dispatch.zig). ISA objects contain
@@ -116,12 +124,13 @@ caller-supplied context, stream and module. A standalone [device session](../src
 can instead own those objects and bounded device allocations. The caller
 selects the device and keeps borrowed resources alive until completion.
 
-The optional [C planner](../include/zynum_device_gemm.h) shares the Zig
-layout and grid rules for NN, TN and NT. It returns manifests and logical
-buffer bindings. With explicit FP64 split NT it also sizes scratch and
-describes two ordered submissions. Heteris owns memory, ordering and
-completion. Applications supply a matching trusted image. Standalone
-launches and the host RuntimeProvider ABI remain independent.
+The optional [C planners](../include/zynum_device.h) use the same Zig plans
+for GEMM and the real periodic stencil. They describe launches, byte ranges
+and access modes. An explicit split NT product also needs caller-supplied
+scratch. Heteris owns storage, ordering and completion. A stencil can feed
+a matrix product through a shared device binding. Applications provide a
+matching trusted kernel image. Neither a device driver nor the host
+RuntimeProvider is needed for planning.
 
 ## Changes and evidence
 

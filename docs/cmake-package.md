@@ -52,12 +52,13 @@ does not create the standalone target even in an installation containing it.
 Use a fresh prefix for a clean artifact inventory: installing OFF over an old ON
 prefix does not delete artifacts owned by the earlier installation.
 
-For the optional host GEMM planner, supply a contract SDK that also includes
-`heteris_device_kernel.h` and configure with `-DZYNUM_BUILD_DEVICE=ON`.
-Request `find_package(Zynum CONFIG REQUIRED COMPONENTS device)` and link
-`Zynum::device`. Planning needs only the two C headers and the planner archive.
-[GPU execution](architecture.md#gpu-execution) requires the application to
-supply the trusted kernel image and a Heteris CUDA backend separately.
+For GPU launch planning, configure with `-DZYNUM_BUILD_DEVICE=ON` and a
+contract SDK containing `heteris_device_kernel.h`. Request
+`find_package(Zynum CONFIG REQUIRED COMPONENTS device)`, link
+`Zynum::device` and include `<zynum_device.h>`. The individual GEMM and
+stencil headers also work independently. The archive has no CUDA
+dependency. For [execution](architecture.md#gpu-execution), supply a
+matching kernel image and a Heteris CUDA backend.
 
 Archive, header and config destinations follow `GNUInstallDirs`. Package paths
 are computed from the installed prefix; no source/build path is exported.
