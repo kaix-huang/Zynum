@@ -86,6 +86,14 @@ projected problems using the shared mathematical routines.
 Shape, leading dimension and strides are operation arguments. Zynum
 provides no independent cross-device vector or tensor storage model.
 
+[Real panels](../src/numerics/real_panels.zig) batch independent right-hand
+sides. The outer call validates borrowed spans and submits a single batch.
+Each [task](../src/numerics/panel_task.zig) owns disjoint rows. Sparse sums
+and periodic stencils share [row fragments](../src/numerics/row_block.zig)
+that vectorize across columns and preserve term order. BLAS and panel calls
+share [CPU admission](../src/blas/cpu/dispatch.zig). ISA objects contain
+arithmetic only. The provider owns the worker budget and lifetime.
+
 ## Shared task runtime
 
 [Execution](../src/numerics/execution) separates the public context from

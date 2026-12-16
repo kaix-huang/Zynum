@@ -313,7 +313,7 @@ class SourceTests(unittest.TestCase):
             ),
         )
         self.assertEqual(
-            16, sum(item["visibility"] == "hidden" for item in declarations)
+            18, sum(item["visibility"] == "hidden" for item in declarations)
         )
         self.assertEqual(0 if STANDALONE_SOURCE_PACKAGE else 140, sum(item["category"] == "separate_checked_interface" for item in declarations))
         self.assertEqual(0 if STANDALONE_SOURCE_PACKAGE else 1, sum(item["category"] == "test_probe" for item in declarations))
@@ -345,7 +345,7 @@ class SourceTests(unittest.TestCase):
             item for item in declarations if item["category"] == "separate_device_interface"
         ]
         self.assertEqual(29, len(device))
-        self.assertEqual(359 if STANDALONE_SOURCE_PACKAGE else 500, len(declarations) - len(device))
+        self.assertEqual(361 if STANDALONE_SOURCE_PACKAGE else 502, len(declarations) - len(device))
         self.assertTrue(all(item["declaration_kind"] == "at_export" for item in device))
         self.assertTrue(all(item["visibility"] == "default" for item in device))
         generated = [item for item in device if item["exported_name"] == "not_observed"]
@@ -398,6 +398,16 @@ class SourceTests(unittest.TestCase):
         self.assertEqual("not_observed", dynamic_export["exported_name"])
         self.assertEqual("options.kernel_entry", dynamic_export["name_expression"])
         self.assertEqual("internal_bridge", dynamic_export["category"])
+        self.assertEqual(
+            {
+                "execute": ('"zynum_internal_panels_" ++ tier', "not_observed", "internal_bridge"),
+                "ordered": ('"zynum_internal_ordered_f64_" ++ tier', "not_observed", "internal_bridge"),
+            },
+            {
+                item["source_target"]: (item["name_expression"], item["exported_name"], item["category"])
+                for item in declarations if item["source_path"] == "src/panel_object_root.zig"
+            },
+        )
         self.assertFalse(
             [item for item in declarations if item["category"] == "unclassified"]
         )

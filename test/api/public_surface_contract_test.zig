@@ -129,6 +129,7 @@ fn namespaceForRole(comptime Root: type, comptime role: inventory.NamespaceRole)
         .lapack => Root.lapack,
         .sparse => Root.sparse,
         .explicit => Root.explicit,
+        .real_panels => Root.explicit.real_panels,
         .execution => Root.execution,
         .dense => Root.dense,
         .factorization => Root.dense.factorization,
@@ -1648,6 +1649,10 @@ fn expectTopLevelFlatAliases() !void {
     expectType(Blas.runtime, surface.runtime);
     expectType(Blas.api, surface.api);
     expectType(surface.explicit.SerialResources, surface.execution.SerialResources);
+    const panels = surface.explicit.real_panels;
+    expectType(fn (*surface.explicit.Context, panels.Panel, panels.Action, *surface.explicit.CallReport) panels.Error!void, @TypeOf(panels.apply));
+    try std.testing.expect(!@hasDecl(panels, "adapter"));
+    try std.testing.expect(!@hasDecl(panels, "applyBorrowed"));
     expectType(surface.explicit.factorization, surface.dense.factorization);
     expectType(surface.explicit.eigen, surface.dense.eigen);
     expectType(surface.dense.eigen, surface.dense.generalizedEigen);
@@ -2195,9 +2200,9 @@ fn expectExplicitContract() !void {
 
 test "inventory is a complete three-surface partition with numerical modules" {
     @setEvalBranchQuota(1_000_000);
-    try std.testing.expectEqual(@as(usize, 33), inventory.namespaces.len);
+    try std.testing.expectEqual(@as(usize, 34), inventory.namespaces.len);
     try std.testing.expectEqual(@as(usize, 15), inventory.signature_closure.len);
-    try std.testing.expectEqual(@as(usize, 144), inventory.owner_declarations.len);
+    try std.testing.expectEqual(@as(usize, 154), inventory.owner_declarations.len);
     try std.testing.expectEqual(@as(usize, 222), inventory.facade_forwarding.len);
     inline for (inventory.namespaces, 0..) |entry, index| {
         try std.testing.expect(entry.namespace_path.len != 0);
@@ -2217,7 +2222,7 @@ test "inventory is a complete three-surface partition with numerical modules" {
         inline for (inventory.namespaces) |entry| {
             if (entry.surface == wanted_surface) surface_count += 1;
         }
-        try std.testing.expectEqual(@as(usize, if (wanted_surface == .zynum) 19 else 7), surface_count);
+        try std.testing.expectEqual(@as(usize, if (wanted_surface == .zynum) 20 else 7), surface_count);
 
         inline for (std.meta.tags(inventory.NamespaceRole)) |wanted_role| {
             var role_count: usize = 0;
@@ -2225,7 +2230,7 @@ test "inventory is a complete three-surface partition with numerical modules" {
                 if (entry.surface == wanted_surface and entry.role == wanted_role) role_count += 1;
             }
             const top_level_only = switch (wanted_role) {
-                .lapack, .sparse, .explicit, .execution, .dense, .factorization, .grid, .spectral, .fft, .poisson, .eigensolver, .patterns => true,
+                .lapack, .sparse, .explicit, .real_panels, .execution, .dense, .factorization, .grid, .spectral, .fft, .poisson, .eigensolver, .patterns => true,
                 else => false,
             };
             const expected_role_count: usize = if (top_level_only and wanted_surface != .zynum) 0 else 1;
@@ -2239,6 +2244,7 @@ test "inventory is a complete three-surface partition with numerical modules" {
     try expectOwnerRows("blas.api.aliasing", inventory.aliasing_declarations);
     try expectOwnerRows("blas.api.operations", inventory.operations_declarations);
     try expectOwnerRows("zynum.explicit", inventory.explicit_declarations);
+    try expectOwnerRows("zynum.explicit.real_panels", inventory.real_panels_declarations);
     try expectOwnerRows("zynum.explicit.factorization", inventory.factorization_declarations);
     try expectOwnerRows("zynum.fft", inventory.fft_declarations);
     try expectOwnerRows("zynum.poisson", inventory.poisson_declarations);

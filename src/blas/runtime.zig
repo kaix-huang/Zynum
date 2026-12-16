@@ -33,6 +33,6 @@ pub const configureWorkerThread = policy.configureWorkerThread;
 /// Diagnostic only; specialization does not query the runtime ISA resolver.
 pub fn selectedKernelTier() []const u8 {
     if (comptime !reference_compat) return "portable_generic";
-    if (comptime build_options.dynamic_dispatch) return @tagName(@import("kernels/multiversion/client.zig").selectedTier());
+    if (comptime build_options.dynamic_dispatch) return @tagName(@import("cpu/dispatch.zig").selectedTier());
     return "specialized";
 }

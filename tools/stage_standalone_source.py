@@ -87,6 +87,7 @@ REPOSITORY_FILES = (
     "test/lapack/cholesky_panel.zig",
     "test/lapack/eigen_proof.zig",
     "test/lapack/factorization.zig",
+    "test/numerics/real_panels.zig",
     "test/patterns/patterns.zig",
     "test/poisson/fourier.zig",
     "test/sparse/csr_cpu.zig",

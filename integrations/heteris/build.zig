@@ -4,12 +4,21 @@ pub fn build(b: *std.Build) void {
     // This entrypoint reads SDK environment before configuring its dependency.
     // Recheck it on every invocation, including absent-to-present transitions.
     b.graph.poisonCache();
-    const target = b.standardTargetOptions(.{ .default_target = .{ .cpu_model = .baseline } });
+    // A ResolvedTarget synthesizes a CPU option even when the caller
+    // omitted it, which would disable automatic dispatch in the dependency.
+    const query = b.standardTargetOptionsQueryOnly(.{});
+    const cpu: ?[]const u8 = if (b.user_input_options.contains("cpu"))
+        query.serializeCpuAlloc(b.allocator) catch @panic("OOM")
+    else
+        null;
     const optimize = b.standardOptimizeOption(.{});
     const include = b.option([]const u8, "heteris-include", "Explicit absolute flat Heteris SDK or canonical resource-contract include directory") orelse @panic("Supply -Dheteris-include");
     const data_include = b.option([]const u8, "heteris-data-include", "Explicit separate canonical Heteris Data include directory") orelse b.graph.environ_map.get("ZYNUM_HETERIS_DATA_INCLUDE");
     const dependency = b.dependency("original_zynum", .{
-        .target = target,
+        .target = @as([]const u8, query.zigTriple(b.allocator) catch @panic("OOM")),
+        .cpu = cpu,
+        .ofmt = if (query.ofmt) |fmt| @as([]const u8, @tagName(fmt)) else null,
+        .@"dynamic-linker" = if (query.dynamic_linker) |*linker| linker.get() else null,
         .optimize = optimize,
         .@"execution-profile" = .integrated_native,
         .@"heteris-include" = include,

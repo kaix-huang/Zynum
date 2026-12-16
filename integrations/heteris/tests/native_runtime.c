@@ -73,15 +73,75 @@ static heteris_status death_release(heteris_rp_token lease) {
  return real_api.scratch_release(lease);
 }
 static int fail_after_callback;
-struct invocation { heteris_rp_cpu_range_fn callback; void *data; int fail_after_callback; };
+enum panel_worker_fault { PANEL_WORKER_OK, PANEL_WORKER_FLUSH, PANEL_WORKER_DUPLICATE };
+static _Atomic enum panel_worker_fault panel_fault;
+static _Atomic unsigned panel_fault_calls;
+
+#if defined(__x86_64__)
+#define PANEL_TEST_FP_CONTROLS 1
+typedef uint32_t panel_fp_controls;
+static const panel_fp_controls panel_flush = 0x8040u; /* FTZ and DAZ */
+static const panel_fp_controls panel_control_mask = 0xffc0u; /* Exclude sticky flags. */
+static panel_fp_controls panel_read_controls(void) {
+ panel_fp_controls value;
+ __asm__ volatile("stmxcsr %0" : "=m"(value) : : "memory");
+ return value;
+}
+static void panel_write_controls(panel_fp_controls value) {
+ __asm__ volatile("ldmxcsr %0" : : "m"(value) : "memory");
+}
+#elif defined(__aarch64__) || defined(__arm64__)
+#define PANEL_TEST_FP_CONTROLS 1
+typedef uint64_t panel_fp_controls;
+static const panel_fp_controls panel_flush = UINT64_C(1)<<24; /* FPCR.FZ */
+static const panel_fp_controls panel_control_mask = UINT64_MAX; /* Flags are in FPSR. */
+static panel_fp_controls panel_read_controls(void) {
+ panel_fp_controls value;
+ __asm__ volatile("mrs %0, fpcr" : "=r"(value) : : "memory");
+ return value;
+}
+static void panel_write_controls(panel_fp_controls value) {
+ __asm__ volatile("msr fpcr, %0\n\tisb" : : "r"(value) : "memory");
+}
+#endif
+
+struct invocation {
+ heteris_rp_cpu_range_fn callback;
+ void *data;
+ int fail_after_callback;
+ enum panel_worker_fault panel_fault;
+};
 static heteris_status range(void *raw,uint64_t begin,uint64_t end) {
- struct invocation *call=raw;atomic_fetch_add(&callback_calls,1);
+ const struct invocation *call=raw;atomic_fetch_add(&callback_calls,1);
  if(pthread_equal(caller,pthread_self()))atomic_fetch_add(&caller_callbacks,1);
- const heteris_status status=call->callback(call->data,begin,end);
+ if(call->panel_fault==PANEL_WORKER_DUPLICATE&&begin==1){
+  /* Keep two reported callbacks, but send task zero to Core twice. */
+  assert(end==2);
+  atomic_fetch_add(&panel_fault_calls,1);
+  begin=0;end=1;
+ }
+ heteris_status status;
+#if defined(PANEL_TEST_FP_CONTROLS)
+ if(call->panel_fault==PANEL_WORKER_FLUSH&&begin==0){
+  assert(end==1&&!pthread_equal(caller,pthread_self()));
+  const panel_fp_controls saved=panel_read_controls(), changed=saved|panel_flush;
+  assert((saved&panel_flush)==0);
+  panel_write_controls(changed);
+  assert((panel_read_controls()&panel_control_mask)==(changed&panel_control_mask));
+  status=call->callback(call->data,begin,end);
+  const panel_fp_controls after=panel_read_controls();
+  panel_write_controls(saved);
+  assert((after&panel_control_mask)==(changed&panel_control_mask));
+  assert(panel_read_controls()==saved);
+  atomic_fetch_add(&panel_fault_calls,1);
+ }else
+#endif
+  status=call->callback(call->data,begin,end);
  return status==HETERIS_OK&&call->fail_after_callback?HETERIS_INVALID_ARGUMENT:status;
 }
 static heteris_status traced_bulk(heteris_rp_token p,uint64_t count,uint64_t grain,uint64_t scratch,uint32_t cap,heteris_rp_cpu_range_fn callback,void *data,heteris_rp_bulk_result_v1 *out) {
- struct invocation call={callback,data,fail_after_callback};atomic_fetch_add(&bulk_calls,1);
+ struct invocation call={callback,data,fail_after_callback,atomic_load(&panel_fault)};
+ atomic_fetch_add(&bulk_calls,1);
  heteris_status status=real_api.cpu_bulk_sync(p,count,grain,scratch,cap,range,&call,out);
  if(death_fault!=DEATH_NONE&&atomic_load(&bulk_calls)==death_phase){
   fprintf(stderr,"%s_DEATH phase=%u fault=%u\n",death_labels[death_operation],death_phase,(unsigned)death_fault);
@@ -1326,6 +1386,363 @@ static void column_tn_boundary_cases(heteris_rp_token provider,void *context,uin
  printf("native F64 column TN shape and exact scratch budget boundaries passed\n");
 }
 
+static void panel_scratch_alias_cases(heteris_rp_scratch_v1 storage) {
+ /* Each location is independently aligned and large enough for a real
+    scratch request. Only the leased address is replaced by the proxy. */
+ enum { CAPACITY=4096, GATHER=1, ACCUMULATE=2, STENCIL=4, ALL=7 };
+#define PANEL_SLOT(type,name,extent) \
+ union { _Alignas(64) unsigned char backing[CAPACITY]; type value extent; } name
+ struct {
+  PANEL_SLOT(double,input,[8]);
+  PANEL_SLOT(double,output,[8]);
+  PANEL_SLOT(zynum_native_report_v1,report,);
+  PANEL_SLOT(zynum_native_panel_f64_v1,panel,);
+  PANEL_SLOT(zynum_native_indexed_row_f64_v1,rows,[4]);
+  PANEL_SLOT(int64_t,indices,[2]);
+  PANEL_SLOT(double,weights,[2]);
+  PANEL_SLOT(uint64_t,offsets,[5]);
+  PANEL_SLOT(zynum_native_row_term_f64_v1,terms,[2]);
+  PANEL_SLOT(zynum_native_stencil_f64_v1,stencil,);
+  PANEL_SLOT(int64_t,sx,[4]);
+  PANEL_SLOT(int64_t,sy,[4]);
+  PANEL_SLOT(int64_t,sz,[2]);
+  PANEL_SLOT(double,diagonal,[4]);
+  PANEL_SLOT(double,coefficients,[6]);
+  PANEL_SLOT(double,correction,[4]);
+ } slots;
+#undef PANEL_SLOT
+ memset(&slots,0x5a,sizeof slots);
+ memcpy(slots.input.value,(double[]){1,2,3,4,5,6,7,8},sizeof slots.input.value);
+ memcpy(slots.output.value,(double[]){11,12,13,14,15,16,17,18},sizeof slots.output.value);
+ slots.panel.value=(zynum_native_panel_f64_v1){
+  1,sizeof slots.panel.value,ZYNUM_NATIVE_PANEL_SEPARATE,0,2,
+  slots.input.value,8,slots.output.value,8
+ };
+ memcpy(slots.indices.value,(int64_t[]){1,1},sizeof slots.indices.value);
+ memcpy(slots.weights.value,(double[]){1,2},sizeof slots.weights.value);
+ slots.rows.value[0]=(zynum_native_indexed_row_f64_v1){slots.indices.value,slots.weights.value,2};
+ for(unsigned r=1;r<4;++r)slots.rows.value[r]=(zynum_native_indexed_row_f64_v1){NULL,NULL,0};
+ memcpy(slots.offsets.value,(uint64_t[]){0,2,2,2,2},sizeof slots.offsets.value);
+ memcpy(slots.terms.value,(zynum_native_row_term_f64_v1[]){{1,1},{1,2}},sizeof slots.terms.value);
+ memcpy(slots.sx.value,(int64_t[]){1,1,-1,-1},sizeof slots.sx.value);
+ memcpy(slots.sy.value,(int64_t[]){2,2,-2,-2},sizeof slots.sy.value);
+ memcpy(slots.sz.value,(int64_t[]){0,0},sizeof slots.sz.value);
+ memcpy(slots.diagonal.value,(double[]){4,4,4,4},sizeof slots.diagonal.value);
+ memcpy(slots.coefficients.value,(double[]){0,1,0,2,0,3},sizeof slots.coefficients.value);
+ memcpy(slots.correction.value,(double[]){1,2,3,4},sizeof slots.correction.value);
+ slots.stencil.value=(zynum_native_stencil_f64_v1){
+  1,sizeof slots.stencil.value,{2,2,1},1,
+  {slots.sx.value,slots.sy.value,slots.sz.value},{4,4,2},
+  slots.diagonal.value,slots.coefficients.value,slots.correction.value,4,6,4,2
+ };
+
+#define SLOT_FIXTURE(name,mask) {#name,&slots.name,sizeof slots.name,mask}
+ const struct {const char *name;void *address;uint64_t capacity;unsigned mask;} fixtures[]={
+  {"context",storage.data,storage.logical_bytes,ALL},
+  SLOT_FIXTURE(report,ALL),SLOT_FIXTURE(panel,ALL),
+  SLOT_FIXTURE(input,ALL),SLOT_FIXTURE(output,ALL),
+  SLOT_FIXTURE(rows,GATHER),SLOT_FIXTURE(indices,GATHER),SLOT_FIXTURE(weights,GATHER),
+  SLOT_FIXTURE(offsets,ACCUMULATE),SLOT_FIXTURE(terms,ACCUMULATE),
+  SLOT_FIXTURE(stencil,STENCIL),SLOT_FIXTURE(sx,STENCIL),SLOT_FIXTURE(sy,STENCIL),
+  SLOT_FIXTURE(sz,STENCIL),SLOT_FIXTURE(diagonal,STENCIL),
+  SLOT_FIXTURE(coefficients,STENCIL),SLOT_FIXTURE(correction,STENCIL),
+ };
+#undef SLOT_FIXTURE
+ assert(storage.logical_bytes>=CAPACITY);
+ unsigned char *saved_context=malloc((size_t)storage.logical_bytes);
+ assert(saved_context);
+ memcpy(saved_context,storage.data,(size_t)storage.logical_bytes);
+ unsigned char saved_slots[sizeof slots];
+ memcpy(saved_slots,&slots,sizeof slots);
+ const size_t report_offset=(unsigned char*)&slots.report.value-(unsigned char*)&slots;
+ zynum_native_report_v1 *report=&slots.report.value;
+ const unsigned before_bulk=atomic_load(&bulk_calls),before_callbacks=atomic_load(&callback_calls);
+
+ for(unsigned op=GATHER;op<=STENCIL;op*=2){
+  for(unsigned i=0;i<sizeof fixtures/sizeof fixtures[0];++i){
+   if(!(fixtures[i].mask&op))continue;
+   memset(report,0xcd,sizeof *report);
+   const unsigned allocations=aliased_scratch.allocations,releases=aliased_scratch.releases;
+   aliased_scratch.address=fixtures[i].address;
+   aliased_scratch.capacity=fixtures[i].capacity;
+   zynum_native_status status;
+   switch(op){
+    case GATHER:
+     status=zynum_native_gather_rows_f64_v1(storage.data,&slots.panel.value,slots.rows.value,4,report);
+     break;
+    case ACCUMULATE:
+     status=zynum_native_accumulate_rows_f64_v1(
+      storage.data,&slots.panel.value,slots.offsets.value,5,slots.terms.value,2,report);
+     break;
+    default:
+     status=zynum_native_periodic_stencil_f64_v1(storage.data,&slots.panel.value,&slots.stencil.value,report);
+     break;
+   }
+   aliased_scratch.address=NULL;
+   if(status!=ZYNUM_NATIVE_PROVIDER_CONTRACT_FAILURE)
+    fprintf(stderr,"panel %u scratch overlap with %s returned %d\n",op,fixtures[i].name,(int)status);
+   assert(status==ZYNUM_NATIVE_PROVIDER_CONTRACT_FAILURE);
+   assert(aliased_scratch.allocations==allocations+1&&aliased_scratch.releases==releases+1);
+   assert(atomic_load(&bulk_calls)==before_bulk&&atomic_load(&callback_calls)==before_callbacks);
+   assert(report->resource_stage==ZYNUM_NATIVE_RESOURCE_STAGE_SCRATCH_ALLOCATE);
+   assert(report->submission_state==ZYNUM_NATIVE_SUBMISSION_NOT_SUBMITTED);
+   assert(report->output_state==ZYNUM_NATIVE_OUTPUT_UNCHANGED&&report->cleanup_status==HETERIS_OK);
+   assert(report->callbacks_started==0&&report->callbacks_completed==0);
+   /* The failure report is the only change allowed in caller storage. */
+   memcpy(saved_slots+report_offset,report,sizeof *report);
+   assert(memcmp(saved_slots,&slots,sizeof slots)==0);
+   assert(memcmp(saved_context,storage.data,(size_t)storage.logical_bytes)==0);
+  }
+ }
+ free(saved_context);
+ printf("native ordered F64 panels rejected aliased provider scratch and released every lease\n");
+}
+
+static void panel_cases(heteris_rp_token provider,heteris_rp_scratch_v1 storage,
+                        uint64_t context_bytes,uint64_t budget) {
+ void *context=storage.data;
+ const double input[]={0x1p53,2,1,4,6,8,10,12};
+ const double gather_expected[]={0,4,0,0,-91,-91,-91,-91};
+ const double sum_expected[]={0,9,-0.0,7,-91,-91,-91,-91};
+ const double initial[]={0,5,-0.0,7,-91,-91,-91,-91};
+ double out[8];memcpy(out,initial,sizeof out);
+ zynum_native_report_v1 report;
+ zynum_native_panel_f64_v1 panel={
+  1,sizeof panel,ZYNUM_NATIVE_PANEL_SEPARATE,0,2,input,8,out,4
+ };
+ int64_t index[]={0,1,0};
+ const double weights[]={1,1,-1};
+ zynum_native_indexed_row_f64_v1 rows[]={{index,weights,3},{NULL,NULL,0}};
+ uint64_t offsets[]={0,3,3};
+ zynum_native_row_term_f64_v1 terms[]={{0,1},{1,1},{0,-1}};
+ const int64_t sx[]={1,1,-1,-1},sy[]={2,2,-2,-2},sz[]={0,0};
+ const double diagonal[]={4,4,4,4},coeff[]={NAN,2,NAN,3,NAN,-1},correction[]={2,2,2,2};
+ const double stencil_input[]={1,2,3,4,5,6,7,8};
+ const zynum_native_stencil_f64_v1 stencil={
+  1,sizeof stencil,{2,2,1},1,{sx,sy,sz},{4,4,2},
+  diagonal,coeff,correction,4,6,4,2
+ };
+ const unsigned before=atomic_load(&bulk_calls),callbacks_before=atomic_load(&callback_calls);
+ unsigned char untouched[sizeof report];
+ memset(untouched,0xa6,sizeof untouched);memcpy(&report,untouched,sizeof report);
+ unsigned char *saved_context=malloc((size_t)context_bytes);assert(saved_context);
+ memcpy(saved_context,context,(size_t)context_bytes);
+
+ /* All defensive addresses below must be rejected before dereferencing.
+    The output includes mapped, undeclared guard elements. */
+#define PANEL_REJECT(expected, call) do { \
+  unsigned char saved_panel[sizeof panel],saved_rows[sizeof rows]; \
+  memcpy(saved_panel,&panel,sizeof panel);memcpy(saved_rows,rows,sizeof rows); \
+  assert((call)==(expected)); \
+  assert(memcmp(&panel,saved_panel,sizeof panel)==0&&memcmp(rows,saved_rows,sizeof rows)==0); \
+  assert(memcmp(&report,untouched,sizeof report)==0); \
+  assert(memcmp(out,initial,sizeof out)==0); \
+  assert(memcmp(context,saved_context,(size_t)context_bytes)==0); \
+  assert(atomic_load(&bulk_calls)==before&&atomic_load(&callback_calls)==callbacks_before); \
+ } while(0)
+#define GATHER() zynum_native_gather_rows_f64_v1(context,&panel,rows,2,&report)
+#define ACCUMULATE() zynum_native_accumulate_rows_f64_v1(context,&panel,offsets,3,terms,3,&report)
+#define STENCIL(spec) zynum_native_periodic_stencil_f64_v1(context,&panel,(spec),&report)
+ const zynum_native_status invalid=ZYNUM_NATIVE_INVALID_ARGUMENT,overflow=ZYNUM_NATIVE_OVERFLOW;
+ zynum_native_panel_f64_v1 bad=panel;
+ bad.reserved=1;
+ PANEL_REJECT(invalid,zynum_native_gather_rows_f64_v1(context,&bad,rows,2,&report));
+ bad=panel;bad.struct_size--;
+ PANEL_REJECT(invalid,zynum_native_gather_rows_f64_v1(context,&bad,rows,2,&report));
+ bad=panel;bad.arithmetic=ZYNUM_NATIVE_PANEL_FUSED_NEIGHBORS;
+ PANEL_REJECT(invalid,zynum_native_gather_rows_f64_v1(context,&bad,rows,2,&report));
+ bad=panel;bad.input_elements=UINT64_MAX;
+ PANEL_REJECT(overflow,zynum_native_gather_rows_f64_v1(context,&bad,rows,2,&report));
+ PANEL_REJECT(invalid,zynum_native_gather_rows_f64_v1(context,
+  (const zynum_native_panel_f64_v1*)((uintptr_t)&panel+1),rows,2,&report));
+ PANEL_REJECT(invalid,zynum_native_gather_rows_f64_v1(context,&panel,rows,2,
+  (zynum_native_report_v1*)((uintptr_t)&report+1)));
+
+ index[2]=-1;PANEL_REJECT(invalid,GATHER());
+ index[2]=4;PANEL_REJECT(invalid,GATHER());index[2]=0;
+ const void *overlap[]={&report,context,out};
+ for(unsigned i=0;i<sizeof overlap/sizeof overlap[0];++i){
+  rows[0].indices=overlap[i];PANEL_REJECT(invalid,GATHER());
+  rows[0].indices=index;rows[0].weights=overlap[i];PANEL_REJECT(invalid,GATHER());
+  rows[0].weights=weights;
+ }
+ rows[0].indices=(const int64_t*)((uintptr_t)index+1);PANEL_REJECT(invalid,GATHER());
+ rows[0].indices=index;rows[0].count=UINT64_MAX;PANEL_REJECT(overflow,GATHER());rows[0].count=3;
+ offsets[1]=4;PANEL_REJECT(invalid,ACCUMULATE());offsets[1]=3;
+ terms[2].index=UINT64_MAX;PANEL_REJECT(invalid,ACCUMULATE());terms[2].index=0;
+ PANEL_REJECT(invalid,zynum_native_accumulate_rows_f64_v1(context,&panel,
+  (const void*)&report,3,terms,3,&report));
+
+ panel.input=stencil_input;panel.output_elements=8;
+ zynum_native_stencil_f64_v1 s=stencil;
+ s.order=0;PANEL_REJECT(invalid,STENCIL(&s));
+ s=stencil;s.shape[0]=UINT64_MAX;PANEL_REJECT(overflow,STENCIL(&s));
+ const double bad_divisors[]={0.0,-0.0,-0x1p-1074,-1.0,INFINITY,-INFINITY,NAN};
+ for(size_t i=0;i<sizeof bad_divisors/sizeof *bad_divisors;++i){
+  s=stencil;s.divisor=bad_divisors[i];PANEL_REJECT(invalid,STENCIL(&s));
+ }
+ const int64_t wrong[]={1,0,-1,-1};
+ s=stencil;s.offsets[0]=wrong;PANEL_REJECT(invalid,STENCIL(&s));
+ s=stencil;s.correction=out;PANEL_REJECT(invalid,STENCIL(&s));
+ s=stencil;s.offsets[0]=(const void*)context;PANEL_REJECT(invalid,STENCIL(&s));
+ s=stencil;s.coefficients=(const void*)&report;PANEL_REJECT(invalid,STENCIL(&s));
+
+ free(saved_context);
+#undef PANEL_REJECT
+
+ /* The one provider control lease must fail admission at a full budget,
+    before any output is touched. Releasing pressure permits all retries. */
+ heteris_rp_scratch_v1 occupied;
+ allocate(provider,budget-storage.accounted_bytes,1,&occupied);
+#define PANEL_BUDGET(call) do { \
+  assert((call)==ZYNUM_NATIVE_BUDGET_EXCEEDED); \
+  assert(report.resource_stage==ZYNUM_NATIVE_RESOURCE_STAGE_SCRATCH_ALLOCATE); \
+  assert(report.provider_status==HETERIS_BUDGET_EXCEEDED&&report.cleanup_status==HETERIS_OK); \
+  assert(report.output_state==ZYNUM_NATIVE_OUTPUT_UNCHANGED); \
+  assert(report.submission_state==ZYNUM_NATIVE_SUBMISSION_NOT_SUBMITTED); \
+  assert(report.callbacks_started==0&&report.callbacks_completed==0); \
+  assert(memcmp(out,initial,sizeof out)==0&&atomic_load(&bulk_calls)==before); \
+ } while(0)
+ PANEL_BUDGET(STENCIL(&stencil));
+ panel.input=input;panel.output_elements=4;
+ PANEL_BUDGET(GATHER());PANEL_BUDGET(ACCUMULATE());
+ assert(real_api.scratch_release(occupied.lease)==HETERIS_OK);
+#undef PANEL_BUDGET
+ panel_scratch_alias_cases(storage);
+ unsigned successes=0;
+#define PANEL_OK(call) do { \
+  assert((call)==ZYNUM_NATIVE_OK); \
+  assert(report.abi_version==1&&report.struct_size==sizeof report); \
+  assert(report.output_state==ZYNUM_NATIVE_OUTPUT_COMPLETE); \
+  assert(report.submission_state==ZYNUM_NATIVE_SUBMISSION_QUIESCENT); \
+  assert(report.callbacks_started>0&&report.callbacks_started==report.callbacks_completed); \
+  assert(report.cleanup_status==HETERIS_OK&&atomic_load(&bulk_calls)==before+(++successes)); \
+ } while(0)
+ panel.input=input;panel.output_elements=4;
+ PANEL_OK(GATHER());assert(memcmp(out,gather_expected,sizeof out)==0);
+ memcpy(out,initial,sizeof out);
+ PANEL_OK(ACCUMULATE());assert(memcmp(out,sum_expected,sizeof out)==0);
+
+ /* Fused correction rounds differently from both other stencil policies.
+    Diagonal gives -1; there are zero-valued neighbor coefficients. */
+ const double one_input[]={1-0x1p-27},one_diag[]={-0x1.0000002p0};
+ const double one_corr[]={1+0x1p-27},zero_coeff[]={NAN,0,NAN,0,NAN,0};
+ s=stencil;
+ s.shape[0]=1;s.shape[1]=1;
+ s.offsets[0]=sz;s.offsets[1]=sz;s.offset_counts[0]=2;s.offset_counts[1]=2;
+ s.diagonal=one_diag;s.diagonal_count=1;s.correction=one_corr;s.correction_count=1;
+ s.coefficients=zero_coeff;s.divisor=1;
+ panel.input=one_input;panel.input_elements=1;panel.output_elements=1;panel.width=1;
+ for(unsigned mode=ZYNUM_NATIVE_PANEL_SEPARATE;mode<=ZYNUM_NATIVE_PANEL_FUSED_NEIGHBORS;++mode){
+  panel.arithmetic=mode;
+  PANEL_OK(STENCIL(&s));
+  assert(out[0]==(mode==ZYNUM_NATIVE_PANEL_FUSED?-0x1p-54:0));
+  assert(memcmp(out+1,sum_expected+1,7*sizeof *out)==0);
+ }
+ panel.input=stencil_input;panel.input_elements=8;panel.output_elements=8;panel.width=2;
+ panel.arithmetic=ZYNUM_NATIVE_PANEL_SEPARATE;
+ PANEL_OK(STENCIL(&stencil));
+#if defined(PANEL_TEST_FP_CONTROLS)
+ /* Only workers perform arithmetic. The submitting thread may flush inputs,
+    and must still admit a positive subnormal divisor without changing mode. */
+ const double tiny[]={0x1p-1074,0x1p-1074,0x1p-1074,0x1p-1074};
+ s=stencil;s.divisor=tiny[0];s.correction=tiny;
+ double expected[8];memcpy(expected,out,sizeof expected);
+ memset(out,0,8*sizeof *out);
+ const panel_fp_controls saved=panel_read_controls();
+ panel_write_controls(saved|panel_flush);
+ PANEL_OK(STENCIL(&s));
+ const panel_fp_controls after=panel_read_controls();
+ panel_write_controls(saved);
+ assert((after&panel_control_mask)==((saved|panel_flush)&panel_control_mask));
+ assert(memcmp(out,expected,sizeof expected)==0);
+#endif
+ for(unsigned r=0;r<4;++r)for(unsigned i=0;i<2;++i)
+  assert(out[2*r+i]==3*stencil_input[2*r+i]+4*stencil_input[2*(r^1)+i]+6*stencil_input[2*(r^2)+i]);
+#undef PANEL_OK
+#undef STENCIL
+#undef ACCUMULATE
+#undef GATHER
+ printf("native ordered F64 panels passed conformance, alias rejection, and provider budget retry\n");
+}
+
+static void panel_worker_result(const zynum_native_report_v1 *report,
+                                unsigned output_state,unsigned before_bulk,
+                                unsigned before_callbacks,unsigned before_caller,
+                                unsigned expected_faults) {
+ assert(report->abi_version==1&&report->struct_size==sizeof *report);
+ assert(report->output_state==output_state);
+ assert(report->resource_stage==ZYNUM_NATIVE_RESOURCE_STAGE_SUBMIT);
+ assert(report->submission_state==ZYNUM_NATIVE_SUBMISSION_QUIESCENT);
+ assert(report->provider_status==HETERIS_OK&&report->execution_status==HETERIS_OK);
+ assert(report->callback_status==HETERIS_OK&&report->cleanup_status==HETERIS_OK);
+ assert(report->callbacks_started==2&&report->callbacks_completed==2);
+ assert(atomic_load(&bulk_calls)==before_bulk+1);
+ assert(atomic_load(&callback_calls)==before_callbacks+2&&atomic_load(&caller_callbacks)==before_caller);
+ assert(atomic_load(&panel_fault_calls)==expected_faults);
+ assert(tn_trace.allocations==1&&tn_trace.releases==1);
+ tn_trace.enabled=0;
+}
+
+/* Use the same live two-task Context for normal, hostile and recovery calls.
+   The provider reports successful synchronous callbacks in all three cases. */
+static void panel_worker_cases(void *context) {
+ zynum_native_report_v1 report;
+ const unsigned before_caller=atomic_load(&caller_callbacks);
+#if defined(PANEL_TEST_FP_CONTROLS)
+ const double input[]={0x1p-1022},half[]={0.5};
+ const int64_t index[]={0};
+ const zynum_native_indexed_row_f64_v1 rows[]={{index,half,1},{index,half,1}};
+ const double gradual[]={0x1p-1023,0x1p-1023},skipped[]={17,0x1p-1023};
+ double output[2];
+ const zynum_native_panel_f64_v1 gather={
+  1,sizeof gather,ZYNUM_NATIVE_PANEL_FUSED,0,1,input,1,output,2
+ };
+ const panel_fp_controls caller_controls=panel_read_controls()&panel_control_mask;
+ for(unsigned trial=0;trial<3;++trial){
+  const int hostile=trial==1;
+  output[0]=17;output[1]=19;
+  tn_trace.enabled=1;tn_trace.allocations=0;tn_trace.releases=0;
+  const unsigned before_bulk=atomic_load(&bulk_calls), before_callbacks=atomic_load(&callback_calls);
+  atomic_store(&panel_fault_calls,0);
+  atomic_store(&panel_fault,hostile?PANEL_WORKER_FLUSH:PANEL_WORKER_OK);
+  const zynum_native_status status=zynum_native_gather_rows_f64_v1(context,&gather,rows,2,&report);
+  atomic_store(&panel_fault,PANEL_WORKER_OK);
+  assert(status==(hostile?ZYNUM_NATIVE_UNSUPPORTED:ZYNUM_NATIVE_OK));
+  panel_worker_result(&report,hostile?ZYNUM_NATIVE_OUTPUT_PARTIAL_OR_INVALID:ZYNUM_NATIVE_OUTPUT_COMPLETE,
+                      before_bulk,before_callbacks,before_caller,hostile);
+  assert(memcmp(output,hostile?skipped:gradual,sizeof output)==0);
+  assert((panel_read_controls()&panel_control_mask)==caller_controls);
+ }
+#endif
+
+ const double source[]={2,4}, initial[]={10,20}, once[]={12,24}, duplicate[]={12,20};
+ double target[2];
+ const uint64_t offsets[]={0,1,2};
+ const zynum_native_row_term_f64_v1 terms[]={{0,1},{1,1}};
+ const zynum_native_panel_f64_v1 sum={
+  1,sizeof sum,ZYNUM_NATIVE_PANEL_SEPARATE,0,1,source,2,target,2
+ };
+ for(unsigned trial=0;trial<3;++trial){
+  const int hostile=trial==1;
+  memcpy(target,initial,sizeof target);
+  tn_trace.enabled=1;tn_trace.allocations=0;tn_trace.releases=0;
+  const unsigned before_bulk=atomic_load(&bulk_calls), before_callbacks=atomic_load(&callback_calls);
+  atomic_store(&panel_fault_calls,0);
+  atomic_store(&panel_fault,hostile?PANEL_WORKER_DUPLICATE:PANEL_WORKER_OK);
+  const zynum_native_status status=zynum_native_accumulate_rows_f64_v1(context,&sum,offsets,3,terms,2,&report);
+  atomic_store(&panel_fault,PANEL_WORKER_OK);
+  assert(status==(hostile?ZYNUM_NATIVE_PROVIDER_CONTRACT_FAILURE:ZYNUM_NATIVE_OK));
+  panel_worker_result(&report,hostile?ZYNUM_NATIVE_OUTPUT_PARTIAL_OR_INVALID:ZYNUM_NATIVE_OUTPUT_COMPLETE,
+                      before_bulk,before_callbacks,before_caller,hostile);
+  assert(memcmp(target,hostile?duplicate:once,sizeof target)==0);
+ }
+#if defined(PANEL_TEST_FP_CONTROLS)
+ printf("native panels validated hostile worker control rejection and recovery\n");
+#endif
+ printf("native panels validated duplicate task rejection and recovery\n");
+}
+
 static void ordered_row_tn_budget_cases(void) {
  heteris_rp_cpu_create_desc_v1 desc={0};desc.abi_version=1;desc.struct_size=sizeof desc;
  desc.compute_workers=2;desc.managed_thread_limit=3;desc.max_tasks=8;desc.max_dependencies=8;
@@ -1336,12 +1753,14 @@ static void ordered_row_tn_budget_cases(void) {
  heteris_runtime_provider_api_v1 traced=real_api;traced.cpu_bulk_sync=traced_bulk;
  traced.scratch_allocate=alias_scratch_allocate;traced.scratch_release=alias_scratch_release;provider.api=&traced;
  zynum_native_context_requirements_v1 req;assert(zynum_native_context_query_v1(&req)==ZYNUM_NATIVE_OK);
- const uint64_t context_capacity=req.bytes+1024;
+ const uint64_t context_capacity=req.bytes+4096;
  heteris_rp_scratch_v1 context;
  allocate(provider.provider,context_capacity,req.alignment<64?64:req.alignment,&context);
  const zynum_native_policy_v1 policy={1,sizeof policy,ZYNUM_NATIVE_ALGORITHM_PORTABLE_GENERIC,2,{0,0}};
  zynum_native_report_v1 report;
  assert(zynum_native_context_init_v1(context.data,req.bytes,&provider,&policy,&report)==ZYNUM_NATIVE_OK);
+ panel_cases(provider.provider,context,req.bytes,desc.host_bytes_limit);
+ panel_worker_cases(context.data);
  f64_gemm_lease_cases(provider.provider,context,req.bytes,desc.host_bytes_limit);
  small_column_tn_cases(provider.provider,context,req.bytes,desc.host_bytes_limit);
 

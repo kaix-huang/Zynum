@@ -185,17 +185,23 @@ fn finishReport(
     run.addPassthruArgs();
 }
 
-pub fn addSequence(b: *std.Build, module: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) void {
-    const benchmark = b.addExecutable(.{
-        .name = "zynum-numerical-sequence",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("bench/sequence.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{.{ .name = "zynum", .module = module }},
-        }),
-    });
-    const run_benchmark = b.addRunArtifact(benchmark);
-    run_benchmark.addPassthruArgs();
-    b.step("bench-sequence", "Run the public numerical-sequence benchmark").dependOn(&run_benchmark.step);
+pub fn addPublic(b: *std.Build, module: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) void {
+    const probes = [_]struct { step: []const u8, name: []const u8, source: []const u8, description: []const u8 }{
+        .{ .step = "bench-sequence", .name = "zynum-numerical-sequence", .source = "bench/sequence.zig", .description = "Run the public numerical-sequence benchmark" },
+        .{ .step = "bench-real-panels", .name = "zynum-real-panels", .source = "bench/real_panels.zig", .description = "Run the checked public real-panel benchmark" },
+    };
+    for (probes) |probe| {
+        const benchmark = b.addExecutable(.{
+            .name = probe.name,
+            .root_module = b.createModule(.{
+                .root_source_file = b.path(probe.source),
+                .target = target,
+                .optimize = optimize,
+                .imports = &.{.{ .name = "zynum", .module = module }},
+            }),
+        });
+        const run_benchmark = b.addRunArtifact(benchmark);
+        run_benchmark.addPassthruArgs();
+        b.step(probe.step, probe.description).dependOn(&run_benchmark.step);
+    }
 }

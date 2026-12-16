@@ -870,7 +870,7 @@ MAX_JSON_DEPTH = 128
 MAX_JSON_NODES = 262_144
 NATIVE_PROJECTION_SCHEMA_ID = "zynum-reviewed-native-test-projection-v1"
 NATIVE_PROJECTION_SCHEMA_VERSION = 1
-CURRENT_TEST_INVENTORY_SHA256 = 'e23dd863455e21ce346ee3739f1af5b38d29b66c0c51057e5bed7a4f107a307c'
+CURRENT_TEST_INVENTORY_SHA256 = '07601fdcbb059ce49b884a629dae4d7c23118de3999701091997db0537f73d58'
 NEXT_TEST_INVENTORY_SHA256 = None
 CURRENT_NATIVE_PROJECTION_SHA256 = '20968da06237aae88f5509a4efb5224e1fe102b22e4eb79732d4e2fa7ac79d1c'
 NEXT_NATIVE_PROJECTION_SHA256: str | None = None
@@ -2507,13 +2507,20 @@ def _native_source_closure(
             previous = imports.setdefault(receiver, {}).setdefault(alias, provider)
             if previous != provider:
                 raise InventoryError("native source alias changes owner: " + alias)
-    expected = {"core": "src/zynum.zig", "execution": "src/numerics/execution/root.zig",
+    expected = {"panel_module": "src/panel_object_root.zig",
+                "core": "src/zynum.zig", "execution": "src/numerics/execution/root.zig",
                 "resources": "src/numerics/resources.zig", "adapter": "integrations/heteris/src/root.zig",
                 "math_module": "src/native_provider_math_test.zig",
                 "resource_adapter": "interfaces/production/adapters/resources/heteris/provider.zig",
                 "device_adapter": "interfaces/production/adapters/numerics/cuda/gemm.zig",
                 "device_plan": "src/gpu/plan/gemm.zig",
                 "core_port_tests": "test/resource_port_core.zig"}
+    # The two objects share one module declaration in a reviewed loop.
+    # addOptions attaches per-tier values, separate from the core's options.
+    edge = 'panel_module.addOptions("zynum-build-options",tier);'
+    if BUILD_CHECKER._compact_zig_contract(text).count(edge) != 1:
+        raise InventoryError("native panel tier options changed")
+    imports.setdefault("panel_module", {})["zynum-build-options"] = "tier"
     if any(modules.get(owner) != path for owner, path in expected.items()):
         raise InventoryError("native original-Core source owner binding changed")
     if root_owner not in modules:
@@ -2522,6 +2529,10 @@ def _native_source_closure(
         "addDeviceGemm" if root_owner == "device_adapter" else
         "configureResourcePortCore" if root_owner == "core_port_tests" else "configureIntegrated"]
     pending = [(root_owner, modules[root_owner])]
+    # core.addObject attaches ISA workers without a Zig import edge.
+    # Include both branches in the conservative host source closure.
+    if root_owner in {"adapter", "main", "math_module"}:
+        pending.append(("panel_module", modules["panel_module"]))
     visited: set[tuple[str, str]] = set()
     receipts: list[dict[str, Any]] = []
     receipt_keys = set()
@@ -2544,7 +2555,7 @@ def _native_source_closure(
                                      "attachment_owner": owner, "target": "requested-target",
                                      "source_sha256": hashlib.sha256(zig_text[candidate].encode()).hexdigest(),
                                      "build_contract_sha256": selected_contract})
-            elif provider in {"options_mod", "options", "provider_c", "adapter_c", "device_c"}:
+            elif provider in {"options_mod", "options", "provider_c", "adapter_c", "device_c", "tier"}:
                 key = (owner, alias)
                 if key not in receipt_keys:
                     receipt_keys.add(key)
@@ -2553,9 +2564,11 @@ def _native_source_closure(
                                      "generator_observation_id": ("compile:build.zig:translateProvider:translated" if provider == "provider_c"
                                                                   else "compile:build.zig:addPlatformLibrary:translated" if provider == "adapter_c"
                                                                   else "compile:build.zig:addDeviceGemm:translated" if provider == "device_c"
+                                                                  else "compile:build.zig:configureIntegrated:object" if provider == "tier"
                                                                   else "reviewed original-Core shared Options module"),
                                      "external_input": ("explicit Heteris Data SDK authoritative headers" if provider in {"provider_c", "adapter_c"}
                                                         else "explicit Heteris device contract" if provider == "device_c"
+                                                        else "x86-64 auto; AVX2/FMA or AVX-512; ordered_products=true" if provider == "tier"
                                                         else "resource-port-core-only=true; reference_compat=false" if root_owner == "core_port_tests" else "execution-profile=integrated_native; reference_compat=false"),
                                      "build_contract_sha256": selected_contract}
                     if provider == "provider_c":
@@ -2622,6 +2635,7 @@ STANDALONE_ZIG_TEST_FILES = (
     "test/lapack/cholesky_panel.zig",
     "test/lapack/eigen_proof.zig",
     "test/lapack/factorization.zig",
+    "test/numerics/real_panels.zig",
     "test/patterns/patterns.zig",
     "test/poisson/fourier.zig",
     "test/sparse/csr_cpu.zig",
@@ -5700,6 +5714,11 @@ def _reviewed_architecture_source_refresh(
 # inventory and the independent discovery. Only the listed source facts can
 # differ when validating the old snapshot. Native evidence is checked separately.
 SOURCE_REFRESH_FIELDS = {
+    # CPU feature ownership, ordered host objects and explicit panel tests.
+    (
+        "e23dd863455e21ce346ee3739f1af5b38d29b66c0c51057e5bed7a4f107a307c",
+        "45d1dbd18e1abd3d0f025dc5157e12fd340ebb4b90702be11e0ee97cd9e0d347",
+    ): ("test_roots", "correctness_only_roots", "zig_test_files"),
     # Streamed MMA geometry and device planner coverage.
     (
         "3d3d7ef9c4bc826366e73dbe88b0406bcd797f01e0f419d67fb1203d88771192",

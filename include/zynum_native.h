@@ -323,6 +323,73 @@ zynum_native_status zynum_native_f64_sum_summary_v1(
 const void *zynum_native_core_identity_v1(void);
 const void *zynum_native_execution_identity_v1(void);
 #endif
+/* Packed row-major f64 panels. Use separate for two rounded operations,
+   fused for one rounded multiply-add, or (stencil only) fuse neighbors
+   while rounding the final correction product separately. Workers require
+   default floating-point controls (nearest-even, masked traps, gradual
+   underflow). On x86-64 and AArch64 an incompatible worker skips its rows
+   and the call returns UNSUPPORTED. Missing or repeated partitions violate
+   the provider contract. Discard the entire result in either case. */
+enum {
+ ZYNUM_NATIVE_PANEL_SEPARATE=1, ZYNUM_NATIVE_PANEL_FUSED=2,
+ ZYNUM_NATIVE_PANEL_FUSED_NEIGHBORS=3
+};
+typedef struct zynum_native_panel_f64_v1 {
+ uint32_t abi_version, struct_size, arithmetic, reserved;
+ uint64_t width;
+ const double *input;
+ uint64_t input_elements;
+ double *output;
+ uint64_t output_elements;
+} zynum_native_panel_f64_v1;
+typedef struct zynum_native_indexed_row_f64_v1 {
+ const int64_t *indices;
+ const double *weights;
+ uint64_t count;
+} zynum_native_indexed_row_f64_v1;
+typedef struct zynum_native_row_term_f64_v1 {
+ uint64_t index;
+ double weight;
+} zynum_native_row_term_f64_v1;
+
+/* Each element count is exact. Width is positive. Indices are zero-based.
+   Storage is borrowed and stable until synchronous return. Context, report
+   and output must be mutually disjoint and separate from all input spans
+   and descriptors. A zero-length span permits NULL. An invalid policy, extent,
+   index or alias leaves both output and report untouched. Each nonempty
+   action submits one provider batch. On execution failure discard output.
+   Gather computes sum(weights[j] * input[indices[j]]) from +0, including
+   for empty rows. Accumulate starts at the existing output instead. Its
+   offsets contain output_rows + 1 entries, from 0 to term_count. Both
+   visit every stored term in order, including zero weights and duplicates. */
+zynum_native_status zynum_native_gather_rows_f64_v1(void *storage,
+ const zynum_native_panel_f64_v1 *panel, const zynum_native_indexed_row_f64_v1 *rows,
+ uint64_t row_count, zynum_native_report_v1 *report);
+zynum_native_status zynum_native_accumulate_rows_f64_v1(void *storage,
+ const zynum_native_panel_f64_v1 *panel, const uint64_t *offsets, uint64_t offset_count,
+ const zynum_native_row_term_f64_v1 *terms, uint64_t term_count,
+ zynum_native_report_v1 *report);
+
+/* Same panel and lifetime rules. Grid rows vary fastest along axis 0.
+   For each row, begin with diagonal[row] * input[row]. Visit axes 0..2,
+   distances 1..order (1 through 9), positive then negative. Each axis
+   has shape[axis] * 2 * order signed periodic row offsets in this order.
+   Coefficients have 3 * (order + 1) entries, axis-major with slot 0 unused.
+   Finally add (correction[row] / divisor) * input[row]. Both diagonal
+   arrays have one entry per grid point. Divisor must be positive and finite. */
+typedef struct zynum_native_stencil_f64_v1 {
+ uint32_t abi_version, struct_size;
+ uint64_t shape[3], order;
+ const int64_t *offsets[3];
+ uint64_t offset_counts[3];
+ const double *diagonal, *coefficients, *correction;
+ uint64_t diagonal_count, coefficient_count, correction_count;
+ double divisor;
+} zynum_native_stencil_f64_v1;
+zynum_native_status zynum_native_periodic_stencil_f64_v1(void *storage,
+ const zynum_native_panel_f64_v1 *panel, const zynum_native_stencil_f64_v1 *stencil,
+ zynum_native_report_v1 *report);
+
 #ifdef __cplusplus
 }
 #endif

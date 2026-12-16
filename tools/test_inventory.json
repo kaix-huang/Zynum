@@ -539,8 +539,9 @@
         "src/blas/core/structured/operations.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -692,10 +693,13 @@
         "src/numerics/execution/serial_resources.zig",
         "src/numerics/execution/test_support.zig",
         "src/numerics/floating_point.zig",
+        "src/numerics/panel_task.zig",
         "src/numerics/pivot.zig",
+        "src/numerics/real_panels.zig",
         "src/numerics/recurrence_arithmetic.zig",
         "src/numerics/reductions.zig",
         "src/numerics/resources.zig",
+        "src/numerics/row_block.zig",
         "src/numerics/storage.zig",
         "src/numerics/synchronization.zig",
         "src/patterns/bicgstab.zig",
@@ -714,11 +718,13 @@
         "src/poisson/periodic_laplacian.zig",
         "src/poisson/periodic_laplacian_native.zig",
         "src/poisson/periodic_laplacian_solve_native.zig",
+        "src/poisson/periodic_stencil.zig",
         "src/sparse.zig",
         "src/sparse/cg.zig",
         "src/sparse/core/product.zig",
         "src/sparse/core/triangular_complex.zig",
         "src/sparse/formats.zig",
+        "src/sparse/indexed_rows.zig",
         "src/sparse/object.zig",
         "src/sparse/operations.zig",
         "src/sparse/operator.zig",
@@ -764,7 +770,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "blas_module_tests",
@@ -860,8 +866,9 @@
         "src/blas/core/structured/operations.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -1013,10 +1020,13 @@
         "src/numerics/execution/serial_resources.zig",
         "src/numerics/execution/test_support.zig",
         "src/numerics/floating_point.zig",
+        "src/numerics/panel_task.zig",
         "src/numerics/pivot.zig",
+        "src/numerics/real_panels.zig",
         "src/numerics/recurrence_arithmetic.zig",
         "src/numerics/reductions.zig",
         "src/numerics/resources.zig",
+        "src/numerics/row_block.zig",
         "src/numerics/storage.zig",
         "src/numerics/synchronization.zig",
         "src/patterns/bicgstab.zig",
@@ -1035,11 +1045,13 @@
         "src/poisson/periodic_laplacian.zig",
         "src/poisson/periodic_laplacian_native.zig",
         "src/poisson/periodic_laplacian_solve_native.zig",
+        "src/poisson/periodic_stencil.zig",
         "src/sparse.zig",
         "src/sparse/cg.zig",
         "src/sparse/core/product.zig",
         "src/sparse/core/triangular_complex.zig",
         "src/sparse/formats.zig",
+        "src/sparse/indexed_rows.zig",
         "src/sparse/object.zig",
         "src/sparse/operations.zig",
         "src/sparse/operator.zig",
@@ -1076,7 +1088,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "blas_public_surface_contract_tests",
@@ -1176,8 +1188,9 @@
         "src/blas/core/structured/operations.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -1328,10 +1341,13 @@
         "src/numerics/execution/serial_resources.zig",
         "src/numerics/execution/test_support.zig",
         "src/numerics/floating_point.zig",
+        "src/numerics/panel_task.zig",
         "src/numerics/pivot.zig",
+        "src/numerics/real_panels.zig",
         "src/numerics/recurrence_arithmetic.zig",
         "src/numerics/reductions.zig",
         "src/numerics/resources.zig",
+        "src/numerics/row_block.zig",
         "src/numerics/storage.zig",
         "src/numerics/synchronization.zig",
         "src/patterns/bicgstab.zig",
@@ -1350,11 +1366,13 @@
         "src/poisson/periodic_laplacian.zig",
         "src/poisson/periodic_laplacian_native.zig",
         "src/poisson/periodic_laplacian_solve_native.zig",
+        "src/poisson/periodic_stencil.zig",
         "src/sparse.zig",
         "src/sparse/cg.zig",
         "src/sparse/core/product.zig",
         "src/sparse/core/triangular_complex.zig",
         "src/sparse/formats.zig",
+        "src/sparse/indexed_rows.zig",
         "src/sparse/object.zig",
         "src/sparse/operations.zig",
         "src/sparse/operator.zig",
@@ -1371,7 +1389,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "cblas_tests",
@@ -1556,8 +1574,9 @@
         "src/blas/core/structured/operations.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -1709,10 +1728,13 @@
         "src/numerics/execution/serial_resources.zig",
         "src/numerics/execution/test_support.zig",
         "src/numerics/floating_point.zig",
+        "src/numerics/panel_task.zig",
         "src/numerics/pivot.zig",
+        "src/numerics/real_panels.zig",
         "src/numerics/recurrence_arithmetic.zig",
         "src/numerics/reductions.zig",
         "src/numerics/resources.zig",
+        "src/numerics/row_block.zig",
         "src/numerics/storage.zig",
         "src/numerics/synchronization.zig",
         "src/patterns/bicgstab.zig",
@@ -1731,11 +1753,13 @@
         "src/poisson/periodic_laplacian.zig",
         "src/poisson/periodic_laplacian_native.zig",
         "src/poisson/periodic_laplacian_solve_native.zig",
+        "src/poisson/periodic_stencil.zig",
         "src/sparse.zig",
         "src/sparse/cg.zig",
         "src/sparse/core/product.zig",
         "src/sparse/core/triangular_complex.zig",
         "src/sparse/formats.zig",
+        "src/sparse/indexed_rows.zig",
         "src/sparse/object.zig",
         "src/sparse/operations.zig",
         "src/sparse/operator.zig",
@@ -1753,7 +1777,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "fortran_tests",
@@ -1813,7 +1837,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "fortran_tests",
@@ -1895,9 +1919,10 @@
         "src/blas/core/structured/operands.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
         "src/blas/gemm_registry_test.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -2043,8 +2068,9 @@
       "source_reachability": [
         "src/blas/core/execution/reference_resources.zig",
         "src/blas/core/shared/scalar.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/streaming_panel.zig",
         "src/blas/kernels/arch/aarch64/features.zig",
@@ -2194,8 +2220,9 @@
         "src/blas/core/structured/operations.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -2394,10 +2421,13 @@
         "src/numerics/execution/serial_resources.zig",
         "src/numerics/execution/test_support.zig",
         "src/numerics/floating_point.zig",
+        "src/numerics/panel_task.zig",
         "src/numerics/pivot.zig",
+        "src/numerics/real_panels.zig",
         "src/numerics/recurrence_arithmetic.zig",
         "src/numerics/reductions.zig",
         "src/numerics/resources.zig",
+        "src/numerics/row_block.zig",
         "src/numerics/storage.zig",
         "src/numerics/synchronization.zig",
         "src/operator_chain_boundary_test.zig",
@@ -2418,11 +2448,13 @@
         "src/poisson/periodic_laplacian.zig",
         "src/poisson/periodic_laplacian_native.zig",
         "src/poisson/periodic_laplacian_solve_native.zig",
+        "src/poisson/periodic_stencil.zig",
         "src/sparse.zig",
         "src/sparse/cg.zig",
         "src/sparse/core/product.zig",
         "src/sparse/core/triangular_complex.zig",
         "src/sparse/formats.zig",
+        "src/sparse/indexed_rows.zig",
         "src/sparse/object.zig",
         "src/sparse/operations.zig",
         "src/sparse/operator.zig",
@@ -2508,7 +2540,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "lapack_tests",
@@ -2546,7 +2578,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "lapack_tests",
@@ -2596,7 +2628,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "lapack_tests",
@@ -2626,7 +2658,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "lapack_tests",
@@ -2656,7 +2688,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "lapack_tests",
@@ -2704,8 +2736,9 @@
         "src/blas/core/shared/indexing.zig",
         "src/blas/core/shared/scalar.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/streaming_panel.zig",
@@ -2841,8 +2874,9 @@
         "src/blas/core/shared/scalar.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -2986,8 +3020,9 @@
         "src/blas/core/shared/scalar.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -3155,8 +3190,9 @@
         "src/blas/core/structured/operations.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -3312,10 +3348,13 @@
         "src/numerics/execution/serial_resources.zig",
         "src/numerics/execution/test_support.zig",
         "src/numerics/floating_point.zig",
+        "src/numerics/panel_task.zig",
         "src/numerics/pivot.zig",
+        "src/numerics/real_panels.zig",
         "src/numerics/recurrence_arithmetic.zig",
         "src/numerics/reductions.zig",
         "src/numerics/resources.zig",
+        "src/numerics/row_block.zig",
         "src/numerics/storage.zig",
         "src/numerics/synchronization.zig",
         "src/patterns/bicgstab.zig",
@@ -3334,11 +3373,13 @@
         "src/poisson/periodic_laplacian.zig",
         "src/poisson/periodic_laplacian_native.zig",
         "src/poisson/periodic_laplacian_solve_native.zig",
+        "src/poisson/periodic_stencil.zig",
         "src/sparse.zig",
         "src/sparse/cg.zig",
         "src/sparse/core/product.zig",
         "src/sparse/core/triangular_complex.zig",
         "src/sparse/formats.zig",
+        "src/sparse/indexed_rows.zig",
         "src/sparse/object.zig",
         "src/sparse/operations.zig",
         "src/sparse/operator.zig",
@@ -3404,7 +3445,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "modern_tests",
@@ -3434,7 +3475,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "modern_tests",
@@ -3444,7 +3485,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "modern_tests",
@@ -3454,7 +3495,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "modern_tests",
@@ -3501,8 +3542,9 @@
         "src/blas/core/execution/reference_resources.zig",
         "src/blas/core/execution/thread_pool.zig",
         "src/blas/core/shared/scalar.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/streaming_panel.zig",
@@ -3687,8 +3729,9 @@
         "src/blas/core/shared/scalar.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -3858,8 +3901,9 @@
         "src/blas/core/structured/operations.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -4021,10 +4065,13 @@
         "src/numerics/execution/serial_resources.zig",
         "src/numerics/execution/test_support.zig",
         "src/numerics/floating_point.zig",
+        "src/numerics/panel_task.zig",
         "src/numerics/pivot.zig",
+        "src/numerics/real_panels.zig",
         "src/numerics/recurrence_arithmetic.zig",
         "src/numerics/reductions.zig",
         "src/numerics/resources.zig",
+        "src/numerics/row_block.zig",
         "src/numerics/storage.zig",
         "src/numerics/synchronization.zig",
         "src/patterns/bicgstab.zig",
@@ -4043,11 +4090,13 @@
         "src/poisson/periodic_laplacian.zig",
         "src/poisson/periodic_laplacian_native.zig",
         "src/poisson/periodic_laplacian_solve_native.zig",
+        "src/poisson/periodic_stencil.zig",
         "src/sparse.zig",
         "src/sparse/cg.zig",
         "src/sparse/core/product.zig",
         "src/sparse/core/triangular_complex.zig",
         "src/sparse/formats.zig",
+        "src/sparse/indexed_rows.zig",
         "src/sparse/object.zig",
         "src/sparse/operations.zig",
         "src/sparse/operator.zig",
@@ -4079,7 +4128,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "sparse_tests",
@@ -4109,7 +4158,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "sparse_tests",
@@ -4139,7 +4188,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "sparse_tests",
@@ -4199,7 +4248,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "sparse_tests",
@@ -4264,8 +4313,9 @@
         "src/blas/core/structured/operands.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -4439,8 +4489,9 @@
         "src/blas/core/structured/operands.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -4617,8 +4668,9 @@
         "src/blas/core/structured/operands.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -4784,8 +4836,9 @@
         "src/blas/core/shared/scalar.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -4939,8 +4992,9 @@
         "src/blas/core/shared/indexing.zig",
         "src/blas/core/shared/scalar.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -5089,8 +5143,9 @@
         "src/blas/core/shared/indexing.zig",
         "src/blas/core/shared/scalar.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -5237,8 +5292,9 @@
         "src/blas/core/shared/scalar.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -5404,8 +5460,9 @@
         "src/blas/core/structured/operands.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -5563,8 +5620,9 @@
         "src/blas/core/shared/scalar.zig",
         "src/blas/core/vector/operations.zig",
         "src/blas/core/vector/stride2_dispatch.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/streaming_panel.zig",
@@ -5724,8 +5782,9 @@
         "src/blas/core/structured/operations.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -5878,10 +5937,13 @@
         "src/numerics/execution/serial_resources.zig",
         "src/numerics/execution/test_support.zig",
         "src/numerics/floating_point.zig",
+        "src/numerics/panel_task.zig",
         "src/numerics/pivot.zig",
+        "src/numerics/real_panels.zig",
         "src/numerics/recurrence_arithmetic.zig",
         "src/numerics/reductions.zig",
         "src/numerics/resources.zig",
+        "src/numerics/row_block.zig",
         "src/numerics/storage.zig",
         "src/numerics/synchronization.zig",
         "src/patterns/bicgstab.zig",
@@ -5900,11 +5962,13 @@
         "src/poisson/periodic_laplacian.zig",
         "src/poisson/periodic_laplacian_native.zig",
         "src/poisson/periodic_laplacian_solve_native.zig",
+        "src/poisson/periodic_stencil.zig",
         "src/sparse.zig",
         "src/sparse/cg.zig",
         "src/sparse/core/product.zig",
         "src/sparse/core/triangular_complex.zig",
         "src/sparse/formats.zig",
+        "src/sparse/indexed_rows.zig",
         "src/sparse/object.zig",
         "src/sparse/operations.zig",
         "src/sparse/operator.zig",
@@ -5961,7 +6025,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "zynum_public_surface_contract_tests",
@@ -6046,9 +6110,10 @@
         "src/blas/core/structured/operations.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/dynamic_dispatch_test.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -6199,10 +6264,13 @@
         "src/numerics/execution/serial_resources.zig",
         "src/numerics/execution/test_support.zig",
         "src/numerics/floating_point.zig",
+        "src/numerics/panel_task.zig",
         "src/numerics/pivot.zig",
+        "src/numerics/real_panels.zig",
         "src/numerics/recurrence_arithmetic.zig",
         "src/numerics/reductions.zig",
         "src/numerics/resources.zig",
+        "src/numerics/row_block.zig",
         "src/numerics/storage.zig",
         "src/numerics/synchronization.zig",
         "src/patterns/bicgstab.zig",
@@ -6221,11 +6289,13 @@
         "src/poisson/periodic_laplacian.zig",
         "src/poisson/periodic_laplacian_native.zig",
         "src/poisson/periodic_laplacian_solve_native.zig",
+        "src/poisson/periodic_stencil.zig",
         "src/sparse.zig",
         "src/sparse/cg.zig",
         "src/sparse/core/product.zig",
         "src/sparse/core/triangular_complex.zig",
         "src/sparse/formats.zig",
+        "src/sparse/indexed_rows.zig",
         "src/sparse/object.zig",
         "src/sparse/operations.zig",
         "src/sparse/operator.zig",
@@ -6240,7 +6310,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "dynamic_tests",
@@ -6260,7 +6330,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "dynamic_tests",
@@ -6356,8 +6426,9 @@
         "src/blas/core/structured/operations.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -6510,10 +6581,13 @@
         "src/numerics/execution/serial_resources.zig",
         "src/numerics/execution/test_support.zig",
         "src/numerics/floating_point.zig",
+        "src/numerics/panel_task.zig",
         "src/numerics/pivot.zig",
+        "src/numerics/real_panels.zig",
         "src/numerics/recurrence_arithmetic.zig",
         "src/numerics/reductions.zig",
         "src/numerics/resources.zig",
+        "src/numerics/row_block.zig",
         "src/numerics/storage.zig",
         "src/numerics/synchronization.zig",
         "src/patterns/bicgstab.zig",
@@ -6532,11 +6606,13 @@
         "src/poisson/periodic_laplacian.zig",
         "src/poisson/periodic_laplacian_native.zig",
         "src/poisson/periodic_laplacian_solve_native.zig",
+        "src/poisson/periodic_stencil.zig",
         "src/sparse.zig",
         "src/sparse/cg.zig",
         "src/sparse/core/product.zig",
         "src/sparse/core/triangular_complex.zig",
         "src/sparse/formats.zig",
+        "src/sparse/indexed_rows.zig",
         "src/sparse/object.zig",
         "src/sparse/operations.zig",
         "src/sparse/operator.zig",
@@ -6571,7 +6647,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "checked_cholesky_tests",
@@ -6601,7 +6677,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "checked_cholesky_tests",
@@ -6631,7 +6707,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "checked_cholesky_tests",
@@ -6641,7 +6717,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "checked_cholesky_tests",
@@ -6740,8 +6816,9 @@
         "src/blas/core/structured/operations.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -6930,10 +7007,13 @@
         "src/numerics/execution/serial_resources.zig",
         "src/numerics/execution/test_support.zig",
         "src/numerics/floating_point.zig",
+        "src/numerics/panel_task.zig",
         "src/numerics/pivot.zig",
+        "src/numerics/real_panels.zig",
         "src/numerics/recurrence_arithmetic.zig",
         "src/numerics/reductions.zig",
         "src/numerics/resources.zig",
+        "src/numerics/row_block.zig",
         "src/numerics/storage.zig",
         "src/numerics/synchronization.zig",
         "src/patterns/bicgstab.zig",
@@ -6952,11 +7032,13 @@
         "src/poisson/periodic_laplacian.zig",
         "src/poisson/periodic_laplacian_native.zig",
         "src/poisson/periodic_laplacian_solve_native.zig",
+        "src/poisson/periodic_stencil.zig",
         "src/sparse.zig",
         "src/sparse/cg.zig",
         "src/sparse/core/product.zig",
         "src/sparse/core/triangular_complex.zig",
         "src/sparse/formats.zig",
+        "src/sparse/indexed_rows.zig",
         "src/sparse/object.zig",
         "src/sparse/operations.zig",
         "src/sparse/operator.zig",
@@ -6984,7 +7066,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "lapacke_posv_tests",
@@ -7085,8 +7167,9 @@
         "src/blas/core/structured/operations.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -7237,12 +7320,16 @@
         "src/numerics/execution/serial_resources.zig",
         "src/numerics/execution/test_support.zig",
         "src/numerics/floating_point.zig",
+        "src/numerics/panel_task.zig",
         "src/numerics/pivot.zig",
+        "src/numerics/real_panels.zig",
         "src/numerics/recurrence_arithmetic.zig",
         "src/numerics/reductions.zig",
         "src/numerics/resources.zig",
+        "src/numerics/row_block.zig",
         "src/numerics/storage.zig",
         "src/numerics/synchronization.zig",
+        "src/panel_object_root.zig",
         "src/patterns/bicgstab.zig",
         "src/patterns/chebyshev.zig",
         "src/patterns/lanczos.zig",
@@ -7259,11 +7346,13 @@
         "src/poisson/periodic_laplacian.zig",
         "src/poisson/periodic_laplacian_native.zig",
         "src/poisson/periodic_laplacian_solve_native.zig",
+        "src/poisson/periodic_stencil.zig",
         "src/sparse.zig",
         "src/sparse/cg.zig",
         "src/sparse/core/product.zig",
         "src/sparse/core/triangular_complex.zig",
         "src/sparse/formats.zig",
+        "src/sparse/indexed_rows.zig",
         "src/sparse/object.zig",
         "src/sparse/operations.zig",
         "src/sparse/operator.zig",
@@ -7282,7 +7371,7 @@
           "attachment_owner": "adapter",
           "target": "requested-target",
           "source_sha256": "398e372953fe0df4e14da8af7be72934241a470674f551532c9e8d629133eada",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum_c",
@@ -7291,7 +7380,7 @@
           "attachment_owner": "adapter",
           "generator_observation_id": "compile:build.zig:addPlatformLibrary:translated",
           "external_input": "explicit Heteris Data SDK authoritative headers",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-build-options",
@@ -7300,7 +7389,7 @@
           "attachment_owner": "core",
           "generator_observation_id": "reviewed original-Core shared Options module",
           "external_input": "execution-profile=integrated_native; reference_compat=false",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-execution",
@@ -7309,7 +7398,7 @@
           "attachment_owner": "core",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-numerics-resources",
@@ -7318,7 +7407,7 @@
           "attachment_owner": "core",
           "target": "requested-target",
           "source_sha256": "c89a9c1cf24cf2bf53a8e3884ba66e41891bc2a7a06a352f8f41690baac37ac1",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-build-options",
@@ -7327,7 +7416,7 @@
           "attachment_owner": "execution",
           "generator_observation_id": "reviewed original-Core shared Options module",
           "external_input": "execution-profile=integrated_native; reference_compat=false",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-numerics-resources",
@@ -7336,7 +7425,16 @@
           "attachment_owner": "execution",
           "target": "requested-target",
           "source_sha256": "c89a9c1cf24cf2bf53a8e3884ba66e41891bc2a7a06a352f8f41690baac37ac1",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
+        },
+        {
+          "alias": "zynum-build-options",
+          "source_kind": "generated-non-source",
+          "module": "tier",
+          "attachment_owner": "panel_module",
+          "generator_observation_id": "compile:build.zig:configureIntegrated:object",
+          "external_input": "x86-64 auto; AVX2/FMA or AVX-512; ordered_products=true",
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-core",
@@ -7344,8 +7442,8 @@
           "module": "core",
           "attachment_owner": "upstream",
           "target": "requested-target",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         }
       ]
     },
@@ -7401,8 +7499,9 @@
         "src/blas/core/structured/operations.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -7554,12 +7653,16 @@
         "src/numerics/execution/serial_resources.zig",
         "src/numerics/execution/test_support.zig",
         "src/numerics/floating_point.zig",
+        "src/numerics/panel_task.zig",
         "src/numerics/pivot.zig",
+        "src/numerics/real_panels.zig",
         "src/numerics/recurrence_arithmetic.zig",
         "src/numerics/reductions.zig",
         "src/numerics/resources.zig",
+        "src/numerics/row_block.zig",
         "src/numerics/storage.zig",
         "src/numerics/synchronization.zig",
+        "src/panel_object_root.zig",
         "src/patterns/bicgstab.zig",
         "src/patterns/chebyshev.zig",
         "src/patterns/lanczos.zig",
@@ -7576,11 +7679,13 @@
         "src/poisson/periodic_laplacian.zig",
         "src/poisson/periodic_laplacian_native.zig",
         "src/poisson/periodic_laplacian_solve_native.zig",
+        "src/poisson/periodic_stencil.zig",
         "src/sparse.zig",
         "src/sparse/cg.zig",
         "src/sparse/core/product.zig",
         "src/sparse/core/triangular_complex.zig",
         "src/sparse/formats.zig",
+        "src/sparse/indexed_rows.zig",
         "src/sparse/object.zig",
         "src/sparse/operations.zig",
         "src/sparse/operator.zig",
@@ -7600,7 +7705,7 @@
           "attachment_owner": "core",
           "generator_observation_id": "reviewed original-Core shared Options module",
           "external_input": "execution-profile=integrated_native; reference_compat=false",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-execution",
@@ -7609,7 +7714,7 @@
           "attachment_owner": "core",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-numerics-resources",
@@ -7618,7 +7723,7 @@
           "attachment_owner": "core",
           "target": "requested-target",
           "source_sha256": "c89a9c1cf24cf2bf53a8e3884ba66e41891bc2a7a06a352f8f41690baac37ac1",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-build-options",
@@ -7627,7 +7732,7 @@
           "attachment_owner": "execution",
           "generator_observation_id": "reviewed original-Core shared Options module",
           "external_input": "execution-profile=integrated_native; reference_compat=false",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-numerics-resources",
@@ -7636,7 +7741,7 @@
           "attachment_owner": "execution",
           "target": "requested-target",
           "source_sha256": "c89a9c1cf24cf2bf53a8e3884ba66e41891bc2a7a06a352f8f41690baac37ac1",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "gemm-test-reference",
@@ -7645,7 +7750,7 @@
           "attachment_owner": "math_module",
           "target": "requested-target",
           "source_sha256": "575d972e9d9a5a69caff12130efddfefb9faf684a29b05e4da4b5a973e9b30af",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "heteris-provider-c",
@@ -7654,9 +7759,9 @@
           "attachment_owner": "math_module",
           "generator_observation_id": "compile:build.zig:translateProvider:translated",
           "external_input": "explicit Heteris Data SDK authoritative headers",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802",
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776",
           "input_sha256": {
-            "include/zynum_native.h": "9889de08c40159c287552ecbc6ca7f9ca28544efd44f27997b429f40f5c13454",
+            "include/zynum_native.h": "b132e4e823798c1e74c74b577d2afe1854840955ac956a05369ac09f62d3f672",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
           },
           "external_include_dependencies": [
@@ -7671,7 +7776,7 @@
           "attachment_owner": "math_module",
           "target": "requested-target",
           "source_sha256": "7acaa979bc41f3d341685ea3db367119c9c5ccbce8f8aa4c5c3a87d02385d722",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-core",
@@ -7679,8 +7784,8 @@
           "module": "core",
           "attachment_owner": "math_module",
           "target": "requested-target",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-execution",
@@ -7689,7 +7794,7 @@
           "attachment_owner": "math_module",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-resource-heteris",
@@ -7698,7 +7803,16 @@
           "attachment_owner": "math_module",
           "target": "requested-target",
           "source_sha256": "b87a43fae381c30c45998954da75b1ed48189681f7ca997ef5c27f46da0739bf",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
+        },
+        {
+          "alias": "zynum-build-options",
+          "source_kind": "generated-non-source",
+          "module": "tier",
+          "attachment_owner": "panel_module",
+          "generator_observation_id": "compile:build.zig:configureIntegrated:object",
+          "external_input": "x86-64 auto; AVX2/FMA or AVX-512; ordered_products=true",
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "heteris-provider-c",
@@ -7707,9 +7821,9 @@
           "attachment_owner": "resource_adapter",
           "generator_observation_id": "compile:build.zig:translateProvider:translated",
           "external_input": "explicit Heteris Data SDK authoritative headers",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802",
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776",
           "input_sha256": {
-            "include/zynum_native.h": "9889de08c40159c287552ecbc6ca7f9ca28544efd44f27997b429f40f5c13454",
+            "include/zynum_native.h": "b132e4e823798c1e74c74b577d2afe1854840955ac956a05369ac09f62d3f672",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
           },
           "external_include_dependencies": [
@@ -7724,7 +7838,7 @@
           "attachment_owner": "resource_adapter",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         }
       ]
     },
@@ -7758,7 +7872,9 @@
         "integrations/heteris/src/views.zig",
         "integrations/heteris/tests/native_runtime.c",
         "interfaces/production/adapters/resources/heteris/provider.zig",
+        "interfaces/production/public/c/native_contract.zig",
         "interfaces/production/public/c/native_exports.zig",
+        "interfaces/production/public/c/native_panel_exports.zig",
         "interfaces/production/public/c/native_spectral_exports.zig",
         "interfaces/production/public/zig/native.zig",
         "interfaces/production/public/zig/scientific_sources.zig",
@@ -7795,8 +7911,9 @@
         "src/blas/core/structured/operations.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -7947,12 +8064,16 @@
         "src/numerics/execution/serial_resources.zig",
         "src/numerics/execution/test_support.zig",
         "src/numerics/floating_point.zig",
+        "src/numerics/panel_task.zig",
         "src/numerics/pivot.zig",
+        "src/numerics/real_panels.zig",
         "src/numerics/recurrence_arithmetic.zig",
         "src/numerics/reductions.zig",
         "src/numerics/resources.zig",
+        "src/numerics/row_block.zig",
         "src/numerics/storage.zig",
         "src/numerics/synchronization.zig",
+        "src/panel_object_root.zig",
         "src/patterns/bicgstab.zig",
         "src/patterns/chebyshev.zig",
         "src/patterns/lanczos.zig",
@@ -7969,11 +8090,13 @@
         "src/poisson/periodic_laplacian.zig",
         "src/poisson/periodic_laplacian_native.zig",
         "src/poisson/periodic_laplacian_solve_native.zig",
+        "src/poisson/periodic_stencil.zig",
         "src/sparse.zig",
         "src/sparse/cg.zig",
         "src/sparse/core/product.zig",
         "src/sparse/core/triangular_complex.zig",
         "src/sparse/formats.zig",
+        "src/sparse/indexed_rows.zig",
         "src/sparse/object.zig",
         "src/sparse/operations.zig",
         "src/sparse/operator.zig",
@@ -7992,7 +8115,7 @@
           "attachment_owner": "adapter",
           "target": "requested-target",
           "source_sha256": "398e372953fe0df4e14da8af7be72934241a470674f551532c9e8d629133eada",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum_c",
@@ -8001,7 +8124,7 @@
           "attachment_owner": "adapter",
           "generator_observation_id": "compile:build.zig:addPlatformLibrary:translated",
           "external_input": "explicit Heteris Data SDK authoritative headers",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-build-options",
@@ -8010,7 +8133,7 @@
           "attachment_owner": "core",
           "generator_observation_id": "reviewed original-Core shared Options module",
           "external_input": "execution-profile=integrated_native; reference_compat=false",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-execution",
@@ -8019,7 +8142,7 @@
           "attachment_owner": "core",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-numerics-resources",
@@ -8028,7 +8151,7 @@
           "attachment_owner": "core",
           "target": "requested-target",
           "source_sha256": "c89a9c1cf24cf2bf53a8e3884ba66e41891bc2a7a06a352f8f41690baac37ac1",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-build-options",
@@ -8037,7 +8160,7 @@
           "attachment_owner": "execution",
           "generator_observation_id": "reviewed original-Core shared Options module",
           "external_input": "execution-profile=integrated_native; reference_compat=false",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-numerics-resources",
@@ -8046,7 +8169,7 @@
           "attachment_owner": "execution",
           "target": "requested-target",
           "source_sha256": "c89a9c1cf24cf2bf53a8e3884ba66e41891bc2a7a06a352f8f41690baac37ac1",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "adapter-root",
@@ -8055,7 +8178,7 @@
           "attachment_owner": "main",
           "target": "requested-target",
           "source_sha256": "c2bf8a075b52a04d224b57061d20a83d7d1f96fb5534eb3c066faf70439307d0",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "heteris-provider-c",
@@ -8064,9 +8187,9 @@
           "attachment_owner": "main",
           "generator_observation_id": "compile:build.zig:translateProvider:translated",
           "external_input": "explicit Heteris Data SDK authoritative headers",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802",
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776",
           "input_sha256": {
-            "include/zynum_native.h": "9889de08c40159c287552ecbc6ca7f9ca28544efd44f27997b429f40f5c13454",
+            "include/zynum_native.h": "b132e4e823798c1e74c74b577d2afe1854840955ac956a05369ac09f62d3f672",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
           },
           "external_include_dependencies": [
@@ -8081,7 +8204,7 @@
           "attachment_owner": "main",
           "generator_observation_id": "reviewed original-Core shared Options module",
           "external_input": "execution-profile=integrated_native; reference_compat=false",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-core",
@@ -8089,8 +8212,8 @@
           "module": "core",
           "attachment_owner": "main",
           "target": "requested-target",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-execution",
@@ -8099,7 +8222,7 @@
           "attachment_owner": "main",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-native",
@@ -8107,8 +8230,8 @@
           "module": "native",
           "attachment_owner": "main",
           "target": "requested-target",
-          "source_sha256": "7af091a89e396ae03c6aba7532ac186575c5248aba51fa2452b00c9df87b5c4b",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "source_sha256": "a074ae889d77d5428a97f426783178c7b5dd97a627c17ee4ce09e1a3b009ebab",
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-resource-heteris",
@@ -8117,7 +8240,7 @@
           "attachment_owner": "main",
           "target": "requested-target",
           "source_sha256": "b87a43fae381c30c45998954da75b1ed48189681f7ca997ef5c27f46da0739bf",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-core",
@@ -8125,8 +8248,8 @@
           "module": "core",
           "attachment_owner": "native",
           "target": "requested-target",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-execution",
@@ -8135,7 +8258,7 @@
           "attachment_owner": "native",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-resource-heteris",
@@ -8144,7 +8267,16 @@
           "attachment_owner": "native",
           "target": "requested-target",
           "source_sha256": "b87a43fae381c30c45998954da75b1ed48189681f7ca997ef5c27f46da0739bf",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
+        },
+        {
+          "alias": "zynum-build-options",
+          "source_kind": "generated-non-source",
+          "module": "tier",
+          "attachment_owner": "panel_module",
+          "generator_observation_id": "compile:build.zig:configureIntegrated:object",
+          "external_input": "x86-64 auto; AVX2/FMA or AVX-512; ordered_products=true",
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "heteris-provider-c",
@@ -8153,9 +8285,9 @@
           "attachment_owner": "resource_adapter",
           "generator_observation_id": "compile:build.zig:translateProvider:translated",
           "external_input": "explicit Heteris Data SDK authoritative headers",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802",
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776",
           "input_sha256": {
-            "include/zynum_native.h": "9889de08c40159c287552ecbc6ca7f9ca28544efd44f27997b429f40f5c13454",
+            "include/zynum_native.h": "b132e4e823798c1e74c74b577d2afe1854840955ac956a05369ac09f62d3f672",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
           },
           "external_include_dependencies": [
@@ -8170,7 +8302,7 @@
           "attachment_owner": "resource_adapter",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         },
         {
           "alias": "zynum-core",
@@ -8178,8 +8310,8 @@
           "module": "core",
           "attachment_owner": "upstream",
           "target": "requested-target",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
-          "build_contract_sha256": "bd17647e5ee193dadf9b3a67e445a17339b80e7b94ce574e46c8e57a5df5e802"
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "build_contract_sha256": "323d62374016e351ab74e9a26fff4e335db96fd2ba9a93409b962117dcb47776"
         }
       ]
     },
@@ -8283,8 +8415,9 @@
         "src/blas/core/structured/operations.zig",
         "src/blas/core/vector.zig",
         "src/blas/core/vector/operations.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/blas/cpu/features.zig",
         "src/blas/fp_environment.zig",
-        "src/blas/hardware.zig",
         "src/blas/hardware_metadata.zig",
         "src/blas/kernels/arch/aarch64/asm/builders.zig",
         "src/blas/kernels/arch/aarch64/asm/matrix_vector.zig",
@@ -8435,10 +8568,13 @@
         "src/numerics/execution/serial_resources.zig",
         "src/numerics/execution/test_support.zig",
         "src/numerics/floating_point.zig",
+        "src/numerics/panel_task.zig",
         "src/numerics/pivot.zig",
+        "src/numerics/real_panels.zig",
         "src/numerics/recurrence_arithmetic.zig",
         "src/numerics/reductions.zig",
         "src/numerics/resources.zig",
+        "src/numerics/row_block.zig",
         "src/numerics/storage.zig",
         "src/numerics/synchronization.zig",
         "src/patterns/bicgstab.zig",
@@ -8457,11 +8593,13 @@
         "src/poisson/periodic_laplacian.zig",
         "src/poisson/periodic_laplacian_native.zig",
         "src/poisson/periodic_laplacian_solve_native.zig",
+        "src/poisson/periodic_stencil.zig",
         "src/sparse.zig",
         "src/sparse/cg.zig",
         "src/sparse/core/product.zig",
         "src/sparse/core/triangular_complex.zig",
         "src/sparse/formats.zig",
+        "src/sparse/indexed_rows.zig",
         "src/sparse/object.zig",
         "src/sparse/operations.zig",
         "src/sparse/operator.zig",
@@ -8507,7 +8645,7 @@
           "module": "core",
           "attachment_owner": "core_port_tests",
           "target": "requested-target",
-          "source_sha256": "f4022ddb8bcc18d18cdeffc7e4481315b1996ce8c92ef204787650e6fbd8861d",
+          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
           "build_contract_sha256": "ca993ddf87fe990f00a4d6c93ec960b0f70939410c77f74e6c2f41ceac31784b"
         },
         {
@@ -8659,6 +8797,7 @@
         "distribution/standalone/repository/test/lapack/cholesky_panel.zig",
         "distribution/standalone/repository/test/lapack/eigen_proof.zig",
         "distribution/standalone/repository/test/lapack/factorization.zig",
+        "distribution/standalone/repository/test/numerics/real_panels.zig",
         "distribution/standalone/repository/test/patterns/patterns.zig",
         "distribution/standalone/repository/test/poisson/fourier.zig",
         "distribution/standalone/repository/test/sparse/csr_cpu.zig",
@@ -10115,6 +10254,47 @@
       "gap_id": null
     },
     {
+      "id": "zig-file:distribution/standalone/repository/test/numerics/real_panels.zig",
+      "path": "distribution/standalone/repository/test/numerics/real_panels.zig",
+      "classification": "permitted-source-local",
+      "declarations": [
+        {
+          "id": "zig-decl:distribution/standalone/repository/test/numerics/real_panels.zig:0",
+          "name": "ordered gather and accumulate from width zero through every vector tail",
+          "ordinal": 0,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:distribution/standalone/repository/test/numerics/real_panels.zig:1",
+          "name": "zeros, NaN multiplication, and explicit contraction in both layouts",
+          "ordinal": 1,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:distribution/standalone/repository/test/numerics/real_panels.zig:2",
+          "name": "validation, empty table, rejection and close leave caller storage intact",
+          "ordinal": 2,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:distribution/standalone/repository/test/numerics/real_panels.zig:3",
+          "name": "periodic stencil partitions y and preserves all three arithmetic policies",
+          "ordinal": 3,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:distribution/standalone/repository/test/numerics/real_panels.zig:4",
+          "name": "panel views cannot borrow the report or execution context",
+          "ordinal": 4,
+          "kind": "named"
+        }
+      ],
+      "reaching_root_ids": [
+        "correctness-root:standalone-zig-tests"
+      ],
+      "gap_id": null
+    },
+    {
       "id": "zig-file:distribution/standalone/repository/test/patterns/patterns.zig",
       "path": "distribution/standalone/repository/test/patterns/patterns.zig",
       "classification": "permitted-source-local",
@@ -10997,6 +11177,65 @@
       "gap_id": null
     },
     {
+      "id": "zig-file:src/blas/cpu/features.zig",
+      "path": "src/blas/cpu/features.zig",
+      "classification": "permitted-source-local",
+      "declarations": [
+        {
+          "id": "zig-decl:src/blas/cpu/features.zig:0",
+          "name": "x86 vector tiers require CPU support and every OS state component",
+          "ordinal": 0,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/blas/cpu/features.zig:1",
+          "name": "aarch64 capability tiers fail closed without parent features",
+          "ordinal": 1,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/blas/cpu/features.zig:2",
+          "name": "capability cache representation preserves empty and complete snapshots",
+          "ordinal": 2,
+          "kind": "named"
+        }
+      ],
+      "reaching_root_ids": [
+        "correctness-root:checked-cholesky-lifecycle",
+        "correctness-root:dynamic-dispatch",
+        "correctness-root:heteris-adapter-package",
+        "correctness-root:lapacke-posv",
+        "correctness-root:native-provider-c_tests",
+        "correctness-root:native-provider-math_tests",
+        "correctness-root:neutral-resource-core",
+        "zig-root:blas-module-tests",
+        "zig-root:blas-public-surface-contract-tests",
+        "zig-root:cblas-tests",
+        "zig-root:fortran-tests",
+        "zig-root:gemm-registry-tests",
+        "zig-root:header-smoke-tests",
+        "zig-root:lapack-tests",
+        "zig-root:level1-registry-tests",
+        "zig-root:level2-compact-registry-tests",
+        "zig-root:level2-fused-registry-tests",
+        "zig-root:modern-tests",
+        "zig-root:numerics-contract-tests",
+        "zig-root:packed-parallel-tests",
+        "zig-root:sparse-tests",
+        "zig-root:structured-blocked-tests",
+        "zig-root:structured-object-tests",
+        "zig-root:symm-dense-gemm-tests",
+        "zig-root:triangular-band-solve-tests",
+        "zig-root:triangular-band-window-tests",
+        "zig-root:triangular-dense-unit-tests",
+        "zig-root:triangular-packed-unit-tests",
+        "zig-root:triangular-parallel-tests",
+        "zig-root:vector-stride2-parallel-tests",
+        "zig-root:zynum-public-surface-contract-tests"
+      ],
+      "gap_id": null
+    },
+    {
       "id": "zig-file:src/blas/dynamic_dispatch_test.zig",
       "path": "src/blas/dynamic_dispatch_test.zig",
       "classification": "logical-root",
@@ -11273,65 +11512,6 @@
       ],
       "reaching_root_ids": [
         "zig-root:gemm-registry-tests"
-      ],
-      "gap_id": null
-    },
-    {
-      "id": "zig-file:src/blas/hardware.zig",
-      "path": "src/blas/hardware.zig",
-      "classification": "permitted-source-local",
-      "declarations": [
-        {
-          "id": "zig-decl:src/blas/hardware.zig:0",
-          "name": "x86 vector tiers require CPU support and every OS state component",
-          "ordinal": 0,
-          "kind": "named"
-        },
-        {
-          "id": "zig-decl:src/blas/hardware.zig:1",
-          "name": "aarch64 capability tiers fail closed without parent features",
-          "ordinal": 1,
-          "kind": "named"
-        },
-        {
-          "id": "zig-decl:src/blas/hardware.zig:2",
-          "name": "capability cache representation preserves empty and complete snapshots",
-          "ordinal": 2,
-          "kind": "named"
-        }
-      ],
-      "reaching_root_ids": [
-        "correctness-root:checked-cholesky-lifecycle",
-        "correctness-root:dynamic-dispatch",
-        "correctness-root:heteris-adapter-package",
-        "correctness-root:lapacke-posv",
-        "correctness-root:native-provider-c_tests",
-        "correctness-root:native-provider-math_tests",
-        "correctness-root:neutral-resource-core",
-        "zig-root:blas-module-tests",
-        "zig-root:blas-public-surface-contract-tests",
-        "zig-root:cblas-tests",
-        "zig-root:fortran-tests",
-        "zig-root:gemm-registry-tests",
-        "zig-root:header-smoke-tests",
-        "zig-root:lapack-tests",
-        "zig-root:level1-registry-tests",
-        "zig-root:level2-compact-registry-tests",
-        "zig-root:level2-fused-registry-tests",
-        "zig-root:modern-tests",
-        "zig-root:numerics-contract-tests",
-        "zig-root:packed-parallel-tests",
-        "zig-root:sparse-tests",
-        "zig-root:structured-blocked-tests",
-        "zig-root:structured-object-tests",
-        "zig-root:symm-dense-gemm-tests",
-        "zig-root:triangular-band-solve-tests",
-        "zig-root:triangular-band-window-tests",
-        "zig-root:triangular-dense-unit-tests",
-        "zig-root:triangular-packed-unit-tests",
-        "zig-root:triangular-parallel-tests",
-        "zig-root:vector-stride2-parallel-tests",
-        "zig-root:zynum-public-surface-contract-tests"
       ],
       "gap_id": null
     },
@@ -68045,15 +68225,15 @@
     },
     "test_roots": {
       "count": 50,
-      "digest": "5f1008d8db3e93c08d9618fb30beb339a381c41584e5c48f03b38a0a0871b3d9"
+      "digest": "4e7b446d003837921c355058e7594d98e107fc69f1b99b058df7532e845fbc88"
     },
     "correctness_only_roots": {
       "count": 13,
-      "digest": "02312e53bceafc87152bf984094d1be199e9b289dd95d92fc1d884eda741e902"
+      "digest": "a741ac20038c34b2528c84e88c2c7fc94ed30f01226bcda9c19ce4a0789475dd"
     },
     "zig_test_files": {
-      "count": 224,
-      "digest": "98412ee6c4339ac9ce79346de93346e791a32808f2ea02995ae629cbd1315755"
+      "count": 225,
+      "digest": "594bdbb4e748fe5c71d32df29f0a04888d7679a58c423367b35fa819a8bfc957"
     },
     "python_test_modules": {
       "count": 43,

@@ -42,9 +42,12 @@ SPEC.loader.exec_module(CHECKER)
 
 
 def _assert_numerics_closure(case: unittest.TestCase, sources: list[str]) -> None:
-    case.assertEqual(140, len(sources))
+    case.assertEqual(141, len(sources))
+    case.assertNotIn("src/blas/hardware.zig", sources)
+    case.assertIn("src/blas/cpu/dispatch.zig", sources)
+    case.assertIn("src/blas/cpu/features.zig", sources)
     case.assertEqual(
-        "04c70448ccae24790fb02b1f222a227d793824318c3aa5bce98ca442358112e1",
+        "2fd4fa2ec85fa09872e11c6668a5cc304b1feba33c0900cda45f911c59df6fed",
         CHECKER._fact_digest(sources),
     )
 
@@ -1102,12 +1105,21 @@ def _assert_shared_f64_batch_closure(
     added = {
         "src/blas/core/matrix_matrix/explicit_f64.zig",
         "src/blas/core/matrix_matrix/task_plan.zig",
+        "src/blas/cpu/dispatch.zig",
+        "src/numerics/panel_task.zig",
+        "src/numerics/real_panels.zig",
+        "src/numerics/row_block.zig",
+        "src/poisson/periodic_stencil.zig",
+        "src/sparse/indexed_rows.zig",
     }
-    previous = [path for path in closure if path not in added]
-    test.assertEqual(previous_count + len(added), len(closure))
+    old, new = "src/blas/hardware.zig", "src/blas/cpu/features.zig"
+    test.assertIn(new, closure)
+    test.assertNotIn(old, closure)
+    retained = [path for path in closure if path not in added]
+    previous = sorted(old if path == new else path for path in retained)
     test.assertEqual(previous_count, len(previous))
     test.assertEqual(previous_digest, CHECKER._fact_digest(previous))
-    test.assertEqual(sorted([*previous, *added]), closure)
+    test.assertEqual(sorted([*retained, *added]), closure)
 
 
 class ManagedLapackeReachabilityTests(NumericsResourcesReachabilityTests):
@@ -2162,7 +2174,7 @@ class TestInventoryTests(unittest.TestCase):
                 # Static reachability includes lazy/uninstantiated paths.
                 # Native execution evidence remains independently bound.
                 'src/blas/core/execution/thread_pool.zig': 2,
-                'src/blas/hardware.zig': 3,
+                'src/blas/cpu/features.zig': 3,
                 'src/blas/kernels/arch/aarch64/features.zig': 1,
                 'src/blas/kernels/arch/aarch64/matrix_matrix/sme_ordered.zig': 1,
                 'src/blas/kernels/contract.zig': 6,

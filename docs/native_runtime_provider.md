@@ -39,8 +39,8 @@ The installed headers come from the selected SDK's validated include closure.
 To run the integrated tests, add `-Dheteris-runtime-archive` with the
 absolute path to the prebuilt Runtime archive and replace `platform` with
 `test-native-provider-math test-native-runtime-c`. Match the archive to
-the target and SDK. The integrated profile selects baseline specialized code
-by default. Enable `-Dstandalone=true` only when you want to install the
+the target and SDK. The default build uses [portable CPU dispatch](cmake-package.md).
+An explicit `-Dcpu` selects one fixed target. Enable `-Dstandalone=true` to install the
 separate explicit compatibility provider.
 
 To run the reference baseline independently, use an external directory
@@ -88,6 +88,7 @@ for each call. [Native C header](../include/zynum_native.h)
 | FP64 Gram and other row-major TN products | Use `zynum_native_gemm_f64_row_major_tn_ordered_v1` for long reductions or a bounded provider scratch budget. It walks strided inputs in increasing K order with one batch and scratch for task/control records. `zynum_native_gemm_f64_row_major_tn_v1` stages a full packed A through the provider. |
 | Complex128 projections | Use `zynum_native_gemm_c128_row_major_cn_v1` for an adjoint times a normal operand and `zynum_native_gemm_c128_tn_v1` for a column-major transpose times a normal operand. Both take interleaved Complex128, finite scalar components, and capacities and leading dimensions in complex elements. |
 | Generalized symmetric or Hermitian eigenproblem | Use `zynum_native_generalized_symmetric_eigen_f64_v1` or `zynum_native_generalized_hermitian_eigen_c128_v1`. Supply both finite triangles of H and S. Read the ascending eigenvalues and corresponding coefficient columns only after OK, CONVERGED and COMPLETE. |
+| Ordered f64 panels | Use `zynum_native_gather_rows_f64_v1` for weighted sums, `zynum_native_accumulate_rows_f64_v1` to update existing rows, or `zynum_native_periodic_stencil_f64_v1` for an axis-0-fastest grid. See [panel layouts and arithmetic](../include/zynum_native.h). |
 | Periodic Laplacian | Use `zynum_native_laplacian_periodic_3d_f64_v1` for the seven-point operator on a contiguous orthogonal grid. Axis 2 is fastest. Supply three positive finite inverse squared spacings. The physical kinetic factor and local potential belong to the application. |
 | Periodic Poisson solve | Query caller workspace with `zynum_native_periodic_neg_laplacian_query_f64_v1`. Use `zynum_native_periodic_neg_laplacian_solve_f64_v1` and consume the staged solution only after OK, CONVERGED and COMPLETE. |
 | Exact finite FP64 sum summary | Use `zynum_native_f64_sum_summary_v1` for enclosures and exact sign without a context or resource provider. The declared backing and the output report must be disjoint. |

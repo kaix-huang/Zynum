@@ -3363,12 +3363,23 @@ fn addNativeFacade(b: *std.Build, target: std.Build.ResolvedTarget, optimize: st
 }
 
 fn configureIntegrated(b: *std.Build, heteris_headers: contract_headers.Headers) ImplementationGraph {
-    const target = b.standardTargetOptions(.{ .default_target = .{ .cpu_model = .baseline } });
+    var integrated_query = b.standardTargetOptionsQueryOnly(.{ .default_target = .{ .cpu_model = .baseline } });
     const optimize = b.standardOptimizeOption(.{});
     const test_optimize = b.option(std.lang.Optimize, "test-optimize", "Native tests use the same original module graph") orelse optimize;
     if (test_optimize != optimize) @panic("integrated_native requires matching optimize and test-optimize");
-    if ((b.option(DispatchMode, "dispatch", "Integrated first slice uses portable specialized code") orelse .specialized) != .specialized)
-        @panic("integrated_native currently requires dispatch=specialized and explicit portable_generic policy");
+    const dispatch = b.option(DispatchMode, "dispatch", "Auto-select CPU panel kernels or specialize the requested target") orelse .auto;
+    if (dispatch == .dynamic)
+        @panic("integrated_native does not link the reference BLAS dispatch graph");
+    // A target triple or object format alone also changes Zig's default
+    // CPU query. Keep the resolver and all non-dispatched code portable.
+    const portable = dispatch == .auto and !b.user_input_options.contains("cpu");
+    if (portable) {
+        integrated_query.cpu_model = .baseline;
+        integrated_query.cpu_features_add = .empty;
+        integrated_query.cpu_features_sub = .empty;
+    }
+    const target = b.resolveTargetQuery(integrated_query);
+    const panel_dispatch = portable and target.result.cpu.arch == .x86_64;
     if ((b.option(usize, "thread-limit", "Reference-only local worker limit") orelse 0) != 0)
         @panic("integrated_native thread budgets come only from the external provider");
     if (b.option(bool, "default-owner", "Forbidden integrated default owner") orelse false)
@@ -3385,6 +3396,7 @@ fn configureIntegrated(b: *std.Build, heteris_headers: contract_headers.Headers)
     options.addOption(bool, "reference_compat", false);
     options.addOption(bool, "poison_reference", b.option(bool, "poison-reference", "Test-only poison for actual legacy reference imports") orelse false);
     options.addOption(bool, "native_identity_tests", identity_tests);
+    options.addOption(bool, "panel_dispatch", panel_dispatch);
     options.addOption(bool, "dynamic_dispatch", false);
     options.addOption(bool, "apple_amx", false);
     options.addOption(usize, "thread_limit", 0);
@@ -3418,6 +3430,36 @@ fn configureIntegrated(b: *std.Build, heteris_headers: contract_headers.Headers)
     core.addImport("zynum-execution", execution);
     core.addImport("zynum-numerics-resources", resources);
     const resource_adapter = addHeterisResourceAdapter(b, target, optimize, execution, provider_c);
+    if (panel_dispatch) {
+        // Keep ISA objects out of the baseline resource owner. They contain
+        // only panel and ordered product arithmetic, with no legacy BLAS ABI.
+        for ([_][]const u8{ "x86_avx2_fma", "x86_avx512" }, 0..) |name, i| {
+            var query = target.query;
+            query.cpu_model = .baseline;
+            query.cpu_features_add = if (i == 0)
+                std.Target.x86.featureSet(&.{ .avx2, .fma })
+            else
+                std.Target.x86.featureSet(&.{ .avx512f, .avx512dq, .avx512bw, .avx512vl, .fma });
+            const tier = b.addOptions();
+            tier.addOption([]const u8, "kernel_entry", b.fmt("zynum_internal_kernel_{s}", .{name}));
+            tier.addOption(bool, "ordered_products", true);
+            const panel_module = b.createModule(.{
+                .root_source_file = b.path("src/panel_object_root.zig"),
+                .target = b.resolveTargetQuery(query),
+                .optimize = optimize,
+                .link_libc = true,
+                .pic = true,
+            });
+            panel_module.addOptions("zynum-build-options", tier);
+            const object = b.addObject(.{
+                .name = b.fmt("zynum-panels-{s}", .{name}),
+                .root_module = panel_module,
+                .use_llvm = true,
+            });
+            object.lto = .none;
+            core.addObject(object);
+        }
+    }
     const native = addNativeFacade(b, target, optimize, core, execution, resources, resource_adapter);
     const graph: ImplementationGraph = .{ .core = core, .execution = execution, .resources = resources, .options = options_mod, .provider_c = provider_c, .resource_adapter = resource_adapter, .native = native };
     if (native.import_table.get("zynum-core") != core or native.import_table.get("zynum-execution") != execution or

@@ -22,6 +22,43 @@ const layout = @import("task_plan.zig");
 
 const MatrixProduct = operands.MatrixProduct(f64);
 const Task = gemm_kernels.Task(f64);
+const options = @import("zynum-build-options");
+
+/// The public BLAS tier already carries ordered products. Integrated
+/// builds use the same kernels from their smaller panel objects, keeping
+/// provider, allocator and packing decisions in the portable planner.
+const Ordered = if (@hasDecl(options, "panel_dispatch") and options.panel_dispatch) struct {
+    const cpu = @import("../../cpu/dispatch.zig");
+
+    extern fn zynum_internal_ordered_f64_x86_avx2_fma(*const Task) callconv(.c) void;
+    extern fn zynum_internal_ordered_f64_x86_avx512(*const Task) callconv(.c) void;
+
+    fn isWide() bool {
+        return cpu.selectedTier() == .x86_avx512;
+    }
+
+    fn workerAllowsFma() bool {
+        return switch (cpu.selectedTier()) {
+            .x86_avx512, .x86_avx2_fma => floating_point.defaultControls(),
+            else => false,
+        };
+    }
+
+    fn run(task: Task) void {
+        switch (cpu.selectedTier()) {
+            .x86_avx512 => zynum_internal_ordered_f64_x86_avx512(&task),
+            .x86_avx2_fma => zynum_internal_ordered_f64_x86_avx2_fma(&task),
+            else => gemm_kernels.orderedF64(task),
+        }
+    }
+} else struct {
+    const run = gemm_kernels.orderedF64;
+    const workerAllowsFma = gemm_kernels.workerAllowsOrderedFma;
+
+    fn isWide() bool {
+        return gemm_kernels.activeCapability() == .x86_64_avx512f_fma;
+    }
+};
 
 pub const Method = enum { nn, tn, nt, ordered_nt };
 
@@ -155,8 +192,8 @@ pub fn multiply(
 }
 
 fn workerHasOrderedSme() bool {
-    if (comptime @import("zynum-build-options").dynamic_dispatch) {
-        return switch (@import("../../kernels/multiversion/client.zig").selectedTier()) {
+    if (comptime options.dynamic_dispatch) {
+        return switch (@import("../../cpu/dispatch.zig").selectedTier()) {
             .aarch64_sme2, .aarch64_sme2p1 => true,
             else => false,
         };
@@ -173,7 +210,7 @@ fn orderedTaskLimit(m: usize, n: usize, k: usize, limit: usize) usize {
         if (workerHasOrderedSme()) return @min(limit, @max(@as(usize, 1), n / 32));
     }
     if (comptime builtin.target.cpu.arch == .x86_64) {
-        if (gemm_kernels.activeCapability() == .x86_64_avx512f_fma) {
+        if (Ordered.isWide()) {
             // Four long-K streams keep at least four columns per task on
             // these tiles. Keep wider products on the 16-column schedule.
             const floor: usize = if (m >= 16 and n >= 16) 4 else 1;
@@ -192,13 +229,13 @@ fn explicitF64Task(comptime method: Method) execution_api.TaskFn {
             if (task.k == 0 or isZeroEncoding(f64, task.alpha)) {
                 return real_scale.columns(f64, task.m, task.n0, task.n1, task.beta, task.c, task.ldc);
             }
-            if (method == .ordered_nt) return gemm_kernels.orderedF64(task);
+            if (method == .ordered_nt) return Ordered.run(task);
             const transposed = method == .tn or method == .nt;
             const columns = task.n1 - task.n0;
-            if (comptime builtin.target.cpu.arch == .x86_64 and (builtin.zig_backend == .stage2_llvm or @import("zynum-build-options").dynamic_dispatch)) {
+            if (comptime builtin.target.cpu.arch == .x86_64 and (builtin.zig_backend == .stage2_llvm or options.dynamic_dispatch)) {
                 // The hardware object can evaluate a partial column tile
                 // without giving up the original increasing-K FMA order.
-                if (task.m >= 2 and columns != 0 and task.k >= 8 and gemm_kernels.workerAllowsOrderedFma()) {
+                if (task.m >= 2 and columns != 0 and task.k >= 8 and Ordered.workerAllowsFma()) {
                     var selected = task;
                     if (transposed and task.m <= 16 and columns <= 8 and task.k >= 128) {
                         selected.ordered_f64 = .transposed;
@@ -211,14 +248,14 @@ fn explicitF64Task(comptime method: Method) execution_api.TaskFn {
                     } else if (task.m >= 16 and columns <= 16) {
                         selected.ordered_f64 = .skinny;
                     }
-                    return gemm_kernels.orderedF64(selected);
+                    return Ordered.run(selected);
                 }
             }
             if (comptime builtin.target.os.tag == .macos and aarch64_features.has_asimd) {
                 if (transposed and rotate_sme.prefersRotate(task) and floating_point.defaultControls() and workerHasOrderedSme()) {
                     var selected = task;
                     selected.ordered_f64 = .sme_rotate;
-                    return gemm_kernels.orderedF64(selected);
+                    return Ordered.run(selected);
                 }
                 // Keep the unblocked register tile in the measured small and
                 // medium contraction range. Long contractions use the usual kernel.
@@ -226,7 +263,7 @@ fn explicitF64Task(comptime method: Method) execution_api.TaskFn {
                     if (!transposed and workerHasOrderedSme() and ordered_sme.prepare(task)) {
                         var selected = task;
                         selected.ordered_f64 = .sme_checked;
-                        return gemm_kernels.orderedF64(selected);
+                        return Ordered.run(selected);
                     }
                     return basic_gemm.f64x8x4(task);
                 }

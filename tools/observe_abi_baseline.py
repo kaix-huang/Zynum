@@ -1314,24 +1314,29 @@ def scan_zig_exports(source_root: Path, repository_root: Path) -> list[dict[str,
             close = _balanced(text, open_offset)
             expression = text[open_offset + 1 : close]
             target_match = re.search(r"&\s*([A-Za-z_][A-Za-z0-9_]*)", expression)
-            name_match = re.search(r"\.name\s*=\s*\"([^\"]+)\"", expression)
+            name_match = re.search(r'\.name\s*=\s*"([^"]+)"(?=\s*[,}])', expression)
             visibility_match = re.search(
                 r"\.visibility\s*=\s*\.([A-Za-z0-9_]+)", expression
             )
-            # A hidden export may receive its name from build options. Account
-            # for the source site without inventing an observed linker symbol.
-            dynamic_hidden_name = (
-                target_match is not None
-                and name_match is None
-                and visibility_match is not None
-                and visibility_match.group(1) == "hidden"
-                and re.fullmatch(
+            # Report a generated name as an expression. A literal prefix is
+            # not a symbol, even when it appears in a hidden export.
+            dynamic_hidden_name = None
+            if target_match and not name_match:
+                prefix = {
+                    "execute": "zynum_internal_panels_",
+                    "ordered": "zynum_internal_ordered_f64_",
+                }.get(target_match.group(1))
+                allowed = r"options\.kernel_entry"
+                if display == "src/panel_object_root.zig" and prefix:
+                    allowed = rf'"{prefix}"\s*\+\+\s*tier'
+                generated = re.fullmatch(
                     r"\s*&\s*[A-Za-z_][A-Za-z0-9_]*\s*,\s*\.\{\s*"
-                    r"\.name\s*=\s*options\.kernel_entry\s*,\s*"
+                    rf"\.name\s*=\s*({allowed})\s*,\s*"
                     r"\.visibility\s*=\s*\.hidden\s*,?\s*\}\s*",
                     expression,
-                ) is not None
-            )
+                )
+                if generated:
+                    dynamic_hidden_name = generated.group(1)
             if not target_match or (not name_match and not dynamic_hidden_name):
                 declarations.append(
                     {
@@ -1371,8 +1376,8 @@ def scan_zig_exports(source_root: Path, repository_root: Path) -> list[dict[str,
             }
             entry["category"] = classify_symbol(name, display, visibility)
             if dynamic_hidden_name:
-                entry["name_expression"] = "options.kernel_entry"
-                entry["reason"] = "hidden linker name is supplied by build options"
+                entry["name_expression"] = dynamic_hidden_name
+                entry["reason"] = "hidden linker name depends on the selected build target"
             declarations.append(entry)
     return sorted(
         declarations,

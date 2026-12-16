@@ -53,11 +53,9 @@ The CMake tests exercise native archive linkage and C complex arithmetic at
 float, double and long-double widths. A parent CMake build with C++ enabled
 also runs the corresponding `std::complex` consumer.
 
-For portable builds CMake uses `ZYNUM_CPU=baseline`. On a fixed compute host,
-`-DZYNUM_CPU=native` selects that host's ISA. Distribute the result only to
-compatible nodes. Release uses `ZYNUM_RELEASE_OPTIMIZE=safe` by default.
-Select `-DZYNUM_RELEASE_OPTIMIZE=fast` to benchmark the same checked interfaces
-with ReleaseFast. Debug remains a debug build.
+CMake defaults to `ZYNUM_CPU=auto` and ReleaseSafe. See
+[CPU selection](../../docs/cmake-package.md) for ISA limits, fixed CPU
+targets and ReleaseFast comparisons.
 
 A plain C consumer can be built and tested with
 
@@ -76,7 +74,7 @@ The standalone header/library and plain C consumer are present only when enabled
 `zynum_test_build` builds the selected CTest dependencies. CMake places Zig archives and
 caches under its build directory, isolated per configuration, and installs the
 archives, public headers, source provenance and license texts. The integrated
-profile compiles one CPU target and takes worker limits from the provider.
+profile takes worker limits from the provider.
 
 ## Explicit execution resources
 

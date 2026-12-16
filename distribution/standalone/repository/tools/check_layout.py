@@ -37,6 +37,21 @@ PRIMITIVES = {"numerics/storage.zig", "numerics/floating_point.zig"}
 SCALARS = {"blas/types.zig", "blas/scalar.zig", "blas/fp_environment.zig"}
 DISPATCH = "blas/kernels/multiversion/client.zig"
 
+# Processor detection has no upward dependencies. Checked panel entry points
+# compose two leaf kernels, which share only row arithmetic.
+CPU_DISPATCH = "blas/cpu/dispatch.zig"
+PANEL = "numerics/real_panels.zig"
+TASK = "numerics/panel_task.zig"
+LEAVES = {"sparse/indexed_rows.zig", "poisson/periodic_stencil.zig"}
+LOCAL_INPUTS = {
+    "blas/cpu/features.zig": set(),
+    CPU_DISPATCH: {"blas/cpu/features.zig"},
+    "numerics/row_block.zig": set(),
+    **{leaf: {"numerics/row_block.zig"} for leaf in LEAVES},
+    TASK: LEAVES | {"numerics/floating_point.zig"},
+    PANEL: LEAVES | {TASK, CPU_DISPATCH, "numerics/storage.zig"},
+}
+
 # Directed imports between GPU components. Each directory can also import itself.
 GPU = {
     "root.zig": {"ops", "standalone", "cuda"},
@@ -69,6 +84,14 @@ def allowed(src, dest, in_host_tests):
         return owner == dependency or dependency in GPU.get(owner, set())
     if "facades" in (origin, target):
         return origin == target
+    if src.as_posix() in LOCAL_INPUTS:
+        return dest.as_posix() in LOCAL_INPUTS[src.as_posix()]
+    if dest.as_posix() in {PANEL, TASK}:
+        return (src.as_posix(), dest.as_posix()) in {
+            ("zynum.zig", PANEL), ("panel_object_root.zig", TASK),
+        }
+    if dest.as_posix() == "blas/cpu/features.zig":
+        return src.as_posix() == "zynum.zig"  # Core.testing.hardware
     if src.as_posix() in SCALARS:
         return dest.as_posix() == "blas/types.zig"
     if src.as_posix() in PRIMITIVES:
@@ -76,7 +99,9 @@ def allowed(src, dest, in_host_tests):
     if origin == "blas":
         if src.as_posix() == "blas/kernels/dispatch/transform.zig":
             return target == "fft" or dest.parts[:2] == ("lapack", "core") or dest.as_posix() in SCALARS
-        return target == "blas" or (src.parts[1] == "api" and dest.as_posix() == "numerics/storage.zig")
+        return target == "blas" or (
+            src.parts[1] == "api" and dest.as_posix() == "numerics/storage.zig"
+        )
     if origin in CPU:
         if target in {origin, "numerics"} or dest.as_posix() in SCALARS:
             return True
@@ -117,7 +142,9 @@ def check_sources():
     named = {p: set() for p in paths}
     for src in sorted(paths):
         gpu = src.parts[:2] == ("src", "gpu")
-        scalar = src.parts[0] == "src" and src.relative_to("src").as_posix() in SCALARS
+        local = src.relative_to("src").as_posix() if src.parts[0] == "src" else None
+        restricted = gpu or local in SCALARS or local in LOCAL_INPUTS
+        modules = BUILTINS | {"zynum-execution", "zynum-build-options"} if local == PANEL else BUILTINS
         if gpu and src.parts[2] not in GPU:
             yield f"{src}: unassigned GPU component"
             continue
@@ -135,7 +162,7 @@ def check_sources():
                 continue
             if not name.endswith(".zig"):
                 named[src].add(name)
-                if (gpu or scalar) and name not in BUILTINS:
+                if restricted and name not in modules:
                     yield f"{src}:{n}: unexpected external module {name}"
                 if src.parts[0] in {"examples", "bindings"} and name not in PUBLIC_MODULES | BUILTINS:
                     yield f"{src}:{n}: use a public module instead of {name}"

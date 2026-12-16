@@ -83,7 +83,7 @@ pub fn build(b: *std.Build) void {
         });
     }
     addExamples(b, module, target, optimize);
-    @import("build/benchmarks.zig").addSequence(b, module, target, optimize);
+    @import("build/benchmarks.zig").addPublic(b, module, target, optimize);
     const test_step = tests.addContractSteps(b, module, options_module, execution, target, optimize);
 
     if (dynamic) {

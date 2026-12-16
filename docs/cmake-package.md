@@ -18,11 +18,16 @@ and `heteris_runtime_provider.h`, without source-relative forwarding includes.
 The existing embedded build may instead obtain canonical inputs from the
 owning Heteris target. No additional ABI source copies are maintained in Zynum.
 
-Release defaults to baseline CPU code with Zig ReleaseSafe. To measure
-performance on the build host, configure with `-DZYNUM_CPU=native` and
-`-DZYNUM_RELEASE_OPTIMIZE=fast`. Deploy native builds only to hosts with
-compatible CPU features. Keep baseline and native builds in separate
-build directories for comparison.
+Release uses Zig ReleaseSafe and `ZYNUM_CPU=auto`. The portable x86-64
+core selects AVX2/FMA or AVX-512 for real panels when the CPU and OS
+support them. The same objects execute ordered FP64 Gram and rotation
+products. Other operations keep the baseline target. Before first use,
+`ZYNUM_MAX_ISA=baseline` or `x86_avx2_fma` can lower that ceiling.
+
+Use `-DZYNUM_CPU=baseline` to omit ISA objects. An explicit CPU such as
+`-DZYNUM_CPU=native` specializes the whole core for compatible hosts.
+Use separate build directories and the same `ZYNUM_RELEASE_OPTIMIZE`
+(`safe` or `fast`) when comparing targets.
 
 Link the installed core target from the consumer's CMake project.
 

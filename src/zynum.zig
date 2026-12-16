@@ -35,6 +35,7 @@ pub const native = @import("blas/api/native_operations.zig");
 pub const native_grid = @import("poisson/periodic_laplacian_native.zig");
 pub const native_grid_solve = @import("poisson/periodic_laplacian_solve_native.zig");
 pub const native_f64_summary = @import("numerics/exact_f64_summary.zig");
+pub const native_real_panels = @import("numerics/real_panels.zig");
 pub const native_spectral = @import("patterns/spectral/native.zig");
 
 /// Checked CPU operations with caller-selected execution resources.
@@ -56,6 +57,7 @@ pub const explicit = struct {
     pub const matrixMultiplyC128TN = native.matrixMultiplyC128TN;
     pub const matrixMultiplyC128NC = native.matrixMultiplyC128NC;
     pub const PreparedCsrVector = sparse.PreparedCsrVector;
+    pub const real_panels = native_real_panels.api;
     pub const PeriodicLaplacianF64 = native_grid.PeriodicLaplacianF64;
     pub const periodicLaplacianF64 = native_grid.periodicLaplacianF64;
     pub const PeriodicSolveF64 = native_grid_solve.Problem;
@@ -194,7 +196,7 @@ pub const internal = struct {
     };
     pub const blas_pointer_kernels = @import("blas/core/pointer_kernels.zig");
     pub const testing = struct {
-        pub const hardware = @import("blas/hardware.zig");
+        pub const hardware = @import("blas/cpu/features.zig");
         pub const client = @import("blas/kernels/multiversion/client.zig");
         pub const protocol = @import("blas/kernels/multiversion/protocol.zig");
         pub const vector_binary = @import("blas/kernels/dispatch/vector_binary.zig");
