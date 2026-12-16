@@ -892,7 +892,6 @@ test "prepared TN keeps ordered FMA, flags and padding across two output tasks" 
     const S = PaddedNT(25, 2051, 17, 0);
     const lda = S.k + 3;
     const ldb = S.k;
-    const late_column = 2048;
     const reference = struct {
         noinline fn run(a: []const f64, b: []const f64, c: *S.Output) void {
             @setFloatMode(.strict);
@@ -940,69 +939,84 @@ test "prepared TN keeps ordered FMA, flags and padding across two output tasks" 
         .result_scale = -0.0,
     };
 
-    const Case = enum { exact, rounded, signaling, subnormal };
-    for ([_]Case{ .exact, .rounded, .signaling, .subnormal }) |case| {
-        for (0..S.m) |i| {
-            const active = a[i * lda ..][0..S.k];
-            @memset(active, if (i % 2 == 0) 1.25 else -0.75);
-            active[S.k - 1] = 1;
-        }
-        for (0..S.n) |j| @memset(b[j * ldb ..][0..S.k], if (j % 2 == 0) 0.5 else -2);
-
-        if (case != .exact) {
-            // The first dot of each task rounds even with the inexact flag clear.
-            a[0] = 1.1;
-            b[0] = 1.1;
-            b[(S.n / 2) * ldb] = 1.1;
-
-            // A separate multiply would round the second product to 1.
-            a[lda] = -1;
-            a[lda + 1] = 1 + 0x1p-27;
-            @memset(b[ldb..][0..S.k], 0);
-            b[ldb] = 1;
-            b[ldb + 1] = 1 - 0x1p-27;
-        }
-        if (case == .signaling or case == .subnormal) {
-            // Force the second task to handle an exceptional operand near its tail.
-            @memset(b[late_column * ldb ..][0..S.k], 0);
-            b[late_column * ldb + S.k - 1] = if (case == .signaling) S.poison else std.math.floatTrueMin(f64);
-        }
-        @memset(want, S.poison);
-        @memset(got, S.poison);
-        // Seed x86's denormal-operand flag in the subnormal case so a software
-        // reference FMA and a hardware FMA have the same initial status.
-        const denormal: Control = if (x86 and case == .subnormal) 1 << 1 else 0;
-        const seed = mode | sticky | denormal;
-        writeControl(mode);
-        writeStatus(seed);
-        reference(&a, b, want);
-        const expected_flags = readStatus();
-        const expected = seed | (if (case == .exact) @as(Control, 0) else inexact) |
-            (if (case == .signaling) invalid else 0);
-        try std.testing.expectEqual(expected, expected_flags);
-
-        var report: E.CallReport = .{};
-        writeStatus(seed);
-        try D.matrixMultiplyF64TN(&context, args, &report);
-        const actual_flags = readStatus();
-        const after = readControl();
-        try std.testing.expectEqual(expected_flags, actual_flags);
-        try std.testing.expectEqual(if (arm) mode else expected_flags, after);
-        try std.testing.expectEqual(.complete, report.output);
-        try std.testing.expectEqual(.quiescent, report.provider.state);
-        try std.testing.expectEqual(@as(u64, 2), report.provider.callbacks_completed);
-        if (case != .exact) try std.testing.expectEqual(@as(f64, -0x1p-54), got[S.ldc + 1]);
-        if (case == .signaling) {
-            for (got[late_column * S.ldc ..][0..S.m], want[late_column * S.ldc ..][0..S.m]) |*value, scalar| {
-                try std.testing.expect(std.math.isNan(value.*));
-                // Payload selection can differ, but padding and all other
-                // values still have to match bit for bit.
-                try std.testing.expect(std.math.isNan(scalar));
-                value.* = scalar;
+    // Exact prefixes exercise the grid proof. Rounded prefixes need only
+    // the range check. Last-column values cover both full groups and tails.
+    const Tail = enum { finite, signaling, subnormal, zero_times_inf };
+    const cases = [_]Tail{ .finite, .signaling, .subnormal, .zero_times_inf };
+    for ([_]bool{ false, true }) |rounded| {
+        for (cases) |case| {
+            const late_column = if (case == .signaling) S.n - 3 else S.n - 1;
+            const nan = case == .signaling or case == .zero_times_inf;
+            for (0..S.m) |i| {
+                const active = a[i * lda ..][0..S.k];
+                @memset(active, if (i % 2 == 0) 1.25 else -0.75);
+                active[S.k - 1] = 1;
             }
-        } else if (case == .subnormal) {
-            try std.testing.expectEqual(@as(u64, 1), @as(u64, @bitCast(got[late_column * S.ldc])));
+            for (0..S.n) |j| @memset(b[j * ldb ..][0..S.k], if (j % 2 == 0) 0.5 else -2);
+
+            if (rounded) {
+                // The first dot of each task rounds even with the inexact flag clear.
+                a[0] = 1.1;
+                b[0] = 1.1;
+                b[(S.n / 2) * ldb] = 1.1;
+
+                // A separate multiply would round the second product to 1.
+                a[lda] = -1;
+                a[lda + 1] = 1 + 0x1p-27;
+                @memset(b[ldb..][0..S.k], 0);
+                b[ldb] = 1;
+                b[ldb + 1] = 1 - 0x1p-27;
+            }
+            if (case != .finite) {
+                const column = b[late_column * ldb ..][0..S.k];
+                @memset(column, -0.0);
+                column[S.k - 1] = switch (case) {
+                    .signaling => S.poison,
+                    .subnormal => std.math.floatTrueMin(f64),
+                    .zero_times_inf => blk: {
+                        for (0..S.m) |i| a[i * lda + S.k - 1] = 0;
+                        break :blk std.math.inf(f64);
+                    },
+                    .finite => unreachable,
+                };
+            }
+            @memset(want, S.poison);
+            @memset(got, S.poison);
+            // Seed x86's denormal-operand flag in the subnormal case so a software
+            // reference FMA and a hardware FMA have the same initial status.
+            const denormal: Control = if (x86 and case == .subnormal) 1 << 1 else 0;
+            const seed = mode | sticky | denormal;
+            writeControl(mode);
+            writeStatus(seed);
+            reference(&a, b, want);
+            const expected_flags = readStatus();
+            const expected = seed | (if (rounded) inexact else @as(Control, 0)) |
+                (if (nan) invalid else 0);
+            try std.testing.expectEqual(expected, expected_flags);
+
+            var report: E.CallReport = .{};
+            writeStatus(seed);
+            try D.matrixMultiplyF64TN(&context, args, &report);
+            const actual_flags = readStatus();
+            const after = readControl();
+            try std.testing.expectEqual(expected_flags, actual_flags);
+            try std.testing.expectEqual(if (arm) mode else expected_flags, after);
+            try std.testing.expectEqual(.complete, report.output);
+            try std.testing.expectEqual(.quiescent, report.provider.state);
+            try std.testing.expectEqual(@as(u64, 2), report.provider.callbacks_completed);
+            if (rounded) try std.testing.expectEqual(@as(f64, -0x1p-54), got[S.ldc + 1]);
+            if (nan) {
+                for (got[late_column * S.ldc ..][0..S.m], want[late_column * S.ldc ..][0..S.m]) |*value, scalar| {
+                    try std.testing.expect(std.math.isNan(value.*));
+                    // Payload selection can differ, but padding and all other
+                    // values still have to match bit for bit.
+                    try std.testing.expect(std.math.isNan(scalar));
+                    value.* = scalar;
+                }
+            } else if (case == .subnormal) {
+                try std.testing.expectEqual(@as(u64, 1), @as(u64, @bitCast(got[late_column * S.ldc])));
+            }
+            try std.testing.expectEqualSlices(u8, std.mem.asBytes(want), std.mem.asBytes(got));
         }
-        try std.testing.expectEqualSlices(u8, std.mem.asBytes(want), std.mem.asBytes(got));
     }
 }

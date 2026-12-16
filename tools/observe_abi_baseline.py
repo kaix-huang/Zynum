@@ -954,7 +954,11 @@ DEVICE_EXPORT_SITES = {
         ('&zynum_gemm_nn_f64', '"zynum_gemm_nn_f64"'),
     },
     "src/gpu/kernels/blas/gemm_aligned.zig": {
-        ('&Async.entry', '"zynum_gemm_nn_f32_async_64_32"'),
+        ("&Float.entry", "plan.Variant.f32_aligned.kernel().name"),
+        ("&Double.entry", "plan.Variant.f64_aligned.kernel().name"),
+    },
+    "src/gpu/kernels/blas/mma_warp.zig": {
+        ("&Kernel(tile.rows).entry", "kernel.name"),
     },
     "src/gpu/kernels/blas/gemv.zig": {
         ('&tiled.entry', 'name(T, .n_tile)'),
@@ -1065,13 +1069,139 @@ _ZIG_NON_CODE = re.compile(
 )
 
 
-def scan_device_exports(text: str, source_path: str) -> list[dict[str, Any]]:
-    # Preserve source offsets while skipping examples in comments and
-    # strings, including Zig multiline strings used in inline assembly.
-    def mask(match: re.Match[str]) -> str:
-        return re.sub(r"[^\n]", " ", match.group())
+_GEMM_PLAN_SOURCE = "src/gpu/plan/gemm.zig"
+_GEMM_ALIGNED_SOURCE = "src/gpu/kernels/blas/gemm_aligned.zig"
+_GEMM_WARP_SOURCE = "src/gpu/kernels/blas/mma_warp.zig"
 
-    code = _ZIG_NON_CODE.sub(mask, text)
+# Related declaration slices are reviewed together. A matching @export
+# expression alone cannot bind the aliases, the loop variants or the ABI.
+_GEMM_EXPORT_FORMS = {
+    _GEMM_ALIGNED_SOURCE: (
+        ('const on_nvptx = @import("builtin").target.cpu.arch == .nvptx64;',
+         "const Float = Aligned(.f32_aligned, 1);",
+         "const Double = Aligned(.f64_aligned, 2);",
+         "const kernel = variant.kernel();", "const T = kernel.scalar;"),
+        """
+        comptime { if (on_nvptx) {
+            @export(&Float.entry, .{ .name = plan.Variant.f32_aligned.kernel().name });
+            @export(&Double.entry, .{ .name = plan.Variant.f64_aligned.kernel().name });
+        } }
+        """,
+    ),
+    _GEMM_WARP_SOURCE: (
+        ('const builtin = @import("builtin");',),
+        """
+        comptime { if (builtin.target.cpu.arch == .nvptx64) {
+            for (.{ plan.Variant.warp_8, plan.Variant.warp_16 }) |variant| {
+                const kernel = variant.kernel();
+                const tile = kernel.tile;
+                if (tile.columns != columns or tile.threads != threads or
+                    tile.depth != depth or tile.rows % fragment != 0)
+                    @compileError("single-warp GEMM launch does not match the MMA layout");
+                @export(&Kernel(tile.rows).entry, .{ .name = kernel.name });
+            }
+        } }
+        """,
+    ),
+}
+_GEMM_VARIANT_NAMES = {
+    "f32_aligned": ("f32", "zynum_gemm_nn_f32_async_64_32", "aligned_tile"),
+    "f64_aligned": ("f64", "zynum_gemm_nn_f64_async_64_32", "aligned_tile"),
+    "warp_8": ("f64", "zynum_gemm_nn_f64_mma_8_16", ".init(8, 16, 4, 32)"),
+    "warp_16": ("f64", "zynum_gemm_nn_f64_mma_16_16", ".init(16, 16, 4, 32)"),
+}
+
+
+def _device_code(text: str) -> str:
+    return _ZIG_NON_CODE.sub(lambda m: re.sub(r"[^\n]", " ", m.group()), text)
+
+
+_ZIG_DEVICE_TOKEN = re.compile(_ZIG_NON_CODE.pattern + r"|[A-Za-z_0-9]+|[^\s]")
+
+
+def _device_tokens(text: str) -> tuple[str, ...]:
+    # Keep each literal indivisible so it cannot masquerade as code.
+    return tuple(token for token in _ZIG_DEVICE_TOKEN.findall(text) if not token.startswith("//"))
+
+
+def _has_single_token_sequence(tokens: tuple[str, ...], pattern: str) -> bool:
+    expected = _device_tokens(pattern)
+    return sum(
+        tokens[i:i + len(expected)] == expected
+        for i, token in enumerate(tokens) if token == expected[0]
+    ) == 1
+
+
+def _verify_gemm_exports(text: str, code: str, source: str, plan_text: Optional[str]) -> None:
+    def require(condition: bool, reason: str) -> None:
+        if not condition:
+            raise ObservationError(f"unknown_is_not_pass: {source}: {reason}")
+
+    aliases, export_form = _GEMM_EXPORT_FORMS[source]
+    tokens = _device_tokens(text)
+    require(len(re.findall(r"\bconst\s+plan\b", code)) == 1,
+            "missing or ambiguous GEMM plan import")
+    for declaration in ('const plan = @import("../../plan/gemm.zig");', *aliases):
+        require(_has_single_token_sequence(tokens, declaration),
+                "changed or ambiguous GEMM export binding")
+    require(_has_single_token_sequence(tokens, export_form),
+            "changed or ambiguous GEMM export block")
+    aligned = source == _GEMM_ALIGNED_SOURCE
+    t = "T" if aligned else "f64"
+    pointer = "allowzero " if aligned else ""
+    signature = (
+        f"fn entry(a: [*]{pointer}const {t}, b: [*]{pointer}const {t}, c: [*]{t}, "
+        f"m: u32, n: u32, k: u32, lda: u32, ldb: u32, ldc: u32, alpha: {t}, beta: {t}) "
+        "callconv(.nvptx_kernel) void"
+    )
+    require(len(re.findall(r"\bfn\s+entry\s*\(", code)) == 1 and
+            _has_single_token_sequence(tokens, signature),
+            "changed or ambiguous GEMM device parameters")
+
+    require(plan_text is not None, "missing reviewed GEMM export plan")
+    assert plan_text is not None
+    plan_code = _device_code(plan_text)
+    variants = list(re.finditer(r"\bpub\s+const\s+Variant\s*=\s*enum\s*\{", plan_code))
+    require(len(variants) == 1, "missing or ambiguous GEMM Variant enum")
+    start = variants[0].end()
+    stop = _balanced(plan_code, start - 1, "{", "}")
+    constructors = list(re.finditer(
+        r"\bpub\s+fn\s+kernel\s*\(\s*comptime\s+k\s*:\s*Variant\s*\)\s*Kernel\s*\{",
+        plan_code[start:stop],
+    ))
+    require(len(constructors) == 1, "missing or ambiguous GEMM kernel constructor")
+    start += constructors[0].end()
+    stop = _balanced(plan_code, start - 1, "{", "}")
+    returned = re.match(r"\s*return\s+switch\s*\(\s*k\s*\)\s*\{", plan_code[start:stop])
+    require(returned is not None, "GEMM constructor does not return its Variant map")
+    assert returned is not None
+    start += returned.end()
+    end = _balanced(plan_code, start - 1, "{", "}")
+    require(plan_code[end + 1 : stop].strip() == ";", "GEMM constructor has extra code")
+    variant_tokens = _device_tokens(plan_text[start:end])
+    for variant, (scalar, symbol, tile) in _GEMM_VARIANT_NAMES.items():
+        require(variant_tokens.count(f'"{symbol}"') == 1,
+                f"missing or ambiguous GEMM symbol for {variant}")
+        cases = list(re.finditer(rf"\.{variant}\s*=>\s*\.\{{", plan_code[start:end]))
+        require(len(cases) == 1, f"missing or ambiguous GEMM variant {variant}")
+        arm = start + cases[0].end()
+        arm_end = _balanced(plan_code, arm - 1, "{", "}")
+        fields = f'.scalar = {scalar}, .name = "{symbol}", .tile = {tile}'
+        if variant == "f64_aligned":
+            fields += ", .legacy = .simt64"
+        elif variant.startswith("warp_"):
+            fields += ", .legacy = .tensor"
+        require(_device_tokens(plan_text[arm:arm_end]) == _device_tokens(fields),
+                f"changed GEMM device entry for {variant}")
+
+
+def scan_device_exports(
+    text: str, source_path: str, *, gemm_plan: Optional[str] = None,
+) -> list[dict[str, Any]]:
+    # Preserve source offsets while skipping comments and strings.
+    code = _device_code(text)
+    if source_path in _GEMM_EXPORT_FORMS:
+        _verify_gemm_exports(text, code, source_path, gemm_plan)
     expected = set(DEVICE_EXPORT_SITES.get(source_path, ()))
     plain_expected = set(DEVICE_PLAIN_EXPORTS.get(source_path, ()))
     declarations = []
@@ -1131,7 +1261,13 @@ def scan_zig_exports(source_root: Path, repository_root: Path) -> list[dict[str,
         text = path.read_text(encoding="utf-8")
         display = path.relative_to(repository_root).as_posix()
         if display.startswith("src/gpu/"):
-            declarations.extend(scan_device_exports(text, display))
+            gemm_plan = None
+            if display in _GEMM_EXPORT_FORMS:
+                plan_path = repository_root / _GEMM_PLAN_SOURCE
+                if not plan_path.is_file():
+                    raise ObservationError("unknown_is_not_pass: missing reviewed GEMM export plan")
+                gemm_plan = plan_path.read_text(encoding="utf-8")
+            declarations.extend(scan_device_exports(text, display, gemm_plan=gemm_plan))
             continue
         occupied: list[tuple[int, int]] = []
         for match in re.finditer(

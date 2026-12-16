@@ -17,6 +17,7 @@ pub const Entry = struct {
     name: [:0]const u8,
     threads: u32,
     parameters: []const type,
+    optional: bool = false,
 };
 
 const Catalog = struct {
@@ -24,8 +25,11 @@ const Catalog = struct {
     count: usize = 0,
 
     fn add(self: *Catalog, name: [:0]const u8, threads: u32, parameters: []const type) void {
-        if (self.output) |out|
-            out[self.count] = .{ .name = name, .threads = threads, .parameters = parameters };
+        self.append(.{ .name = name, .threads = threads, .parameters = parameters });
+    }
+
+    fn append(self: *Catalog, item: Entry) void {
+        if (self.output) |out| out[self.count] = item;
         self.count += 1;
     }
 
@@ -79,7 +83,12 @@ const Catalog = struct {
         for (.{ f32, f64 }) |T| self.precision(T);
         for (std.enums.values(gemm.Variant)) |variant| {
             const k = variant.kernel();
-            self.add(k.name, k.tile.threads, &.{ u64, u64, u64, u32, u32, u32, u32, u32, u32, k.scalar, k.scalar });
+            self.append(.{
+                .name = k.name,
+                .threads = k.tile.threads,
+                .parameters = &.{ u64, u64, u64, u32, u32, u32, u32, u32, u32, k.scalar, k.scalar },
+                .optional = k.legacy != null,
+            });
         }
     }
 };
@@ -127,8 +136,13 @@ pub fn validateThreads(comptime name: [:0]const u8, threads: u32) bool {
     return threads == entry.threads;
 }
 
-/// Dispatch only shape checks that are specific to an image specialization.
+/// Validate launch geometry and scalar-dependent buffer access.
 pub fn validShape(comptime name: [:0]const u8, grid: [3]u32, args: anytype) bool {
+    inline for (comptime std.enums.values(gemm.Variant)) |variant| {
+        const kernel = comptime variant.kernel();
+        if (comptime std.mem.eql(u8, name, kernel.name))
+            return gemm.validLaunch(variant, grid, args);
+    }
     inline for (.{ f32, f64 }) |T| {
         inline for (comptime gemv.RegisterTree.variants(T)) |tree| {
             if (comptime std.mem.eql(u8, name, tree.symbol(T)))
@@ -176,4 +190,128 @@ test "raw CUDA launches require exact entry, widths, order and block size" {
     invalid = args;
     invalid[7] = 0;
     try expect(!validShape(row, .{ 2, 1, 1 }, invalid));
+    const aligned = comptime gemm.Variant.f64_aligned.kernel().name;
+    const gemm_args: struct { u64, u64, u64, u32, u32, u32, u32, u32, u32, f64, f64 } =
+        .{ 16, 32, 24, 128, 96, 16, 130, 18, 129, 1, 0 };
+    const gemm_grid = .{ 2, 3, 1 };
+    try expect(validateThreads(aligned, 128));
+    try expect(!validateThreads(aligned, 256));
+    try expect(validShape(aligned, gemm_grid, gemm_args));
+    try expect(!validShape(aligned, .{ 2, 3, 2 }, gemm_args));
+    try expect(!validShape(aligned, .{ 2, 2, 1 }, gemm_args));
+    var rejected = gemm_args;
+    rejected[0] = 8;
+    try expect(!validShape(aligned, gemm_grid, rejected));
+    rejected = gemm_args;
+    rejected[6] = 129;
+    try expect(!validShape(aligned, gemm_grid, rejected));
+    rejected = gemm_args;
+    rejected[7] = 14;
+    try expect(!validShape(aligned, gemm_grid, rejected));
+    rejected = gemm_args;
+    rejected[8] = 127;
+    try expect(!validShape(aligned, gemm_grid, rejected));
+    rejected = gemm_args;
+    rejected[5] = 17;
+    try expect(!validShape(aligned, gemm_grid, rejected));
+    rejected = gemm_args;
+    rejected[4] = 95;
+    try expect(!validShape(aligned, gemm_grid, rejected));
+    rejected = gemm_args;
+    rejected[0] = 0;
+    rejected[1] = 0;
+    rejected[6] = 0;
+    rejected[7] = 0;
+    try expect(!validShape(aligned, gemm_grid, rejected));
+    rejected[9] = -0.0;
+    try expect(validShape(aligned, gemm_grid, rejected));
+    rejected[9] = 1;
+    rejected[5] = 0;
+    try expect(validShape(aligned, gemm_grid, rejected));
+}
+
+test "raw GEMM keeps pointer and scalar contracts across active and inactive paths" {
+    const expect = std.testing.expect;
+    inline for (comptime std.enums.values(gemm.Variant)) |variant| {
+        const kernel = comptime variant.kernel();
+        const T = kernel.scalar;
+        const U = @Int(.unsigned, @bitSizeOf(T));
+        // Smallest positive subnormal and a signaling NaN must both select
+        // the product path, even when the host is configured to flush.
+        const tiny: T = @bitCast(@as(U, 1));
+        const signaling: T = @bitCast(@as(U, @bitCast(std.math.inf(T))) | 1);
+        const rows = kernel.tile.rows;
+        const cols = kernel.tile.columns;
+        const depth = kernel.tile.depth;
+        const grid = .{ 1, 1, 1 };
+        const valid: struct { u64, u64, u64, u32, u32, u32, u32, u32, u32, T, T } =
+            .{ 16, 32, 16 + @sizeOf(T), rows, cols, depth, rows + 4, depth + 4, rows + 1, 1, 0 };
+        try expect(validShape(kernel.name, grid, valid));
+        for ([_]T{ tiny, -tiny, signaling }) |alpha| {
+            var args = valid;
+            args[9] = alpha;
+            args[10] = 1;
+            try expect(validShape(kernel.name, grid, args));
+            args[0] = 0;
+            try expect(!validShape(kernel.name, grid, args));
+            args[0] = valid[0];
+            args[1] = 0;
+            try expect(!validShape(kernel.name, grid, args));
+            args[1] = valid[1];
+            args[2] = 0;
+            try expect(!validShape(kernel.name, grid, args));
+            args[2] = valid[2] + 1;
+            try expect(!validShape(kernel.name, grid, args));
+        }
+
+        // Even an aligned first element must leave room for the last
+        // active element, including the leading dimension between columns.
+        inline for (0..3) |operand| {
+            var offset = valid;
+            offset[operand] = std.math.maxInt(u64) - 127;
+            try expect(!validShape(kernel.name, grid, offset));
+            offset[9] = -0.0;
+            try expect(validShape(kernel.name, grid, offset) == (operand != 2));
+            offset[10] = 1;
+            try expect(validShape(kernel.name, grid, offset));
+            var short = valid;
+            short[6 + operand] = 1;
+            try expect(!validShape(kernel.name, grid, short));
+        }
+
+        const allow_empty_inputs = switch (variant) {
+            .simt32, .simt64, .f32_aligned, .f64_aligned => true,
+            else => false,
+        };
+        var inactive = valid;
+        inactive[0] = 0;
+        inactive[1] = 0;
+        inactive[6] = 0;
+        inactive[7] = 0;
+        inactive[8] = 0;
+        inactive[9] = -0.0;
+        inactive[10] = 1;
+        try expect(allow_empty_inputs == validShape(kernel.name, grid, inactive));
+        if (!allow_empty_inputs) {
+            inactive[0] = valid[0];
+            inactive[1] = valid[1];
+        }
+        try expect(validShape(kernel.name, grid, inactive));
+        inactive[2] = 0;
+        try expect(!validShape(kernel.name, grid, inactive));
+        inactive[2] = valid[2];
+        inactive[8] = valid[8];
+        inactive[10] = 0;
+        try expect(validShape(kernel.name, grid, inactive));
+        inactive[10] = signaling;
+        try expect(validShape(kernel.name, grid, inactive));
+        inactive[2] = valid[2] + 1;
+        try expect(!validShape(kernel.name, grid, inactive));
+
+        inactive[2] = valid[2];
+        inactive[5] = 0;
+        inactive[9] = signaling;
+        inactive[10] = 1;
+        try expect(validShape(kernel.name, grid, inactive));
+    }
 }

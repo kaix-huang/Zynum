@@ -84,6 +84,34 @@ pub const Grid = extern struct {
         self.bits = @reduce(.Or, combined);
     }
 
+    // Scan compact B in groups of eight binary64 encodings. Separating
+    // halfwords keeps all eight biased exponents in one NEON register.
+    pub fn observeContiguous(self: *Grid, values: [*]const f64, count: usize) void {
+        std.debug.assert(count >= 8);
+        const zero: Lanes = @splat(0);
+        var least: Lanes = @splat(2047);
+        var most = zero;
+        var combined: [4]Lanes = @splat(zero);
+        var ptr = values;
+        var blocks = count / 8;
+        while (blocks != 0) : (blocks -= 1) {
+            const parts = halfwords(ptr);
+            ptr += 8;
+            inline for (0..4) |j| combined[j] |= parts[j];
+            const top = parts[3] << @splat(1);
+            const exponent = top >> @splat(5);
+            // Zeros do not lower the minimum. A subnormal still sets it to zero.
+            least = @min(least, @select(u16, isZero(parts), @as(Lanes, @splat(0xffff)), exponent));
+            most = @max(most, exponent);
+        }
+        // Restore the OR of the sign-free encodings in the same bit
+        // positions used by observe. The tail may overlap a complete group.
+        inline for (0..4) |j| self.bits |= @as(u64, @reduce(.Or, combined[j])) << (16 * j + 1);
+        self.low = @min(self.low, @as(u64, @reduce(.Min, least)) << 53);
+        self.high = @max(self.high, @as(u64, @reduce(.Max, most)) << 53);
+        if (count % 8 != 0) self.observe(values + count - 8, 8);
+    }
+
     fn widthBits(self: Grid) ?u64 {
         if (self.bits == 0) return 0;
         const lo = self.low >> 53;
@@ -124,47 +152,44 @@ pub fn normalRange(values: [*]const f64, count: usize) bool {
     return true;
 }
 
-// The high halfword contains the complete binary64 exponent. This checks
-// a compact block of normal values without loading them as FP operands.
-// A failed fast check, including either zero, requires a full-width check.
-noinline fn f64RangeHighWords(data: [*]const f64, len: usize, low: u16, span: u16) bool {
+// Deinterleave eight little-endian binary64 encodings into four NEON
+// registers. The high register carries every exponent and sign bit.
+const Lanes = @Vector(8, u16);
+
+inline fn halfwords(ptr: [*]const f64) [4]Lanes {
+    const Words = @Vector(32, u16);
+    const words = @as(*align(8) const Words, @ptrCast(ptr)).*;
+    return std.simd.deinterlace(4, words);
+}
+
+inline fn isZero(parts: [4]Lanes) @Vector(8, bool) {
+    const magnitude = (parts[0] | parts[1]) | (parts[2] | (parts[3] << @splat(1)));
+    return magnitude == @as(Lanes, @splat(0));
+}
+
+fn panelInRange(comptime allow_zero: bool, values: [*]const f64, len: usize) bool {
+    const low = magnitude_low >> 47;
+    const span = (magnitude_high - magnitude_low) >> 47;
     std.debug.assert(len % 8 == 0);
-    const count = len / 8;
-    var ptr = data;
-    var blocks = count;
-    if (blocks != 0) {
-        const bad = asm volatile (
-            \\mov x9, %[low]
-            \\dup v6.8h, w9
-            \\mov x9, %[span]
-            \\dup v7.8h, w9
-            \\movi v5.8h, #0
-            \\1:
-            \\ld4 {v0.8h, v1.8h, v2.8h, v3.8h}, [%[ptr]], #64
-            \\shl v3.8h, v3.8h, #1
-            \\sub v3.8h, v3.8h, v6.8h
-            \\umax v5.8h, v5.8h, v3.8h
-            \\subs %[blocks], %[blocks], #1
-            \\b.ne 1b
-            \\cmhs v5.8h, v5.8h, v7.8h
-            \\umaxv h5, v5.8h
-            \\umov w9, v5.h[0]
-            \\mov %[bad], x9
-            : [ptr] "+r" (ptr),
-              [blocks] "+r" (blocks),
-              [bad] "=r" (-> u64),
-            : [low] "r" (@as(u64, low)),
-              [span] "r" (@as(u64, span)),
-            : .{ .x9 = true, .v0 = true, .v1 = true, .v2 = true, .v3 = true, .v5 = true, .v6 = true, .v7 = true, .memory = true, .nzcv = true });
-        if (bad != 0) return false;
+    var ptr = values;
+    var blocks = len / 8;
+    var largest: Lanes = @splat(0);
+    while (blocks != 0) : (blocks -= 1) {
+        const parts = halfwords(ptr);
+        const offset = (parts[3] << @splat(1)) -% @as(Lanes, @splat(low));
+        const distance = if (allow_zero) @select(u16, isZero(parts), @as(Lanes, @splat(0)), offset) else offset;
+        largest = @max(largest, distance);
+        ptr += 8;
     }
-    return true;
+    return @reduce(.Max, largest) < span;
 }
 
 pub fn contiguousRange(b: [*]const f64, len: usize) bool {
     const full = len / 8 * 8;
-    const low = magnitude_low >> 47;
-    const span = (magnitude_high - magnitude_low) >> 47;
-    if (!f64RangeHighWords(b, full, low, span)) return normalRange(b, len);
+    // A dense panel needs only the exponent check. Stop early on a
+    // zero-rich prefix and distinguish signed zeros from subnormals.
+    const head = @min(full, 64);
+    const dense = panelInRange(false, b, head) and panelInRange(false, b + head, full - head);
+    if (!dense and !panelInRange(true, b, full)) return false;
     return normalRange(b + full, len - full);
 }

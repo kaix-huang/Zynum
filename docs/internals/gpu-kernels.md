@@ -23,6 +23,34 @@ No host operation needs to import the device implementation.
 | Who must execute a collective? | [Warp groups](../../src/gpu/kernels/warp.zig) |
 | Which operations can compose? | [Actions and polynomial evaluation](../../src/gpu/ops/patterns.zig) |
 
+## Keep GEMM accumulation in order
+
+The [GEMM plan](../../src/gpu/plan/gemm.zig) selects a 64 × 32 output
+tile for complete 16-element K panels when A and B have 16-byte-aligned
+addresses and column strides. C needs only scalar alignment. The
+[FP32 and FP64 kernels](../../src/gpu/kernels/blas/gemm_aligned.zig)
+prefetch the next panel while computing the current one. Each lane
+accumulates its outputs in increasing K order. Partial tiles use the
+general kernel with the same arithmetic order.
+
+[Host scalar tests](../../src/gpu/plan/scalar.zig) inspect the bits of α
+and β. This keeps a subnormal coefficient active even when the host
+flushes subnormal operands to zero.
+
+## Expose parallelism for small FP64 products
+
+With `.fp64_mma`, complete aligned tiles reuse shared input panels.
+For partial or unaligned tiles the planner compares the grid size with
+the number of multiprocessors. A [single warp](../../src/gpu/kernels/blas/mma_warp.zig)
+can compute an 8 × 16 or 16 × 16 tile directly from registers. All lanes
+execute each four-term matrix instruction. At the edges, inactive lanes
+read the last valid row or column and discard the extra results. Up to
+three remaining K terms use scalar FMA. Large grids with both dimensions
+above 32 use the general 64 × 64 MMA kernel. Narrow results retain
+single-warp tiles because a full block would leave at least half its
+outputs unused. The launcher splits long column ranges at the grid Y
+limit and advances B and C by their respective strides.
+
 ## Factor a batch
 
 The [Cholesky factorization](../../src/gpu/kernels/lapack/cholesky.zig) uses

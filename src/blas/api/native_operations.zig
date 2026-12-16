@@ -18,84 +18,89 @@ pub const MatrixProductF64 = struct {
 };
 pub const NativeError = views.Error || execution.ExecutionError;
 
-/// Column-major FP64 NN GEMM. Validation precedes admission, allocation, and
-/// every output write in all optimization modes. The borrowed buffers must
-/// remain valid until this synchronous call returns.
-pub fn matrixMultiplyF64NN(context: *execution.Context, args: MatrixProductF64, report: *execution.CallReport) NativeError!void {
-    report.* = .{};
-    const a = args.left_matrix;
-    const b = args.right_matrix;
-    const c = args.result_matrix;
-    try a.check();
-    try b.check();
-    try c.check();
-    if (a.operation != .normal or b.operation != .normal) return error.Unsupported;
-    if (a.column_count != b.row_count or a.row_count != c.row_count or b.column_count != c.column_count) return error.DimensionMismatch;
-    try aliasing.ensureNoMatrixOverlap(f64, a, c);
-    try aliasing.ensureNoMatrixOverlap(f64, b, c);
-    var operation = context.begin() catch |err| return switch (err) {
-        error.Closing => error.ContextClosing,
-        error.CounterOverflow => error.CounterOverflow,
-    };
-    defer operation.end();
-    try core.multiplyF64NNExplicit(&operation, .{
-        .left = .{ .values = a.values.ptr, .row_count = a.row_count, .column_count = a.column_count, .leading_dimension = a.leading_dimension },
-        .right = .{ .values = b.values.ptr, .row_count = b.row_count, .column_count = b.column_count, .leading_dimension = b.leading_dimension },
-        .output = .{ .values = c.values.ptr, .row_count = c.row_count, .column_count = c.column_count, .leading_dimension = c.leading_dimension },
-        .product_scale = args.product_scale,
-        .output_scale = args.result_scale,
-    }, report);
-}
-
-/// Column-major FP64 TN. Views retain physical dimensions: A(k,m) must
-/// explicitly carry .transposed, B(k,n) must carry .normal, and C is (m,n).
-/// Validation and the one admission cover both synchronous provider phases.
-pub fn matrixMultiplyF64TN(context: *execution.Context, args: MatrixProductF64, report: *execution.CallReport) NativeError!void {
-    report.* = .{};
-    const a = args.left_matrix;
-    const b = args.right_matrix;
-    const c = args.result_matrix;
-    try a.check();
-    try b.check();
-    try c.check();
-    if (a.operation != .transposed or b.operation != .normal) return error.Unsupported;
-    if (a.row_count != b.row_count or a.column_count != c.row_count or b.column_count != c.column_count) return error.DimensionMismatch;
-    try aliasing.ensureNoMatrixOverlap(f64, a, c);
-    try aliasing.ensureNoMatrixOverlap(f64, b, c);
-    var operation = context.begin() catch |err| return switch (err) {
-        error.Closing => error.ContextClosing,
-        error.CounterOverflow => error.CounterOverflow,
-    };
-    defer operation.end();
-    try core.multiplyF64TNExplicit(&operation, .{
-        .left = .{ .values = a.values.ptr, .row_count = a.row_count, .column_count = a.column_count, .leading_dimension = a.leading_dimension, .transpose = .trans },
-        .right = .{ .values = b.values.ptr, .row_count = b.row_count, .column_count = b.column_count, .leading_dimension = b.leading_dimension },
-        .output = .{ .values = c.values.ptr, .row_count = c.row_count, .column_count = c.column_count, .leading_dimension = c.leading_dimension },
-        .product_scale = args.product_scale,
-        .output_scale = args.result_scale,
-    }, report);
-}
-
 pub const ComplexF64 = views.ComplexF64;
-/// Column-major FP64 NT, physical A(m,k), B(n,k), C(m,n). One admission
-/// spans provider packing of B and the original explicit NN Core.
-pub fn matrixMultiplyF64NT(context: *execution.Context, args: MatrixProductF64, report: *execution.CallReport) NativeError!void {
-    return multiplyNT(.pack_right, context, args, .{}, report);
+
+/// All FP64 products borrow physical column-major views through the call.
+/// Even one-task and scaling-only writes run under the admitted provider.
+pub fn matrixMultiplyF64NN(context: *execution.Context, args: MatrixProductF64, report: *execution.CallReport) NativeError!void {
+    return adapter.multiplyF64(.nn, context, args, report, .{});
 }
 
-/// Column-major FP64 NT over borrowed, strided operands. Each worker
-/// consumes physical B(n,k) directly and accumulates in increasing K.
+/// The transposed left view stores A(k,m). The right view stores B(k,n).
+pub fn matrixMultiplyF64TN(context: *execution.Context, args: MatrixProductF64, report: *execution.CallReport) NativeError!void {
+    return adapter.multiplyF64(.tn, context, args, report, .{});
+}
+
+/// Pack the transposed right view B(n,k) before writing C(m,n).
+pub fn matrixMultiplyF64NT(context: *execution.Context, args: MatrixProductF64, report: *execution.CallReport) NativeError!void {
+    return adapter.multiplyF64(.nt, context, args, report, .{});
+}
+
+/// Read B(n,k) directly and accumulate in increasing K.
 pub fn matrixMultiplyF64NTOrdered(context: *execution.Context, args: MatrixProductF64, report: *execution.CallReport) NativeError!void {
-    return multiplyNT(.ordered, context, args, .{}, report);
+    return adapter.multiplyF64(.ordered_nt, context, args, report, .{});
 }
 
 const AdapterControls = struct { owner: []const u8 = &.{}, result: []const u8 = &.{} };
 
-/// Only the adapter knows the size of its enclosing objects. These spans
-/// supplement the typed context and report protected by every ordered call.
+/// An adapter supplies the enclosing context and report extents it owns.
+/// The typed entry points above already protect all their own storage.
 pub const adapter = struct {
-    pub fn orderedNT(context: *execution.Context, args: MatrixProductF64, report: *execution.CallReport, controls: AdapterControls) NativeError!void {
-        return multiplyNT(.ordered, context, args, controls, report);
+    pub fn multiplyF64(
+        comptime method: core.explicit_f64.Method,
+        context: *execution.Context,
+        args: MatrixProductF64,
+        report: *execution.CallReport,
+        controls: AdapterControls,
+    ) NativeError!void {
+        report.* = .{};
+        const a = args.left_matrix;
+        const b = args.right_matrix;
+        const c = args.result_matrix;
+        try a.check();
+        try b.check();
+        try c.check();
+        const ta = method == .tn;
+        const tb = method == .nt or method == .ordered_nt;
+        if (a.operation != (if (ta) .transposed else .normal) or
+            b.operation != (if (tb) .transposed else .normal)) return error.Unsupported;
+        const m = if (ta) a.column_count else a.row_count;
+        const n = if (tb) b.row_count else b.column_count;
+        const k = if (ta) a.row_count else a.column_count;
+        if (m != c.row_count or n != c.column_count or k != (if (tb) b.column_count else b.row_count))
+            return error.DimensionMismatch;
+        try aliasing.ensureNoMatrixOverlap(f64, a, c);
+        try aliasing.ensureNoMatrixOverlap(f64, b, c);
+        const reserved = try protectedRanges(context, args, controls, report);
+        var operation = context.begin() catch |err| return switch (err) {
+            error.Closing => error.ContextClosing,
+            error.CounterOverflow => error.CounterOverflow,
+        };
+        defer operation.end();
+        try core.explicit_f64.multiply(method, &operation, .{
+            .left = .{
+                .values = a.values.ptr,
+                .row_count = a.row_count,
+                .column_count = a.column_count,
+                .leading_dimension = a.leading_dimension,
+                .transpose = if (ta) .trans else .no_trans,
+            },
+            .right = .{
+                .values = b.values.ptr,
+                .row_count = b.row_count,
+                .column_count = b.column_count,
+                .leading_dimension = b.leading_dimension,
+                .transpose = if (tb) .trans else .no_trans,
+            },
+            .output = .{
+                .values = c.values.ptr,
+                .row_count = m,
+                .column_count = n,
+                .leading_dimension = c.leading_dimension,
+            },
+            .product_scale = args.product_scale,
+            .output_scale = args.result_scale,
+        }, ScratchGuard{ .reserved = &reserved }, report);
     }
 };
 
@@ -115,35 +120,21 @@ fn span(values: anytype) NativeError!storage.ByteRange {
     return storage.byteRange(@intFromPtr(values.ptr), bytes) catch error.ExtentOverflow;
 }
 
-fn multiplyNT(comptime method: core.NTMethod, context: *execution.Context, args: MatrixProductF64, controls: AdapterControls, report: *execution.CallReport) NativeError!void {
-    report.* = .{};
-    const a = args.left_matrix;
-    const b = args.right_matrix;
-    const c = args.result_matrix;
-    try a.check();
-    try b.check();
-    try c.check();
-    if (a.operation != .normal or b.operation != .transposed) return error.Unsupported;
-    if (a.column_count != b.column_count or a.row_count != c.row_count or b.row_count != c.column_count) return error.DimensionMismatch;
-    try aliasing.ensureNoMatrixOverlap(f64, a, c);
-    try aliasing.ensureNoMatrixOverlap(f64, b, c);
-    const reserved = if (method == .ordered) [_]storage.ByteRange{
-        try span(a.values),                                  try span(b.values),                                 try span(c.values),
-        try span(@as([]const u8, std.mem.asBytes(context))), try span(@as([]const u8, std.mem.asBytes(report))), try span(controls.owner),
+fn protectedRanges(
+    context: *execution.Context,
+    args: MatrixProductF64,
+    controls: AdapterControls,
+    report: *execution.CallReport,
+) NativeError![7]storage.ByteRange {
+    return .{
+        try span(args.left_matrix.values),
+        try span(args.right_matrix.values),
+        try span(args.result_matrix.values),
+        try span(@as([]const u8, std.mem.asBytes(context))),
+        try span(@as([]const u8, std.mem.asBytes(report))),
+        try span(controls.owner),
         try span(controls.result),
-    } else [0]storage.ByteRange{};
-    var operation = context.begin() catch |err| return switch (err) {
-        error.Closing => error.ContextClosing,
-        error.CounterOverflow => error.CounterOverflow,
     };
-    defer operation.end();
-    try core.multiplyF64NTExplicit(method, &operation, ScratchGuard{ .reserved = &reserved }, .{
-        .left = .{ .values = a.values.ptr, .row_count = a.row_count, .column_count = a.column_count, .leading_dimension = a.leading_dimension },
-        .right = .{ .values = b.values.ptr, .row_count = b.row_count, .column_count = b.column_count, .leading_dimension = b.leading_dimension, .transpose = .trans },
-        .output = .{ .values = c.values.ptr, .row_count = c.row_count, .column_count = c.column_count, .leading_dimension = c.leading_dimension },
-        .product_scale = args.product_scale,
-        .output_scale = args.result_scale,
-    }, report);
 }
 
 pub const MatrixProductC128 = struct {

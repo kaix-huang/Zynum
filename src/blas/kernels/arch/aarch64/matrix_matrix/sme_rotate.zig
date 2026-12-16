@@ -193,7 +193,7 @@ pub fn tryRotate(task: Task) bool {
         .need_grid => {
             var grids: [2]check.Grid = @splat(.{});
             for (0..task.k) |p| grids[0].observe(a + p * lda, task.m);
-            grids[1].observe(b, elements);
+            grids[1].observeContiguous(b, elements);
             if (!check.provesExact(&grids, task.k)) return false;
         },
     }

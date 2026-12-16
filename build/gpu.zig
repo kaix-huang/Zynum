@@ -52,7 +52,19 @@ pub fn add(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
     b.step("bench-gpu", "Benchmark verified operations on a real GPU").dependOn(&run_gpu_benchmark.step);
 
     const host_tests = b.addTest(.{ .name = "zynum-gpu-host", .root_module = gpu });
-    b.step("test-gpu-host", "Check GPU contracts without a device").dependOn(&b.addRunArtifact(host_tests).step);
+    const session_tests = b.addTest(.{
+        .name = "zynum-gpu-session",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("test/gpu/session.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{.{ .name = "zynum-gpu", .module = gpu }},
+        }),
+    });
+    const host = b.step("test-gpu-host", "Check GPU contracts without a device");
+    host.dependOn(&b.addRunArtifact(host_tests).step);
+    host.dependOn(&b.addRunArtifact(session_tests).step);
     const check = b.step("gpu-check", "Build and install the device tests and GPU example without running them");
     check.dependOn(abi_check);
     const cases = [_]struct { name: []const u8, source: []const u8, step: []const u8, description: []const u8 }{

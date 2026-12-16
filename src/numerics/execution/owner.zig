@@ -123,13 +123,17 @@ pub const Executor = struct {
                 current = self.persistent_worker_generation[worker_id].load(.acquire);
             }
             if (current == seen) {
-                if (comptime @import("builtin").target.os.tag == .macos) self.persistent_worker_waiting[worker_id].store(1, .release);
-                current = self.persistent_worker_generation[worker_id].load(.acquire);
+                // Publish the sleep intent before checking the generation
+                // again. Paired with the submitter's two seq_cst operations,
+                // either this load sees the job or the submitter sees a waiter.
+                const waiting = &self.persistent_worker_waiting[worker_id];
+                waiting.store(1, .seq_cst);
+                current = self.persistent_worker_generation[worker_id].load(.seq_cst);
                 while (current == seen) {
                     io.futexWaitUncancelable(u32, &self.persistent_worker_generation[worker_id].raw, seen);
                     current = self.persistent_worker_generation[worker_id].load(.acquire);
                 }
-                if (comptime @import("builtin").target.os.tag == .macos) self.persistent_worker_waiting[worker_id].store(0, .release);
+                waiting.store(0, .release);
             }
             seen = current;
             if (self.persistent_shutdown_requested.load(.acquire) != 0) break;
@@ -241,25 +245,20 @@ pub const Executor = struct {
         self.persistent_active_helpers.store(active_helpers, .release);
 
         const io = self.persistent_threaded.io();
-        // Wake sleeping macOS subset helpers before the caller starts its tile,
-        // but avoid a syscall for hot helpers. This flag is only a latency hint:
-        // the unconditional late wake below also covers a stale or racing hint.
-        const wake_waiting_helpers = @import("builtin").target.os.tag == .macos and
-            (first_helper != 0 or active_helpers != workers);
-        for (0..active_helpers) |worker_id| {
-            const target_worker = first_helper + worker_id;
-            // self.io_busy serializes jobs, and completion acknowledges each worker's
-            // observed generation before another job can be submitted. Increment
-            // locally so even wraparound differs from an idle worker's last value.
-            // The release publishes the task payload to the worker's acquire load.
-            _ = self.persistent_worker_generation[target_worker].fetchAdd(1, .release);
-            if (wake_waiting_helpers and self.persistent_worker_waiting[target_worker].load(.acquire) != 0)
-                io.futexWake(u32, &self.persistent_worker_generation[target_worker].raw, 1);
+        // Task zero may block. Publish each job and wake parked helpers
+        // before entering it, including when every worker participates.
+        // A hot worker only needs the generation change. Completion
+        // acknowledges that generation before the next increment, even
+        // across wraparound.
+        for (first_helper..first_helper + active_helpers) |worker_id| {
+            const generation = &self.persistent_worker_generation[worker_id];
+            _ = generation.fetchAdd(1, .seq_cst);
+            if (self.persistent_worker_waiting[worker_id].load(.seq_cst) != 0)
+                io.futexWake(u32, &generation.raw, 1);
         }
 
         self.policy.configure_thread(null);
         task_fn(tasks, 0);
-        var woke_sleepers = false;
         while (true) {
             var done = self.persistent_done_count.load(.acquire);
             const done_target = self.persistent_done_target.load(.acquire);
@@ -269,14 +268,6 @@ pub const Executor = struct {
                 done = self.persistent_done_count.load(.acquire);
             }
             if (done >= done_target) break;
-            if (!woke_sleepers) {
-                for (0..active_helpers) |worker_id| {
-                    io.futexWake(u32, &self.persistent_worker_generation[first_helper + worker_id].raw, 1);
-                }
-                woke_sleepers = true;
-                done = self.persistent_done_count.load(.acquire);
-                if (done >= done_target) break;
-            }
             io.futexWaitUncancelable(u32, &self.persistent_done_count.raw, done);
         }
         return true;

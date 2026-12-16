@@ -30,13 +30,13 @@ pub const Context = struct {
         try check(api.cuDeviceGet(&device, d));
         var version: c_int = 0;
         try check(api.cuDriverGetVersion(&version));
-        const limits = try submission.deviceLimits(api, device);
+        const sm = try submission.computeCapability(api, device);
         var ctx: Handle = null;
         try check(api.cuCtxCreate_v2(&ctx, 0, device));
         errdefer _ = api.cuCtxDestroy_v2(ctx);
         var stream: Handle = null;
         try check(api.cuStreamCreate(&stream, 1)); // CU_STREAM_NON_BLOCKING
-        return .{ .driver = drv, .context = ctx, .thread = std.Thread.getCurrentId(), .stream = stream, .device = device, .version = version, .sm = limits.sm };
+        return .{ .driver = drv, .context = ctx, .thread = std.Thread.getCurrentId(), .stream = stream, .device = device, .version = version, .sm = sm };
     }
     pub fn validate(self: *const Context) cuda.Error!void {
         try submission.requireCurrent(&self.driver.api, self.context);

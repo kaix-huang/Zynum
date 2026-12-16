@@ -10,7 +10,7 @@ profile also runs the compatibility suites.
 | Public names, identity and ownership | [API contracts](api) and [execution](execution) |
 | Numerical operations and failure behavior | [BLAS](blas), [LAPACK](lapack), [sparse](sparse), [FFT](fft), [Poisson](poisson), [patterns](patterns) |
 | ABI, packaging or dispatch | [ABI fixtures](abi), [installed headers](headers), [build profiles](build) |
-| GPU launch or device code | [Image ABI](gpu/image.zig) and [device consumer](gpu/device.zig) |
+| GPU launch or device code | [Session compatibility](gpu/session.zig), [image ABI](gpu/image.zig) and [device consumer](gpu/device.zig) |
 | Measurements and reporting | [Benchmark fixtures](bench) |
 
 Keep tests of private declarations with the implementation when they need

@@ -21,11 +21,13 @@ Check domain eligibility independently of compatibility kernels.
 
 ## Ordered binary64 products
 
-The [explicit planner](../../../src/blas/core/matrix_matrix/planner.zig)
-partitions output tiles. Each worker retains the whole K reduction. The
-[direct NT kernel](../../../src/blas/kernels/shared/matrix_matrix/ordered_nt.zig)
-reads each input with its original strides. Prepared TN reuses the NN path
-after packing only the left operand.
+The [explicit FP64 planner](../../../src/blas/core/matrix_matrix/explicit_f64.zig)
+and the reference planner share [output partitions](../../../src/blas/core/matrix_matrix/task_plan.zig).
+Each worker retains the whole K reduction. In column-major coordinates,
+packed TN transposes A and packed NT transposes B. Both reuse NN kernels.
+The [direct NT kernel](../../../src/blas/kernels/shared/matrix_matrix/ordered_nt.zig)
+reads the original strides and needs no packing space. The task records
+and any packed operand share one scratch lease until all work completes.
 
 On Apple silicon, [direct NT](../../../src/blas/kernels/arch/aarch64/matrix_matrix/sme_nt.zig)
 and [wide prepared products](../../../src/blas/kernels/arch/aarch64/matrix_matrix/sme_rotate.zig)
