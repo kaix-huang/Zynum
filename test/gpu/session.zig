@@ -18,10 +18,14 @@ test "standalone FP64 GEMM resolves old images before selecting the launch geome
         const stream: Handle = @ptrFromInt(0x3000);
         const tuned_fn: Handle = @ptrFromInt(0x4000);
         const simt_fn: Handle = @ptrFromInt(0x5000);
+        const streamed_fn: Handle = @ptrFromInt(0xa000);
         const tensor_fn: Handle = @ptrFromInt(0x7000);
         const warp8_fn: Handle = @ptrFromInt(0x8000);
         const warp16_fn: Handle = @ptrFromInt(0x9000);
 
+        var streamed_status: c_int = 0;
+        var fail_slice: ?usize = null;
+        var product: gpu.blas.Gemm = undefined;
         var lookup_status: c_int = 0;
         var current_status: c_int = 0;
         var zero_handle = false;
@@ -31,7 +35,7 @@ test "standalone FP64 GEMM resolves old images before selecting the launch geome
         var attributes: u32 = 0;
         var launches: u32 = 0;
         var launched: Handle = null;
-        const Slice = struct { grid: [2]u32, block: u32, a: u64, b: u64, c: u64, n: u32 };
+        const Slice = struct { handle: Handle, grid: [2]u32, block: u32, a: u64, b: u64, c: u64, n: u32 };
         var slices: [2]Slice = undefined;
         var slice_count: ?usize = null;
 
@@ -56,6 +60,10 @@ test "standalone FP64 GEMM resolves old images before selecting the launch geome
                     return lookup_status;
                 }
             }
+            if (std.mem.eql(u8, std.mem.span(name), "zynum_gemm_nn_f64_mma_stream_32_32")) {
+                if (streamed_status == 0) out.* = streamed_fn;
+                return streamed_status;
+            }
             if (std.mem.eql(u8, std.mem.span(name), "zynum_gemm_nn_f64_tensor")) {
                 out.* = tensor_fn;
                 return 0;
@@ -79,11 +87,12 @@ test "standalone FP64 GEMM resolves old images before selecting the launch geome
             if (queue != stream or gz != 1 or by != 1 or bz != 1 or smem != 0 or extra != null) return 1;
             const argv = args orelse return 1;
             if (slice_count) |i| {
-                if (handle != warp8_fn or i >= slices.len) return 1;
-                if (argument(u32, argv, 3) != 1 or argument(u32, argv, 5) != 1 or
-                    argument(u32, argv, 6) != 1 or argument(u32, argv, 7) != 3 or argument(u32, argv, 8) != 5 or
+                if (i >= slices.len) return 1;
+                if (argument(u32, argv, 3) != product.m or argument(u32, argv, 5) != product.k or
+                    argument(u32, argv, 6) != product.lda or argument(u32, argv, 7) != product.ldb or argument(u32, argv, 8) != product.ldc or
                     argument(f64, argv, 9) != 1.5 or argument(f64, argv, 10) != -0.5) return 1;
                 slices[i] = .{
+                    .handle = handle,
                     .grid = .{ gx, gy },
                     .block = bx,
                     .a = argument(u64, argv, 0),
@@ -92,7 +101,7 @@ test "standalone FP64 GEMM resolves old images before selecting the launch geome
                     .n = argument(u32, argv, 4),
                 };
                 slice_count = i + 1;
-                return launch_status;
+                return if (fail_slice == i) 500 else launch_status;
             }
             const geometry: [3]u32 = switch (@intFromPtr(handle)) {
                 @intFromPtr(tuned_fn) => .{ 1, 3, 128 },
@@ -205,46 +214,82 @@ test "standalone FP64 GEMM resolves old images before selecting the launch geome
         }
     }
 
-    // Synthetic device addresses only. The two emitted packets must select
-    // the same kernel and continue at the exact B/C column offsets.
-    const first_cols: u32 = 65535 * 16;
-    const n = first_cols + 3;
-    const b_start: usize = 1;
-    const c_start: usize = b_start + @as(usize, n) * 3;
-    const total: usize = c_start + @as(usize, n) * 5;
-    slots[0].bytes = total * @sizeOf(f64);
-    var long_arena = arena;
-    long_arena.len = total;
-    const la = try long_arena.slice(0, b_start);
-    const lb = try long_arena.slice(b_start, c_start);
-    const lc = try long_arena.slice(c_start, total);
-    d.binding = binding;
-    Fake.lookup_status = 0;
-    try d.binding.prepareStandalone(api);
-    Fake.slice_count = 0;
+    // Synthetic addresses exercise column splitting without allocating
+    // device memory. A module must resolve one tile before any launch.
+    const Scenario = struct { rows: u32, depth: u32, columns: u32, grid_x: u32, block: u32, handle: Handle };
+    const scenarios = [_]Scenario{
+        .{ .rows = 1, .depth = 1, .columns = 16, .grid_x = 1, .block = 32, .handle = Fake.warp8_fn },
+        .{ .rows = 65, .depth = 17, .columns = 32, .grid_x = 3, .block = 128, .handle = Fake.streamed_fn },
+    };
     defer Fake.slice_count = null;
-    try gpu.blas.gemm(f64, &d, .{
-        .m = 1,
-        .n = n,
-        .k = 1,
-        .lda = 1,
-        .ldb = 3,
-        .ldc = 5,
-        .accumulation = .fp64_mma,
-    }, 1.5, la, lb, -0.5, lc);
-    try t.expectEqual(@as(?usize, 2), Fake.slice_count);
-    const address = slots[0].address;
-    const b_address = address + b_start * @sizeOf(f64);
-    const c_address = address + c_start * @sizeOf(f64);
-    try t.expectEqualDeep([2]Fake.Slice{
-        .{ .grid = .{ 1, 65535 }, .block = 32, .a = address, .b = b_address, .c = c_address, .n = first_cols },
-        .{
-            .grid = .{ 1, 1 },
-            .block = 32,
-            .a = address,
-            .b = b_address + @as(u64, first_cols) * 3 * @sizeOf(f64),
-            .c = c_address + @as(u64, first_cols) * 5 * @sizeOf(f64),
-            .n = 3,
-        },
-    }, Fake.slices);
+    for (scenarios) |case| {
+        const first_cols = 65535 * case.columns;
+        const n = first_cols + 3;
+        const product: gpu.blas.Gemm = .{
+            .m = case.rows,
+            .n = n,
+            .k = case.depth,
+            .lda = case.rows,
+            .ldb = case.depth + 2,
+            .ldc = case.rows + 4,
+            .accumulation = .fp64_mma,
+        };
+        const b_start: usize = product.m * product.k;
+        const c_start = b_start + @as(usize, n) * product.ldb;
+        const total = c_start + @as(usize, n) * product.ldc;
+        slots[0].bytes = total * @sizeOf(f64);
+        var memory = arena;
+        memory.len = total;
+        const la = try memory.slice(0, b_start);
+        const lb = try memory.slice(b_start, c_start);
+        const lc = try memory.slice(c_start, total);
+        d.binding = binding;
+        Fake.product = product;
+        Fake.slice_count = 0;
+        try d.binding.prepareStandalone(api);
+        try gpu.blas.gemm(f64, &d, product, 1.5, la, lb, -0.5, lc);
+        try t.expectEqual(@as(?usize, 2), Fake.slice_count);
+        const first: Fake.Slice = .{
+            .handle = case.handle,
+            .grid = .{ case.grid_x, 65535 },
+            .block = case.block,
+            .a = slots[0].address,
+            .b = slots[0].address + b_start * @sizeOf(f64),
+            .c = slots[0].address + c_start * @sizeOf(f64),
+            .n = first_cols,
+        };
+        var last = first;
+        last.grid[1] = 1;
+        last.n = 3;
+        last.b += @as(u64, first_cols) * product.ldb * @sizeOf(f64);
+        last.c += @as(u64, first_cols) * product.ldc * @sizeOf(f64);
+        try t.expectEqualDeep([2]Fake.Slice{ first, last }, Fake.slices);
+        if (case.handle != Fake.streamed_fn) continue;
+
+        Fake.slice_count = 0;
+        Fake.current_status = 201;
+        try t.expectError(error.InvalidContext, gpu.blas.gemm(f64, &d, product, 1.5, la, lb, -0.5, lc));
+        try t.expectEqual(@as(?usize, 0), Fake.slice_count);
+        Fake.current_status = 0;
+        const before = Fake.launches;
+        Fake.fail_slice = 1;
+        try t.expectError(error.InvalidModule, gpu.blas.gemm(f64, &d, product, 1.5, la, lb, -0.5, lc));
+        try t.expectEqual(before + 2, Fake.launches);
+        try t.expectEqualDeep([2]Fake.Slice{ first, last }, Fake.slices);
+        Fake.fail_slice = null;
+
+        // A missing symbol, unlike a failed enqueue, allows the original
+        // v1 geometry. These columns fit a single legacy grid.
+        d.binding = binding;
+        Fake.streamed_status = 500;
+        Fake.slice_count = 0;
+        try d.binding.prepareStandalone(api);
+        try gpu.blas.gemm(f64, &d, product, 1.5, la, lb, -0.5, lc);
+        try t.expectEqual(@as(?usize, 1), Fake.slice_count);
+        var legacy = first;
+        legacy.handle = Fake.tensor_fn;
+        legacy.grid = .{ 2, 32768 };
+        legacy.n = n;
+        try t.expectEqualDeep(legacy, Fake.slices[0]);
+    }
 }

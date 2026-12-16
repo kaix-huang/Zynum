@@ -37,19 +37,24 @@ general kernel with the same arithmetic order.
 and β. This keeps a subnormal coefficient active even when the host
 flushes subnormal operands to zero.
 
-## Expose parallelism for small FP64 products
+## Choose an FP64 MMA tile
 
 With `.fp64_mma`, complete aligned tiles reuse shared input panels.
-For partial or unaligned tiles the planner compares the grid size with
-the number of multiprocessors. A [single warp](../../src/gpu/kernels/blas/mma_warp.zig)
-can compute an 8 × 16 or 16 × 16 tile directly from registers. All lanes
-execute each four-term matrix instruction. At the edges, inactive lanes
-read the last valid row or column and discard the extra results. Up to
-three remaining K terms use scalar FMA. Large grids with both dimensions
-above 32 use the general 64 × 64 MMA kernel. Narrow results retain
-single-warp tiles because a full block would leave at least half its
-outputs unused. The launcher splits long column ranges at the grid Y
-limit and advances B and C by their respective strides.
+For other layouts the planner compares the grid size with the number
+of multiprocessors. Narrow results and small grids use one
+[warp](../../src/gpu/kernels/blas/mma_warp.zig) per 8 × 16 or 16 × 16
+tile. The warp keeps its inputs in registers and discards excess outputs.
+
+On larger grids with both dimensions above 32, four warps share a
+[32 × 32 tile](../../src/gpu/kernels/blas/mma.zig). They load the next
+16 terms into a second shared panel while computing the current one.
+Masked copies use zero valid bytes. Both paths use scalar FMA for the
+last one to three K terms.
+
+If the chosen entry is absent from an older image, the launcher uses
+its 64 × 64 entry before splitting the grid at the Y limit. Each slice
+advances B and C by their respective strides. A failed launch is never
+replayed.
 
 ## Factor a batch
 

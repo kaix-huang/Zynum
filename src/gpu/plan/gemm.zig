@@ -100,7 +100,7 @@ pub fn validLaunch(comptime variant: Variant, grid: [3]u32, args: anytype) bool 
     if ((active or !permits_null) and
         (args[0] == 0 or args[1] == 0 or (args[0] | args[1]) % @sizeOf(T) != 0))
         return false;
-    const exact_grid = full_tile or variant == .warp_8 or variant == .warp_16;
+    const exact_grid = full_tile or variant == .warp_8 or variant == .warp_16 or variant == .streamed;
     if (m == 0 or n == 0) return !exact_grid;
     if (full_tile and !tile.complete(m, n, k)) return false;
     if (exact_grid) {
@@ -125,6 +125,7 @@ pub const Variant = enum {
     small,
     medium,
     large,
+    streamed,
     pub fn needsAlignedInputs(k: Variant) bool {
         return switch (k) {
             .f32_aligned, .f64_aligned, .small, .medium, .large => true,
@@ -139,6 +140,7 @@ pub const Variant = enum {
             .f32_aligned => .{ .scalar = f32, .name = "zynum_gemm_nn_f32_async_64_32", .tile = aligned_tile },
             .f64_aligned => .{ .scalar = f64, .name = "zynum_gemm_nn_f64_async_64_32", .tile = aligned_tile, .legacy = .simt64 },
             .tensor => .{ .scalar = f64, .name = "zynum_gemm_nn_f64_tensor", .tile = .init(64, 64, 16, 128) },
+            .streamed => .{ .scalar = f64, .name = "zynum_gemm_nn_f64_mma_stream_32_32", .tile = .init(32, 32, 16, 128), .legacy = .tensor },
             .warp_8 => .{ .scalar = f64, .name = "zynum_gemm_nn_f64_mma_8_16", .tile = .init(8, 16, 4, 32), .legacy = .tensor },
             .warp_16 => .{ .scalar = f64, .name = "zynum_gemm_nn_f64_mma_16_16", .tile = .init(16, 16, 4, 32), .legacy = .tensor },
             .small => .{ .scalar = f64, .name = "zynum_gemm_nn_f64_mma_32_16", .tile = .init(32, 16, 16, 128) },
@@ -165,16 +167,16 @@ pub fn select(comptime T: type, g: Gemm, a: u64, b: u64, multiprocessors: u32) e
         if (area > 256 * 256 and Variant.medium.kernel().tile.complete(g.m, g.n, g.k)) return .medium;
         if (Variant.small.kernel().tile.complete(g.m, g.n, g.k)) return .small;
     }
-    // Narrow results would leave at least half of a 64 × 64 block
-    // idle even on a large grid. One warp covers up to eight rows
-    // without reloading B, or sixteen to share B across two fragments.
+    // Warp kernels avoid shared-memory staging on narrow and small
+    // grids. Group 64 × 64 output regions to retain the original
+    // threshold for complete, scalar-aligned panels.
     const narrow = @min(g.m, g.n) <= 32;
     const complete = Variant.tensor.kernel().tile.complete(g.m, g.n, g.k);
     const blocks_per_sm: u64 = if (complete) 12 else 16;
     const budget = blocks_per_sm * multiprocessors;
     if (g.m <= 8 or Variant.warp_8.kernel().tile.count(g.m, g.n) <= budget) return .warp_8;
     if (narrow or Variant.warp_16.kernel().tile.count(g.m, g.n) <= budget) return .warp_16;
-    return .tensor;
+    return .streamed;
 }
 
 test "GEMM aligned dispatch requires complete tiles" {
@@ -215,7 +217,7 @@ test "GEMM aligned dispatch requires complete tiles" {
     g.n = 1008;
     try t.expectEqual(Variant.small, try select(f64, g, a, b, 64));
     g.k = 15;
-    try t.expectEqual(Variant.tensor, try select(f64, g, a, b, 64));
+    try t.expectEqual(Variant.streamed, try select(f64, g, a, b, 64));
 }
 
 test "FP64 MMA edges track the number of blocks per SM without changing the policy" {
@@ -223,19 +225,19 @@ test "FP64 MMA edges track the number of blocks per SM without changing the poli
     var g = Gemm{ .m = 127, .n = 128, .k = 31, .lda = 129, .ldb = 31, .ldc = 256, .accumulation = .fp64_mma };
     try t.expectEqual(Variant.warp_8, try select(f64, g, 8, 24, 8));
     try t.expectEqual(Variant.warp_16, try select(f64, g, 8, 24, 7));
-    try t.expectEqual(Variant.tensor, try select(f64, g, 8, 24, 3));
+    try t.expectEqual(Variant.streamed, try select(f64, g, 8, 24, 3));
     g.m = 129;
     try t.expectEqual(Variant.warp_16, try select(f64, g, 16, 32, 8));
     g.m = 256;
     try t.expectEqual(Variant.warp_16, try select(f64, g, 16, 32, 8));
     g.n = 129;
-    try t.expectEqual(Variant.tensor, try select(f64, g, 16, 32, 8));
+    try t.expectEqual(Variant.streamed, try select(f64, g, 16, 32, 8));
     // Complete 64 × 64 blocks with a scalar-aligned input.
     g.m = 192;
     g.n = 128;
     g.k = 32;
     try t.expectEqual(Variant.warp_16, try select(f64, g, 8, 24, 8));
-    try t.expectEqual(Variant.tensor, try select(f64, g, 8, 24, 7));
+    try t.expectEqual(Variant.streamed, try select(f64, g, 8, 24, 7));
     // Narrow edges still need a warp when the long dimension grows
     // beyond both the occupancy budget and a full launch slice.
     g.m = 8;
@@ -247,15 +249,15 @@ test "FP64 MMA edges track the number of blocks per SM without changing the poli
     g.m = 321;
     try t.expectEqual(Variant.warp_16, try select(f64, g, 8, 24, 1));
     g.n += 1;
-    try t.expectEqual(Variant.tensor, try select(f64, g, 8, 24, 1));
+    try t.expectEqual(Variant.streamed, try select(f64, g, 8, 24, 1));
     g.m = 0xffffffff;
     g.n = 0xffffffff;
-    try t.expectEqual(Variant.tensor, try select(f64, g, 8, 24, 0xffffffff));
+    try t.expectEqual(Variant.streamed, try select(f64, g, 8, 24, 0xffffffff));
 }
 
-test "single-warp raw launches validate ragged geometry and live strides" {
+test "ragged MMA launches validate geometry and live strides" {
     const t = @import("std").testing;
-    inline for (.{ Variant.warp_8, Variant.warp_16 }) |v| {
+    inline for (.{ Variant.warp_8, Variant.warp_16, Variant.streamed }) |v| {
         const grid = v.kernel().tile.grid(17, 23);
         const Args = struct { u64, u64, u64, u32, u32, u32, u32, u32, u32, f64, f64 };
         const good: Args = .{ 8, 24, 40, 17, 23, 35, 17, 35, 19, 1, 0 };

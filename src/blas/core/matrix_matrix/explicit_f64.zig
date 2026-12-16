@@ -91,7 +91,9 @@ pub fn multiply(
     const row_tasks = @min(m, budget / column_tasks);
     const task_count = std.math.mul(usize, column_tasks, row_tasks) catch return error.ExtentOverflow;
     const scale_only = k == 0 or isZeroEncoding(f64, args.product_scale);
-    const short_rotation = method == .tn and m >= 8 and m <= 64 and k >= 8 and k <= 64 and n >= 1024;
+    const min_rotation_rows: usize = if (builtin.target.os.tag == .macos and aarch64_features.has_asimd) 4 else 8;
+    const short_rotation = method == .tn and m >= min_rotation_rows and m <= 64 and
+        k >= 8 and k <= 64 and n >= 1024;
     const pack = method == .tn or method == .nt;
     const length = if (pack and !scale_only)
         std.math.mul(usize, k, if (method == .tn) m else n) catch return error.ExtentOverflow

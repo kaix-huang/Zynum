@@ -152,7 +152,7 @@ fn executePanels(comptime b_tiles: usize, a: [*]const f64, b: [*]const f64, c: [
 pub fn prefersRotate(task: Task) bool {
     const alpha: u64 = @bitCast(task.alpha);
     const beta: u64 = @bitCast(task.beta);
-    return task.b_layout == .no_trans and task.m >= 16 and task.m <= 64 and
+    return task.b_layout == .no_trans and task.m >= 8 and task.m <= 64 and
         task.k >= 16 and task.k <= 64 and task.n1 - task.n0 >= 1024 and
         task_types.toUsize(task.ldb) == task.k and
         alpha == 0x3ff0_0000_0000_0000 and beta << 1 == 0;

@@ -349,7 +349,12 @@ class SourceTests(unittest.TestCase):
         self.assertTrue(all(item["declaration_kind"] == "at_export" for item in device))
         self.assertTrue(all(item["visibility"] == "default" for item in device))
         generated = [item for item in device if item["exported_name"] == "not_observed"]
-        self.assertEqual(23, len(generated))
+        self.assertEqual(24, len(generated))
+        self.assertEqual(
+            [("src/gpu/kernels/blas/mma.zig", "variant.kernel().name")],
+            [(item["source_path"], item["name_expression"]) for item in generated
+             if item["source_target"] == "Kernel(variant).entry"],
+        )
         self.assertEqual(
             [("src/gpu/kernels/blas/gemv.zig", "tree.symbol(T)")],
             [(item["source_path"], item["name_expression"]) for item in generated
@@ -360,7 +365,7 @@ class SourceTests(unittest.TestCase):
         self.assertIn("fft.kernel(f32, 512, .narrow).name", {item["name_expression"] for item in generated})
         self.assertTrue(all(item["name_expression"] and item["reason"] for item in generated))
         device_names = {item["exported_name"] for item in device if item not in generated}
-        self.assertEqual(6, len(device_names))
+        self.assertEqual(5, len(device_names))
         self.assertTrue(device_names.isdisjoint(public | hidden))
         self.assertEqual(
             {(path, target, name) for path, sites in observer.DEVICE_EXPORT_SITES.items()
@@ -412,9 +417,11 @@ class SourceTests(unittest.TestCase):
         plan_path = "src/gpu/plan/gemm.zig"
         aligned_path = "src/gpu/kernels/blas/gemm_aligned.zig"
         warp_path = "src/gpu/kernels/blas/mma_warp.zig"
+        tensor_path = "src/gpu/kernels/blas/mma.zig"
         plan = (ROOT / plan_path).read_text(encoding="utf-8")
         aligned = (ROOT / aligned_path).read_text(encoding="utf-8")
         warp = (ROOT / warp_path).read_text(encoding="utf-8")
+        tensor = (ROOT / tensor_path).read_text(encoding="utf-8")
         for source, text, old, replacement in (
             (aligned_path, aligned, "Aligned(.f64_aligned, 2)", "Aligned(.f32_aligned, 2)"),
             (aligned_path, aligned, "plan.Variant.f64_aligned.kernel()", "plan.Variant.f32_aligned.kernel()"),
@@ -423,6 +430,12 @@ class SourceTests(unittest.TestCase):
             (warp_path, warp, "plan.Variant.warp_16 })", "plan.Variant.warp_8 })"),
             (warp_path, warp, "&Kernel(tile.rows).entry", "&Kernel(8).entry"),
             (warp_path, warp, "callconv(.nvptx_kernel)", "callconv(.c)"),
+            (tensor_path, tensor, "plan.Variant.tensor, ", ""),
+            (tensor_path, tensor, "plan.Variant.streamed })", "plan.Variant.tensor })"),
+            (tensor_path, tensor, "&Kernel(variant).entry", "&Kernel(.tensor).entry"),
+            (tensor_path, tensor, "variant.kernel().name", "plan.Variant.tensor.kernel().name"),
+            (tensor_path, tensor, "const tile = variant.kernel().tile;", "const tile = plan.Variant.tensor.kernel().tile;"),
+            (tensor_path, tensor, "beta: f64,", "beta: f32,"),
         ):
             with self.subTest(source=source, replacement=replacement):
                 self.assertIn(old, text)
@@ -435,6 +448,11 @@ class SourceTests(unittest.TestCase):
             (warp_path, warp, "zynum_gemm_nn_f64_mma_8_16", "changed_warp_8"),
             (warp_path, warp, "zynum_gemm_nn_f64_mma_16_16", "changed_warp_16"),
             (warp_path, warp, '"zynum_gemm_nn_f64"', '"zynum_gemm_nn_f64_mma_8_16"'),
+            (tensor_path, tensor, '"zynum_gemm_nn_f64_tensor"', '"changed_tensor"'),
+            (tensor_path, tensor, '"zynum_gemm_nn_f64_mma_stream_32_32"', '"changed_streamed"'),
+            (tensor_path, tensor, ".init(64, 64, 16, 128) }", ".init(64, 64, 16, 64) }"),
+            (tensor_path, tensor, ".init(32, 32, 16, 128), .legacy = .tensor", ".init(32, 64, 16, 128), .legacy = .tensor"),
+            (tensor_path, tensor, ".init(32, 32, 16, 128), .legacy = .tensor", ".init(32, 32, 16, 128), .legacy = .warp_16"),
         ):
             with self.subTest(symbol=old):
                 self.assertIn(old, plan)

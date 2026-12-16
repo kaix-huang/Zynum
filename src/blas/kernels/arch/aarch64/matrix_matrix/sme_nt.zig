@@ -12,6 +12,14 @@ pub const enabled = streaming.enabled;
 const check = @import("ordered_proof.zig");
 const fmt = std.fmt.comptimePrint;
 
+const grouped = @import("../features.zig").has_sme2;
+
+// Only the last vector from each operand can be partial. Use p7 for
+// complete vectors and keep p2–p5 available for a four-vector check.
+fn predicate(rows: usize, cols: usize, id: usize) usize {
+    return if (id + 1 == rows) 0 else if (id + 1 == rows + cols) 1 else 7;
+}
+
 fn transfer(comptime rows: usize, comptime cols: usize, comptime isload: bool) []const u8 {
     const op = if (isload) "ld1d" else "st1d";
     const mask = if (isload) "/z" else "";
@@ -20,7 +28,7 @@ fn transfer(comptime rows: usize, comptime cols: usize, comptime isload: bool) [
         s = s ++ "mov w12, #0\n1:\n";
         inline for (0..rows) |r| {
             if (r > 0) s = s ++ fmt("addvl x11, x10, #{d}\n", .{r});
-            s = s ++ fmt("{s} {{ za{d}v.d[w12, 0] }}, p{d}{s}, [x{d}]\n", .{ op, r * cols + c, r, mask, if (r == 0) 10 else 11 });
+            s = s ++ fmt("{s} {{ za{d}v.d[w12, 0] }}, p{d}{s}, [x{d}]\n", .{ op, r * cols + c, predicate(rows, cols, r), mask, if (r == 0) 10 else 11 });
         }
         s = s ++ "subs x13, x13, #1\nb.eq 2f\nadd x10, x10, x6\nadd w12, w12, #1\ncmp w12, #8\nb.lo 1b\n";
     }
@@ -43,33 +51,55 @@ fn step(comptime guard: Guard, comptime rows: usize, comptime cols: usize, compt
     comptime var s: []const u8 = "";
     inline for (0..rows + cols) |id| {
         const isb = id >= rows;
-        s = s ++ fmt("ld1d {{ z{d}.d }}, p{d}/z, [x{d}, #{d}, mul vl]\n", .{ z + id, id, @intFromBool(isb), if (isb) id - rows else id });
+        s = s ++ fmt("ld1d {{ z{d}.d }}, p{d}/z, [x{d}, #{d}, mul vl]\n", .{ z + id, predicate(rows, cols, id), @intFromBool(isb), if (isb) id - rows else id });
     }
     s = s ++ "add x0, x0, x7\nadd x1, x1, x8\n";
     inline for (0..rows) |r| {
         inline for (0..cols) |c| {
-            s = s ++ fmt("fmopa za{d}.d, p{d}/m, p{d}/m, z{d}.d, z{d}.d\n", .{ r * cols + c, r, rows + c, z + r, z + rows + c });
+            s = s ++ fmt("fmopa za{d}.d, p{d}/m, p{d}/m, z{d}.d, z{d}.d\n", .{ r * cols + c, predicate(rows, cols, r), predicate(rows, cols, rows + c), z + r, z + rows + c });
         }
     }
+    if (!guard.exact) return s ++ rangeStep(guard, rows, cols, z);
+
     inline for (0..rows + cols) |id| {
         const side = @intFromBool(id >= rows);
         if (!guard.checks(side)) continue;
         const op = fmt("z{d}.d", .{z + id});
         const low = fmt("z{d}.d", .{16 + id});
-        const mask = fmt("p{d}", .{id});
+        const high = fmt("z{d}.d", .{22 + id});
+        const bits = fmt("z{d}.d", .{28 + @as(usize, side)});
         s = s ++ "lsl " ++ op ++ ", " ++ op ++ ", #1\n";
-        s = s ++ "cmpne p6.d, " ++ mask ++ "/z, " ++ op ++ ", #0\n";
-        if (guard.exact) {
-            const high = fmt("z{d}.d", .{22 + id});
-            const bits = fmt("z{d}.d", .{28 + @as(usize, side)});
-            s = s ++ "umin " ++ low ++ ", p6/m, " ++ low ++ ", " ++ op ++ "\n";
-            s = s ++ "umax " ++ high ++ ", p6/m, " ++ high ++ ", " ++ op ++ "\n";
-            s = s ++ "orr " ++ bits ++ ", " ++ bits ++ ", " ++ op ++ "\n";
-        } else {
-            // Subtracting the first accepted value maps both tails to large unsigned values.
-            s = s ++ "sub " ++ op ++ ", " ++ op ++ ", z30.d\n";
-            s = s ++ "umax " ++ low ++ ", p6/m, " ++ low ++ ", " ++ op ++ "\n";
-        }
+        s = s ++ "cmpne p6.d, p7/z, " ++ op ++ ", #0\n";
+        s = s ++ "umin " ++ low ++ ", p6/m, " ++ low ++ ", " ++ op ++ "\n";
+        s = s ++ "umax " ++ high ++ ", p6/m, " ++ high ++ ", " ++ op ++ "\n";
+        s = s ++ "orr " ++ bits ++ ", " ++ bits ++ ", " ++ op ++ "\n";
+    }
+    return s;
+}
+
+// SME2 multi-vector ADD requires aligned groups of two or four.
+// Each operand bank begins at a multiple of eight (z0 or z8).
+fn checkWidth(first: usize, end: usize) usize {
+    if (!grouped) return 1;
+    if (first % 4 == 0 and first + 4 <= end) return 4;
+    if (first % 2 == 0 and first + 2 <= end) return 2;
+    return 1;
+}
+
+// Loaded tail lanes are zero. Ignore both signs of zero and subtract
+// the lower bound modulo 2^63. Only bits 61–62 of the OR matter.
+fn rangeStep(comptime guard: Guard, comptime rows: usize, comptime cols: usize, comptime z: usize) []const u8 {
+    if (guard.sides == 0) return "";
+    comptime var s: []const u8 = "";
+    comptime var i: usize = if (guard.checks(0)) 0 else rows;
+    const end = if (guard.checks(1)) rows + cols else rows;
+    inline while (i < end) {
+        const n = checkWidth(i, end);
+        inline for (0..n) |j| s = s ++ fmt("fcmne p{d}.d, p7/z, z{d}.d, #0.0\n", .{ 2 + j, z + i + j });
+        const block = if (n == 1) fmt("z{d}.d", .{z + i}) else fmt("{{ z{d}.d - z{d}.d }}", .{ z + i, z + i + n - 1 });
+        s = s ++ "add " ++ block ++ ", " ++ block ++ ", z6.d\n";
+        inline for (0..n) |j| s = s ++ fmt("orr z{d}.d, p{d}/m, z{d}.d, z{d}.d\n", .{ 16 + i + j, 2 + j, 16 + i + j, z + i + j });
+        i += n;
     }
     return s;
 }
@@ -106,19 +136,15 @@ fn gridTransfer(comptime guard: Guard, comptime rows: usize, comptime cols: usiz
     return s;
 }
 
-// Each ZA tile holds eight rows by eight columns. p0–p5 mask the operand tails.
+// Each ZA tile holds eight rows by eight columns. p0 and p1 mask the operand tails.
 fn code(comptime guard: Guard, comptime rows: usize, comptime cols: usize, comptime u: usize) []const u8 {
     comptime var s: []const u8 = "mov x15, x6\nldp x7, x8, [x5]\nldp x6, x9, [x5, #16]\nldr x16, [x5, #32]\n";
-    inline for (0..rows + cols) |id| {
-        const isb = id >= rows;
-        s = s ++ fmt("mov x14, #{d}\nwhilelo p{d}.d, x14, x{d}\n", .{ 8 * (if (isb) id - rows else id), id, if (isb) 4 else 3 });
-    }
+    s = s ++ fmt("mov x14, #{d}\nwhilelo p0.d, x14, x3\nmov x14, #{d}\nwhilelo p1.d, x14, x4\nptrue p7.d\n", .{ 8 * (rows - 1), 8 * (cols - 1) });
     s = s ++ "zero {za}\ncbnz x16, 3f\n" ++ transfer(rows, cols, true) ++ "3:\n";
-    if (guard.sides != 0) s = s ++ "ptrue p7.d\n";
     if (guard.exact) {
         s = s ++ gridTransfer(guard, rows, cols, true);
     } else if (guard.sides != 0) {
-        s = s ++ "mov z30.d, #0x6000000000000000\nmov z31.d, #0x4000000000000000\n";
+        s = s ++ fmt("mov x10, #{d}\ndup z6.d, x10\n", .{0xd000_0000_0000_0000});
         inline for (0..rows + cols) |id| s = s ++ fmt("mov z{d}.d, #0\n", .{16 + id});
     }
     if (u > 1) {
@@ -130,8 +156,8 @@ fn code(comptime guard: Guard, comptime rows: usize, comptime cols: usize, compt
     if (guard.exact) {
         s = s ++ gridTransfer(guard, rows, cols, false);
     } else if (guard.sides != 0) {
-        inline for (1..rows + cols) |id| s = s ++ fmt("umax z16.d, p7/m, z16.d, z{d}.d\n", .{16 + id});
-        s = s ++ "cmphs p6.d, p7/z, z16.d, z31.d\ncset x10, ne\nstr x10, [x15]\n";
+        inline for (1..rows + cols) |id| s = s ++ fmt("orr z16.d, z16.d, z{d}.d\n", .{16 + id});
+        s = s ++ "and z16.d, z16.d, #0x6000000000000000\ncmpne p6.d, p7/z, z16.d, #0\ncset x10, ne\nstr x10, [x15]\n";
     }
     s = s ++ "ret";
     return s;

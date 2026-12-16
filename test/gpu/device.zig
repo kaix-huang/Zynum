@@ -56,7 +56,47 @@ fn ownership(d: *Device) !void {
     try d.free(zero);
     try t.expectEqual(initial.bytes_in_use, (try d.info()).bytes_in_use);
 }
-fn borrowedAxpby(d: *Device, code: gpu.cuda.Image) !void {
+// The v1 tensor entry remains callable even if the current planner would
+// choose a smaller tile. Offset both operands by one f64 and end each
+// allocation on its final active element. Three panels reuse the first
+// shared buffer and leave three ordered terms for the scalar tail.
+fn borrowedTensor(d: *Device, borrowed: *gpu.cuda.Borrowed) !void {
+    const m: u32 = 33;
+    const n: u32 = 35;
+    const k: u32 = 39;
+    const ldc = m + 2;
+    var a: [1 + m * k]f64 = undefined;
+    var b: [1 + k * n]f64 = undefined;
+    var c: [ldc * n]f64 = @splat(-71);
+    a[0] = std.math.nan(f64);
+    b[0] = std.math.nan(f64);
+    for (a[1..], 0..) |*x, i| x.* = (@as(f64, @floatFromInt(i % 23)) - 11) / 16;
+    for (b[1..], 0..) |*x, i| x.* = (@as(f64, @floatFromInt(i % 11)) - 5) / 8;
+
+    const left = try upload(f64, d, &a);
+    defer d.free(left) catch {};
+    const right = try upload(f64, d, &b);
+    defer d.free(right) catch {};
+    const out = try upload(f64, d, &c);
+    defer d.free(out) catch {};
+    const lhs = try d.region(f64, try left.slice(1, a.len), m * k);
+    const rhs = try d.region(f64, try right.slice(1, b.len), k * n);
+    const dst = try d.region(f64, out, c.len);
+    try borrowed.launch("zynum_gemm_nn_f64_tensor", .{ .grid = .{ 1, 1, 1 }, .threads = 128 }, .{
+        lhs.address, rhs.address, dst.address, m, n, k, m, k, ldc, @as(f64, 0.75), @as(f64, 0.5),
+    });
+    try d.read(out, &c);
+    for (0..n) |j| {
+        for (0..m) |i| {
+            var sum: f64 = 0;
+            for (0..k) |p| sum += a[1 + p * m + i] * b[1 + j * k + p];
+            try t.expectEqual(0.75 * sum - 35.5, c[j * ldc + i]);
+        }
+        try t.expectEqualSlices(f64, &.{ -71, -71 }, c[j * ldc + m ..][0..2]);
+    }
+}
+
+fn borrowedOperations(d: *Device, code: gpu.cuda.Image) !void {
     const x = try upload(f64, d, &.{ 3, 5, -2, 8 });
     defer d.free(x) catch {};
     const output = try upload(f64, d, &.{ -71, 4, -2, 9, 0, 83 });
@@ -103,6 +143,7 @@ fn borrowedAxpby(d: *Device, code: gpu.cuda.Image) !void {
         try d.read(output, &actual);
         try t.expectEqualSlices(f64, &.{ -71, -4, 12, 26, 16, 83 }, &actual);
         try d.write(y, &.{ 2, 12, -13, 16 });
+        try borrowedTensor(d, &borrowed);
     }
     try gpu.cuda.unloadModule(scope.api, scope.context, module);
 
@@ -1342,7 +1383,7 @@ pub fn main(init: std.process.Init) !void {
     const info = try d.info();
     print("Device {d}, SM{d}, driver {d}\n", .{ info.ordinal, info.compute_capability, info.driver_version });
     try ownership(&d);
-    try borrowedAxpby(&d, code);
+    try borrowedOperations(&d, code);
     try resetAndNesting(&d, options);
     try splitRhs(&d);
     inline for (.{ f32, f64 }) |T| {
@@ -1378,6 +1419,7 @@ pub fn main(init: std.process.Init) !void {
             try denseSplitY(&d);
             try denseTest(T, &d, 509, 511, 35, .fp64_mma);
             try denseTest(T, &d, 641, 769, 5, .fp64_mma);
+            try denseTest(T, &d, 703, 769, 39, .fp64_mma);
             try denseTest(T, &d, 64, 64, 32, .fp64_mma);
             try denseTest(T, &d, 288, 256, 16, .fp64_mma);
             try denseTest(T, &d, 2048, 1024, 16, .fp64_mma);
