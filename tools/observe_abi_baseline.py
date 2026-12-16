@@ -960,6 +960,7 @@ DEVICE_EXPORT_SITES = {
         ('&tiled.entry', 'name(T, .n_tile)'),
         ('&narrow.entry', 'name(T, .n_tile32)'),
         ('&vectorized.entry', 'name(T, .n_packed)'),
+        ('&RegisterN(T, tree).entry', 'tree.symbol(T)'),
         ('&partials.partial', 'plan.partial'),
         ('&FinishSplitN(T, parts).entry', 'plan.finish'),
         ('&BlockTranspose(T).entry', 'name(T, .t_block)'),

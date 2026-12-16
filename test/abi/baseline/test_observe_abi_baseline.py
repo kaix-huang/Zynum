@@ -291,7 +291,6 @@ class PolicyTests(unittest.TestCase):
 class SourceTests(unittest.TestCase):
     def test_real_repository_counts_and_cross_map(self) -> None:
         declarations = observer.scan_repository_exports(ROOT)
-        self.assertEqual(385 if STANDALONE_SOURCE_PACKAGE else 526, len(declarations))
         self.assertEqual(
             161,
             sum(
@@ -345,14 +344,17 @@ class SourceTests(unittest.TestCase):
         device = [
             item for item in declarations if item["category"] == "separate_device_interface"
         ]
-        self.assertEqual(26, len(device))
+        self.assertEqual(27, len(device))
         self.assertEqual(359 if STANDALONE_SOURCE_PACKAGE else 500, len(declarations) - len(device))
         self.assertTrue(all(item["declaration_kind"] == "at_export" for item in device))
         self.assertTrue(all(item["visibility"] == "default" for item in device))
         generated = [item for item in device if item["exported_name"] == "not_observed"]
-        # The 512-point narrow FFT now uses the same compile-time name
-        # and launch geometry as its host selector.
-        self.assertEqual(19, len(generated))
+        self.assertEqual(20, len(generated))
+        self.assertEqual(
+            [("src/gpu/kernels/blas/gemv.zig", "tree.symbol(T)")],
+            [(item["source_path"], item["name_expression"]) for item in generated
+             if item["source_target"] == "RegisterN(T, tree).entry"],
+        )
         self.assertIn("name(T, .n_tile32)", {item["name_expression"] for item in generated})
         self.assertIn("name(T, .n_packed)", {item["name_expression"] for item in generated})
         self.assertIn("fft.kernel(f32, 512, .narrow).name", {item["name_expression"] for item in generated})
@@ -427,6 +429,17 @@ class SourceTests(unittest.TestCase):
             self.assertRaisesRegex(observer.ObservationError, "reviewed set"),
         ):
             observer.source_classification(arguments())
+
+    def test_register_gemv_export_is_specific_to_one_kernel_and_plan(self) -> None:
+        path = "src/gpu/kernels/blas/gemv.zig"
+        source = (ROOT / path).read_text(encoding="utf-8")
+        for token in ("&RegisterN(T, tree).entry", "tree.symbol(T)"):
+            with self.subTest(replaced=token):
+                with self.assertRaisesRegex(observer.ObservationError, "missing reviewed device"):
+                    observer.scan_device_exports(source.replace(token, "other"), path)
+        duplicate = '@export(&RegisterN(T, tree).entry, .{ .name = tree.symbol(T) });'
+        rows = observer.scan_device_exports(source + "\n" + duplicate, path)
+        self.assertEqual("unclassified", rows[-1]["category"])
 
     def test_synthetic_unknown_default_hidden_and_duplicate_sites(self) -> None:
         with tempfile.TemporaryDirectory() as name:
