@@ -4,6 +4,8 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const types = @import("../../types.zig");
+const floating_point = @import("../../fp_environment.zig");
+const operands = @import("../structured/operands.zig");
 const runtime = @import("../../runtime.zig");
 const core_pool = @import("../execution/thread_pool.zig");
 const gemm_kernels = @import("../../kernels/dispatch/matrix_matrix.zig");
@@ -15,6 +17,7 @@ const generic = @import("../../kernels/shared/matrix_matrix/generic.zig");
 const basic_gemm = @import("../../kernels/shared/matrix_matrix/generic/basic.zig");
 const aarch64_features = @import("../../kernels/arch/aarch64/features.zig");
 const ordered_sme = @import("../../kernels/arch/aarch64/matrix_matrix/sme_ordered.zig");
+const rotate_sme = @import("../../kernels/arch/aarch64/matrix_matrix/sme_rotate.zig");
 const real_scale = @import("real_scale.zig");
 const isZeroEncoding = @import("../shared/scalar.zig").isZeroEncoding;
 
@@ -438,24 +441,10 @@ pub fn workerAllowsOrderedFma() bool {
         else => return false,
     }
 
-    // Read the executing worker's controls. The six sticky exception status
-    // bits do not affect subsequent arithmetic.
-    var mxcsr: u32 = undefined;
-    asm volatile ("stmxcsr %[control]"
-        : [control] "=m" (mxcsr),
-    );
-    const control_mask: u32 = 0xffc0;
-    const default_controls: u32 = 0x1f80;
-    return (mxcsr & control_mask) == default_controls;
+    return floating_point.defaultControls();
 }
 
-pub fn workerHasDefaultFpcr() bool {
-    // Arm stores exception status separately in FPSR. Reading FPCR checks
-    // arithmetic controls without clearing flags or changing the environment.
-    return 0 == asm volatile ("mrs %[control], fpcr"
-        : [control] "=r" (-> u64),
-    );
-}
+pub const workerHasDefaultFpcr = floating_point.defaultControls;
 
 fn workerHasOrderedSme() bool {
     if (comptime @import("zynum-build-options").dynamic_dispatch) {
@@ -467,17 +456,36 @@ fn workerHasOrderedSme() bool {
     return aarch64_features.has_sme_f64f64;
 }
 
-fn explicitF64Task(comptime transposed: bool) execution_api.TaskFn {
+// A long, narrow Gram product streams A once per task. Keep enough
+// columns together to reuse it across complete register tiles. The
+// provider supplies a maximum concurrency, never a minimum task count.
+fn orderedTaskLimit(m: usize, n: usize, k: usize, limit: usize) usize {
+    if (limit == 1 or k < 4096 or m < 8 or m > 64 or n < 4) return limit;
+    if (comptime builtin.target.os.tag == .macos and aarch64_features.has_asimd) {
+        if (workerHasOrderedSme()) return @min(limit, @max(@as(usize, 1), n / 32));
+    }
+    if (comptime builtin.target.cpu.arch == .x86_64) {
+        if (gemm_kernels.activeCapability() == .x86_64_avx512f_fma)
+            return @min(limit, @max(@as(usize, 1), n / 16));
+    }
+    return limit;
+}
+
+const ExplicitProduct = enum { nn, packed_transpose, ordered_nt };
+
+fn explicitF64Task(comptime product: ExplicitProduct) execution_api.TaskFn {
     return struct {
         fn run(raw: *const anyopaque, index: usize) void {
             // The operation-owned lease establishes alignment, extent and lifetime.
             const tasks: [*]const gemm_kernels.Task(f64) = @ptrCast(@alignCast(raw));
             const task = tasks[index];
-            if (task.k == 0 or task.alpha == 0) {
+            if (task.k == 0 or isZeroEncoding(f64, task.alpha)) {
                 return real_scale.columns(f64, task.m, task.n0, task.n1, task.beta, task.c, task.ldc);
             }
+            if (product == .ordered_nt) return gemm_kernels.noTransRealF64(task);
+            const transposed = product == .packed_transpose;
             const columns = task.n1 - task.n0;
-            if (comptime builtin.target.cpu.arch == .x86_64 and @import("zynum-build-options").dynamic_dispatch) {
+            if (comptime builtin.target.cpu.arch == .x86_64 and (builtin.zig_backend == .stage2_llvm or @import("zynum-build-options").dynamic_dispatch)) {
                 // The hardware object can evaluate a partial column tile
                 // without giving up the original increasing-K FMA order.
                 if (task.m >= 2 and columns != 0 and task.k >= 8 and workerAllowsOrderedFma()) {
@@ -497,6 +505,11 @@ fn explicitF64Task(comptime transposed: bool) execution_api.TaskFn {
                 }
             }
             if (comptime builtin.target.os.tag == .macos and aarch64_features.has_asimd) {
+                if (transposed and rotate_sme.prefersRotate(task) and workerHasDefaultFpcr() and workerHasOrderedSme()) {
+                    var selected = task;
+                    selected.ordered_f64 = .sme_rotate;
+                    return gemm_kernels.noTransRealF64(selected);
+                }
                 // Keep the unblocked register tile in the measured small and
                 // medium contraction range. Long contractions use the usual kernel.
                 if (task.m >= 24 and columns >= 12 and task.k >= 16 and task.k <= 512 and workerHasDefaultFpcr()) {
@@ -517,10 +530,16 @@ fn explicitF64Task(comptime transposed: bool) execution_api.TaskFn {
 /// extents. All metadata is leased before submit; a failed submit is never
 /// retried, replayed, or converted into a serial mathematical fallback.
 pub fn noTransF64Explicit(operation: *const execution_api.Operation, m_: BlasInt, n_: BlasInt, k_: BlasInt, alpha: f64, a: [*]const f64, lda: BlasInt, b: [*]const f64, ldb: BlasInt, beta: f64, c: [*]f64, ldc: BlasInt, report: *execution_api.CallReport) execution_api.ExecutionError!void {
-    return submitNoTransF64Explicit(false, operation, m_, n_, k_, alpha, a, lda, b, ldb, beta, c, ldc, report);
+    return submitF64Explicit(.nn, {}, operation, m_, n_, k_, alpha, a, lda, b, ldb, beta, c, ldc, report);
 }
 
-fn submitNoTransF64Explicit(comptime transposed: bool, operation: *const execution_api.Operation, m_: BlasInt, n_: BlasInt, k_: BlasInt, alpha: f64, a: [*]const f64, lda: BlasInt, b: [*]const f64, ldb: BlasInt, beta: f64, c: [*]f64, ldc: BlasInt, report: *execution_api.CallReport) execution_api.ExecutionError!void {
+/// Inputs stay in their original views. Only task descriptors and the
+/// synchronous batch metadata require provider storage.
+pub fn orderedNTF64Explicit(operation: *const execution_api.Operation, args: operands.MatrixProduct(f64), guard: anytype, report: *execution_api.CallReport) execution_api.ExecutionError!void {
+    return submitF64Explicit(.ordered_nt, guard, operation, args.output.row_count, args.output.column_count, args.left.column_count, args.product_scale, args.left.values, args.left.leading_dimension, args.right.values, args.right.leading_dimension, args.output_scale, args.output.values, args.output.leading_dimension, report);
+}
+
+fn submitF64Explicit(comptime product: ExplicitProduct, guard: anytype, operation: *const execution_api.Operation, m_: BlasInt, n_: BlasInt, k_: BlasInt, alpha: f64, a: [*]const f64, lda: BlasInt, b: [*]const f64, ldb: BlasInt, beta: f64, c: [*]f64, ldc: BlasInt, report: *execution_api.CallReport) execution_api.ExecutionError!void {
     if (m_ < 0 or n_ < 0 or k_ < 0) return error.ExtentOverflow;
     const resources = execution_api.admittedResources(operation);
     const limit = @min(resources.maxThreads(), execution_api.max_tasks);
@@ -529,11 +548,17 @@ fn submitNoTransF64Explicit(comptime transposed: bool, operation: *const executi
     const m: usize = @intCast(m_);
     const n: usize = @intCast(n_);
     const k: usize = @intCast(k_);
-    const column_tasks = @min(n, limit);
-    const row_tasks = @min(m, limit / column_tasks);
+    const budget = if (product == .ordered_nt) orderedTaskLimit(m, n, k, limit) else limit;
+    const column_tasks = @min(n, budget);
+    const row_tasks = @min(m, budget / column_tasks);
     const task_count = std.math.mul(usize, column_tasks, row_tasks) catch return error.ExtentOverflow;
-    var tasks = try resources.acquireScratch(gemm_kernels.Task(f64), task_count, report);
+    const Task = gemm_kernels.Task(f64);
+    var tasks = if (product == .ordered_nt)
+        try resources.acquireBatch(Task, task_count, report)
+    else
+        try resources.acquireScratch(Task, task_count, report);
     defer tasks.release(report);
+    if (product == .ordered_nt) try guard.check(tasks.backing());
     const scale_only = k == 0 or isZeroEncoding(f64, alpha);
     for (tasks.values, 0..) |*task, index| {
         const rows = splitRows(m, index / column_tasks, row_tasks);
@@ -541,12 +566,14 @@ fn submitNoTransF64Explicit(comptime transposed: bool, operation: *const executi
         // Scaling-only calls may have empty A/B storage. Do not derive even an
         // unused offset pointer from that storage.
         const task_a = if (scale_only) a else a + rows.m0;
-        task.* = taskFromParts(f64, rows.m1 - rows.m0, columns.n0, columns.n1, k, alpha, task_a, lda, b, ldb, .no_trans, beta, c + rows.m0, ldc, .{
+        task.* = taskFromParts(f64, rows.m1 - rows.m0, columns.n0, columns.n1, k, alpha, task_a, lda, b, ldb, if (product == .ordered_nt) .trans else .no_trans, beta, c + rows.m0, ldc, .{
             .kernel = .generic_f64_4x4,
             .execution = .{ .selected_kernel = .generic_f64_4x4, .fallback_kernel = .generic_f64_4x4 },
         });
+        if (product == .ordered_nt) task.ordered_f64 = .direct_nt;
     }
-    try resources.runChecked(explicitF64Task(transposed), @ptrCast(tasks.values.ptr), tasks.values.len, report);
+    if (product == .ordered_nt) return tasks.submit(explicitF64Task(product), report);
+    try resources.runChecked(explicitF64Task(product), @ptrCast(tasks.values.ptr), tasks.values.len, report);
 }
 
 const ExplicitTransposedAF64Task = struct {
@@ -595,7 +622,7 @@ pub fn transposedAF64Explicit(operation: *const execution_api.Operation, m_: Bla
     // Packing is quiescent here, on the synchronous caller. Never submit NN
     // from the packing callback or re-admit through the public Context API.
     var output_report: execution_api.CallReport = .{};
-    submitNoTransF64Explicit(true, operation, m_, n_, k_, alpha, packed_a.values.ptr, m_, b, ldb, beta, c, ldc, &output_report) catch |err| {
+    submitF64Explicit(.packed_transpose, {}, operation, m_, n_, k_, alpha, packed_a.values.ptr, m_, b, ldb, beta, c, ldc, &output_report) catch |err| {
         report.* = output_report;
         return err;
     };
@@ -651,7 +678,7 @@ pub fn transposedBF64Explicit(operation: *const execution_api.Operation, m_: Bla
     // Packing has quiesced. NN is submitted by the synchronous owner, never
     // from its callback, and reuses this same Operation and Context binding.
     var output_report: execution_api.CallReport = .{};
-    submitNoTransF64Explicit(true, operation, m_, n_, k_, alpha, a, lda, packed_b.values.ptr, k_, beta, c, ldc, &output_report) catch |err| {
+    submitF64Explicit(.packed_transpose, {}, operation, m_, n_, k_, alpha, a, lda, packed_b.values.ptr, k_, beta, c, ldc, &output_report) catch |err| {
         report.* = output_report;
         return err;
     };

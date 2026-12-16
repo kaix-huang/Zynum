@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 //! Typed BLAS operations with an explicit execution context.
+const std = @import("std");
+const storage = @import("../../numerics/storage.zig");
 const execution = @import("zynum-execution");
 const views = @import("views.zig");
 const aliasing = @import("aliasing.zig");
@@ -78,6 +80,42 @@ pub const ComplexF64 = views.ComplexF64;
 /// Column-major FP64 NT, physical A(m,k), B(n,k), C(m,n). One admission
 /// spans provider packing of B and the original explicit NN Core.
 pub fn matrixMultiplyF64NT(context: *execution.Context, args: MatrixProductF64, report: *execution.CallReport) NativeError!void {
+    return multiplyNT(.pack_right, context, args, .{}, report);
+}
+
+/// Column-major FP64 NT over borrowed, strided operands. Each worker
+/// consumes physical B(n,k) directly and accumulates in increasing K.
+pub fn matrixMultiplyF64NTOrdered(context: *execution.Context, args: MatrixProductF64, report: *execution.CallReport) NativeError!void {
+    return multiplyNT(.ordered, context, args, .{}, report);
+}
+
+const AdapterControls = struct { owner: []const u8 = &.{}, result: []const u8 = &.{} };
+
+/// Only the adapter knows the size of its enclosing objects. These spans
+/// supplement the typed context and report protected by every ordered call.
+pub const adapter = struct {
+    pub fn orderedNT(context: *execution.Context, args: MatrixProductF64, report: *execution.CallReport, controls: AdapterControls) NativeError!void {
+        return multiplyNT(.ordered, context, args, controls, report);
+    }
+};
+
+// Keep checked byte extents at the API boundary. The scheduler only needs
+// to know whether its private lease is safe to initialize.
+const ScratchGuard = struct {
+    reserved: []const storage.ByteRange,
+
+    pub fn check(self: ScratchGuard, bytes: []const u8) execution.ExecutionError!void {
+        const lease = storage.byteRange(@intFromPtr(bytes.ptr), bytes.len) catch return error.InvalidProvider;
+        for (self.reserved) |view| if (storage.overlaps(lease, view)) return error.InvalidProvider;
+    }
+};
+
+fn span(values: anytype) NativeError!storage.ByteRange {
+    const bytes = storage.byteLength(values.len, @sizeOf(@TypeOf(values[0]))) catch return error.ExtentOverflow;
+    return storage.byteRange(@intFromPtr(values.ptr), bytes) catch error.ExtentOverflow;
+}
+
+fn multiplyNT(comptime method: core.NTMethod, context: *execution.Context, args: MatrixProductF64, controls: AdapterControls, report: *execution.CallReport) NativeError!void {
     report.* = .{};
     const a = args.left_matrix;
     const b = args.right_matrix;
@@ -89,12 +127,17 @@ pub fn matrixMultiplyF64NT(context: *execution.Context, args: MatrixProductF64, 
     if (a.column_count != b.column_count or a.row_count != c.row_count or b.row_count != c.column_count) return error.DimensionMismatch;
     try aliasing.ensureNoMatrixOverlap(f64, a, c);
     try aliasing.ensureNoMatrixOverlap(f64, b, c);
+    const reserved = if (method == .ordered) [_]storage.ByteRange{
+        try span(a.values),                                  try span(b.values),                                 try span(c.values),
+        try span(@as([]const u8, std.mem.asBytes(context))), try span(@as([]const u8, std.mem.asBytes(report))), try span(controls.owner),
+        try span(controls.result),
+    } else [0]storage.ByteRange{};
     var operation = context.begin() catch |err| return switch (err) {
         error.Closing => error.ContextClosing,
         error.CounterOverflow => error.CounterOverflow,
     };
     defer operation.end();
-    try core.multiplyF64NTExplicit(&operation, .{
+    try core.multiplyF64NTExplicit(method, &operation, ScratchGuard{ .reserved = &reserved }, .{
         .left = .{ .values = a.values.ptr, .row_count = a.row_count, .column_count = a.column_count, .leading_dimension = a.leading_dimension },
         .right = .{ .values = b.values.ptr, .row_count = b.row_count, .column_count = b.column_count, .leading_dimension = b.leading_dimension, .transpose = .trans },
         .output = .{ .values = c.values.ptr, .row_count = c.row_count, .column_count = c.column_count, .leading_dimension = c.leading_dimension },

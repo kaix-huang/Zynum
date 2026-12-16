@@ -398,3 +398,104 @@ test "Fourier Poisson leaves caller storage untouched when the thread flushes su
     try testing.expectEqualSlices(f64, &.{ 7, 8 }, &output);
     try testing.expectEqual(@as(usize, 0), context.snapshot().active_operations);
 }
+
+test "failed projection retains its ordered scratch writes and preserves the destination" {
+    var resources = z.execution.SerialResources.init(testing.failing_allocator, 0);
+    var context = resources.initContext();
+    defer close(&context);
+    const shape = [3]usize{ 1, 1, 8 };
+    const sizes = comptime try Poisson.requirements(shape);
+    var roots: [sizes.table_elements]Complex = undefined;
+    var inverse: [sizes.multiplier_elements]f64 = undefined;
+    var grid: [sizes.grid_elements + 1]f64 = @splat(19);
+    var lines: [sizes.line_elements + 1]Complex = @splat(marker);
+    var dst: [sizes.points + 1]f64 = @splat(17);
+    const plan = try Poisson.init(shape, .{ 1, 1, 1 }, &roots, &inverse);
+    const space: Poisson.Workspace = .{ .grid = &grid, .lines = &lines };
+    const tol: Poisson.Tolerance = .{ .absolute_l2 = 0, .relative = 1e-10 };
+    const largest = std.math.floatMax(f64);
+    const original = dst;
+    for ([_]usize{ 1, 3 }) |i| {
+        @memset(&grid, 19);
+        var input: [8]f64 = @splat(largest);
+        input[i] = -largest;
+        try testing.expectError(error.NonFiniteResult, plan.solve(&context, &input, &dst, space, tol));
+        try testing.expectEqualSlices(f64, &original, &dst);
+        for (grid[0..i]) |x| {
+            try testing.expect(std.math.isFinite(x) and x > 1);
+        }
+        try testing.expectEqual(-std.math.inf(f64), grid[i]);
+        for (grid[i + 1 ..]) |x| try testing.expectEqual(@as(f64, 19), x);
+        for (lines) |v| try testing.expectEqual(marker, v);
+    }
+
+    const zeroes: [8]f64 = .{ 0, -0.0, 0, -0.0, 0, -0.0, 0, -0.0 };
+    const report = try plan.solve(&context, &zeroes, &dst, space, .{ .absolute_l2 = 0, .relative = 0 });
+    try testing.expectEqual(.converged, report.status);
+    try testing.expectEqualSlices(u8, std.mem.asBytes(&zeroes), std.mem.sliceAsBytes(dst[0..8]));
+    try testing.expectEqual(@as(f64, 17), dst[8]);
+    try testing.expectEqual(@as(f64, 19), grid[8]);
+    try testing.expectEqual(@as(usize, 0), context.snapshot().active_operations);
+}
+
+test "Fourier Poisson fused diagonal matches a separate multiply on contiguous rows" {
+    if (!@import("builtin").target.cpu.arch.isAarch64()) return error.SkipZigTest;
+    const Controls = struct {
+        const default_nan: u64 = 1 << 25;
+
+        fn read() u64 {
+            return asm volatile ("mrs %[value], fpcr"
+                : [value] "=r" (-> u64),
+                :
+                : .{ .memory = true });
+        }
+
+        fn write(value: u64) void {
+            asm volatile ("msr fpcr, %[value]"
+                :
+                : [value] "r" (value),
+                : .{ .memory = true });
+        }
+    };
+    const saved = Controls.read();
+    defer Controls.write(saved);
+    var resources = z.execution.SerialResources.init(testing.failing_allocator, 0);
+    var ctx = resources.initContext();
+    defer close(&ctx);
+
+    const capacity = comptime Poisson.requirements(.{ 1, 9, 65 }) catch unreachable;
+    var roots: [capacity.table_elements]Complex = undefined;
+    var inverse: [capacity.multiplier_elements]f64 = undefined;
+    var rhs: [capacity.points]f64 = undefined;
+    var grid: [capacity.grid_elements]f64 = undefined;
+    var lines: [capacity.line_elements]Complex = undefined;
+    const space: Poisson.Workspace = .{ .grid = &grid, .lines = &lines };
+    const tol: Poisson.Tolerance = .{ .absolute_l2 = 0, .relative = 1e-10 };
+    var fused: [capacity.points]f64 = undefined;
+    var separate: [capacity.points]f64 = undefined;
+
+    for ([_]usize{ 5, 7, 9 }) |rows| {
+        for ([_]usize{ 7, 8, 21, 24, 65 }) |cols| {
+            const shape = [3]usize{ 1, rows, cols };
+            const count = rows * cols;
+            for (rhs[0..count], 0..) |*value, i| {
+                const row = i / cols;
+                const col = i % cols;
+                value.* = @as(f64, @floatFromInt((17 * row + 31 * col + row * col + col * col) % 83)) / 11 - 3.25;
+            }
+            Controls.write(0);
+            const plan = try Poisson.init(shape, .{ 1, 0.375, 2.5 }, &roots, &inverse);
+            try testing.expectEqual(@as(f64, 0), inverse[0]);
+            const fused_report = try plan.solve(&ctx, &rhs, &fused, space, tol);
+            try testing.expectEqual(.converged, fused_report.status);
+
+            // Default-NaN mode selects a separate diagonal pass. It leaves
+            // rounding and arithmetic on this finite data unchanged.
+            Controls.write(Controls.default_nan);
+            try testing.expectEqual(Controls.default_nan, Controls.read());
+            const separate_report = try plan.solve(&ctx, &rhs, &separate, space, tol);
+            try testing.expectEqual(.converged, separate_report.status);
+            try testing.expectEqualSlices(u8, std.mem.sliceAsBytes(separate[0..count]), std.mem.sliceAsBytes(fused[0..count]));
+        }
+    }
+}

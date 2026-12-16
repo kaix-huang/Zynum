@@ -10,7 +10,8 @@ const execution = @import("zynum-execution");
 const native = @import("../fft/native.zig");
 const hartley_axis = @import("../fft/hartley_axis.zig");
 const storage = @import("../numerics/storage.zig");
-const requireGradualUnderflow = @import("../numerics/floating_point.zig").requireGradualUnderflow;
+const floating_point = @import("../numerics/floating_point.zig");
+const requireGradualUnderflow = floating_point.requireGradualUnderflow;
 const stencil = @import("periodic_laplacian.zig");
 const C = @import("../blas/types.zig").ComplexF64;
 const Transform = native.Plan(C);
@@ -23,7 +24,10 @@ const Sum = struct {
 
     fn add(self: *Sum, x: f64) void {
         const s = self.value + x;
-        self.correction += if (@abs(self.value) >= @abs(x)) (self.value - s) + x else (x - s) + self.value;
+        const value_is_larger = @abs(self.value) >= @abs(x);
+        const large = if (value_is_larger) self.value else x;
+        const small = if (value_is_larger) x else self.value;
+        self.correction += (large - s) + small;
         self.value = s;
     }
 };
@@ -194,18 +198,32 @@ const Mean = struct {
 
 fn mean(comptime check_input: bool, values: []const f64) error{ NonFiniteInput, NonFiniteResult }!Center {
     var accumulator: Mean = .{ .first = values[0] };
-    for (values) |x| {
+    var index: usize = 0;
+    // Keep testing equality only until the first different value.
+    while (index < values.len and accumulator.constant) {
+        const x = values[index];
         if (check_input and !std.math.isFinite(x)) return error.NonFiniteInput;
         accumulator.add(x);
+        index += 1;
+    }
+    for (values[index..]) |x| {
+        if (check_input and !std.math.isFinite(x)) return error.NonFiniteInput;
+        accumulator.sum.add(x);
     }
     return accumulator.finish(values);
 }
 
 fn recenter(values: []f64, gauge: Center) error{NonFiniteResult}!Center {
     var accumulator: Mean = .{ .first = gauge.project(values[0]) };
-    for (values) |*v| {
+    var index: usize = 0;
+    while (index < values.len and accumulator.constant) {
+        values[index] = gauge.project(values[index]);
+        accumulator.add(values[index]);
+        index += 1;
+    }
+    for (values[index..]) |*v| {
         v.* = gauge.project(v.*);
-        accumulator.add(v.*);
+        accumulator.sum.add(v.*);
     }
     return accumulator.finish(values);
 }
@@ -412,15 +430,30 @@ pub const Plan = struct {
         const projected = try norm.finish();
         const limit = @max(tolerance.absolute_l2, tolerance.relative * projected);
         if (!std.math.isFinite(limit)) return error.InvalidTolerance;
-        const solution_mean = if (projected == 0)
-            (try mean(false, grid)).high
-        else mean_after_transform: {
-            self.transform(grid, workspace.lines[0..s.line_elements]);
+        if (projected == 0) {
+            // Norm stays zero only when every projected entry is a signed
+            // zero. The periodic stencil and source then give zero defect.
+            // Keep the established mean and output sign bits.
+            @memcpy(output[0..s.points], grid);
+            return .{
+                .status = .converged,
+                .rhs_mean = center.high,
+                .projected_rhs_l2 = projected,
+                .solution_mean = grid[0],
+                .residual_l2 = 0,
+                .tolerance_l2 = limit,
+            };
+        }
+        const lines = workspace.lines[0..s.line_elements];
+        if (floating_point.defaultControls()) {
+            self.transform(grid, lines, self.inverse);
+        } else {
+            self.transform(grid, lines, {});
             for (grid, self.inverse) |*v, factor| v.* *= factor;
-            self.transform(grid, workspace.lines[0..s.line_elements]);
-            const gauge = try mean(false, grid);
-            break :mean_after_transform (try recenter(grid, gauge)).high;
-        };
+        }
+        self.transform(grid, lines, {});
+        const gauge = try mean(false, grid);
+        const solution_mean = (try recenter(grid, gauge)).high;
         const result = try self.verify(grid, input, center, solution_mean, tolerance, projected, limit);
         if (result.status == .converged) @memcpy(output[0..s.points], grid);
         return result;
@@ -432,7 +465,7 @@ pub const Plan = struct {
         // Close decisions and requests near machine precision also get an
         // independent widened check. Ordinary well-resolved solves keep
         // the linear-time binary64 stencil.
-        if (projected != 0 and (projected < 0x1p-900 or limit < 0x1p-900 or limit <= 0x1p-46 * projected))
+        if (projected < 0x1p-900 or limit < 0x1p-900 or limit <= 0x1p-46 * projected)
             return self.verifyWide(grid, rhs, center, gauge, tol);
         const residual = try self.residualNorm(grid, rhs, center);
         if (residual > 0 and residual >= 0.5 * limit)
@@ -581,7 +614,7 @@ pub const Plan = struct {
         return residual.finish();
     }
 
-    fn transform(self: Plan, grid: []f64, lines: []C) void {
+    fn transform(self: Plan, grid: []f64, lines: []C, factors: anytype) void {
         var offset: usize = 0;
         var stride = grid.len;
         for (self.shape) |n| {
@@ -589,12 +622,21 @@ pub const Plan = struct {
             if (n == 1) continue;
             const table = self.roots[offset..][0 .. n - 1];
             offset += n - 1;
+            if (comptime @TypeOf(factors) != void) {
+                if (stride == 1) {
+                    hartley_axis.runContiguousScaled(grid, lines, table, factors);
+                    return;
+                }
+            }
             if (comptime @import("builtin").target.cpu.arch == .x86_64 and @import("zynum-build-options").dynamic_dispatch) {
                 const client = @import("../blas/kernels/multiversion/client.zig");
                 if (stride >= 4 and n >= 24 and client.callX86Fma(.transform_hartleyAxis, void, .{ grid, lines, table, stride }))
                     continue;
             }
             hartley_axis.run(grid, lines, table, stride);
+        }
+        if (comptime @TypeOf(factors) != void) {
+            for (grid, factors) |*v, factor| v.* *= factor;
         }
     }
 };

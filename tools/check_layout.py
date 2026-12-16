@@ -31,7 +31,10 @@ CPU = {
     "eigensolver": {"patterns"},
     "poisson": {"fft", "patterns"},
 }
-SCALARS = {"blas/types.zig", "blas/scalar.zig"}
+# These primitives may only depend on scalar types and arithmetic. Higher
+# numerical layers (reductions, recurrences and solvers) stay above BLAS.
+PRIMITIVES = {"numerics/storage.zig", "numerics/floating_point.zig"}
+SCALARS = {"blas/types.zig", "blas/scalar.zig", "blas/fp_environment.zig"}
 DISPATCH = "blas/kernels/multiversion/client.zig"
 
 # Directed imports between GPU components. Each directory can also import itself.
@@ -68,10 +71,12 @@ def allowed(src, dest, in_host_tests):
         return origin == target
     if src.as_posix() in SCALARS:
         return dest.as_posix() == "blas/types.zig"
+    if src.as_posix() in PRIMITIVES:
+        return dest.as_posix() in SCALARS
     if origin == "blas":
         if src.as_posix() == "blas/kernels/dispatch/transform.zig":
             return target == "fft" or dest.parts[:2] == ("lapack", "core") or dest.as_posix() in SCALARS
-        return target == "blas" or dest.as_posix() == "numerics/storage.zig"
+        return target == "blas" or (src.parts[1] == "api" and dest.as_posix() == "numerics/storage.zig")
     if origin in CPU:
         if target in {origin, "numerics"} or dest.as_posix() in SCALARS:
             return True

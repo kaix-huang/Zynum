@@ -4,50 +4,19 @@
 //! Bounded binary64 SME path for explicit NN with alpha=1 and beta=±0.
 const std = @import("std");
 const builtin = @import("builtin");
-const features = @import("../features.zig");
+const streaming = @import("../asm/streaming_panel.zig");
+const SaveWords = streaming.SaveWords;
 const builders = @import("../asm/builders.zig");
 const task_types = @import("../../../shared/matrix_matrix/task.zig");
 const packing = @import("../../../shared/matrix_matrix/packing.zig");
 const basic = @import("../../../shared/matrix_matrix/generic/basic.zig");
 
-pub const enabled = builtin.target.os.tag == .macos and features.has_sme_f64f64;
+pub const enabled = streaming.enabled;
 
 const Task = task_types.Task(f64);
 const max_k = 512;
 const max_width = 8;
-const magnitude_mask: u64 = 0x7fff_ffff_ffff_ffff;
-const magnitude_low: u64 = (1023 - 112) << 52;
-const magnitude_high: u64 = (1023 + 113) << 52;
-
-// Keep the architecture kernels self-contained for the standalone BLAS
-// registry. Only the inexact bit is needed, and the worker never clears it.
-inline fn inexactSet() bool {
-    const fpsr = asm volatile ("mrs %[word], fpsr"
-        : [word] "=r" (-> u64),
-        :
-        : .{ .memory = true });
-    return fpsr & (1 << 4) != 0;
-}
-
-fn normalRange(values: [*]const f64, count: usize) bool {
-    const Bits = @Vector(8, u64);
-    const zero: Bits = @splat(0);
-    const yes: @Vector(8, bool) = @splat(true);
-    const low: Bits = @splat(magnitude_low);
-    const interval: Bits = @splat(magnitude_high - magnitude_low);
-    const mask: Bits = @splat(magnitude_mask);
-    var i: usize = 0;
-    while (i + 8 <= count) : (i += 8) {
-        const words = @as(*align(@alignOf(f64)) const Bits, @ptrCast(values + i)).*;
-        const magnitude = words & mask;
-        if (!@reduce(.And, @select(bool, magnitude == zero, yes, magnitude -% low < interval))) return false;
-    }
-    for (values[i..count]) |value| {
-        const magnitude = @as(u64, @bitCast(value)) & magnitude_mask;
-        if (magnitude != 0 and magnitude -% magnitude_low >= magnitude_high - magnitude_low) return false;
-    }
-    return true;
-}
+const check = @import("ordered_proof.zig");
 
 /// Call under default FPCR. Checking the encodings avoids touching sticky
 /// flags on rejected inputs. With k <= 512 and each nonzero magnitude in
@@ -62,10 +31,10 @@ pub noinline fn prepare(task: Task) bool {
     if (task.m < 64 or task.n1 - task.n0 < 48 or task.k < 24 or task.k > max_k) return false;
     const lda = task_types.toUsize(task.lda);
     const ldb = task_types.toUsize(task.ldb);
-    for (0..task.k) |k| if (!normalRange(task.a + k * lda, task.m)) return false;
-    for (task.n0..task.n1) |j| if (!normalRange(task.b + j * ldb, task.k)) return false;
+    for (0..task.k) |k| if (!check.normalRange(task.a + k * lda, task.m)) return false;
+    for (task.n0..task.n1) |j| if (!check.normalRange(task.b + j * ldb, task.k)) return false;
 
-    if (inexactSet()) return true;
+    if (check.readFpsr() & check.inexact != 0) return true;
     // Streaming FMA need not report inexact. Evaluate one of the original
     // dots in its original order before selecting it. If the dot rounds,
     // the original worker would set the same sticky flag before returning.
@@ -73,109 +42,38 @@ pub noinline fn prepare(task: Task) bool {
     var sum: f64 = 0;
     for (0..task.k) |k| sum = @mulAdd(f64, task.a[k * lda], b[k], sum);
     std.mem.doNotOptimizeAway(sum);
-    return inexactSet();
-}
-
-// The ordinary caller owns this save record. Only base AAPCS64 low D8-D15
-// words and the complete FPSR need preservation. The panel ends streaming
-// before any normal Zig code, ABI call, or test instrumentation can run.
-const SaveWords = [9]u64;
-
-fn preservedPanelAsm(comptime body: []const u8) []const u8 {
-    @setEvalBranchQuota(300_000);
-    const terminal = std.mem.indexOf(u8, body, "\nret") orelse @compileError("SME panel needs a terminal return");
-    if (std.mem.trim(u8, body[terminal + 4 ..], "\n\t ").len != 0 or
-        std.mem.indexOf(u8, body, "\nbl") != null or std.mem.indexOf(u8, body, "sp") != null)
-        @compileError("SME panel must have a single final return and no calls or stack edits");
-    for (17..31) |register| {
-        if (std.mem.indexOf(u8, body, std.fmt.comptimePrint("x{d}", .{register})) != null or
-            std.mem.indexOf(u8, body, std.fmt.comptimePrint("w{d}", .{register})) != null)
-            @compileError("SME panel touches a register reserved by the private envelope");
-    }
-    // x7 receives the save-record pointer and is used by the panel body.
-    // Internal branches stay in this leaf. x17 survives until restoration.
-    return
-    \\mov x17, x7
-    \\stp d8, d9, [x17, #0]
-    \\stp d10, d11, [x17, #16]
-    \\stp d12, d13, [x17, #32]
-    \\stp d14, d15, [x17, #48]
-    \\mrs x9, fpsr
-    \\str x9, [x17, #64]
-    \\smstart sm
-    \\smstart za
-    \\
-    ++ body[0..terminal] ++
-        \\
-        \\smstop za
-        \\smstop sm
-        \\ldr x9, [x17, #64]
-        \\msr fpsr, x9
-        \\ldp d8, d9, [x17, #0]
-        \\ldp d10, d11, [x17, #16]
-        \\ldp d12, d13, [x17, #32]
-        \\ldp d14, d15, [x17, #48]
-        \\ret
-    ;
+    return check.readFpsr() & check.inexact != 0;
 }
 
 const PanelKind = enum { one_by_one, four_by_one, eight_by_one, one_by_two, two_by_two, four_by_two };
 
-fn Panel(comptime kind: PanelKind) type {
-    return struct {
-        noinline fn run(a: [*]const f64, b: [*]const f64, c: [*]f64, m: usize, k: usize, lda: usize, ldc: usize, saved: *align(16) SaveWords) callconv(.naked) void {
-            _ = a;
-            _ = b;
-            _ = c;
-            _ = m;
-            _ = k;
-            _ = lda;
-            _ = ldc;
-            _ = saved;
-            const body = comptime switch (kind) {
-                .one_by_one => builders.smeGemmPanel1mAsm("d"),
-                .four_by_one => builders.smeGemmPanel4mAsm("d"),
-                .eight_by_one => builders.smeOrderedPanel8x1F64Asm(),
-                .one_by_two => builders.smeGemmPanel1x2Asm("d"),
-                .two_by_two => builders.smeGemmPanel2x2Asm("d"),
-                .four_by_two => builders.smeGemmPanel4x2F64Asm(),
-            };
-            asm volatile (preservedPanelAsm(body) ::: .{ .memory = true });
-        }
-    };
-}
-
 inline fn callPanel(comptime kind: PanelKind, a: [*]const f64, b: [*]const f64, c: [*]f64, m: usize, k: usize, lda: usize, ldc: usize) void {
     var saved: SaveWords align(16) = undefined;
-    const Kernel = *const fn ([*]const f64, [*]const f64, [*]f64, usize, usize, usize, usize, *align(16) SaveWords) callconv(.c) void;
-    @as(Kernel, @ptrCast(&Panel(kind).run))(a, b, c, m, k, lda * @sizeOf(f64), ldc * @sizeOf(f64), &saved);
-}
-
-fn freeSmeState(svcr: u64, tpidr2: u64) bool {
-    return (svcr | tpidr2) == 0;
+    const body = comptime switch (kind) {
+        .one_by_one => builders.smeGemmPanel1mAsm("d"),
+        .four_by_one => builders.smeGemmPanel4mAsm("d"),
+        .eight_by_one => builders.smeOrderedPanel8x1F64Asm(),
+        .one_by_two => builders.smeGemmPanel1x2Asm("d"),
+        .two_by_two => builders.smeGemmPanel2x2Asm("d"),
+        .four_by_two => builders.smeGemmPanel4x2F64Asm(),
+    };
+    const kernel = streaming.Leaf(usize, usize).bind(body);
+    kernel(a, b, c, m, k, lda * @sizeOf(f64), ldc * @sizeOf(f64), &saved);
 }
 
 test "ordered SME declines any live mode or ABI TPIDR2 block" {
-    try std.testing.expect(freeSmeState(0, 0));
-    try std.testing.expect(!freeSmeState(1, 0));
-    try std.testing.expect(!freeSmeState(2, 0));
-    try std.testing.expect(!freeSmeState(0, 0x1000));
-    try std.testing.expect(!freeSmeState(2, 0x1000));
+    try std.testing.expect(streaming.freeSmeState(0, 0));
+    try std.testing.expect(!streaming.freeSmeState(1, 0));
+    try std.testing.expect(!streaming.freeSmeState(2, 0));
+    try std.testing.expect(!streaming.freeSmeState(0, 0x1000));
+    try std.testing.expect(!streaming.freeSmeState(2, 0x1000));
 }
 
 /// The baseline worker first calls prepare. Refuse live SME state and any
 /// ABI lazy-save block. Darwin permits reading TPIDR2_EL0 on SME-enabled
 /// targets; this path never writes it or dereferences an ABI-owned block.
 pub fn executeProven(task: Task) bool {
-    if (comptime !enabled) return false;
-    const mode = asm volatile ("mrs %[mode], svcr"
-        : [mode] "=r" (-> u64),
-    );
-    const lazy_save = asm volatile ("mrs %[block], tpidr2_el0"
-        : [block] "=r" (-> u64),
-    );
-    if (!freeSmeState(mode, lazy_save)) return false;
-    const width = features.streamingVectorBytes() / @sizeOf(f64);
+    const width = streaming.availableWidth() orelse return false;
     if (width < 4 or width % 4 != 0 or width > max_width) return false;
     executeWithPanel(task, width);
     return true;

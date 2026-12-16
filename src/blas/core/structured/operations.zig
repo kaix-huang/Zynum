@@ -192,9 +192,15 @@ pub fn multiplyF64TNExplicit(operation: *const @import("zynum-execution").Operat
     try @import("../matrix_matrix/planner.zig").transposedAF64Explicit(operation, args.output.row_count, args.output.column_count, args.left.row_count, args.product_scale, args.left.values, args.left.leading_dimension, args.right.values, args.right.leading_dimension, args.output_scale, args.output.values, args.output.leading_dimension, report);
 }
 
+pub const NTMethod = enum { pack_right, ordered };
+
 /// NT operands retain physical B(n,k). The typed API owns admission.
-pub fn multiplyF64NTExplicit(operation: *const @import("zynum-execution").Operation, args: operands.MatrixProduct(f64), report: *@import("zynum-execution").CallReport) @import("zynum-execution").ExecutionError!void {
-    try @import("../matrix_matrix/planner.zig").transposedBF64Explicit(operation, args.output.row_count, args.output.column_count, args.left.column_count, args.product_scale, args.left.values, args.left.leading_dimension, args.right.values, args.right.leading_dimension, args.output_scale, args.output.values, args.output.leading_dimension, report);
+pub fn multiplyF64NTExplicit(comptime method: NTMethod, operation: *const @import("zynum-execution").Operation, guard: anytype, args: operands.MatrixProduct(f64), report: *@import("zynum-execution").CallReport) @import("zynum-execution").ExecutionError!void {
+    const planner = @import("../matrix_matrix/planner.zig");
+    switch (method) {
+        .pack_right => try planner.transposedBF64Explicit(operation, args.output.row_count, args.output.column_count, args.left.column_count, args.product_scale, args.left.values, args.left.leading_dimension, args.right.values, args.right.leading_dimension, args.output_scale, args.output.values, args.output.leading_dimension, report),
+        .ordered => try planner.orderedNTF64Explicit(operation, args, guard, report),
+    }
 }
 
 /// Portable complex GEMM over structured operands with borrowed admission.

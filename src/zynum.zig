@@ -52,6 +52,7 @@ pub const explicit = struct {
     pub const matrixMultiplyF64NN = native.matrixMultiplyF64NN;
     pub const matrixMultiplyF64TN = native.matrixMultiplyF64TN;
     pub const matrixMultiplyF64NT = native.matrixMultiplyF64NT;
+    pub const matrixMultiplyF64NTOrdered = native.matrixMultiplyF64NTOrdered;
     pub const matrixMultiplyC128TN = native.matrixMultiplyC128TN;
     pub const matrixMultiplyC128NC = native.matrixMultiplyC128NC;
     pub const PreparedCsrVector = sparse.PreparedCsrVector;

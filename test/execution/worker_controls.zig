@@ -134,6 +134,7 @@ test "explicit products partition operands independently of the caller's subnorm
         .{ a, b, api.dense.matrixMultiplyF64NN },
         .{ at.transposed(), b, api.dense.matrixMultiplyF64TN },
         .{ a, bt.transposed(), api.dense.matrixMultiplyF64NT },
+        .{ a, bt.transposed(), api.dense.matrixMultiplyF64NTOrdered },
     }) |trial| {
         var cv: [4]f64 = @splat(std.math.nan(f64));
         try trial[2](&context, .{
@@ -585,4 +586,423 @@ test "ordered NN retains the scalar FMA result, sticky flags and both tails" {
     // With 64-byte streaming vectors this odd K uses the tall leaf,
     // followed by four-vector, single-vector, row and column tails.
     try checkOrderedNN(PaddedNN(315, 257, 512));
+}
+
+fn PaddedNT(comptime row_count: usize, comptime column_count: usize, comptime depth: usize, comptime pad: usize) type {
+    return struct {
+        const m = row_count;
+        const n = column_count;
+        const k = depth;
+        const lda = m + pad;
+        const ldb = n + pad;
+        const ldc = m + 4;
+        // Any accidental arithmetic on padding or beta-zero C raises invalid.
+        const poison: f64 = @bitCast(@as(u64, 0x7ff0_0000_0000_0765));
+        const Output = [ldc * n + 1]f64;
+        a: [lda * k]f64,
+        b: [ldb * k]f64,
+
+        noinline fn reference(self: *const @This(), output: *Output, alpha: f64, beta: f64) void {
+            @setFloatMode(.strict);
+            for (0..n) |j| {
+                for (0..m) |i| {
+                    var sum: f64 = 0;
+                    for (0..k) |p| sum = @mulAdd(f64, self.a[i + p * lda], self.b[j + p * ldb], sum);
+                    const at = i + j * ldc;
+                    output[at] = if (beta == 0) sum else @mulAdd(f64, alpha, sum, beta * output[at]);
+                }
+            }
+        }
+    };
+}
+
+fn checkOrderedNT(comptime S: type) !void {
+    @setFloatMode(.strict);
+    const D = api.dense;
+    var resources = E.SerialResources.init(std.testing.allocator, 4096);
+    var context = resources.initContext();
+    defer close(&context);
+    const control = readControl();
+    const saved = readStatus();
+    defer {
+        writeStatus(saved);
+        writeControl(control);
+    }
+
+    const inputs = try std.testing.allocator.create(S);
+    defer std.testing.allocator.destroy(inputs);
+    @memset(&inputs.a, S.poison);
+    @memset(&inputs.b, S.poison);
+    const left = try D.constMatrix(f64, &inputs.a, .{ .row_count = S.m, .column_count = S.k, .leading_dimension = S.lda });
+    const right = try D.constMatrix(f64, &inputs.b, .{ .row_count = S.n, .column_count = S.k, .leading_dimension = S.ldb });
+    const Case = enum { exact, cross_inexact, seeded_inexact, directed, exact_after_cancellation, fused_cancellation, finite_inexact, scaled, nonfinite };
+    for (std.enums.values(Case)) |case| {
+        for (0..S.k) |p| {
+            @memset(inputs.a[p * S.lda ..][0..S.m], 0);
+            @memset(inputs.b[p * S.ldb ..][0..S.n], 1);
+        }
+        // A scalar tail carries its sum across both short and long K panels.
+        // For an exact chain, starting the second panel at +0 would round.
+        const row = S.m - 1;
+        switch (case) {
+            .exact => {
+                inputs.a[row] = 0x1p53;
+                inputs.a[row + 63 * S.lda] = -0x1p53;
+                inputs.a[row + 512 * S.lda] = 1;
+            },
+            .cross_inexact, .seeded_inexact, .directed => {
+                inputs.a[row] = 1;
+                inputs.a[row + 64 * S.lda] = if (case == .directed) -0x1p-54 else 0x1p-53;
+                inputs.a[row + 512 * S.lda] = -1;
+            },
+            .exact_after_cancellation => {
+                // The whole chain is exact. Starting a fresh sum at 512
+                // rounds 1 + 2^53 and loses the cancellation with -1.
+                inputs.a[row] = -1;
+                inputs.a[row + 512 * S.lda] = 1;
+                inputs.a[row + 513 * S.lda] = 0x1p53;
+            },
+            .fused_cancellation => {
+                inputs.a[row] = -1.5;
+                inputs.a[row + 512 * S.lda] = 1.5;
+                for (0..S.n) |j| inputs.b[512 * S.ldb + j] = 1 + 0x1p-52;
+            },
+            .finite_inexact, .scaled => {
+                for (0..S.k) |p| {
+                    for (0..S.m) |i| inputs.a[i + p * S.lda] = if ((i + p) % 3 == 0) 0.3 else -0.5;
+                    for (0..S.n) |j| inputs.b[j + p * S.ldb] = if ((j + p) % 2 == 0) 0.25 else 0.7;
+                }
+            },
+            .nonfinite => {
+                inputs.a[row + (S.k - 1) * S.lda] = -std.math.inf(f64);
+                inputs.b[S.n - 1 + (S.k - 1) * S.ldb] = 0;
+            },
+        }
+
+        const alpha: f64 = if (case == .scaled) -0.75 else 1;
+        const beta: f64 = if (case == .scaled) 0.25 else -0.0;
+        var want: S.Output = @splat(S.poison);
+        if (case == .scaled) for (0..S.n) |j| {
+            @memset(want[j * S.ldc ..][0..S.m], 0.375);
+        };
+        var got = want;
+        const args: D.MatrixProductF64 = .{
+            .left_matrix = left,
+            .right_matrix = right.transposed(),
+            .result_matrix = try D.matrix(f64, &got, .{ .row_count = S.m, .column_count = S.n, .leading_dimension = S.ldc }),
+            .product_scale = alpha,
+            .result_scale = beta,
+        };
+
+        const default: Control = if (arm) 0 else 0x1f80;
+        const down: Control = if (arm) 2 << 22 else 1 << 13;
+        // Preset the divide-by-zero flag separately from the inexact flag.
+        const inexact: Control = if (arm) 1 << 4 else 1 << 5;
+        const divider: Control = if (arm) 1 << 1 else 1 << 2;
+        const mode = default | if (case == .directed) down else 0;
+        // Software FMA can round its internal split product even when the
+        // fused result is exact. Preserve an existing flag for that case.
+        // Hardware FMA must also prove that no new inexact flag appears.
+        const soft_fma = x86 and !builtin.target.cpu.has(.x86, .fma);
+        const preset = case == .seeded_inexact or (soft_fma and case == .fused_cancellation);
+        const seed = (if (arm) @as(Control, 0) else mode) | divider | (if (preset) inexact else 0);
+        writeControl(mode);
+        writeStatus(seed);
+        inputs.reference(&want, alpha, beta);
+        const expected_flags = readStatus();
+        if (case == .directed) try std.testing.expectEqual(@as(f64, -0x1p-53), want[row]);
+        if (case == .cross_inexact) try std.testing.expect(expected_flags & inexact != 0);
+        if (case == .exact_after_cancellation) {
+            try std.testing.expectEqual(@as(f64, 0x1p53), want[row]);
+            try std.testing.expectEqual(seed, expected_flags);
+        }
+        if (case == .fused_cancellation) {
+            try std.testing.expectEqual(@as(f64, 0x1.8p-52), want[row]);
+            try std.testing.expectEqual(seed, expected_flags);
+        }
+
+        var report: E.CallReport = .{};
+        writeStatus(seed);
+        try D.matrixMultiplyF64NTOrdered(&context, args, &report);
+        const flags = readStatus();
+        const after = readControl();
+        try std.testing.expectEqual(expected_flags, flags);
+        try std.testing.expectEqual(if (arm) mode else expected_flags, after);
+        try std.testing.expectEqual(.complete, report.output);
+        for (want, got, 0..) |expected, actual, i| {
+            if (case == .nonfinite and i < S.ldc * S.n and i % S.ldc < S.m and std.math.isNan(expected)) {
+                try std.testing.expect(std.math.isNan(actual));
+            } else {
+                try std.testing.expectEqual(@as(u64, @bitCast(expected)), @as(u64, @bitCast(actual)));
+            }
+        }
+    }
+}
+
+test "ordered NT retains scalar FMA results and sticky flags across panels and tails" {
+    if (comptime (!arm and !x86) or builtin.zig_backend != .stage2_llvm) return error.SkipZigTest;
+    try checkOrderedNT(PaddedNT(33, 33, 521, 0));
+    try checkOrderedNT(PaddedNT(33, 33, 521, 4));
+    try checkOrderedNT(PaddedNT(1, 33, 521, 4));
+}
+
+test "ordered NT replays a long reduction with an out-of-range late operand" {
+    if (comptime (!arm and !x86) or builtin.zig_backend != .stage2_llvm) return error.SkipZigTest;
+
+    const D = api.dense;
+    const S = PaddedNT(33, 38, 2051, 3);
+    const control = readControl();
+    const saved = readStatus();
+    defer {
+        writeStatus(saved);
+        writeControl(control);
+    }
+    const mode: Control = if (arm) 0 else 0x1f80;
+    const invalid: Control = 1;
+    const inexact: Control = if (arm) 1 << 4 else 1 << 5;
+    const saturation: Control = if (arm) 1 << 27 else 0;
+
+    var resources = E.SerialResources.init(std.testing.allocator, 4096);
+    var native = resources.initContext();
+    defer close(&native);
+    var port = native.resourcePort().?;
+    // The serial callback executes every task in the submitted batch
+    // synchronously. Two task slots exercise a nonzero starting column.
+    const inputs = try std.testing.allocator.create(S);
+    defer std.testing.allocator.destroy(inputs);
+    @memset(&inputs.a, S.poison);
+    @memset(&inputs.b, S.poison);
+    for (0..S.k) |p| {
+        for (0..S.m - 1) |i| inputs.a[i + p * S.lda] = if (i % 2 == 0) 1.25 else -0.75;
+        inputs.a[S.m - 1 + p * S.lda] = if (p % 2 == 0) -0.0 else 0.0;
+        for (0..S.n) |j| inputs.b[j + p * S.ldb] = if (j % 2 == 0) 0.5 else -2;
+    }
+
+    const left = try D.constMatrix(f64, &inputs.a, .{ .row_count = S.m, .column_count = S.k, .leading_dimension = S.lda });
+    const right = try D.constMatrix(f64, &inputs.b, .{ .row_count = S.n, .column_count = S.k, .leading_dimension = S.ldb });
+    const late = 2049 * S.ldb + S.n - 1;
+    for ([_]usize{ 1, 2 }) |task_slots| {
+        port.parallel_limit = task_slots;
+        var context = E.Context.initResources(port);
+        defer close(&context);
+
+        for ([_]bool{ false, true }) |signaling| {
+            // The first dot rounds in the first panel even with IXC clear:
+            // 1.1 * 1.1 requires more than 53 significand bits.
+            inputs.a[0] = 1.1;
+            inputs.b[0] = 1.1;
+            if (task_slots == 2) inputs.b[S.n / 2] = 1.1;
+            inputs.b[late] = if (signaling) S.poison else 0x1p257;
+            var want: S.Output = @splat(S.poison);
+            var got = want;
+            const args: D.MatrixProductF64 = .{
+                .left_matrix = left,
+                .right_matrix = right.transposed(),
+                .result_matrix = try D.matrix(f64, &got, .{ .row_count = S.m, .column_count = S.n, .leading_dimension = S.ldc }),
+                .product_scale = 1,
+                .result_scale = -0.0,
+            };
+
+            // The NaN path must add IOC. The finite path begins with IOC
+            // already set and must add IXC only for real rounding.
+            const seed = (if (arm) @as(Control, 0) else mode) | saturation |
+                (if (signaling) inexact else invalid);
+            writeControl(mode);
+            writeStatus(seed);
+            inputs.reference(&want, 1, -0.0);
+            const expected_flags = readStatus();
+            try std.testing.expectEqual(seed | invalid | inexact, expected_flags);
+
+            var report: E.CallReport = .{};
+            writeStatus(seed);
+            try D.matrixMultiplyF64NTOrdered(&context, args, &report);
+            const flags = readStatus();
+            const after = readControl();
+            try std.testing.expectEqual(expected_flags, flags);
+            try std.testing.expectEqual(if (arm) mode else expected_flags, after);
+            try std.testing.expectEqual(.complete, report.output);
+            try std.testing.expectEqual(.quiescent, report.provider.state);
+            try std.testing.expectEqual(@as(u64, @intCast(task_slots)), report.provider.callbacks_completed);
+            for (want, got, 0..) |expected, actual, i| {
+                // Only active entries of the last column consume the sNaN.
+                // Compare its category and retain bit equality for zero and padding.
+                if (signaling and i / S.ldc == S.n - 1 and i % S.ldc < S.m) {
+                    try std.testing.expect(std.math.isNan(expected));
+                    try std.testing.expect(std.math.isNan(actual));
+                } else {
+                    try std.testing.expectEqual(@as(u64, @bitCast(expected)), @as(u64, @bitCast(actual)));
+                }
+            }
+        }
+    }
+}
+
+test "ordered NT proves an exact 53-bit sum and replays the first inexact term" {
+    if (comptime (!arm and !x86) or builtin.zig_backend != .stage2_llvm) return error.SkipZigTest;
+    const D = api.dense;
+    const mode: Control = if (arm) 0 else 0x1f80;
+    const inexact: Control = if (arm) 1 << 4 else 1 << 5;
+    const seed: Control = if (arm) 1 << 1 else mode | 1 << 2;
+    const control = readControl();
+    const saved = readStatus();
+    defer {
+        writeStatus(saved);
+        writeControl(control);
+    }
+    var resources = E.SerialResources.init(std.testing.allocator, 4096);
+    var context = resources.initContext();
+    defer close(&context);
+
+    // At the power-of-two depth the odd product still fits in 53 bits.
+    // One more term exceeds 2^53 and is odd, including across a K block.
+    inline for (.{ 128, 129, 2048, 2049 }) |depth| {
+        const S = PaddedNT(8, 4, depth, 0);
+        const input = try std.testing.allocator.create(S);
+        defer std.testing.allocator.destroy(input);
+        const value = if (depth <= 129) 0x1p23 - 1 else 0x1p21 - 1;
+        @memset(&input.a, value);
+        @memset(&input.b, value);
+        var want: S.Output = @splat(S.poison);
+        var got = want;
+        const args: D.MatrixProductF64 = .{
+            .left_matrix = try D.constMatrix(f64, &input.a, .{ .row_count = S.m, .column_count = depth, .leading_dimension = S.lda }),
+            .right_matrix = (try D.constMatrix(f64, &input.b, .{ .row_count = S.n, .column_count = depth, .leading_dimension = S.ldb })).transposed(),
+            .result_matrix = try D.matrix(f64, &got, .{ .row_count = S.m, .column_count = S.n, .leading_dimension = S.ldc }),
+            .product_scale = 1,
+            .result_scale = -0.0,
+        };
+        writeControl(mode);
+        writeStatus(seed);
+        input.reference(&want, 1, -0.0);
+        const expected_flags = readStatus();
+        try std.testing.expectEqual(if (depth % 2 == 0) seed else seed | inexact, expected_flags);
+        var report: E.CallReport = .{};
+        writeStatus(seed);
+        try D.matrixMultiplyF64NTOrdered(&context, args, &report);
+        const flags = readStatus();
+        try std.testing.expectEqual(expected_flags, flags);
+        try std.testing.expectEqual(.complete, report.output);
+        try std.testing.expectEqualSlices(u8, std.mem.asBytes(&want), std.mem.asBytes(&got));
+    }
+}
+
+test "prepared TN keeps ordered FMA, flags and padding across two output tasks" {
+    if (comptime (!arm and !x86) or builtin.zig_backend != .stage2_llvm) return error.SkipZigTest;
+    const D = api.dense;
+    const S = PaddedNT(25, 2051, 17, 0);
+    const lda = S.k + 3;
+    const ldb = S.k;
+    const late_column = 2048;
+    const reference = struct {
+        noinline fn run(a: []const f64, b: []const f64, c: *S.Output) void {
+            @setFloatMode(.strict);
+            for (0..S.n) |j| {
+                for (0..S.m) |i| {
+                    var sum: f64 = 0;
+                    for (0..S.k) |p| sum = @mulAdd(f64, a[i * lda + p], b[j * ldb + p], sum);
+                    c[j * S.ldc + i] = sum;
+                }
+            }
+        }
+    }.run;
+
+    const control = readControl();
+    const status = readStatus();
+    defer {
+        writeStatus(status);
+        writeControl(control);
+    }
+    const mode: Control = if (arm) 0 else 0x1f80;
+    const sticky: Control = if (arm) 1 << 1 else 1 << 2;
+    const invalid: Control = 1;
+    const inexact: Control = if (arm) 1 << 4 else 1 << 5;
+    const alloc = std.testing.allocator;
+    var resources = E.SerialResources.init(alloc, 1 << 20);
+    var serial = resources.initContext();
+    defer close(&serial);
+    var port = serial.resourcePort().?;
+    port.parallel_limit = 2;
+    var context = E.Context.initResources(port);
+    defer close(&context);
+
+    var a: [S.m * lda]f64 = @splat(S.poison);
+    const b = try alloc.alloc(f64, S.n * ldb);
+    defer alloc.free(b);
+    const want = try alloc.create(S.Output);
+    defer alloc.destroy(want);
+    const got = try alloc.create(S.Output);
+    defer alloc.destroy(got);
+    const args: D.MatrixProductF64 = .{
+        .left_matrix = (try D.constMatrix(f64, &a, .{ .row_count = S.k, .column_count = S.m, .leading_dimension = lda })).transposed(),
+        .right_matrix = try D.constMatrix(f64, b, .{ .row_count = S.k, .column_count = S.n, .leading_dimension = ldb }),
+        .result_matrix = try D.matrix(f64, got, .{ .row_count = S.m, .column_count = S.n, .leading_dimension = S.ldc }),
+        .product_scale = 1,
+        .result_scale = -0.0,
+    };
+
+    const Case = enum { exact, rounded, signaling, subnormal };
+    for ([_]Case{ .exact, .rounded, .signaling, .subnormal }) |case| {
+        for (0..S.m) |i| {
+            const active = a[i * lda ..][0..S.k];
+            @memset(active, if (i % 2 == 0) 1.25 else -0.75);
+            active[S.k - 1] = 1;
+        }
+        for (0..S.n) |j| @memset(b[j * ldb ..][0..S.k], if (j % 2 == 0) 0.5 else -2);
+
+        if (case != .exact) {
+            // The first dot of each task rounds even with the inexact flag clear.
+            a[0] = 1.1;
+            b[0] = 1.1;
+            b[(S.n / 2) * ldb] = 1.1;
+
+            // A separate multiply would round the second product to 1.
+            a[lda] = -1;
+            a[lda + 1] = 1 + 0x1p-27;
+            @memset(b[ldb..][0..S.k], 0);
+            b[ldb] = 1;
+            b[ldb + 1] = 1 - 0x1p-27;
+        }
+        if (case == .signaling or case == .subnormal) {
+            // Force the second task to handle an exceptional operand near its tail.
+            @memset(b[late_column * ldb ..][0..S.k], 0);
+            b[late_column * ldb + S.k - 1] = if (case == .signaling) S.poison else std.math.floatTrueMin(f64);
+        }
+        @memset(want, S.poison);
+        @memset(got, S.poison);
+        // Seed x86's denormal-operand flag in the subnormal case so a software
+        // reference FMA and a hardware FMA have the same initial status.
+        const denormal: Control = if (x86 and case == .subnormal) 1 << 1 else 0;
+        const seed = mode | sticky | denormal;
+        writeControl(mode);
+        writeStatus(seed);
+        reference(&a, b, want);
+        const expected_flags = readStatus();
+        const expected = seed | (if (case == .exact) @as(Control, 0) else inexact) |
+            (if (case == .signaling) invalid else 0);
+        try std.testing.expectEqual(expected, expected_flags);
+
+        var report: E.CallReport = .{};
+        writeStatus(seed);
+        try D.matrixMultiplyF64TN(&context, args, &report);
+        const actual_flags = readStatus();
+        const after = readControl();
+        try std.testing.expectEqual(expected_flags, actual_flags);
+        try std.testing.expectEqual(if (arm) mode else expected_flags, after);
+        try std.testing.expectEqual(.complete, report.output);
+        try std.testing.expectEqual(.quiescent, report.provider.state);
+        try std.testing.expectEqual(@as(u64, 2), report.provider.callbacks_completed);
+        if (case != .exact) try std.testing.expectEqual(@as(f64, -0x1p-54), got[S.ldc + 1]);
+        if (case == .signaling) {
+            for (got[late_column * S.ldc ..][0..S.m], want[late_column * S.ldc ..][0..S.m]) |*value, scalar| {
+                try std.testing.expect(std.math.isNan(value.*));
+                // Payload selection can differ, but padding and all other
+                // values still have to match bit for bit.
+                try std.testing.expect(std.math.isNan(scalar));
+                value.* = scalar;
+            }
+        } else if (case == .subnormal) {
+            try std.testing.expectEqual(@as(u64, 1), @as(u64, @bitCast(got[late_column * S.ldc])));
+        }
+        try std.testing.expectEqualSlices(u8, std.mem.asBytes(want), std.mem.asBytes(got));
+    }
 }
