@@ -343,7 +343,7 @@ fn denseTest(comptime T: type, d: *Device, m: u32, n: u32, k: u32, mode: gpu.bla
     }
 }
 
-const TransposeCase = enum { tn, nt, nt_aligned, split };
+const TransposeCase = enum { tn, nt, nt_aligned, split, split_padded, split_mixed };
 
 fn transposedSplit(d: *Device, g: gpu.blas.Gemm, a: Buffer(f64), b: Buffer(f64), c: Buffer(f64), initial: []const f64) !void {
     const alloc = std.heap.page_allocator;
@@ -380,23 +380,25 @@ fn transposedDense(d: *Device, m: u32, n: u32, k: u32, mode: TransposeCase) !voi
     @setFloatMode(.strict);
     const alloc = std.heap.page_allocator;
     const tn = mode == .tn;
-    const split = mode == .split;
+    const padded = mode == .split_padded or mode == .split_mixed;
+    const split = padded or mode == .split;
     const g: gpu.blas.Gemm = .{
         .layout = if (tn) .tn else .nt,
         .m = m,
         .n = n,
         .k = k,
-        .lda = (if (tn) k else m) + 2,
-        .ldb = (if (tn) k else n) + 2,
-        .ldc = m + 3,
+        .lda = if (padded) (m + 1) & ~@as(u32, 1) else (if (tn) k else m) + 2,
+        .ldb = if (padded) (n + 1) & ~@as(u32, 1) else (if (tn) k else n) + 2,
+        .ldc = if (padded) m else m + 3,
         .accumulation = if (split) .fp64_split else .ordered_fma,
     };
-    const offset: usize = if (mode == .nt_aligned or (split and m % 2 == 0)) 0 else 1;
+    const a_offset: usize = if (padded or mode == .nt_aligned or (split and m % 2 == 0)) 0 else 1;
+    const b_offset: usize = if (mode == .split_mixed) 1 else a_offset;
     const a_len = @as(usize, (if (tn) m else k) - 1) * g.lda + (if (tn) k else m);
     const b_len = @as(usize, (if (tn) n else k) - 1) * g.ldb + (if (tn) k else n);
-    const a = try alloc.alloc(f64, offset + a_len);
+    const a = try alloc.alloc(f64, a_offset + a_len);
     defer alloc.free(a);
-    const b = try alloc.alloc(f64, offset + b_len);
+    const b = try alloc.alloc(f64, b_offset + b_len);
     defer alloc.free(b);
     const c = try alloc.alloc(f64, 2 + @as(usize, g.ldc) * n);
     defer alloc.free(c);
@@ -404,13 +406,13 @@ fn transposedDense(d: *Device, m: u32, n: u32, k: u32, mode: TransposeCase) !voi
     @memset(b, std.math.nan(f64));
     @memset(c, -71);
     for (0..k) |p| {
-        for (0..m) |i| a[offset + (if (tn) i * g.lda + p else p * g.lda + i)] =
+        for (0..m) |i| a[a_offset + (if (tn) i * g.lda + p else p * g.lda + i)] =
             if (!split and i == 0) switch (p) {
                 0 => -1,
                 1 => 1 + 0x1p-27,
                 else => 0,
             } else (@as(f64, @floatFromInt((5 * i + 7 * p) % 17)) - 8) / 16;
-        for (0..n) |j| b[offset + (if (tn) j * g.ldb + p else p * g.ldb + j)] =
+        for (0..n) |j| b[b_offset + (if (tn) j * g.ldb + p else p * g.ldb + j)] =
             if (!split and j == 0 and p <= 1)
                 (if (p == 0) @as(f64, 1) else 1 - 0x1p-27)
             else
@@ -424,8 +426,8 @@ fn transposedDense(d: *Device, m: u32, n: u32, k: u32, mode: TransposeCase) !voi
     defer d.free(right) catch {};
     const out = try upload(f64, d, c);
     defer d.free(out) catch {};
-    const av = try left.slice(offset, a.len);
-    const bv = try right.slice(offset, b.len);
+    const av = try left.slice(a_offset, a.len);
+    const bv = try right.slice(b_offset, b.len);
     const cv = try out.slice(1, c.len - 1);
 
     if (split) {
@@ -454,8 +456,8 @@ fn transposedDense(d: *Device, m: u32, n: u32, k: u32, mode: TransposeCase) !voi
         for (0..m) |i| {
             var sum: f64 = 0;
             for (0..k) |p| {
-                const ai = offset + (if (tn) i * g.lda + p else p * g.lda + i);
-                const bi = offset + (if (tn) j * g.ldb + p else p * g.ldb + j);
+                const ai = a_offset + (if (tn) i * g.lda + p else p * g.lda + i);
+                const bi = b_offset + (if (tn) j * g.ldb + p else p * g.ldb + j);
                 sum = @mulAdd(f64, a[ai], b[bi], sum);
             }
             const prior: f64 = if (i == 0 and j == 0) 0 else -3;
@@ -1554,6 +1556,12 @@ pub fn main(init: std.process.Init) !void {
     try transposedDense(&d, 29, 51, 1031, .split);
     try transposedDense(&d, 32, 32, 1025, .split);
     try transposedDense(&d, 33, 43, 1031, .split);
+    // Even leading dimensions with no padding after the final odd row.
+    try transposedDense(&d, 1, 2, 8, .split_padded);
+    try transposedDense(&d, 33, 43, 1031, .split_padded);
+    try transposedDense(&d, 33, 43, 1031, .split_mixed);
+    // A and B can use different copy widths within the same tile.
+    try transposedDense(&d, 34, 44, 1031, .split_mixed);
     try transposedDense(&d, 48, 48, 12289, .split);
     try transposedDense(&d, 61, 64, 8, .split);
     try transposedDense(&d, 64, 64, 6913, .split);

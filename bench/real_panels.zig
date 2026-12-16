@@ -14,6 +14,7 @@ const Config = struct {
     verify_only: bool = false,
     action: Selection = .all,
     terms: usize = 12,
+    shared_rows: usize = 1,
     order: usize = 5,
     locality: Locality = .nearby,
     arithmetic: panels.Arithmetic = .fused,
@@ -58,6 +59,11 @@ fn parse(args: *std.process.Args.Iterator) !Config {
             config.samples = try positive(value);
         } else if (std.mem.eql(u8, flag, "--terms")) {
             config.terms = try positive(value);
+        } else if (std.mem.eql(u8, flag, "--shared-rows")) {
+            if (config.shared_rows != 1) return error.InvalidBenchmarkArguments;
+            const group = try positive(value);
+            if (group < 2) return error.InvalidBenchmarkArguments;
+            config.shared_rows = group;
         } else if (std.mem.eql(u8, flag, "--order")) {
             config.order = try positive(value);
         } else if (std.mem.eql(u8, flag, "--threads")) {
@@ -71,7 +77,8 @@ fn parse(args: *std.process.Args.Iterator) !Config {
         } else return error.InvalidBenchmarkArguments;
     }
     if (config.verify_only and sampling or config.order > 9 or
-        (config.arithmetic == .fused_neighbors and config.action != .stencil))
+        (config.arithmetic == .fused_neighbors and config.action != .stencil) or
+        (config.shared_rows != 1 and config.action != .gather and config.action != .accumulate))
         return error.InvalidBenchmarkArguments;
     return config;
 }
@@ -88,29 +95,34 @@ fn fixtureValue(i: usize, salt: usize) f64 {
 }
 
 fn termIndex(config: Config, rows: usize, row: usize, term: usize) usize {
+    const group_start = row - row % config.shared_rows;
     return switch (config.locality) {
-        .nearby => (row + term % rows) % rows,
-        .scattered => @intCast(mixed(row *% config.terms +% term) % rows),
+        .nearby => (group_start + term % rows) % rows,
+        .scattered => @intCast(mixed(group_start *% config.terms +% term) % rows),
     };
 }
 
 fn fillIndexed(allocator: std.mem.Allocator, config: Config, kind: Action, rows: usize) !panels.Action {
     const count = try std.math.mul(usize, rows, config.terms);
     if (kind == .gather) {
-        const indices = try allocator.alloc(i64, count);
+        const groups = 1 + (rows - 1) / config.shared_rows;
+        const indices = try allocator.alloc(i64, try std.math.mul(usize, groups, config.terms));
         const weights = try allocator.alloc(f64, count);
         const list = try allocator.alloc(panels.IndexedRow, rows);
         for (list, 0..) |*row, i| {
-            const base = i * config.terms;
-            for (0..config.terms) |term| {
-                indices[base + term] = @intCast(termIndex(config, rows, i, term));
-                weights[base + term] = fixtureValue(base + term, 23);
+            const group_base = i / config.shared_rows * config.terms;
+            const row_indices = indices[group_base..][0..config.terms];
+            if (i % config.shared_rows == 0) {
+                for (row_indices, 0..) |*index, term| index.* = @intCast(termIndex(config, rows, i, term));
             }
-            row.* = try panels.IndexedRow.init(indices[base..][0..config.terms], weights[base..][0..config.terms]);
+            const base = i * config.terms;
+            const row_weights = weights[base..][0..config.terms];
+            for (row_weights, 0..) |*weight, term| weight.* = fixtureValue(base + term, 23);
+            row.* = try panels.IndexedRow.init(row_indices, row_weights);
         }
         return .{ .gather = list };
     }
-    const offsets = try allocator.alloc(u64, rows + 1);
+    const offsets = try allocator.alloc(u64, try std.math.add(usize, rows, 1));
     const entries = try allocator.alloc(panels.Entry, count);
     for (offsets, 0..) |*offset, i| offset.* = @intCast(i * config.terms);
     for (entries, 0..) |*entry, i| {
@@ -200,10 +212,17 @@ fn toFloat(n: anytype) f64 {
 }
 
 fn csv(writer: *std.Io.Writer, config: Config, kind: Action, width: usize, tag: []const u8, sample: usize, ns: f64, updates: f64, callbacks: u64, hash: u64) !void {
+    var label: [48]u8 = undefined;
+    const locality = if (kind == .stencil)
+        "periodic"
+    else if (config.shared_rows == 1)
+        @tagName(config.locality)
+    else
+        try std.fmt.bufPrint(&label, "{s}-shared-{d}", .{ @tagName(config.locality), config.shared_rows });
     try writer.print("{s},{d},{d},{d},{d},{d},{d},{s},{s},{d},{d},{s},{d},{d:.1},{d:.3},{x}\n", .{
-        @tagName(kind),                            config.shape[0],                                                 config.shape[1],                        config.shape[2], width,     if (kind == .stencil) @as(usize, 0) else config.terms,
-        if (kind == .stencil) config.order else 0, if (kind == .stencil) "periodic" else @tagName(config.locality), @tagName(config.arithmetic),            config.threads,  callbacks, tag,
-        sample,                                    ns,                                                              if (ns == 0) 0 else updates * 1e9 / ns, hash,
+        @tagName(kind),                            config.shape[0], config.shape[1],                        config.shape[2], width,     if (kind == .stencil) @as(usize, 0) else config.terms,
+        if (kind == .stencil) config.order else 0, locality,        @tagName(config.arithmetic),            config.threads,  callbacks, tag,
+        sample,                                    ns,              if (ns == 0) 0 else updates * 1e9 / ns, hash,
     });
 }
 
@@ -213,6 +232,7 @@ fn runCase(gpa: std.mem.Allocator, io: std.Io, writer: *std.Io.Writer, context: 
     const allocator = arena.allocator();
     const plane = try std.math.mul(usize, config.shape[0], config.shape[1]);
     const rows = try std.math.mul(usize, plane, config.shape[2]);
+    if (rows < config.shared_rows) return error.InvalidBenchmarkArguments;
     const elements = try std.math.mul(usize, rows, width);
     // Leaves room for byte extents and signed periodic coordinate arithmetic.
     _ = try std.math.mul(usize, elements, @sizeOf(f64));
@@ -229,7 +249,8 @@ fn runCase(gpa: std.mem.Allocator, io: std.Io, writer: *std.Io.Writer, context: 
     const samples = try allocator.alloc(i96, if (config.verify_only) 0 else config.samples);
     const panel: panels.Panel = .{ .width = width, .input = input, .output = output, .arithmetic = config.arithmetic };
     var report: explicit.CallReport = .{};
-    for (0..samples.len + 1) |sample| {
+    const iterations = try std.math.add(usize, samples.len, 1);
+    for (0..iterations) |sample| {
         if (kind == .accumulate) {
             for (output, 0..) |*out, i| out.* = fixtureValue(i, 47);
         } else {

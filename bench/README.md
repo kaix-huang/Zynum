@@ -31,6 +31,18 @@ Use `--arithmetic separate|fused|fused_neighbors`. The default is fused
 and fused-neighbors applies only to stencil. The serial resource owner is
 the default. `--threads N` requests concurrent resources for N greater than 1.
 
+Use `--shared-rows N` with `--action gather` or `--action accumulate`
+to reuse an index list across adjacent rows. Choose N from 2 up to the
+grid size. Gather shares the list by address. Accumulate repeats the same
+indices in CSR order. Each row has its own weights. A task boundary may
+split a group, and the last group can be shorter. The CSV `locality`
+field records the group size, for example `nearby-shared-6`.
+
+```sh
+zig build bench-real-panels -Doptimize=ReleaseFast -- --edge 32 --width 33 --action gather --shared-rows 6 --verify-only
+zig build bench-real-panels -Doptimize=ReleaseFast -- --edge 32 --width 33 --action accumulate --shared-rows 8 --samples 21
+```
+
 The benchmark prints raw samples and median and nearest-rank P95 rows in CSV
 on stdout. Each timed sample measures a complete checked public call including
 provider admission. Fixture setup, output initialization and the bitwise

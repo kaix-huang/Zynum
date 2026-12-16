@@ -79,14 +79,24 @@ fn invoke(comptime entry: anytype) execution.TaskFn {
     }.run;
 }
 
+// A partition boundary can break an otherwise wide group. Keep the
+// decision local to each gather task, after the single CPU tier check.
+fn gatherOnWideCpu(raw: *const anyopaque, index: usize) void {
+    const tasks: [*]const Task = @ptrCast(@alignCast(raw));
+    const task = tasks[index];
+    if (rows.canUseWideGather(task.action.gather[task.begin..task.end]))
+        zynum_internal_panels_x86_avx512(raw, index)
+    else
+        zynum_internal_panels_x86_avx2_fma(raw, index);
+}
+
 fn selectTask(action: Action) execution.TaskFn {
     const tiered = options.dynamic_dispatch or
         (@hasDecl(options, "panel_dispatch") and options.panel_dispatch);
     if (comptime !tiered or @import("builtin").target.cpu.arch != .x86_64) return Task.execute;
     return switch (@import("../blas/cpu/dispatch.zig").selectedTier()) {
         .x86_avx2_fma => invoke(zynum_internal_panels_x86_avx2_fma),
-        // Indexed prefixes favor the lower register and broadcast cost of AVX2.
-        .x86_avx512 => if (action == .gather) invoke(zynum_internal_panels_x86_avx2_fma) else invoke(zynum_internal_panels_x86_avx512),
+        .x86_avx512 => if (action == .gather) gatherOnWideCpu else invoke(zynum_internal_panels_x86_avx512),
         else => Task.execute,
     };
 }
