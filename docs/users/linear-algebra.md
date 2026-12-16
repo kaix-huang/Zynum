@@ -96,6 +96,28 @@ products. A square plan can also return an operator through `plan.asOperator()`.
 Finish all actions and compositions borrowing the plan before calling
 `plan.destroy()`. [Sparse operator example](../../examples/operator_patterns.zig)
 
+## Real panels
+
+Use `zynum.explicit.real_panels` for many f64 right-hand sides stored
+as contiguous rows. Pass an explicit context, a panel with a positive
+row width, one action and a call report to `apply`.
+
+| Action | Result per row |
+| --- | --- |
+| `.gather` | Start from positive zero. Read input rows in each `IndexedRow` list and add the weighted contributions. |
+| `.accumulate` | Start from existing output. Compressed row offsets select a slice of `Entry` records. |
+| `.stencil` | Multiply by the diagonal, sum periodic neighbors and add the scaled local correction. Axis 0 varies fastest. |
+
+Indices start at zero. Repeated indices count each time. Choose `.separate`
+for two roundings or `.fused` for one. Only stencils accept `.fused_neighbors`,
+which rounds the final correction separately. SIMD lanes cover independent
+columns. Keep output disjoint from inputs and descriptors through return.
+Use default floating-point controls on each worker. An incompatible x86-64
+or AArch64 worker returns `error.Unsupported`. Discard output after a failed
+submission, even if other rows completed.
+See the [executable examples](../../test/numerics/real_panels.zig) and
+[benchmark](../../bench/README.md#real-panels).
+
 ## Eigensolvers
 
 `zynum.eigensolver` accepts column-major views with native-width dimensions.

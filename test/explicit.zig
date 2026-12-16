@@ -6,6 +6,7 @@ const surface = @import("zynum");
 const build_options = @import("zynum-build-options");
 
 test {
+    _ = @import("numerics/real_panels.zig");
     _ = @import("patterns/patterns.zig");
     _ = @import("sparse/sparse_plan.zig");
     _ = @import("sparse/csr_cpu.zig");

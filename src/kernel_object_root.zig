@@ -9,4 +9,5 @@ pub const zynum_level2_fixed_candidates = object.zynum_level2_fixed_candidates;
 pub const zynum_level2_width_candidates = object.zynum_level2_width_candidates;
 comptime {
     _ = object;
+    _ = @import("panel_object_root.zig");
 }

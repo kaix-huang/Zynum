@@ -50,7 +50,7 @@ Portable code supplies a total fallback for the advertised operation.
 
 Dynamic builds keep the baseline resolver separate from ISA objects, without
 cross-boundary LTO. The generated argument protocol is private to a build.
-[Hardware detection](../../../src/blas/hardware.zig) checks target and OS capability.
+[Hardware detection](../../../src/blas/cpu/features.zig) checks target and OS capability.
 Specialized builds use compile-time features and omit dynamic tier selection.
 Each operation can further restrict a tier by shape, workspace, numerical policy
 or execution state. The architecture pages describe the available ceilings.

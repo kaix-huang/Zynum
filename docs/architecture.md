@@ -25,7 +25,9 @@ links to this same implementation.
 | Source | Responsibility |
 | --- | --- |
 | [Scalar arithmetic](../src/blas/scalar.zig) and [numerics](../src/numerics) | Shared real and complex operations, storage ranges, reductions and [execution contracts](../src/numerics/execution) |
-| [BLAS](../src/blas) | Typed operands, operation modes, kernels, compatibility ABI and CPU dispatch |
+| [BLAS](../src/blas) | Typed operands, operation modes, kernels and compatibility ABI |
+| [CPU selection](../src/blas/cpu/dispatch.zig) | Select a supported instruction set for BLAS and real panels |
+| [Real panels](../src/numerics/real_panels.zig) | Partition right-hand sides by row and submit [tasks](../src/numerics/panel_task.zig) for [indexed operations](../src/sparse/indexed_rows.zig) or [periodic stencils](../src/poisson/periodic_stencil.zig) |
 | [lapack](../src/lapack) | Factorizations, solves, inverses and the [dense eigenproblems](../src/lapack/explicit_eigen.zig) exposed as `zynum.eigensolver` |
 | [sparse](../src/sparse) and [fft](../src/fft) | Sparse operations and reusable transform plans |
 | [patterns](../src/patterns) | Compose callbacks with polynomial, recurrence and Krylov algorithms |
