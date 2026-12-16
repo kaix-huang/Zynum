@@ -37,7 +37,7 @@ a separate checked C/Fortran ABI. [BLAS ABI](docs/users/fortran.md) · [Generate
 - [Using the full checkout or standalone package](docs/users/README.md)
 - [Development checks and native test inventory](docs/contributors/README.md)
 - [Architecture](docs/architecture.md) and [scientific capability map](docs/scientific.md)
-- [Development-only Heteris provider](docs/native_runtime_provider.md)
+- [Heteris provider](docs/native_runtime_provider.md) and [installed CMake package](docs/cmake-package.md)
 - [Source staging and release acceptance](docs/standalone.md) · [Release checklist](docs/open_source_release_checklist.md)
 - [Support](SUPPORT.md) · [Security](SECURITY.md)
 

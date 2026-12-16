@@ -14,6 +14,7 @@ pub const NativeError = core.native.NativeError;
 pub const matrixMultiplyF64NN = core.native.matrixMultiplyF64NN;
 pub const matrixMultiplyF64TN = core.native.matrixMultiplyF64TN;
 pub const matrixMultiplyF64NT = core.native.matrixMultiplyF64NT;
+pub const matrixMultiplyF64NTOrdered = core.native.matrixMultiplyF64NTOrdered;
 pub const coreIdentity = core.internal.nativeCoreIdentity;
 pub const PeriodicLaplacianF64 = core.native_grid.PeriodicLaplacianF64;
 pub const PeriodicLaplacianError = core.native_grid.Error;

@@ -1,13 +1,28 @@
 # Scientific development history
 
+## Native provider milestones
+
+The Candidate 2 reference Core passed 1,839 tests in each of Debug,
+ReleaseSafe and ReleaseFast. Its host gate failed. CPU integration and
+installed C/C++ consumers passed after a reviewed Python fixture repair
+on a later source generation. The original Core counts belong to the
+first generation.
+
+An early direct Zig SDK attempt installed a 169-byte Heteris source
+forwarder and failed the standalone C consumer. The installer now
+validates the canonical header closure. The initial no-option build
+also failed when the integrated builder declared optimization twice.
+It now uses Zig’s standard optimization option once.
+
+See the [provider guide](native_runtime_provider.md) for current use.
+
 The following records retain their original dates and qualification boundaries. The [current roadmap](roadmap.md) and [scientific capability map](scientific.md) supersede their scheduling statements. Relative evidence paths refer to external local records, not packaged SDK files.
 
-# Roadmap and active development priorities
+## Archived roadmap from October 2026
 
 Updated 2026-10-12 from the local ABPLaS source audit and the owner's direction.
-This active plan takes precedence over the historical release outline below.
-Performance tuning and competitor benchmark campaigns are deferred.
-Existing correctness comparisons remain valid acceptance tools.
+The plan at that time deferred performance tuning and competitor benchmarks.
+It retained existing correctness comparisons as acceptance tools.
 
 ## Delivery order
 

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-//! Launch geometry and fixed-width kernel argument packing. No resource owner.
+//! Launch geometry and scalar arguments for the raw CUDA ABI. No resource owner.
 
 pub const Launch = struct {
     grid: [3]u32,

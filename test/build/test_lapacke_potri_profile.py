@@ -12,6 +12,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
+from generate_interfaces import resolve_manifest
 import generate_lapacke_component as generator
 import lapacke_components as components
 import standard_abi_bindings as standard
@@ -54,7 +55,7 @@ class PotriComponentTests(unittest.TestCase):
         count = 0
         for profile, name, target in standard.GENERATION_ACCEPTANCES:
             path = ROOT / 'interface_subset' / profile / name / 'abi_manifest.json'
-            base = json.loads(path.read_text())
+            base = resolve_manifest(path)
             component = components.manifest_for(profile, 'potri', target)
             composed = components.compose(base, [component])
             unwrapped, extra = components.unwrap(composed)
@@ -66,7 +67,7 @@ class PotriComponentTests(unittest.TestCase):
 
     def test_duplicate_cross_width_and_forged_base_compositions_are_rejected(self):
         name = 'potrf-potrs-getrf-getrs-ordinary-lp64-v1'
-        base = json.loads((ROOT / 'interface_subset/mkl2026.lp64' / name / 'abi_manifest.json').read_text())
+        base = resolve_manifest(ROOT / 'interface_subset/mkl2026.lp64' / name / 'abi_manifest.json')
         component = components.manifest_for('mkl2026.lp64', 'potri', components.TARGET)
         wide = components.manifest_for('mkl2026.ilp64', 'potri', components.TARGET)
         for items in ([], [component, component], [wide]):
@@ -103,7 +104,11 @@ class PotriComponentTests(unittest.TestCase):
         root = (ROOT / 'src/lapacke_composed.zig').read_text()
         self.assertIn('extra.OwnerIdentity != Core', root)
         self.assertIn('WireInt != extra.WireInt', root)
-        self.assertIn('component_check', (ROOT / 'build.zig').read_text())
+        build = (ROOT / 'build.zig').read_text()
+        for width, composition in (('lp64', 'components'), ('ilp64', 'potri')):
+            prefix = f'lapacke_{width}'
+            self.assertIn(f'if (lapacke_potri) {prefix}_static.step.dependOn(&{prefix}_potri_check.step);', build)
+            self.assertIn(f'{prefix}_{composition}_compose.addFileArg({prefix}_potri_manifest);', build)
 
 if __name__ == '__main__':
     unittest.main()

@@ -76,7 +76,9 @@ def functions(module: str, source: str) -> list[Function]:
     result = []
     for match in re.finditer(r"\bpub fn (\w+)\(", source):
         name = match.group(1)
-        if name == "activeCapability":
+        # Capability and control queries run on the current worker. Only
+        # kernel operations need a packet and a per-tier entry point.
+        if module == "matrix_matrix" and name in {"activeCapability", "workerAllowsOrderedFma"}:
             continue
         depth = 1
         end = match.end()

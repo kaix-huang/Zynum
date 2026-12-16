@@ -15,6 +15,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
+from generate_interfaces import resolve_manifest
 import generate_lapacke_component as generator
 import lapacke_components as components
 
@@ -63,7 +64,7 @@ class GelssComponentTests(unittest.TestCase):
                 components.validate_component(changed, 'mkl2026.lp64')
 
     def test_ordered_composition_keeps_all_existing_entries_and_rejects_bad_owners(self):
-        base = json.loads((ROOT / 'interface_subset/mkl2026.lp64/getri-ordinary-lp64-v1/abi_manifest.json').read_text())
+        base = resolve_manifest(ROOT / 'interface_subset/mkl2026.lp64/getri-ordinary-lp64-v1/abi_manifest.json')
         items = [components.manifest_for('mkl2026.lp64', n, components.TARGET)
                  for n in ['controls', 'evd', 'gels', 'gelss', 'gvd', 'potri', 'syev', 'sygv']]
         result = components.compose(base, items)

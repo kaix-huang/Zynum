@@ -9,6 +9,7 @@ comptime {
     _ = @import("kernels/blas/gemm.zig");
     _ = @import("kernels/blas/gemv.zig");
     _ = @import("kernels/blas/mma.zig");
+    _ = @import("kernels/blas/mma_warp.zig");
     _ = @import("kernels/sparse/csr.zig");
     _ = @import("kernels/fft/common.zig");
     _ = @import("kernels/fft/fft.zig");

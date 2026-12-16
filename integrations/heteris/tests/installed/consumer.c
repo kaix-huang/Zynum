@@ -18,6 +18,10 @@ ABI_ASSERT(offsetof(zynum_complex128, imag) == 8, "complex128 layout");
 ABI_ASSERT(sizeof(zynum_native_context_requirements_v1) == 40, "requirements layout");
 ABI_ASSERT(sizeof(zynum_native_report_v1) == 72, "report layout");
 int main(void) {
+#if defined(__linux__) && defined(__x86_64__) && defined(__GNUC__) && !defined(__clang__)
+    /* A bundled compiler runtime must never shadow the host CPU detector. */
+    assert(__builtin_cpu_supports("sse2") != 0);
+#endif
     zynum_native_context_requirements_v1 requirements = ZERO_INIT;
     assert(zynum_native_context_query_v1(&requirements) == ZYNUM_NATIVE_OK);
     assert(requirements.abi_version == 1 && requirements.bytes > 0 && requirements.alignment > 0);
@@ -27,6 +31,8 @@ int main(void) {
     assert(report.scaled_sum_lower == 0.5 && report.scaled_sum_upper == 0.5);
     /* Missing explicit context/provider is rejected, never replaced implicitly. */
     assert(zynum_native_gemm_f64_nn_v1(NULL, 0, 0, 0, 1, NULL, 0, 0, NULL, 0, 0, 0,
+                                      NULL, 0, 0, NULL) == ZYNUM_NATIVE_INVALID_ARGUMENT);
+    assert(zynum_native_gemm_f64_row_major_tn_ordered_v1(NULL, 0, 0, 0, 1, NULL, 0, 0, NULL, 0, 0, 0,
                                       NULL, 0, 0, NULL) == ZYNUM_NATIVE_INVALID_ARGUMENT);
     assert(zynum_native_gemm_c128_row_major_cn_v1(NULL, 0, 0, 0, 1, 0, NULL, 0, 0,
              NULL, 0, 0, 0, 0, NULL, 0, 0, NULL) == ZYNUM_NATIVE_INVALID_ARGUMENT);

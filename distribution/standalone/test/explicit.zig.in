@@ -34,8 +34,8 @@ test "public numerical domains share the explicit API and execution context" {
     try std.testing.expect(dense.ConstColumnMajorMatrix(f64) == explicit.ConstColumnMajorMatrix(f64));
     try std.testing.expect(dense.ColumnMajorMatrix(f64) == explicit.ColumnMajorMatrix(f64));
     inline for (.{
-        "matrixMultiplyF64NN",  "matrixMultiplyF64TN",  "matrixMultiplyF64NT",
-        "matrixMultiplyC128TN", "matrixMultiplyC128NC",
+        "matrixMultiplyF64NN",        "matrixMultiplyF64TN",  "matrixMultiplyF64NT",
+        "matrixMultiplyF64NTOrdered", "matrixMultiplyC128TN", "matrixMultiplyC128NC",
     }) |name| {
         try std.testing.expect(&@field(dense, name) == &@field(explicit, name));
     }
@@ -291,6 +291,7 @@ test "explicit F64 products with padded NN, TN and NT views" {
         .{ a, b, explicit.matrixMultiplyF64NN },
         .{ at.transposed(), b, explicit.matrixMultiplyF64TN },
         .{ a, bt.transposed(), explicit.matrixMultiplyF64NT },
+        .{ a, bt.transposed(), explicit.matrixMultiplyF64NTOrdered },
     }) |product| {
         for (0..n) |j| {
             @memset(c_values[j * ldc ..][0..m], 3);
@@ -823,5 +824,61 @@ test "Hermitian certificates still check the original matrix across underflow an
         try expectEqual(wide, close.result);
         try std.testing.expectEqualSlices(u8, std.mem.asBytes(&wide_values), std.mem.sliceAsBytes(values));
         try std.testing.expectEqualSlices(u8, std.mem.asBytes(&wide_vectors), std.mem.sliceAsBytes(vectors));
+    }
+}
+
+test "explicit ordered NT needs bounded metadata and leaves output alone on rejection" {
+    const explicit = surface.explicit;
+    const m = 3;
+    const n = 3;
+    const k = 521;
+    const lda = m + 1;
+    const ldb = n + 1;
+    const ldc = m + 1;
+    const a: [lda * k]f64 = @splat(1);
+    const b: [ldb * k]f64 = @splat(2);
+    const padding: f64 = -41;
+    const initial: [ldc * n]f64 = @splat(padding);
+    var output = initial;
+    const args: explicit.MatrixProductF64 = .{
+        .left_matrix = try surface.constMatrix(f64, &a, .{ .row_count = m, .column_count = k, .leading_dimension = lda }),
+        .right_matrix = (try surface.constMatrix(f64, &b, .{ .row_count = n, .column_count = k, .leading_dimension = ldb })).transposed(),
+        .result_matrix = try surface.matrix(f64, &output, .{ .row_count = m, .column_count = n, .leading_dimension = ldc }),
+        .product_scale = 1,
+        .result_scale = 0,
+    };
+    var counted = std.testing.FailingAllocator.init(std.testing.allocator, .{});
+    var resources = explicit.SerialResources.init(counted.allocator(), 4096);
+    var context = resources.initContext();
+    var report: explicit.CallReport = .{};
+    defer {
+        _ = context.requestClose();
+        if (context.tryProgressClose(&report) != .closed) @panic("live execution resource");
+    }
+
+    try std.testing.expectError(error.ResourceBudgetExceeded, explicit.matrixMultiplyF64NT(&context, args, &report));
+    try std.testing.expectEqual(.unchanged, report.output);
+    try std.testing.expectEqualSlices(f64, &initial, &output);
+    try std.testing.expectEqual(@as(usize, 0), counted.allocations);
+
+    // A busy serial provider rejects the batch before invoking a task.
+    resources.running.store(true, .monotonic);
+    try std.testing.expectError(error.ProviderBusy, explicit.matrixMultiplyF64NTOrdered(&context, args, &report));
+    resources.running.store(false, .monotonic);
+    try std.testing.expectEqual(.rejected, report.provider.state);
+    try std.testing.expectEqual(.unchanged, report.output);
+    try std.testing.expectEqualSlices(f64, &initial, &output);
+    try std.testing.expectEqual(@as(usize, 1), counted.allocations);
+    try std.testing.expectEqual(counted.allocations, counted.deallocations);
+
+    try explicit.matrixMultiplyF64NTOrdered(&context, args, &report);
+    try std.testing.expectEqual(.quiescent, report.provider.state);
+    try std.testing.expectEqual(.complete, report.output);
+    try std.testing.expectEqual(@as(u64, 1), report.provider.callbacks_completed);
+    try std.testing.expectEqual(@as(usize, 2), counted.allocations);
+    try std.testing.expectEqual(counted.allocations, counted.deallocations);
+    for (0..n) |j| {
+        for (0..m) |i| try std.testing.expectEqual(@as(f64, 2 * k), output[j * ldc + i]);
+        try std.testing.expectEqual(padding, output[j * ldc + m]);
     }
 }

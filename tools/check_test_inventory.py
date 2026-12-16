@@ -868,9 +868,9 @@ MAX_JSON_DEPTH = 128
 MAX_JSON_NODES = 262_144
 NATIVE_PROJECTION_SCHEMA_ID = "zynum-reviewed-native-test-projection-v1"
 NATIVE_PROJECTION_SCHEMA_VERSION = 1
-CURRENT_TEST_INVENTORY_SHA256 = '44eac61c69e112c520bce4cf091a7afe7c1c41a9563f571a74957a667d9faedb'
+CURRENT_TEST_INVENTORY_SHA256 = '796be592de290e1a54d24ad64cc748dac9d31df30f5f3e4f987c1fdff4c8e40b'
 NEXT_TEST_INVENTORY_SHA256 = None
-CURRENT_NATIVE_PROJECTION_SHA256 = 'b75ad0d29c08582102fefd937c2c7825d666b60a560c0b6d410de8aa6752f283'
+CURRENT_NATIVE_PROJECTION_SHA256 = '20968da06237aae88f5509a4efb5224e1fe102b22e4eb79732d4e2fa7ac79d1c'
 NEXT_NATIVE_PROJECTION_SHA256: str | None = None
 RETIRED_NATIVE_SECTION = "retired_native_observations"
 TOP_LEVEL_KEYS = {
@@ -2573,7 +2573,8 @@ def _native_source_closure(
 
 
 STANDALONE_GPU_HOST_ID = "correctness-root:standalone-gpu-host"
-GPU_BUILD_HELPER_SHA256 = "758787ee198164a30fe86d3c6465c8d67cae09979c003366404c1327496b3675"
+STANDALONE_GPU_SESSION_ID = "correctness-root:standalone-gpu-session"
+GPU_BUILD_HELPER_SHA256 = "9509f42bfff43473f16be6743ad7e199812e6476f8ea66c276084968467c3c58"
 STANDALONE_PROFILE_TEST = "test/build/test_build_profiles.py"
 STANDALONE_PROFILE_SOURCE = "distribution/standalone/repository/" + STANDALONE_PROFILE_TEST
 STANDALONE_PROFILE_HOST_HELPER = "distribution/standalone/repository/build/host_checks.zig"
@@ -2703,7 +2704,7 @@ def _standalone_profile_root(context: Any) -> dict[str, Any]:
     }
 
 
-def _standalone_gpu_host_root(zig_text: dict[str, str], context: Any) -> dict[str, Any]:
+def _standalone_gpu_roots(zig_text: dict[str, str], context: Any) -> list[dict[str, Any]]:
     """Bind source-local host tests to the staged build, without native matrix claims."""
     template = "distribution/standalone/build.zig.in"
     source = _cached_text(context, template)
@@ -2733,13 +2734,27 @@ def _standalone_gpu_host_root(zig_text: dict[str, str], context: Any) -> dict[st
             if not alias.endswith(".zig"):
                 raise InventoryError("unexpected standalone GPU host dependency: " + alias)
             pending.append(posixpath.normpath((PurePosixPath(path).parent / alias).as_posix()))
-    return {
-        "id": STANDALONE_GPU_HOST_ID, "language": "zig", "physical_path": entry,
-        "build_template": template, "build_helper_sha256": GPU_BUILD_HELPER_SHA256,
-        "selector_step": "test-gpu-host", "guard": "staged package only, no device required",
-        "enumeration_source": "static-source-reachability-only", "native_inventory_evidence": False,
-        "source_reachability": sorted(reached), "named_dependency_sources": [],
-    }
+    # Zig runs each root module's own tests. Named imports do not
+    # enumerate the imported module's tests a second time.
+    roots = []
+    for identifier, path, step, guard, imports in (
+        (STANDALONE_GPU_HOST_ID, entry, "test-gpu-host", "staged package only, no device required", None),
+        (STANDALONE_GPU_SESSION_ID, "test/gpu/session.zig", "test-gpu-host", "mock driver, no device required", {"std", "zynum-gpu"}),
+        (STANDALONE_GPU_IMAGE_ID, "test/gpu/image.zig", "test-gpu-image", "staged PTX image verification; no CUDA driver required", {"std", "zynum-kernel-abi"}),
+    ):
+        if path not in files or path not in zig_text:
+            raise InventoryError("unavailable standalone GPU test source: " + path)
+        if imports is not None and set(_zig_imports(zig_text[path], path)) != imports:
+            raise InventoryError("unexpected standalone GPU test dependency: " + path)
+        roots.append({
+            "id": identifier, "language": "zig", "physical_path": path,
+            "build_template": template, "build_helper_sha256": GPU_BUILD_HELPER_SHA256,
+            "selector_step": step, "guard": guard,
+            "enumeration_source": "static-source-reachability-only", "native_inventory_evidence": False,
+            "source_reachability": sorted(reached) if path == entry else [path],
+            "named_dependency_sources": [],
+        })
+    return roots
 
 
 def _heteris_adapter_source_closure(
@@ -3180,24 +3195,12 @@ def discover(
         "source_reachability": sorted(reached), "named_dependency_sources": receipts,
     })
 
-    correctness_only_roots.append(_standalone_gpu_host_root(zig_text, context))
-    image_source = "test/gpu/image.zig"
-    stage_paths = _cached_text(context, "distribution/standalone/source-files.txt").splitlines()
-    if image_source not in stage_paths or image_source not in zig_text:
-        raise InventoryError("standalone GPU image test source is unavailable")
-    correctness_only_roots.append({
-        "id": STANDALONE_GPU_IMAGE_ID, "language": "zig", "physical_path": image_source,
-        "build_template": "distribution/standalone/build.zig.in",
-        "build_helper_sha256": GPU_BUILD_HELPER_SHA256,
-        "selector_step": "test-gpu-image", "guard": "staged PTX image verification; no CUDA driver required",
-        "enumeration_source": "static-source-reachability-only", "native_inventory_evidence": False,
-        "source_reachability": [image_source], "named_dependency_sources": [],
-    })
+    correctness_only_roots.extend(_standalone_gpu_roots(zig_text, context))
     correctness_only_roots.append(_standalone_zig_test_root(zig_text, context))
     # Track source declarations of the correctness-only root without adding native
     # protocol rows or manufacturing compiler-enumerated test names.
     for correctness_root in correctness_only_roots:
-        if correctness_root["id"] in {HETERIS_ADAPTER_ROOT_ID, "correctness-root:neutral-resource-core", STANDALONE_GPU_HOST_ID, STANDALONE_GPU_IMAGE_ID, STANDALONE_ZIG_TEST_ID} or correctness_root["id"].startswith("correctness-root:native-provider-"):
+        if correctness_root["id"] in {HETERIS_ADAPTER_ROOT_ID, "correctness-root:neutral-resource-core", STANDALONE_GPU_HOST_ID, STANDALONE_GPU_SESSION_ID, STANDALONE_GPU_IMAGE_ID, STANDALONE_ZIG_TEST_ID} or correctness_root["id"].startswith("correctness-root:native-provider-"):
             for path in correctness_root["source_reachability"]:
                 if path in zig_declarations:
                     root_reach[path].append(correctness_root["id"])
@@ -3886,6 +3889,8 @@ def _prepare_inventory_refresh(
         raise InventoryError("generalized eigensolver source cut requires source-derived refresh with unchanged native projection")
     if _reviewed_header_install_source_refresh(existing, refreshed) and (not source_only or bindings or reopen_native_rows):
         raise InventoryError("header installation source cut permits only source-derived refresh with unchanged native projection")
+    if not source_only and _reviewed_source_fields(existing, refreshed):
+        raise InventoryError("reviewed source facts require source-only refresh")
     if not source_only and _reviewed_standalone_declarations(existing, refreshed):
         raise InventoryError("standalone declarations require source-only refresh")
     architecture_refresh = _reviewed_architecture_source_refresh(existing, refreshed)
@@ -5184,6 +5189,14 @@ def _validate_runtime_bound_sections(
     return errors
 
 
+def _matrix_status(pending: int) -> str:
+    if not pending:
+        return "matrix complete"
+    if pending == 1:
+        return "matrix incomplete: 1 row requires native compiler enumeration"
+    return f"matrix incomplete: {pending} rows require native compiler enumeration"
+
+
 def _matrix_incomplete_count(inventory: dict[str, Any]) -> int:
     rows = inventory.get("test_mode_rows")
     if not isinstance(rows, list):
@@ -5646,6 +5659,42 @@ def _reviewed_architecture_source_refresh(
     )
 
 
+# Reviewed source-only transitions. Each pair fixes both the complete prior
+# inventory and the independent discovery. Only the listed source facts can
+# differ when validating the old snapshot. Native evidence is checked separately.
+SOURCE_REFRESH_FIELDS = {
+    # ABI observer checks indirect GEMM export bindings.
+    (
+        "fe8a683617d0cd55d96a50accf9c8632e6077445427b26d735948ddca7229372",
+        "ff3667893de256e778b5fa25c6039fdbf26e7afa89b1f60b00bb7643191c635e",
+    ): ("python_test_modules", "expected_test_sets", "test_mode_rows"),
+    # Shared GEMM partitions and the standalone CUDA session tests.
+    (
+        "fc0a7cec68d831a4f6aac0fcf6bb295224e04d4e28f9388e2c3299e71fea902a",
+        "e46b34ef5fea062cee3d45c8de4c4cbcf713fbd6b912f725b568cc6cd6898bff",
+    ): ("test_roots", "correctness_only_roots", "zig_test_files"),
+    # Ordered products and the standalone numerical tests.
+    (
+        "44eac61c69e112c520bce4cf091a7afe7c1c41a9563f571a74957a667d9faedb",
+        "f8b0699974dfc2e1e913e874b3b34ef5d8a6c365c133fb0e57e8c0f43807cc5b",
+    ): ("test_roots", "correctness_only_roots", "zig_test_files"),
+    # Development interface references and their Python regression tests.
+    (
+        "a66dd2c70dd69eeb6d13c20a65476e945d1ada9151570f724e1cd64378564942",
+        "d97a5d7ce854f6f6fef2f8b31dd1fece410a3bfc47701a4f4b9c8ce2ff556004",
+    ): ("test_roots", "correctness_only_roots", "python_test_modules",
+        "expected_test_sets", "test_mode_rows"),
+}
+
+
+def _reviewed_source_fields(previous: dict[str, Any], current: dict[str, Any]) -> tuple[str, ...]:
+    pair = (
+        hashlib.sha256(_canonical_inventory_bytes(previous)).hexdigest(),
+        hashlib.sha256(_canonical_inventory_bytes(current)).hexdigest(),
+    )
+    return SOURCE_REFRESH_FIELDS.get(pair, ())
+
+
 # Pairs of prior inventory and raw discovery. Only standalone Zig declarations
 # may be stale when validating the base. Native expectations remain immutable.
 STANDALONE_DECLARATION_REFRESHES = frozenset({
@@ -5687,6 +5736,9 @@ def _refresh_base_compatible_discovery(
     inventory: dict[str, Any], discovered: dict[str, Any]
 ) -> dict[str, Any]:
     """Reconstruct the only source-derived facts allowed to be stale at refresh."""
+    fields = _reviewed_source_fields(inventory, discovered)
+    if fields:
+        return {**discovered, **{field: inventory[field] for field in fields}}
     if _reviewed_architecture_source_refresh(inventory, discovered):
         # Old schema, rows, native and retired bindings still pass their normal
         # validation; this only reconstructs the exact prior source facts.
@@ -6268,9 +6320,7 @@ def _validate_impl(
     errors.extend(_validate_build_cpu_source(context))
     incomplete = _matrix_incomplete_count(inventory)
     if incomplete and not structure_only:
-        errors.append(
-            f"matrix incomplete: {incomplete} rows require native compiler enumeration"
-        )
+        errors.append(_matrix_status(incomplete))
     return errors
 
 
@@ -15685,20 +15735,13 @@ def main(argv: list[str] | None = None) -> int:
     else:
         errors = []
         if incomplete and not args.structure_only:
-            errors.append(
-                f"matrix incomplete: {incomplete} rows require native compiler enumeration"
-            )
+            errors.append(_matrix_status(incomplete))
     if errors:
         for error in errors:
             print(f"test inventory error: {error}", file=sys.stderr)
         return 1
-    if args.structure_only:
-        print(
-            f"test inventory structure valid: {inventory}; "
-            f"matrix incomplete: {incomplete} rows"
-        )
-    else:
-        print(f"test inventory valid: {inventory}; matrix incomplete: 0 rows")
+    subject = "test inventory structure" if args.structure_only else "test inventory"
+    print(f"{subject} valid: {inventory} ({_matrix_status(incomplete)})")
     return 0
 
 

@@ -150,8 +150,8 @@ fn DeviceGemm(comptime T: type, comptime tile: Tile) type {
         }
 
         fn run(
-            a: [*]const T,
-            b: [*]const T,
+            left_arg: [*]allowzero const T,
+            right_arg: [*]allowzero const T,
             c: [*]T,
             m: usize,
             n: usize,
@@ -176,6 +176,10 @@ fn DeviceGemm(comptime T: type, comptime tile: Tile) type {
             if (alpha == 0 or k == 0)
                 return scaleOutput(c, m, n, ldc, beta, row_base, column_base);
 
+            // Inactive products may omit both read bindings. Establish
+            // non-null input pointers only after the uniform scale exit.
+            const a: [*]const T = @ptrCast(left_arg);
+            const b: [*]const T = @ptrCast(right_arg);
             var sums: Sums = @splat(@as([tile.row_groups]T, @splat(0)));
             var first: usize = 0;
             const interior = block_row + tile.rows <= m and block_column + tile.columns <= n;
@@ -210,11 +214,11 @@ fn DeviceGemm(comptime T: type, comptime tile: Tile) type {
     };
 }
 
-fn zynum_gemm_nn_f32(a: [*]const f32, b: [*]const f32, c: [*]f32, m: u32, n: u32, k: u32, lda: u32, ldb: u32, ldc: u32, alpha: f32, beta: f32) callconv(.nvptx_kernel) void {
+fn zynum_gemm_nn_f32(a: [*]allowzero const f32, b: [*]allowzero const f32, c: [*]f32, m: u32, n: u32, k: u32, lda: u32, ldb: u32, ldc: u32, alpha: f32, beta: f32) callconv(.nvptx_kernel) void {
     DeviceGemm(f32, f32_tile).run(a, b, c, m, n, k, lda, ldb, ldc, alpha, beta);
 }
 
-fn zynum_gemm_nn_f64(a: [*]const f64, b: [*]const f64, c: [*]f64, m: u32, n: u32, k: u32, lda: u32, ldb: u32, ldc: u32, alpha: f64, beta: f64) callconv(.nvptx_kernel) void {
+fn zynum_gemm_nn_f64(a: [*]allowzero const f64, b: [*]allowzero const f64, c: [*]f64, m: u32, n: u32, k: u32, lda: u32, ldb: u32, ldc: u32, alpha: f64, beta: f64) callconv(.nvptx_kernel) void {
     DeviceGemm(f64, f64_tile).run(a, b, c, m, n, k, lda, ldb, ldc, alpha, beta);
 }
 

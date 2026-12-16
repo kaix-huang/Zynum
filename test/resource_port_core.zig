@@ -13,6 +13,9 @@ const Fixture = struct {
     allocations: usize = 0,
     runs: usize = 0,
     releases: usize = 0,
+    budget: usize = std.math.maxInt(usize),
+    last_bytes: usize = 0,
+    last_tasks: usize = 0,
     reject: bool = false,
     scratch_error: ?E.ExecutionError = null,
     scratch_backing: ?[]u8 = null,
@@ -33,6 +36,8 @@ const Fixture = struct {
         self.allocations += 1;
         report.provider.stage = .scratch_allocate;
         if (self.scratch_error) |err| return err;
+        self.last_bytes = bytes;
+        if (bytes > self.budget) return error.ResourceBudgetExceeded;
         const a = std.mem.Alignment.fromByteUnits(alignment);
         const pointer = if (self.scratch_backing) |backing| available: {
             if (backing.len < @max(bytes, 1) or @intFromPtr(backing.ptr) % alignment != 0) return error.InvalidProvider;
@@ -51,6 +56,7 @@ const Fixture = struct {
         const self = cast(raw);
         if (self.context.?.snapshot().active_operations != 1) @panic("expected one admission");
         self.runs += 1;
+        self.last_tasks = batch.count;
         report.provider.stage = .submit;
         if (self.reject) {
             report.provider.returned_status = -27181; // Opaque to Core; no external status namespace.
@@ -97,10 +103,89 @@ test "header-free single Core uses explicit resource port and preserves rejectio
     try std.testing.expectEqualSlices(f64, &.{ 76, 100, 103, 136 }, &c);
     try std.testing.expectEqual(@as(usize, 0), fixture.live);
     try std.testing.expectEqual(@as(usize, 2), fixture.runs);
+
+    // The ordered NT path runs on the same SDK-free port with one batch.
+    // Exercise all lanes of a physical strided B and retain its padding.
+    const bt = [_]f64{ 7, 10, -1, 8, 11, -1, 9, 12 };
+    var ordered = args;
+    ordered.right_matrix = .{
+        .values = &bt,
+        .row_count = 2,
+        .column_count = 3,
+        .leading_dimension = 3,
+        .operation = .transposed,
+    };
+    @memset(&c, -1);
+    try std.testing.expectError(error.ProviderRejected, native.matrixMultiplyF64NTOrdered(&context, ordered, &report));
+    try std.testing.expectEqual(E.OutputState.unchanged, report.output);
+    try std.testing.expectEqualSlices(f64, &.{ -1, -1, -1, -1 }, &c);
+    try std.testing.expectEqual(@as(usize, 0), fixture.live);
+    fixture.reject = false;
+    try native.matrixMultiplyF64NTOrdered(&context, ordered, &report);
+    try std.testing.expectEqualSlices(f64, &.{ 76, 100, 103, 136 }, &c);
+    try std.testing.expectEqual(@as(usize, 4), fixture.runs);
+    try std.testing.expectEqual(@as(usize, 0), fixture.live);
+    _ = context.requestClose();
+    try std.testing.expectEqual(E.CloseResult.closed, context.tryProgressClose(&report));
+    try std.testing.expectEqual(@as(usize, 1), fixture.releases);
+
+    try checkOrderedBudget();
+}
+
+fn checkOrderedBudget() !void {
+    const m = 24;
+    const n = 21;
+    const k = 4097;
+    var fixture: Fixture = .{ .allocator = std.testing.allocator, .budget = 0 };
+    var port = fixture.port();
+    port.parallel_limit = 8;
+    var context = E.Context.initResources(port);
+    fixture.context = &context;
+    var report: E.CallReport = .{};
+    const a = try fixture.allocator.alloc(f64, m * k);
+    defer fixture.allocator.free(a);
+    const bt = try fixture.allocator.alloc(f64, n * k);
+    defer fixture.allocator.free(bt);
+    @memset(a, 0.5);
+    @memset(bt, -0.25);
+    const initial: [m * n]f64 = @splat(2);
+    var c = initial;
+    const args: native.MatrixProductF64 = .{
+        .left_matrix = .{ .values = a, .row_count = m, .column_count = k, .leading_dimension = m },
+        .right_matrix = .{ .values = bt, .row_count = n, .column_count = k, .leading_dimension = n, .operation = .transposed },
+        .result_matrix = .{ .values = &c, .row_count = m, .column_count = n, .leading_dimension = m },
+        .product_scale = -2,
+        .result_scale = 0.5,
+    };
+
+    // Discover the exact batch size on this ISA, then deny it by one byte.
+    try std.testing.expectError(error.ResourceBudgetExceeded, native.matrixMultiplyF64NTOrdered(&context, args, &report));
+    const required = fixture.last_bytes;
+    try std.testing.expect(required > 0);
+    try std.testing.expectEqualSlices(f64, &initial, &c);
+    fixture.budget = required - 1;
+    try std.testing.expectError(error.ResourceBudgetExceeded, native.matrixMultiplyF64NTOrdered(&context, args, &report));
+    try std.testing.expectEqual(required, fixture.last_bytes);
+    try std.testing.expectEqual(E.OutputState.unchanged, report.output);
+    try std.testing.expectEqualSlices(f64, &initial, &c);
+    try std.testing.expectEqual(@as(usize, 0), fixture.runs);
+    try std.testing.expectEqual(@as(usize, 0), fixture.live);
+
+    fixture.budget = required;
+    try native.matrixMultiplyF64NTOrdered(&context, args, &report);
+    for (c) |value| try std.testing.expectEqual(@as(f64, 1 + 0.25 * k), value);
+    try std.testing.expectEqual(required, fixture.last_bytes);
+    try std.testing.expectEqual(@as(usize, 1), fixture.runs);
+    try std.testing.expect(fixture.last_tasks > 0 and fixture.last_tasks <= port.parallel_limit);
+    const cpu = @import("builtin").target.cpu;
+    if (comptime cpu.arch == .x86_64 and cpu.has(.x86, .avx512f) and cpu.has(.x86, .fma))
+        try std.testing.expectEqual(@as(usize, 4), fixture.last_tasks);
+    try std.testing.expectEqual(@as(usize, 0), fixture.live);
     _ = context.requestClose();
     try std.testing.expectEqual(E.CloseResult.closed, context.tryProgressClose(&report));
     try std.testing.expectEqual(@as(usize, 1), fixture.releases);
 }
+
 test "neutral scratch keeps exact ownership and pin until released after operation" {
     var fixture: Fixture = .{ .allocator = std.testing.allocator };
     var context = E.Context.initResources(fixture.port());

@@ -15,6 +15,15 @@ option(ZYNUM_BUILD_STANDALONE "Build the explicit standalone resource provider" 
 if(NOT HETERIS_ABI_INCLUDE_DIR)
     find_path(HETERIS_ABI_INCLUDE_DIR heteris.h REQUIRED)
 endif()
+set(ZYNUM_CPU "baseline" CACHE STRING "Zig CPU model and features for the native runtime")
+if(NOT ZYNUM_CPU MATCHES "^[A-Za-z0-9_][A-Za-z0-9_+.-]*$")
+    message(FATAL_ERROR "ZYNUM_CPU must name a single Zig CPU target")
+endif()
+set(ZYNUM_RELEASE_OPTIMIZE "safe" CACHE STRING "Zig optimization for the Release configuration")
+set_property(CACHE ZYNUM_RELEASE_OPTIMIZE PROPERTY STRINGS safe fast)
+if(NOT ZYNUM_RELEASE_OPTIMIZE MATCHES "^(safe|fast)$")
+    message(FATAL_ERROR "ZYNUM_RELEASE_OPTIMIZE must be safe or fast")
+endif()
 find_program(ZYNUM_ZIG zig REQUIRED)
 execute_process(COMMAND "${ZYNUM_ZIG}" version OUTPUT_VARIABLE ZYNUM_ZIG_VERSION
                 OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
@@ -129,7 +138,7 @@ else()
             "${CMAKE_CURRENT_BINARY_DIR}/zig/${config}/include/zynum_standalone.h")
     endforeach()
 endif()
-set(ZYNUM_OPTIMIZE "$<IF:$<CONFIG:Debug>,debug,safe>")
+set(ZYNUM_OPTIMIZE "$<IF:$<CONFIG:Debug>,debug,$<IF:$<CONFIG:Release>,${ZYNUM_RELEASE_OPTIMIZE},safe>>")
 file(GLOB_RECURSE ZYNUM_ZIG_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.zig" "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/*.S" "${CMAKE_CURRENT_SOURCE_DIR}/../../src/*.zig"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../interfaces/production/*.zig")
 list(APPEND ZYNUM_ZIG_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../../src/scientific_platform_sources.zig"
@@ -139,7 +148,7 @@ list(APPEND ZYNUM_ZIG_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../../src/scientific_
     "${CMAKE_CURRENT_SOURCE_DIR}/../../src/numerics/execution/linux_x86_64_gnu_stack_probe.S")
 add_custom_command(OUTPUT ${ZYNUM_ARTIFACTS}
     COMMAND "${CMAKE_COMMAND}" -E env "ZIG_GLOBAL_CACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/zig-global-cache/$<CONFIG>"
-            "${ZYNUM_ZIG}" build platform -Dexecution-profile=integrated_native -Doptimize=${ZYNUM_OPTIMIZE}
+            "${ZYNUM_ZIG}" build platform -Dexecution-profile=integrated_native "-Dcpu=${ZYNUM_CPU}" -Doptimize=${ZYNUM_OPTIMIZE}
             -Dstandalone=${ZYNUM_STANDALONE_FLAG}
             ${ZYNUM_ZIG_HETERIS_INCLUDE_ARGS}
             --prefix "${ZYNUM_PREFIX}"
@@ -259,7 +268,7 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME zynum_zig_tests
         COMMAND "${CMAKE_COMMAND}" -E env "ZIG_GLOBAL_CACHE_DIR=${CMAKE_CURRENT_BINARY_DIR}/zig-global-cache/$<CONFIG>"
-            "${ZYNUM_ZIG}" build test-platform -Dexecution-profile=integrated_native -Doptimize=${ZYNUM_OPTIMIZE}
+            "${ZYNUM_ZIG}" build test-platform -Dexecution-profile=integrated_native "-Dcpu=${ZYNUM_CPU}" -Doptimize=${ZYNUM_OPTIMIZE}
             ${ZYNUM_ZIG_HETERIS_INCLUDE_ARGS}
             --cache-dir "${CMAKE_CURRENT_BINARY_DIR}/zig-test-cache/$<CONFIG>")
     set_tests_properties(zynum_zig_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../.." TIMEOUT 180)

@@ -1,6 +1,5 @@
 """Check generated controls, C integer types and exact configuration ownership."""
 from pathlib import Path
-import json
 import shutil
 import subprocess
 import sys
@@ -9,6 +8,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
+from generate_interfaces import resolve_manifest
 import generate_lapacke_component as generator
 import lapacke_components as components
 
@@ -19,7 +19,7 @@ TARGET = 'apple-arm64-default-c-v1'
 class ControlsProfileTests(unittest.TestCase):
     def base(self, profile):
         width = 'ilp64' if profile.endswith('ilp64') else 'lp64'
-        return json.loads((ROOT / 'interface_subset' / profile / ('getri-ordinary-' + width + '-v1') / 'abi_manifest.json').read_text())
+        return resolve_manifest(ROOT / 'interface_subset' / profile / ('getri-ordinary-' + width + '-v1') / 'abi_manifest.json')
 
     def test_both_profiles_compose_without_new_math_operation_or_owner(self):
         for profile in components.PROFILES:

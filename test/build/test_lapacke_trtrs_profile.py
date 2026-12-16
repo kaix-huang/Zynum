@@ -14,6 +14,7 @@ from unittest.mock import patch
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
+from generate_interfaces import resolve_manifest
 import checked_abi_schema as schema
 import standard_abi_bindings as standard
 import generate_checked_abi as generator
@@ -108,7 +109,7 @@ class TrtrsProfileTests(unittest.TestCase):
         name = 'potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-posv-trtrs-ordinary-lp64-v1'
         path = ROOT / 'interface_subset/mkl2026.lp64' / name / 'abi_manifest.json'
         for change in ('standalone', 'unknown', 'missing', 'extra', 'duplicate'):
-            value = json.loads(path.read_text())
+            value = resolve_manifest(path)
             if change == 'standalone':
                 value['plan']['set'] = 'trtrs-ordinary-lp64-v1'
             elif change == 'unknown':
@@ -141,7 +142,10 @@ class TrtrsProfileTests(unittest.TestCase):
             with self.subTest(selection=name):
                 outputs = generator.subset_outputs(row['profile'], name, standard.TARGET_ID)
                 for path, content in outputs.items():
-                    self.assertEqual((ROOT / path).read_text(), content, path)
+                    manifest_path = ROOT / path
+                    actual = (json.dumps(resolve_manifest(manifest_path), indent=2) + '\n'
+                              if manifest_path.name == 'abi_manifest.json' else manifest_path.read_text())
+                    self.assertEqual(actual, content, path)
                 manifest = json.loads(next(content for path, content in outputs.items() if path.endswith('/abi_manifest.json')))
                 self.assertFalse(manifest['trtrs_numerical_scope']['abplas_adoption'])
                 self.assertFalse(manifest['trtrs_numerical_scope']['vendor_nonfinite_payload_rounding_equivalence'])

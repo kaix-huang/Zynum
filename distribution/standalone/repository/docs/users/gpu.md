@@ -32,8 +32,13 @@ alone. A compatible driver compiles this PTX on load.
 `zig-out/share/zynum/kernels.fatbin`. This optional step runs `ptxas` and
 `fatbinary` from the CUDA toolkit on the build host. Set `gpu-sm` to a target
 supported by that toolkit. The dependency exports `zynum-gpu-ptx` and
-`zynum-gpu-fatbin` as lazy paths. Only load trusted code built for the same
-Zynum revision. A marker identifies the image family, not its provenance.
+`zynum-gpu-fatbin` as lazy paths. Use a trusted image from the matching
+revision. The family marker alone cannot authenticate the code.
+
+A standalone session checks for optional GEMM entries when it opens a v1
+image. If an entry is absent, it selects the existing kernel with the same
+precision and accumulation order. A borrowed launch requires the named
+entry. Neither path retries a failed launch.
 
 To test an existing file, run `zig build test-gpu -- /absolute/path/kernels.fatbin`.
 The same command accepts a `.cubin` file.
@@ -75,6 +80,11 @@ contracts.
 The [signature catalog](../../src/gpu/signature.zig) fixes the argument order,
 widths and block size. The caller verifies addresses, lengths, strides,
 non-overlap and grid coverage. A successful launch confirms submission.
+For GEMM the binding checks the active strides and address ranges.
+Aligned and single-warp entries require exactly one block per output tile.
+Use the [GEMM plan](../../src/gpu/plan/gemm.zig) for tile sizes, alignment
+and complete-panel requirements.
+
 For the register GEMV entries, the binding also rejects a depth above 16
 for `n_row` or 32 for `n_pair` and `n_quad`, an incompatible grid or an
 unrepresentable offset. The [launch plan](../../src/gpu/plan/gemv.zig)

@@ -2142,6 +2142,7 @@ fn expectExplicitContract() !void {
     expectType(GemmF64, @TypeOf(Explicit.matrixMultiplyF64NN));
     expectType(GemmF64, @TypeOf(Explicit.matrixMultiplyF64TN));
     expectType(GemmF64, @TypeOf(Explicit.matrixMultiplyF64NT));
+    expectType(GemmF64, @TypeOf(Explicit.matrixMultiplyF64NTOrdered));
     const GemmC128 = fn (*Explicit.Context, Explicit.MatrixProductC128, *Explicit.CallReport) NativeError!void;
     expectType(GemmC128, @TypeOf(Explicit.matrixMultiplyC128TN));
     expectType(GemmC128, @TypeOf(Explicit.matrixMultiplyC128NC));
@@ -2196,7 +2197,7 @@ test "inventory is a complete three-surface partition with numerical modules" {
     @setEvalBranchQuota(1_000_000);
     try std.testing.expectEqual(@as(usize, 33), inventory.namespaces.len);
     try std.testing.expectEqual(@as(usize, 15), inventory.signature_closure.len);
-    try std.testing.expectEqual(@as(usize, 143), inventory.owner_declarations.len);
+    try std.testing.expectEqual(@as(usize, 144), inventory.owner_declarations.len);
     try std.testing.expectEqual(@as(usize, 222), inventory.facade_forwarding.len);
     inline for (inventory.namespaces, 0..) |entry, index| {
         try std.testing.expect(entry.namespace_path.len != 0);

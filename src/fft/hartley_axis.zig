@@ -81,7 +81,11 @@ noinline fn tiledColumns(comptime width: usize, comptime widen: bool, ptr: [*]f6
 
 const max_contiguous_batch = 64;
 
-fn packedContiguousFour(grid: [*]f64, n: usize, lines: []C, table: []const C) void {
+inline fn storeOne(grid: [*]f64, factors: anytype, i: usize, value: f64) void {
+    grid[i] = if (comptime @TypeOf(factors) == void) value else value * factors[i];
+}
+
+fn packedContiguousFour(grid: [*]f64, n: usize, lines: []C, table: []const C, factors: anytype) void {
     const Columns = native.Columns(C, 2);
     var transposed: [max_contiguous_batch][4]f64 = undefined;
     for (transposed[0..n], 0..) |*row, k| {
@@ -89,23 +93,23 @@ fn packedContiguousFour(grid: [*]f64, n: usize, lines: []C, table: []const C) vo
     }
     const values = Columns.run(.forward, @ptrCast(&transposed), 4, lines, table);
     inline for (0..2) |i| {
-        grid[2 * i * n] = values[0].re[i];
-        grid[(2 * i + 1) * n] = values[0].im[i];
+        storeOne(grid, factors, 2 * i * n, values[0].re[i]);
+        storeOne(grid, factors, (2 * i + 1) * n, values[0].im[i]);
     }
     for (1..(n + 1) / 2) |k| {
         const a, const b = unpackComparable(Columns.Pair, values[k], values[n - k]);
         inline for (0..2) |i| {
-            grid[2 * i * n + k] = a.re[i] - a.im[i];
-            grid[2 * i * n + n - k] = a.re[i] + a.im[i];
-            grid[(2 * i + 1) * n + k] = b.re[i] - b.im[i];
-            grid[(2 * i + 1) * n + n - k] = b.re[i] + b.im[i];
+            storeOne(grid, factors, 2 * i * n + k, a.re[i] - a.im[i]);
+            storeOne(grid, factors, 2 * i * n + n - k, a.re[i] + a.im[i]);
+            storeOne(grid, factors, (2 * i + 1) * n + k, b.re[i] - b.im[i]);
+            storeOne(grid, factors, (2 * i + 1) * n + n - k, b.re[i] + b.im[i]);
         }
     }
     if (n % 2 == 0) {
         const k = n / 2;
         inline for (0..2) |i| {
-            grid[2 * i * n + k] = values[k].re[i];
-            grid[(2 * i + 1) * n + k] = values[k].im[i];
+            storeOne(grid, factors, 2 * i * n + k, values[k].re[i]);
+            storeOne(grid, factors, (2 * i + 1) * n + k, values[k].im[i]);
         }
     }
 }
@@ -113,6 +117,17 @@ fn packedContiguousFour(grid: [*]f64, n: usize, lines: []C, table: []const C) vo
 /// A positive stride divides the number of lines, and roots describe the
 /// axis length. The caller's workspace has at least two complete lines.
 pub fn run(grid: []f64, lines: []C, table: []const C, stride: usize) void {
+    runWithFactors(grid, lines, table, stride, {});
+}
+
+/// Multiply each completed contiguous-axis value by its frozen diagonal
+/// scale after the Hartley arithmetic has rounded to binary64.
+pub fn runContiguousScaled(grid: []f64, lines: []C, table: []const C, factors: []const f64) void {
+    runWithFactors(grid, lines, table, 1, factors);
+}
+
+fn runWithFactors(grid: []f64, lines: []C, table: []const C, stride: usize, factors: anytype) void {
+    const unscaled = @TypeOf(factors) == void;
     const n = table.len + 1;
     const capacity = lines.len / n;
     const input = lines[0..n];
@@ -125,8 +140,10 @@ pub fn run(grid: []f64, lines: []C, table: []const C, stride: usize) void {
     // dispatch to a different fused tier or select a planar layout.
     const batch_limit = if (@import("builtin").target.cpu.arch == .x86_64) 23 else max_contiguous_batch;
     if (native.Columns(C, 2).fits_lines and stride == 1 and n <= batch_limit) {
-        while (line + 4 <= line_count) : (line += 4)
-            packedContiguousFour(grid.ptr + line * n, n, lines, table);
+        while (line + 4 <= line_count) : (line += 4) {
+            const begin = line * n;
+            packedContiguousFour(grid.ptr + begin, n, lines, table, if (comptime unscaled) {} else factors[begin..]);
+        }
     }
     while (line < line_count) {
         const i = (line / stride) * (n * stride) + (line % stride);
@@ -178,21 +195,21 @@ pub fn run(grid: []f64, lines: []C, table: []const C, stride: usize) void {
             v.* = .{ .re = grid[i + k * stride], .im = if (pair) grid[j + k * stride] else 0 };
         }
         native.run(C, .forward, input, output, table);
-        grid[i] = output[0].re;
-        if (pair) grid[j] = output[0].im;
+        storeOne(grid.ptr, factors, i, output[0].re);
+        if (pair) storeOne(grid.ptr, factors, j, output[0].im);
         for (1..(n + 1) / 2) |k| {
             const a, const b = unpackComparable(C, output[k], output[n - k]);
-            grid[i + k * stride] = a.re - a.im;
-            grid[i + (n - k) * stride] = a.re + a.im;
+            storeOne(grid.ptr, factors, i + k * stride, a.re - a.im);
+            storeOne(grid.ptr, factors, i + (n - k) * stride, a.re + a.im);
             if (pair) {
-                grid[j + k * stride] = b.re - b.im;
-                grid[j + (n - k) * stride] = b.re + b.im;
+                storeOne(grid.ptr, factors, j + k * stride, b.re - b.im);
+                storeOne(grid.ptr, factors, j + (n - k) * stride, b.re + b.im);
             }
         }
         if (n % 2 == 0) {
             const k = n / 2;
-            grid[i + k * stride] = output[k].re;
-            if (pair) grid[j + k * stride] = output[k].im;
+            storeOne(grid.ptr, factors, i + k * stride, output[k].re);
+            if (pair) storeOne(grid.ptr, factors, j + k * stride, output[k].im);
         }
     }
 }

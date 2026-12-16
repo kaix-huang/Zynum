@@ -3042,6 +3042,22 @@ const ResourceGemmBlockingBatch = struct {
     finished: std.atomic.Value(bool) = .init(false),
     visits: [2]std.atomic.Value(u32) = @splat(.init(0)),
     accepted: bool = false,
+    fn waitForHelper(self: *@This()) !void {
+        const owner = fixtureExecutor(self.context);
+        const deadline = std.Io.Clock.awake.now(std.testing.io).nanoseconds + 5 * std.time.ns_per_s;
+        while (owner.persistent_done_count.load(.acquire) != 1 and !self.finished.load(.acquire)) {
+            if (std.Io.Clock.awake.now(std.testing.io).nanoseconds >= deadline) {
+                // A missed wake must fail the test without hanging its join.
+                // This two-task job has already published worker zero's work.
+                if (owner.persistent_init_state.load(.acquire) == 2)
+                    owner.persistent_threaded.io().futexWake(u32, &owner.persistent_worker_generation[0].raw, 1);
+                return error.HelperDidNotWake;
+            }
+            std.Thread.yield() catch {};
+        }
+        try std.testing.expectEqual(@as(u32, 1), owner.persistent_done_count.load(.acquire));
+    }
+
     fn execute(raw: *const anyopaque, index: usize) void {
         const self: *@This() = @ptrCast(@alignCast(@constCast(raw)));
         _ = self.visits[index].fetchAdd(1, .monotonic);
@@ -4732,8 +4748,7 @@ fn runSymmetricMvBusyClosing(comptime T: type, comptime storage: SymmetricMvReso
     try std.testing.expectEqual(@as(u32, 2), reference_ctx.executor.persistent_job_count.load(.acquire));
     // The existing visits counter is monotonic, not a publication handshake.
     // Acquire the real worker's completion instead before reading its effects.
-    while (reference_ctx.executor.persistent_done_count.load(.acquire) != 1 and !blocker.finished.load(.acquire)) std.Thread.yield() catch {};
-    try std.testing.expectEqual(@as(u32, 1), reference_ctx.executor.persistent_done_count.load(.acquire));
+    try blocker.waitForHelper();
     try std.testing.expectEqual(@as(u32, 1), blocker.visits[1].load(.acquire));
     // These fields were published before the caller's release-store to entered;
     // no following batch can acquire io_busy until this blocked batch returns.
@@ -5119,30 +5134,39 @@ fn runLowerHermitianIdle(comptime T: type, n: usize) !void {
             try std.testing.expectEqual(@as(usize, 0), allocations.stats().attempts);
             try std.testing.expectEqual(@as(u8, 0), reference_ctx.executor.io_init_state.load(.acquire));
             try std.testing.expectEqual(@as(u8, 0), reference_ctx.executor.persistent_init_state.load(.acquire));
-        } else if (comptime @import("builtin").target.cpu.arch != .x86_64) {
-            // AArch64 C32: one ordinary AXPY batch, C64: AXPY plus DOT.
-            // No persistent generation claim is made for these ordinary runs.
-            try std.testing.expectEqual(batches * 4, counts.total);
-            for (counts.helpers[1..]) |count| try std.testing.expectEqual(batches, count);
-            try std.testing.expectEqual(batches * 3, counts.foreign);
-            try std.testing.expectEqual(@as(u8, 2), reference_ctx.executor.io_init_state.load(.acquire));
-            try std.testing.expectEqual(@as(u8, 0), reference_ctx.executor.persistent_init_state.load(.acquire));
-            try std.testing.expectEqual(@as([admission_execution.owner.max_tasks]u32, @splat(0)), lowerHermitianGenerations(ctx));
-            try std.testing.expect(allocations.stats().accepted > 0);
         } else {
-            // x86 uses runLowLatency. Observe the actual initialized mechanism;
-            // persistent configuration happens at worker startup, not each job.
-            try std.testing.expect(counts.foreign >= 3);
+            const executor = &reference_ctx.executor;
+            const workers = executor.persistent_worker_count.load(.acquire);
+            const persistent = executor.persistent_init_state.load(.acquire);
+            const helpers = counts.helpers[1..];
             try std.testing.expect(allocations.stats().accepted > 0);
-            if (reference_ctx.executor.persistent_init_state.load(.acquire) == 2) {
-                try std.testing.expectEqual(@as(usize, 3) + batches, counts.total);
-                for (counts.helpers[1..]) |count| try std.testing.expectEqual(@as(usize, 1), count);
-                try std.testing.expectEqual(@as(u32, 3), reference_ctx.executor.persistent_worker_count.load(.acquire));
-            } else {
-                try std.testing.expectEqual(batches * 4, counts.total);
-                for (counts.helpers[1..]) |count| try std.testing.expectEqual(batches, count);
-                try std.testing.expectEqual(@as(u8, 2), reference_ctx.executor.io_init_state.load(.acquire));
+            if (comptime @import("builtin").target.cpu.arch != .x86_64) {
+                try std.testing.expectEqual(@as(u8, 0), persistent);
+                try std.testing.expectEqual(@as(u32, 0), workers);
             }
+            if (workers == helpers.len) {
+                // Persistent workers configure once at startup.
+                try std.testing.expectEqual(@as(u8, 2), persistent);
+                try std.testing.expectEqual(@as(u8, 0), executor.io_init_state.load(.acquire));
+                for (helpers) |count| try std.testing.expectEqual(@as(usize, 1), count);
+                try std.testing.expectEqual(helpers.len, counts.foreign);
+            } else {
+                // Ordinary groups also cover an undersized x86 pool. The first
+                // group starts idle. A later group can reach Io.Threaded before
+                // it releases every busy slot, so the caller may run an index
+                // inline without configuring a helper for that index again.
+                try std.testing.expect(workers < helpers.len);
+                try std.testing.expectEqual(@as(u8, 2), executor.io_init_state.load(.acquire));
+                try std.testing.expectEqual(@as([admission_execution.owner.max_tasks]u32, @splat(0)), lowerHermitianGenerations(ctx));
+                var configured: usize = 0;
+                for (helpers, 0..) |count, i| {
+                    const startup: usize = @intFromBool(i < workers);
+                    try std.testing.expect(count >= startup + 1 and count <= startup + batches);
+                    configured += count;
+                }
+                try std.testing.expectEqual(configured, counts.foreign);
+            }
+            try std.testing.expectEqual(batches + counts.foreign, counts.total);
         }
         try std.testing.expectEqual(@as(usize, 1), ctx.snapshot().active_operations);
         try std.testing.expectEqual(@as(usize, 0), ctx.snapshot().resource_pins);
@@ -5847,6 +5871,16 @@ test "borrowed triangular C64 nested AXPY finishes on its closing Context with a
         _ = ctx.requestClose();
         _ = fixtureProgressClose(ctx);
     }
+    // Wait for the helper to announce its intention to park.
+    // Task zero stays blocked until the test observes helper completion.
+    var warm: ResourceGemmBlockingBatch = .{ .context = ctx, .release = .init(true) };
+    warm.run();
+    try std.testing.expect(warm.accepted);
+    const deadline = std.Io.Clock.awake.now(std.testing.io).nanoseconds + 5 * std.time.ns_per_s;
+    while (reference_ctx.executor.persistent_worker_waiting[0].load(.acquire) == 0) {
+        if (std.Io.Clock.awake.now(std.testing.io).nanoseconds >= deadline) return error.HelperDidNotPark;
+        std.Thread.yield() catch {};
+    }
     var blocker: ResourceGemmBlockingBatch = .{ .context = ctx };
     const thread = try std.Thread.spawn(.{}, ResourceGemmBlockingBatch.run, .{&blocker});
     var joined = false;
@@ -5857,8 +5891,7 @@ test "borrowed triangular C64 nested AXPY finishes on its closing Context with a
     }
     while (!blocker.entered.load(.acquire) and !blocker.finished.load(.acquire)) std.Thread.yield() catch {};
     try std.testing.expect(blocker.entered.load(.acquire));
-    while (reference_ctx.executor.persistent_done_count.load(.acquire) != 1 and !blocker.finished.load(.acquire)) std.Thread.yield() catch {};
-    try std.testing.expectEqual(@as(u32, 1), reference_ctx.executor.persistent_done_count.load(.acquire));
+    try blocker.waitForHelper();
     try std.testing.expectEqual(@as(u8, 1), reference_ctx.executor.io_busy.load(.acquire));
     const task_fn = reference_ctx.executor.persistent_task_fn;
     const tasks = reference_ctx.executor.persistent_tasks;
@@ -5883,8 +5916,8 @@ test "borrowed triangular C64 nested AXPY finishes on its closing Context with a
     joined = true;
     try std.testing.expect(blocker.accepted);
     for (&blocker.visits) |*visits| try std.testing.expectEqual(@as(u32, 1), visits.load(.acquire));
-    try std.testing.expectEqual(@as(usize, 2), Base.entries.load(.acquire));
-    try std.testing.expectEqual(@as(usize, 2), Base.finishes.load(.acquire));
+    try std.testing.expectEqual(@as(usize, 3), Base.entries.load(.acquire));
+    try std.testing.expectEqual(@as(usize, 3), Base.finishes.load(.acquire));
     try finishResourceGemmContext(Probe, ctx, &allocations);
     try guard.check();
 }

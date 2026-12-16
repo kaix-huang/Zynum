@@ -11,6 +11,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
+from generate_interfaces import resolve_manifest
 import generate_lapacke_component as generator
 import lapacke_components as components
 
@@ -59,7 +60,7 @@ class SygvComponentTests(unittest.TestCase):
 
     def test_combined_potri_sygv_keeps_existing_base_and_rejects_duplicates_order_and_width(self):
         name = 'potrf-potrs-getrf-getrs-ordinary-lp64-v1'
-        base = json.loads((ROOT / 'interface_subset/mkl2026.lp64' / name / 'abi_manifest.json').read_text())
+        base = resolve_manifest(ROOT / 'interface_subset/mkl2026.lp64' / name / 'abi_manifest.json')
         potri = components.manifest_for('mkl2026.lp64', 'potri', components.TARGET)
         sygv = components.manifest_for('mkl2026.lp64', 'sygv', components.TARGET)
         syev = components.manifest_for('mkl2026.lp64', 'syev', components.TARGET)

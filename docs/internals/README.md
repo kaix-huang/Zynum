@@ -45,3 +45,35 @@ resource owner.
 The [development guide](../development_and_usage.md) covers native
 enumeration and build profiles. The [performance guide](../performance/README.md)
 separates measurement evidence from correctness checks.
+
+### Heteris resource port
+
+The Core borrows a private Zig resource port with a stable owner,
+callbacks and a task limit. The Heteris adapter owns the retained provider
+and translates its C ABI into this port. Integrated Zig consumers initialize
+`IntegratedContext.initInPlace` at its final address and pass `context.core()`
+to the mathematical operation. The C entry points query the complete
+envelope size and alignment. Keep each initialized context at its original
+address through close.
+
+A scratch lease retains the adapter's release obligation. Successful release
+precedes dropping the context resource pin. Unprovable release or quiescence
+remains fail-stop. Synchronous submission rejection guarantees no callback
+access. Close prevents new admissions while admitted operations retain their
+leases. [Adapter source](../../interfaces/production/adapters/resources/heteris/provider.zig)
+
+The narrow resource-port test uses explicit Zig fixtures and requires Zig
+with no Heteris SDK. Set the cache and install locations outside the source
+tree. Run separately with `debug`, `safe` and `fast`.
+
+```sh
+OUT=/absolute/path/to/external-build
+export ZIG_LOCAL_CACHE_DIR="$OUT/cache" ZIG_GLOBAL_CACHE_DIR="$OUT/global"
+zig build test-resource-port-core -Dresource-port-core-only=true \
+  -Doptimize=debug --prefix "$OUT/install"
+python3 -B tools/check_resource_boundary.py --self-test
+```
+
+The Python self-test checks literal imports and module edges. The Zig test
+executes the resulting Core graph. See the [native spectral contract](native-spectral.md)
+for guard, workspace and callback rules.

@@ -18,7 +18,13 @@ and `heteris_runtime_provider.h`, without source-relative forwarding includes.
 The existing embedded build may instead obtain canonical inputs from the
 owning Heteris target. No additional ABI source copies are maintained in Zynum.
 
-Consumers use:
+Release defaults to baseline CPU code with Zig ReleaseSafe. To measure
+performance on the build host, configure with `-DZYNUM_CPU=native` and
+`-DZYNUM_RELEASE_OPTIMIZE=fast`. Deploy native builds only to hosts with
+compatible CPU features. Keep baseline and native builds in separate
+build directories for comparison.
+
+Link the installed core target from the consumer's CMake project.
 
 ```cmake
 find_package(Zynum CONFIG REQUIRED COMPONENTS core)

@@ -44,6 +44,30 @@ pub const ImplementationGraph = struct {
     mkl_sparse_binding: ?*std.Build.Module = null,
 };
 
+fn useManifestCacheDirectory(run: *std.Build.Step.Run) void {
+    run.addArg("--manifest-cache-dir");
+    run.addDirectoryArg2(std.Build.LazyPath.cache_root, .{ .make_absolute = true });
+}
+
+fn checkedManifest(run: *std.Build.Step.Run, renderer: std.Build.LazyPath, reference: std.Build.LazyPath, basename: []const u8) std.Build.LazyPath {
+    const b = run.step.owner;
+    run.has_side_effects = true;
+    run.addFileInput(renderer);
+    run.addFileInput(b.path("tools/generate_interfaces.py"));
+    run.addFileInput(reference);
+    // Side-effecting runs ignore file contents when naming their cache output.
+    // Select a new path on reference changes, then let --check verify its contents.
+    b.dependOnFileContents(reference);
+    const source = b.root.join(b.allocator, reference.src_path.sub_path) catch @panic("OOM");
+    const bytes = source.root_dir.handle.readFileAlloc(b.graph.io, source.sub_path, b.allocator, .unlimited) catch |err|
+        std.process.fatal("could not read interface reference {s}: {t}", .{ reference.src_path.sub_path, err });
+    var digest: [std.crypto.hash.sha2.Sha256.digest_length]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(bytes, &digest, .{});
+    const manifest = run.addOutputFileArg(b.fmt("{s}/{s}", .{ std.fmt.bytesToHex(digest, .lower), basename }));
+    useManifestCacheDirectory(run);
+    return manifest;
+}
+
 pub fn build(b: *std.Build) void {
     if (b.option(bool, "resource-port-core-only", "Run the private neutral Core resource seam without any external SDK") orelse false) {
         configureResourcePortCore(b);
@@ -545,139 +569,110 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     fftw_binding_test_mod.addImport("zynum-core", zynum_core_test_mod);
     // Finite LAPACKE packages share the configured numerical owner. Separate
     // widths export the same standard names and must not be linked together.
-    const lapacke_lp64_base_manifest = b.path(b.fmt("interface_subset/mkl2026.lp64/{s}/abi_manifest.json", .{lapacke_lp64_set}));
+    // Their manifests are output by the same checks that verify source drift.
+    // Always run those checks when reached: their reviewed inputs are wider
+    // than the files explicitly tracked by this build graph.
+    const lapacke_lp64_check = b.addSystemCommand(&.{ "python3", "tools/generate_checked_abi.py", "--profile", "mkl2026.lp64", "--binding-set", lapacke_lp64_set, "--target-contract", "apple-arm64-default-c-v1", "--zig", b.graph.zig_exe, "--check", "--emit-manifest" });
+    const lapacke_lp64_base_manifest = checkedManifest(lapacke_lp64_check, b.path("tools/generate_checked_abi.py"), b.path(b.fmt("interface_subset/mkl2026.lp64/{s}/abi_manifest.json", .{lapacke_lp64_set})), "lapacke-lp64-base-manifest.json");
+
+    const lapacke_lp64_evd_drift_check = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--profile", "mkl2026.lp64", "--component", "evd", "--target-contract", "apple-arm64-default-c-v1", "--output", "interface_components/mkl2026.lp64/evd-v1", "--zig", b.graph.zig_exe, "--check", "--emit-manifest" });
+    const lapacke_lp64_evd_manifest = checkedManifest(lapacke_lp64_evd_drift_check, b.path("tools/generate_lapacke_component.py"), b.path("interface_components/mkl2026.lp64/evd-v1/abi_manifest.json"), "lapacke-lp64-evd-manifest.json");
+
+    const lapacke_lp64_gvd_drift_check = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--profile", "mkl2026.lp64", "--component", "gvd", "--target-contract", "apple-arm64-default-c-v1", "--output", "interface_components/mkl2026.lp64/gvd-v1", "--zig", b.graph.zig_exe, "--check", "--emit-manifest" });
+    const lapacke_lp64_gvd_manifest = checkedManifest(lapacke_lp64_gvd_drift_check, b.path("tools/generate_lapacke_component.py"), b.path("interface_components/mkl2026.lp64/gvd-v1/abi_manifest.json"), "lapacke-lp64-gvd-manifest.json");
+
+    const lapacke_lp64_gels_drift_check = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--profile", "mkl2026.lp64", "--component", "gels", "--target-contract", "apple-arm64-default-c-v1", "--output", "interface_components/mkl2026.lp64/gels-v1", "--zig", b.graph.zig_exe, "--check", "--emit-manifest" });
+    const lapacke_lp64_gels_manifest = checkedManifest(lapacke_lp64_gels_drift_check, b.path("tools/generate_lapacke_component.py"), b.path("interface_components/mkl2026.lp64/gels-v1/abi_manifest.json"), "lapacke-lp64-gels-manifest.json");
+
+    const lapacke_lp64_gelss_drift_check = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--profile", "mkl2026.lp64", "--component", "gelss", "--target-contract", "apple-arm64-default-c-v1", "--output", "interface_components/mkl2026.lp64/gelss-v1", "--zig", b.graph.zig_exe, "--check", "--emit-manifest" });
+    const lapacke_lp64_gelss_manifest = checkedManifest(lapacke_lp64_gelss_drift_check, b.path("tools/generate_lapacke_component.py"), b.path("interface_components/mkl2026.lp64/gelss-v1/abi_manifest.json"), "lapacke-lp64-gelss-manifest.json");
+
+    const lapacke_lp64_controls_drift_check = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--profile", "mkl2026.lp64", "--component", "controls", "--target-contract", "apple-arm64-default-c-v1", "--output", "interface_components/mkl2026.lp64/controls-v1", "--zig", b.graph.zig_exe, "--check", "--emit-manifest" });
+    const lapacke_lp64_controls_manifest = checkedManifest(lapacke_lp64_controls_drift_check, b.path("tools/generate_lapacke_component.py"), b.path("interface_components/mkl2026.lp64/controls-v1/abi_manifest.json"), "lapacke-lp64-controls-manifest.json");
+
+    const lapacke_lp64_potri_check = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--profile", "mkl2026.lp64", "--component", "potri", "--target-contract", "apple-arm64-default-c-v1", "--output", "interface_components/mkl2026.lp64/potri-v1", "--zig", b.graph.zig_exe, "--check", "--emit-manifest" });
+    const lapacke_lp64_potri_manifest = checkedManifest(lapacke_lp64_potri_check, b.path("tools/generate_lapacke_component.py"), b.path("interface_components/mkl2026.lp64/potri-v1/abi_manifest.json"), "lapacke-lp64-potri-manifest.json");
+
+    const lapacke_lp64_syev_drift_check = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--profile", "mkl2026.lp64", "--component", "syev", "--target-contract", "apple-arm64-default-c-v1", "--output", "interface_components/mkl2026.lp64/syev-v1", "--zig", b.graph.zig_exe, "--check", "--emit-manifest" });
+    const lapacke_lp64_syev_manifest = checkedManifest(lapacke_lp64_syev_drift_check, b.path("tools/generate_lapacke_component.py"), b.path("interface_components/mkl2026.lp64/syev-v1/abi_manifest.json"), "lapacke-lp64-syev-manifest.json");
+
+    const lapacke_lp64_sygv_drift_check = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--profile", "mkl2026.lp64", "--component", "sygv", "--target-contract", "apple-arm64-default-c-v1", "--output", "interface_components/mkl2026.lp64/sygv-v1", "--zig", b.graph.zig_exe, "--check", "--emit-manifest" });
+    const lapacke_lp64_sygv_manifest = checkedManifest(lapacke_lp64_sygv_drift_check, b.path("tools/generate_lapacke_component.py"), b.path("interface_components/mkl2026.lp64/sygv-v1/abi_manifest.json"), "lapacke-lp64-sygv-manifest.json");
+
     var lapacke_lp64_manifest: std.Build.LazyPath = lapacke_lp64_base_manifest;
-    var lapacke_lp64_component_check: ?*std.Build.Step.Run = null;
-    var lapacke_lp64_syev_check: ?*std.Build.Step.Run = null;
-    var lapacke_lp64_sygv_check: ?*std.Build.Step.Run = null;
-    var lapacke_lp64_controls_check: ?*std.Build.Step.Run = null;
-    var lapacke_lp64_evd_check: ?*std.Build.Step.Run = null;
-    var lapacke_lp64_gvd_check: ?*std.Build.Step.Run = null;
-    var lapacke_lp64_gels_check: ?*std.Build.Step.Run = null;
-    var lapacke_lp64_gelss_check: ?*std.Build.Step.Run = null;
-    if (lapacke_evd) {
-        const lapacke_lp64_evd_drift_check = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--profile", "mkl2026.lp64", "--component", "evd", "--target-contract", "apple-arm64-default-c-v1", "--output", "interface_components/mkl2026.lp64/evd-v1", "--zig", b.graph.zig_exe, "--check" });
-        lapacke_lp64_evd_drift_check.has_side_effects = true;
-        lapacke_lp64_evd_check = lapacke_lp64_evd_drift_check;
-    }
-    if (lapacke_gvd) {
-        const lapacke_lp64_gvd_drift_check = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--profile", "mkl2026.lp64", "--component", "gvd", "--target-contract", "apple-arm64-default-c-v1", "--output", "interface_components/mkl2026.lp64/gvd-v1", "--zig", b.graph.zig_exe, "--check" });
-        lapacke_lp64_gvd_drift_check.has_side_effects = true;
-        lapacke_lp64_gvd_check = lapacke_lp64_gvd_drift_check;
-    }
-    if (lapacke_gels) {
-        const lapacke_lp64_gels_drift_check = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--profile", "mkl2026.lp64", "--component", "gels", "--target-contract", "apple-arm64-default-c-v1", "--output", "interface_components/mkl2026.lp64/gels-v1", "--zig", b.graph.zig_exe, "--check" });
-        lapacke_lp64_gels_drift_check.has_side_effects = true;
-        lapacke_lp64_gels_check = lapacke_lp64_gels_drift_check;
-    }
-    if (lapacke_gelss) {
-        const lapacke_lp64_gelss_drift_check = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--profile", "mkl2026.lp64", "--component", "gelss", "--target-contract", "apple-arm64-default-c-v1", "--output", "interface_components/mkl2026.lp64/gelss-v1", "--zig", b.graph.zig_exe, "--check" });
-        lapacke_lp64_gelss_drift_check.has_side_effects = true;
-        lapacke_lp64_gelss_check = lapacke_lp64_gelss_drift_check;
-    }
-    if (lapacke_controls) {
-        const lapacke_lp64_controls_drift_check = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--profile", "mkl2026.lp64", "--component", "controls", "--target-contract", "apple-arm64-default-c-v1", "--output", "interface_components/mkl2026.lp64/controls-v1", "--zig", b.graph.zig_exe, "--check" });
-        lapacke_lp64_controls_drift_check.has_side_effects = true;
-        lapacke_lp64_controls_check = lapacke_lp64_controls_drift_check;
-    }
-    if (lapacke_potri) {
-        const lapacke_lp64_potri_check = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--profile", "mkl2026.lp64", "--component", "potri", "--target-contract", "apple-arm64-default-c-v1", "--output", "interface_components/mkl2026.lp64/potri-v1", "--zig", b.graph.zig_exe, "--check" });
-        lapacke_lp64_potri_check.has_side_effects = true;
-        lapacke_lp64_component_check = lapacke_lp64_potri_check;
-    }
-    if (lapacke_syev) {
-        const lapacke_lp64_syev_drift_check = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--profile", "mkl2026.lp64", "--component", "syev", "--target-contract", "apple-arm64-default-c-v1", "--output", "interface_components/mkl2026.lp64/syev-v1", "--zig", b.graph.zig_exe, "--check" });
-        lapacke_lp64_syev_drift_check.has_side_effects = true;
-        lapacke_lp64_syev_check = lapacke_lp64_syev_drift_check;
-    }
-    if (lapacke_sygv) {
-        const lapacke_lp64_sygv_drift_check = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--profile", "mkl2026.lp64", "--component", "sygv", "--target-contract", "apple-arm64-default-c-v1", "--output", "interface_components/mkl2026.lp64/sygv-v1", "--zig", b.graph.zig_exe, "--check" });
-        lapacke_lp64_sygv_drift_check.has_side_effects = true;
-        lapacke_lp64_sygv_check = lapacke_lp64_sygv_drift_check;
-    }
     if (lapacke_controls or lapacke_evd or lapacke_gels or lapacke_gelss or lapacke_gvd or lapacke_potri or lapacke_syev or lapacke_sygv) {
         const lapacke_lp64_components_compose = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--compose-base" });
         lapacke_lp64_components_compose.addFileArg(lapacke_lp64_base_manifest);
         if (lapacke_controls) {
             lapacke_lp64_components_compose.addArg("--component-manifest");
-            lapacke_lp64_components_compose.addFileArg(b.path("interface_components/mkl2026.lp64/controls-v1/abi_manifest.json"));
-            lapacke_lp64_components_compose.step.dependOn(&lapacke_lp64_controls_check.?.step);
+            lapacke_lp64_components_compose.addFileArg(lapacke_lp64_controls_manifest);
         }
         if (lapacke_evd) {
             lapacke_lp64_components_compose.addArg("--component-manifest");
-            lapacke_lp64_components_compose.addFileArg(b.path("interface_components/mkl2026.lp64/evd-v1/abi_manifest.json"));
-            lapacke_lp64_components_compose.step.dependOn(&lapacke_lp64_evd_check.?.step);
+            lapacke_lp64_components_compose.addFileArg(lapacke_lp64_evd_manifest);
         }
         if (lapacke_gels) {
             lapacke_lp64_components_compose.addArg("--component-manifest");
-            lapacke_lp64_components_compose.addFileArg(b.path("interface_components/mkl2026.lp64/gels-v1/abi_manifest.json"));
-            lapacke_lp64_components_compose.step.dependOn(&lapacke_lp64_gels_check.?.step);
+            lapacke_lp64_components_compose.addFileArg(lapacke_lp64_gels_manifest);
         }
         if (lapacke_gelss) {
             lapacke_lp64_components_compose.addArg("--component-manifest");
-            lapacke_lp64_components_compose.addFileArg(b.path("interface_components/mkl2026.lp64/gelss-v1/abi_manifest.json"));
-            lapacke_lp64_components_compose.step.dependOn(&lapacke_lp64_gelss_check.?.step);
+            lapacke_lp64_components_compose.addFileArg(lapacke_lp64_gelss_manifest);
         }
         if (lapacke_gvd) {
             lapacke_lp64_components_compose.addArg("--component-manifest");
-            lapacke_lp64_components_compose.addFileArg(b.path("interface_components/mkl2026.lp64/gvd-v1/abi_manifest.json"));
-            lapacke_lp64_components_compose.step.dependOn(&lapacke_lp64_gvd_check.?.step);
+            lapacke_lp64_components_compose.addFileArg(lapacke_lp64_gvd_manifest);
         }
         if (lapacke_potri) {
             lapacke_lp64_components_compose.addArg("--component-manifest");
-            lapacke_lp64_components_compose.addFileArg(b.path("interface_components/mkl2026.lp64/potri-v1/abi_manifest.json"));
-            lapacke_lp64_components_compose.step.dependOn(&lapacke_lp64_component_check.?.step);
+            lapacke_lp64_components_compose.addFileArg(lapacke_lp64_potri_manifest);
         }
         if (lapacke_syev) {
             lapacke_lp64_components_compose.addArg("--component-manifest");
-            lapacke_lp64_components_compose.addFileArg(b.path("interface_components/mkl2026.lp64/syev-v1/abi_manifest.json"));
-            lapacke_lp64_components_compose.step.dependOn(&lapacke_lp64_syev_check.?.step);
+            lapacke_lp64_components_compose.addFileArg(lapacke_lp64_syev_manifest);
         }
         if (lapacke_sygv) {
             lapacke_lp64_components_compose.addArg("--component-manifest");
-            lapacke_lp64_components_compose.addFileArg(b.path("interface_components/mkl2026.lp64/sygv-v1/abi_manifest.json"));
-            lapacke_lp64_components_compose.step.dependOn(&lapacke_lp64_sygv_check.?.step);
+            lapacke_lp64_components_compose.addFileArg(lapacke_lp64_sygv_manifest);
         }
         lapacke_lp64_components_compose.addFileInput(b.path("tools/generate_lapacke_component.py"));
+        lapacke_lp64_components_compose.addFileInput(b.path("tools/generate_interfaces.py"));
         lapacke_lp64_components_compose.addFileInput(b.path("tools/lapacke_components.py"));
         lapacke_lp64_components_compose.addFileInput(b.path("tools/checked_abi_schema.py"));
         lapacke_lp64_components_compose.addFileInput(b.path("tools/standard_abi_bindings.py"));
         lapacke_lp64_components_compose.addArg("--output-manifest");
         lapacke_lp64_manifest = lapacke_lp64_components_compose.addOutputFileArg("lapacke-lp64-composed-manifest.json");
+        useManifestCacheDirectory(lapacke_lp64_components_compose);
     }
-    const lapacke_ilp64_base_manifest = b.path(b.fmt("interface_subset/mkl2026.ilp64/{s}/abi_manifest.json", .{lapacke_ilp64_set}));
+    const lapacke_ilp64_check = b.addSystemCommand(&.{ "python3", "tools/generate_checked_abi.py", "--profile", "mkl2026.ilp64", "--binding-set", lapacke_ilp64_set, "--target-contract", "apple-arm64-default-c-v1", "--zig", b.graph.zig_exe, "--check", "--emit-manifest" });
+    const lapacke_ilp64_base_manifest = checkedManifest(lapacke_ilp64_check, b.path("tools/generate_checked_abi.py"), b.path(b.fmt("interface_subset/mkl2026.ilp64/{s}/abi_manifest.json", .{lapacke_ilp64_set})), "lapacke-ilp64-base-manifest.json");
+
+    const lapacke_ilp64_controls_drift_check = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--profile", "mkl2026.ilp64", "--component", "controls", "--target-contract", "apple-arm64-default-c-v1", "--output", "interface_components/mkl2026.ilp64/controls-v1", "--zig", b.graph.zig_exe, "--check", "--emit-manifest" });
+    const lapacke_ilp64_controls_manifest = checkedManifest(lapacke_ilp64_controls_drift_check, b.path("tools/generate_lapacke_component.py"), b.path("interface_components/mkl2026.ilp64/controls-v1/abi_manifest.json"), "lapacke-ilp64-controls-manifest.json");
+
+    const lapacke_ilp64_potri_check = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--profile", "mkl2026.ilp64", "--component", "potri", "--target-contract", "apple-arm64-default-c-v1", "--output", "interface_components/mkl2026.ilp64/potri-v1", "--zig", b.graph.zig_exe, "--check", "--emit-manifest" });
+    const lapacke_ilp64_potri_manifest = checkedManifest(lapacke_ilp64_potri_check, b.path("tools/generate_lapacke_component.py"), b.path("interface_components/mkl2026.ilp64/potri-v1/abi_manifest.json"), "lapacke-ilp64-potri-manifest.json");
+
     var lapacke_ilp64_manifest: std.Build.LazyPath = lapacke_ilp64_base_manifest;
-    var lapacke_ilp64_component_check: ?*std.Build.Step.Run = null;
-    var lapacke_ilp64_controls_check: ?*std.Build.Step.Run = null;
-    if (lapacke_controls) {
-        const lapacke_ilp64_controls_drift_check = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--profile", "mkl2026.ilp64", "--component", "controls", "--target-contract", "apple-arm64-default-c-v1", "--output", "interface_components/mkl2026.ilp64/controls-v1", "--zig", b.graph.zig_exe, "--check" });
-        lapacke_ilp64_controls_drift_check.has_side_effects = true;
-        lapacke_ilp64_controls_check = lapacke_ilp64_controls_drift_check;
-    }
-    if (lapacke_potri) {
-        const lapacke_ilp64_potri_check = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--profile", "mkl2026.ilp64", "--component", "potri", "--target-contract", "apple-arm64-default-c-v1", "--output", "interface_components/mkl2026.ilp64/potri-v1", "--zig", b.graph.zig_exe, "--check" });
-        lapacke_ilp64_potri_check.has_side_effects = true;
-        lapacke_ilp64_component_check = lapacke_ilp64_potri_check;
-    }
     if (lapacke_controls or lapacke_potri) {
         const lapacke_ilp64_potri_compose = b.addSystemCommand(&.{ "python3", "tools/generate_lapacke_component.py", "--compose-base" });
         lapacke_ilp64_potri_compose.addFileArg(lapacke_ilp64_base_manifest);
         if (lapacke_controls) {
             lapacke_ilp64_potri_compose.addArg("--component-manifest");
-            lapacke_ilp64_potri_compose.addFileArg(b.path("interface_components/mkl2026.ilp64/controls-v1/abi_manifest.json"));
-            lapacke_ilp64_potri_compose.step.dependOn(&lapacke_ilp64_controls_check.?.step);
+            lapacke_ilp64_potri_compose.addFileArg(lapacke_ilp64_controls_manifest);
         }
         if (lapacke_potri) {
             lapacke_ilp64_potri_compose.addArg("--component-manifest");
-            lapacke_ilp64_potri_compose.addFileArg(b.path("interface_components/mkl2026.ilp64/potri-v1/abi_manifest.json"));
-            lapacke_ilp64_potri_compose.step.dependOn(&lapacke_ilp64_component_check.?.step);
+            lapacke_ilp64_potri_compose.addFileArg(lapacke_ilp64_potri_manifest);
         }
         lapacke_ilp64_potri_compose.addFileInput(b.path("tools/generate_lapacke_component.py"));
+        lapacke_ilp64_potri_compose.addFileInput(b.path("tools/generate_interfaces.py"));
         lapacke_ilp64_potri_compose.addFileInput(b.path("tools/lapacke_components.py"));
         lapacke_ilp64_potri_compose.addFileInput(b.path("tools/checked_abi_schema.py"));
         lapacke_ilp64_potri_compose.addFileInput(b.path("tools/standard_abi_bindings.py"));
         lapacke_ilp64_potri_compose.addArg("--output-manifest");
         lapacke_ilp64_manifest = lapacke_ilp64_potri_compose.addOutputFileArg("lapacke-ilp64-composed-manifest.json");
+        useManifestCacheDirectory(lapacke_ilp64_potri_compose);
     }
     const lapacke_lp64_header_files = b.addWriteFiles();
     const lapacke_lp64_selected_header = if (lapacke_controls or lapacke_evd or lapacke_gels or lapacke_gelss or lapacke_gvd or lapacke_potri or lapacke_syev or lapacke_sygv)
@@ -693,24 +688,23 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     const lapacke_lp64_manifest_install = b.addInstallFileWithDir(lapacke_lp64_manifest, .header, "zynum/lapacke/lp64/abi_manifest.json");
     const lapacke_lp64_base_header_install = b.addInstallFileWithDir(b.path(b.fmt("interface_subset/mkl2026.lp64/{s}/subset.h", .{lapacke_lp64_set})), .header, "zynum/lapacke/lp64/lapacke_base.h");
     const lapacke_lp64_potri_header_install = b.addInstallFileWithDir(b.path("interface_components/mkl2026.lp64/potri-v1/lapacke_potri.h"), .header, "zynum/lapacke/lp64/lapacke_potri.h");
-    const lapacke_lp64_potri_manifest_install = b.addInstallFileWithDir(b.path("interface_components/mkl2026.lp64/potri-v1/abi_manifest.json"), .header, "zynum/lapacke/lp64/potri_manifest.json");
+    const lapacke_lp64_potri_manifest_install = b.addInstallFileWithDir(lapacke_lp64_potri_manifest, .header, "zynum/lapacke/lp64/potri_manifest.json");
     const lapacke_lp64_syev_header_install = b.addInstallFileWithDir(b.path("interface_components/mkl2026.lp64/syev-v1/lapacke_syev.h"), .header, "zynum/lapacke/lp64/lapacke_syev.h");
     const lapacke_lp64_sygv_header_install = b.addInstallFileWithDir(b.path("interface_components/mkl2026.lp64/sygv-v1/lapacke_sygv.h"), .header, "zynum/lapacke/lp64/lapacke_sygv.h");
-    const lapacke_lp64_syev_manifest_install = b.addInstallFileWithDir(b.path("interface_components/mkl2026.lp64/syev-v1/abi_manifest.json"), .header, "zynum/lapacke/lp64/syev_manifest.json");
-    const lapacke_lp64_sygv_manifest_install = b.addInstallFileWithDir(b.path("interface_components/mkl2026.lp64/sygv-v1/abi_manifest.json"), .header, "zynum/lapacke/lp64/sygv_manifest.json");
+    const lapacke_lp64_syev_manifest_install = b.addInstallFileWithDir(lapacke_lp64_syev_manifest, .header, "zynum/lapacke/lp64/syev_manifest.json");
+    const lapacke_lp64_sygv_manifest_install = b.addInstallFileWithDir(lapacke_lp64_sygv_manifest, .header, "zynum/lapacke/lp64/sygv_manifest.json");
     const lapacke_lp64_evd_header_install = b.addInstallFileWithDir(b.path("interface_components/mkl2026.lp64/evd-v1/lapacke_evd.h"), .header, "zynum/lapacke/lp64/lapacke_evd.h");
     const lapacke_lp64_gvd_header_install = b.addInstallFileWithDir(b.path("interface_components/mkl2026.lp64/gvd-v1/lapacke_gvd.h"), .header, "zynum/lapacke/lp64/lapacke_gvd.h");
     const lapacke_lp64_gels_header_install = b.addInstallFileWithDir(b.path("interface_components/mkl2026.lp64/gels-v1/lapacke_gels.h"), .header, "zynum/lapacke/lp64/lapacke_gels.h");
     const lapacke_lp64_gelss_header_install = b.addInstallFileWithDir(b.path("interface_components/mkl2026.lp64/gelss-v1/lapacke_gelss.h"), .header, "zynum/lapacke/lp64/lapacke_gelss.h");
-    const lapacke_lp64_evd_manifest_install = b.addInstallFileWithDir(b.path("interface_components/mkl2026.lp64/evd-v1/abi_manifest.json"), .header, "zynum/lapacke/lp64/evd_manifest.json");
-    const lapacke_lp64_gvd_manifest_install = b.addInstallFileWithDir(b.path("interface_components/mkl2026.lp64/gvd-v1/abi_manifest.json"), .header, "zynum/lapacke/lp64/gvd_manifest.json");
-    const lapacke_lp64_gels_manifest_install = b.addInstallFileWithDir(b.path("interface_components/mkl2026.lp64/gels-v1/abi_manifest.json"), .header, "zynum/lapacke/lp64/gels_manifest.json");
-    const lapacke_lp64_gelss_manifest_install = b.addInstallFileWithDir(b.path("interface_components/mkl2026.lp64/gelss-v1/abi_manifest.json"), .header, "zynum/lapacke/lp64/gelss_manifest.json");
+    const lapacke_lp64_evd_manifest_install = b.addInstallFileWithDir(lapacke_lp64_evd_manifest, .header, "zynum/lapacke/lp64/evd_manifest.json");
+    const lapacke_lp64_gvd_manifest_install = b.addInstallFileWithDir(lapacke_lp64_gvd_manifest, .header, "zynum/lapacke/lp64/gvd_manifest.json");
+    const lapacke_lp64_gels_manifest_install = b.addInstallFileWithDir(lapacke_lp64_gels_manifest, .header, "zynum/lapacke/lp64/gels_manifest.json");
+    const lapacke_lp64_gelss_manifest_install = b.addInstallFileWithDir(lapacke_lp64_gelss_manifest, .header, "zynum/lapacke/lp64/gelss_manifest.json");
     const lapacke_lp64_controls_header_install = b.addInstallFileWithDir(b.path("interface_components/mkl2026.lp64/controls-v1/lapacke_controls.h"), .header, "zynum/lapacke/lp64/lapacke_controls.h");
-    const lapacke_lp64_controls_manifest_install = b.addInstallFileWithDir(b.path("interface_components/mkl2026.lp64/controls-v1/abi_manifest.json"), .header, "zynum/lapacke/lp64/controls_manifest.json");
+    const lapacke_lp64_controls_manifest_install = b.addInstallFileWithDir(lapacke_lp64_controls_manifest, .header, "zynum/lapacke/lp64/controls_manifest.json");
     const lapacke_lp64_install_step = b.step("install-lapacke-lp64", "Install finite LAPACKE lp64 interface");
     if (target.result.cpu.arch == .aarch64 and target.result.os.tag == .macos) {
-        const lapacke_lp64_check = b.addSystemCommand(&.{ "python3", "tools/generate_checked_abi.py", "--profile", "mkl2026.lp64", "--binding-set", lapacke_lp64_set, "--target-contract", "apple-arm64-default-c-v1", "--zig", b.graph.zig_exe, "--check" });
         const lapacke_lp64_interface = b.createModule(.{ .root_source_file = b.path(b.fmt("interface_subset/mkl2026.lp64/{s}/exports.zig", .{lapacke_lp64_set})), .target = target, .optimize = optimize, .link_libc = true });
         lapacke_lp64_interface.addImport("lapacke-interface-owner", lapacke_binding_mod);
         const lapacke_lp64_defaults_mod = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true });
@@ -810,15 +804,15 @@ pub fn configure(b: *std.Build) ImplementationGraph {
         }
         const lapacke_lp64_static = b.addLibrary(.{ .name = "zynum_lapacke_lp64", .linkage = .static, .root_module = lapacke_lp64_gelss_selected });
         lapacke_lp64_static.bundle_compiler_rt = true;
-        if (lapacke_lp64_controls_check) |check| lapacke_lp64_static.step.dependOn(&check.step);
+        if (lapacke_controls) lapacke_lp64_static.step.dependOn(&lapacke_lp64_controls_drift_check.step);
         lapacke_lp64_static.step.dependOn(&lapacke_lp64_check.step);
-        if (lapacke_lp64_component_check) |check| lapacke_lp64_static.step.dependOn(&check.step);
-        if (lapacke_lp64_syev_check) |check| lapacke_lp64_static.step.dependOn(&check.step);
-        if (lapacke_lp64_sygv_check) |check| lapacke_lp64_static.step.dependOn(&check.step);
-        if (lapacke_lp64_evd_check) |check| lapacke_lp64_static.step.dependOn(&check.step);
-        if (lapacke_lp64_gvd_check) |check| lapacke_lp64_static.step.dependOn(&check.step);
-        if (lapacke_lp64_gels_check) |check| lapacke_lp64_static.step.dependOn(&check.step);
-        if (lapacke_lp64_gelss_check) |check| lapacke_lp64_static.step.dependOn(&check.step);
+        if (lapacke_potri) lapacke_lp64_static.step.dependOn(&lapacke_lp64_potri_check.step);
+        if (lapacke_syev) lapacke_lp64_static.step.dependOn(&lapacke_lp64_syev_drift_check.step);
+        if (lapacke_sygv) lapacke_lp64_static.step.dependOn(&lapacke_lp64_sygv_drift_check.step);
+        if (lapacke_evd) lapacke_lp64_static.step.dependOn(&lapacke_lp64_evd_drift_check.step);
+        if (lapacke_gvd) lapacke_lp64_static.step.dependOn(&lapacke_lp64_gvd_drift_check.step);
+        if (lapacke_gels) lapacke_lp64_static.step.dependOn(&lapacke_lp64_gels_drift_check.step);
+        if (lapacke_gelss) lapacke_lp64_static.step.dependOn(&lapacke_lp64_gelss_drift_check.step);
         const lapacke_lp64_repack = b.addSystemCommand(&.{ "python3", "tools/repack_darwin_archive.py", b.graph.zig_exe });
         lapacke_lp64_repack.addFileArg(lapacke_lp64_static.getEmittedBin());
         const lapacke_lp64_archive = lapacke_lp64_repack.addOutputFileArg("libzynum_lapacke_lp64.a");
@@ -881,7 +875,6 @@ pub fn configure(b: *std.Build) ImplementationGraph {
 
     const lapacke_ilp64_install_step = b.step("install-lapacke-ilp64", "Install finite LAPACKE ilp64 interface");
     if (target.result.cpu.arch == .aarch64 and target.result.os.tag == .macos) {
-        const lapacke_ilp64_check = b.addSystemCommand(&.{ "python3", "tools/generate_checked_abi.py", "--profile", "mkl2026.ilp64", "--binding-set", lapacke_ilp64_set, "--target-contract", "apple-arm64-default-c-v1", "--zig", b.graph.zig_exe, "--check" });
         const lapacke_ilp64_interface = b.createModule(.{ .root_source_file = b.path(b.fmt("interface_subset/mkl2026.ilp64/{s}/exports.zig", .{lapacke_ilp64_set})), .target = target, .optimize = optimize, .link_libc = true });
         lapacke_ilp64_interface.addImport("lapacke-interface-owner", lapacke_binding_mod);
         const lapacke_ilp64_defaults_mod = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true });
@@ -913,9 +906,9 @@ pub fn configure(b: *std.Build) ImplementationGraph {
         }
         const lapacke_ilp64_static = b.addLibrary(.{ .name = "zynum_lapacke_ilp64", .linkage = .static, .root_module = lapacke_ilp64_controls_selected });
         lapacke_ilp64_static.bundle_compiler_rt = true;
-        if (lapacke_ilp64_controls_check) |check| lapacke_ilp64_static.step.dependOn(&check.step);
+        if (lapacke_controls) lapacke_ilp64_static.step.dependOn(&lapacke_ilp64_controls_drift_check.step);
         lapacke_ilp64_static.step.dependOn(&lapacke_ilp64_check.step);
-        if (lapacke_ilp64_component_check) |check| lapacke_ilp64_static.step.dependOn(&check.step);
+        if (lapacke_potri) lapacke_ilp64_static.step.dependOn(&lapacke_ilp64_potri_check.step);
         const lapacke_ilp64_repack = b.addSystemCommand(&.{ "python3", "tools/repack_darwin_archive.py", b.graph.zig_exe });
         lapacke_ilp64_repack.addFileArg(lapacke_ilp64_static.getEmittedBin());
         const lapacke_ilp64_archive = lapacke_ilp64_repack.addOutputFileArg("libzynum_lapacke_ilp64.a");
@@ -934,11 +927,11 @@ pub fn configure(b: *std.Build) ImplementationGraph {
         }
         if (lapacke_potri) {
             lapacke_ilp64_install_step.dependOn(&b.addInstallFileWithDir(b.path("interface_components/mkl2026.ilp64/potri-v1/lapacke_potri.h"), .header, "zynum/lapacke/ilp64/lapacke_potri.h").step);
-            lapacke_ilp64_install_step.dependOn(&b.addInstallFileWithDir(b.path("interface_components/mkl2026.ilp64/potri-v1/abi_manifest.json"), .header, "zynum/lapacke/ilp64/potri_manifest.json").step);
+            lapacke_ilp64_install_step.dependOn(&b.addInstallFileWithDir(lapacke_ilp64_potri_manifest, .header, "zynum/lapacke/ilp64/potri_manifest.json").step);
         }
         if (lapacke_controls) {
             lapacke_ilp64_install_step.dependOn(&b.addInstallFileWithDir(b.path("interface_components/mkl2026.ilp64/controls-v1/lapacke_controls.h"), .header, "zynum/lapacke/ilp64/lapacke_controls.h").step);
-            lapacke_ilp64_install_step.dependOn(&b.addInstallFileWithDir(b.path("interface_components/mkl2026.ilp64/controls-v1/abi_manifest.json"), .header, "zynum/lapacke/ilp64/controls_manifest.json").step);
+            lapacke_ilp64_install_step.dependOn(&b.addInstallFileWithDir(lapacke_ilp64_controls_manifest, .header, "zynum/lapacke/ilp64/controls_manifest.json").step);
         }
         const lapacke_ilp64_files = b.addWriteFiles();
         const lapacke_ilp64_pc = lapacke_ilp64_files.add("zynum_lapacke_ilp64.pc", b.fmt("lapacke_controls={s}\n{s}", .{ if (lapacke_controls) "true" else "false", "prefix=${pcfiledir}/../..\nlibdir=${prefix}/lib\nincludedir=${prefix}/include/zynum/lapacke/ilp64\nName: zynum_lapacke_ilp64\nDescription: Zynum finite POTRF/POTRS/GETRF/GETRS/GESV/STEV interface\nVersion: 0.0.1-beta\nLibs: -L${libdir} -lzynum_lapacke_ilp64\nCflags: -I${includedir} -DMKL_ILP64\n" }));
@@ -966,11 +959,16 @@ pub fn configure(b: *std.Build) ImplementationGraph {
 
     // Finite Sparse packages share the configured numerical owner. Separate
     // widths export the same standard names and must not be linked together.
+    const sparse_lp64_check = b.addSystemCommand(&.{ "python3", "tools/generate_checked_abi.py", "--profile", "mkl2026.lp64", "--binding-set", sparse_lp64_set, "--target-contract", "apple-arm64-default-c-v1", "--zig", b.graph.zig_exe, "--check", "--emit-manifest" });
+    const sparse_lp64_manifest = checkedManifest(sparse_lp64_check, b.path("tools/generate_checked_abi.py"), b.path(b.fmt("interface_subset/mkl2026.lp64/{s}/abi_manifest.json", .{sparse_lp64_set})), "sparse-lp64-manifest.json");
+
+    const sparse_ilp64_check = b.addSystemCommand(&.{ "python3", "tools/generate_checked_abi.py", "--profile", "mkl2026.ilp64", "--binding-set", sparse_ilp64_set, "--target-contract", "apple-arm64-default-c-v1", "--zig", b.graph.zig_exe, "--check", "--emit-manifest" });
+    const sparse_ilp64_manifest = checkedManifest(sparse_ilp64_check, b.path("tools/generate_checked_abi.py"), b.path(b.fmt("interface_subset/mkl2026.ilp64/{s}/abi_manifest.json", .{sparse_ilp64_set})), "sparse-ilp64-manifest.json");
+
     const sparse_lp64_install_step = b.step("install-sparse-lp64", "Install finite Sparse lp64 interface");
     const sparse_lp64_header_install = b.addInstallFileWithDir(b.path(if (sparse_solves) "interface_subset/mkl2026.lp64/sparse-csr-csc-mv-mm-trsv-trsm-ordinary-lp64-v1/subset.h" else "interface_subset/mkl2026.lp64/sparse-csr-csc-mv-mm-ordinary-lp64-v1/subset.h"), .header, "zynum/sparse/lp64/mkl_spblas.h");
-    const sparse_lp64_manifest_install = b.addInstallFileWithDir(b.path(if (sparse_solves) "interface_subset/mkl2026.lp64/sparse-csr-csc-mv-mm-trsv-trsm-ordinary-lp64-v1/abi_manifest.json" else "interface_subset/mkl2026.lp64/sparse-csr-csc-mv-mm-ordinary-lp64-v1/abi_manifest.json"), .header, "zynum/sparse/lp64/abi_manifest.json");
+    const sparse_lp64_manifest_install = b.addInstallFileWithDir(sparse_lp64_manifest, .header, "zynum/sparse/lp64/abi_manifest.json");
     if (target.result.cpu.arch == .aarch64 and target.result.os.tag == .macos) {
-        const sparse_lp64_check = b.addSystemCommand(&.{ "python3", "tools/generate_checked_abi.py", "--profile", "mkl2026.lp64", "--binding-set", sparse_lp64_set, "--target-contract", "apple-arm64-default-c-v1", "--zig", b.graph.zig_exe, "--check" });
         const sparse_lp64_interface = b.createModule(.{ .root_source_file = b.path(if (sparse_solves) "interface_subset/mkl2026.lp64/sparse-csr-csc-mv-mm-trsv-trsm-ordinary-lp64-v1/exports.zig" else "interface_subset/mkl2026.lp64/sparse-csr-csc-mv-mm-ordinary-lp64-v1/exports.zig"), .target = target, .optimize = optimize, .link_libc = true });
         sparse_lp64_interface.addImport("sparse-interface-owner", mkl_sparse_binding_mod);
 
@@ -996,7 +994,6 @@ pub fn configure(b: *std.Build) ImplementationGraph {
 
     const sparse_ilp64_install_step = b.step("install-sparse-ilp64", "Install finite Sparse ilp64 interface");
     if (target.result.cpu.arch == .aarch64 and target.result.os.tag == .macos) {
-        const sparse_ilp64_check = b.addSystemCommand(&.{ "python3", "tools/generate_checked_abi.py", "--profile", "mkl2026.ilp64", "--binding-set", sparse_ilp64_set, "--target-contract", "apple-arm64-default-c-v1", "--zig", b.graph.zig_exe, "--check" });
         const sparse_ilp64_interface = b.createModule(.{ .root_source_file = b.path(if (sparse_solves) "interface_subset/mkl2026.ilp64/sparse-csr-csc-mv-mm-trsv-trsm-ordinary-ilp64-v1/exports.zig" else "interface_subset/mkl2026.ilp64/sparse-csr-csc-mv-mm-ordinary-ilp64-v1/exports.zig"), .target = target, .optimize = optimize, .link_libc = true });
         sparse_ilp64_interface.addImport("sparse-interface-owner", mkl_sparse_binding_mod);
         const sparse_ilp64_dynamic = b.addLibrary(.{ .name = "zynum_sparse_ilp64", .linkage = .dynamic, .root_module = sparse_ilp64_interface });
@@ -1011,7 +1008,7 @@ pub fn configure(b: *std.Build) ImplementationGraph {
         sparse_ilp64_install_step.dependOn(&sparse_ilp64_dynamic_install.step);
         sparse_ilp64_install_step.dependOn(&b.addInstallFileWithDir(sparse_ilp64_archive, .lib, "libzynum_sparse_ilp64.a").step);
         sparse_ilp64_install_step.dependOn(&b.addInstallFileWithDir(b.path(if (sparse_solves) "interface_subset/mkl2026.ilp64/sparse-csr-csc-mv-mm-trsv-trsm-ordinary-ilp64-v1/subset.h" else "interface_subset/mkl2026.ilp64/sparse-csr-csc-mv-mm-ordinary-ilp64-v1/subset.h"), .header, "zynum/sparse/ilp64/mkl_spblas.h").step);
-        sparse_ilp64_install_step.dependOn(&b.addInstallFileWithDir(b.path(if (sparse_solves) "interface_subset/mkl2026.ilp64/sparse-csr-csc-mv-mm-trsv-trsm-ordinary-ilp64-v1/abi_manifest.json" else "interface_subset/mkl2026.ilp64/sparse-csr-csc-mv-mm-ordinary-ilp64-v1/abi_manifest.json"), .header, "zynum/sparse/ilp64/abi_manifest.json").step);
+        sparse_ilp64_install_step.dependOn(&b.addInstallFileWithDir(sparse_ilp64_manifest, .header, "zynum/sparse/ilp64/abi_manifest.json").step);
         const sparse_ilp64_files = b.addWriteFiles();
         const sparse_ilp64_pc = sparse_ilp64_files.add("zynum_sparse_ilp64.pc", "prefix=${pcfiledir}/../..\nlibdir=${prefix}/lib\nincludedir=${prefix}/include/zynum/sparse/ilp64\nName: zynum_sparse_ilp64\nDescription: Zynum finite CSR/CSC create/export/MV/MM interface\nVersion: 0.0.1-beta\nLibs: -L${libdir} -lzynum_sparse_ilp64\nCflags: -I${includedir} -DMKL_ILP64\n");
         sparse_ilp64_install_step.dependOn(&b.addInstallFileWithDir(sparse_ilp64_pc, .lib, "pkgconfig/zynum_sparse_ilp64.pc").step);
@@ -2477,17 +2474,16 @@ pub fn configure(b: *std.Build) ImplementationGraph {
             abplas_lp64_static.step.dependOn(&fftw_check.step);
         }
 
-        const abplas_lp64_check = b.addSystemCommand(&.{ "python3", "tools/generate_checked_abi.py", "--profile", "mkl2026.lp64", "--binding-set", lapacke_lp64_set, "--target-contract", "apple-arm64-default-c-v1", "--zig", b.graph.zig_exe, "--check" });
         const abplas_lp64_checked_check = b.addSystemCommand(&.{ "python3", "tools/generate_checked_abi.py", "--profile", "checked-v1", "--zig", b.graph.zig_exe, "--check" });
-        abplas_lp64_static.step.dependOn(&abplas_lp64_check.step);
-        if (lapacke_lp64_component_check) |check| abplas_lp64_static.step.dependOn(&check.step);
-        if (lapacke_lp64_syev_check) |check| abplas_lp64_static.step.dependOn(&check.step);
-        if (lapacke_lp64_sygv_check) |check| abplas_lp64_static.step.dependOn(&check.step);
-        if (lapacke_lp64_controls_check) |check| abplas_lp64_static.step.dependOn(&check.step);
-        if (lapacke_lp64_evd_check) |check| abplas_lp64_static.step.dependOn(&check.step);
-        if (lapacke_lp64_gvd_check) |check| abplas_lp64_static.step.dependOn(&check.step);
-        if (lapacke_lp64_gels_check) |check| abplas_lp64_static.step.dependOn(&check.step);
-        if (lapacke_lp64_gelss_check) |check| abplas_lp64_static.step.dependOn(&check.step);
+        abplas_lp64_static.step.dependOn(&lapacke_lp64_check.step);
+        if (lapacke_potri) abplas_lp64_static.step.dependOn(&lapacke_lp64_potri_check.step);
+        if (lapacke_syev) abplas_lp64_static.step.dependOn(&lapacke_lp64_syev_drift_check.step);
+        if (lapacke_sygv) abplas_lp64_static.step.dependOn(&lapacke_lp64_sygv_drift_check.step);
+        if (lapacke_controls) abplas_lp64_static.step.dependOn(&lapacke_lp64_controls_drift_check.step);
+        if (lapacke_evd) abplas_lp64_static.step.dependOn(&lapacke_lp64_evd_drift_check.step);
+        if (lapacke_gvd) abplas_lp64_static.step.dependOn(&lapacke_lp64_gvd_drift_check.step);
+        if (lapacke_gels) abplas_lp64_static.step.dependOn(&lapacke_lp64_gels_drift_check.step);
+        if (lapacke_gelss) abplas_lp64_static.step.dependOn(&lapacke_lp64_gelss_drift_check.step);
         abplas_lp64_static.step.dependOn(&abplas_lp64_checked_check.step);
         abplas_lp64_static.step.dependOn(&csp_check.step);
         if (checked_complex_cholesky) abplas_lp64_static.step.dependOn(&cholesky_check.step);
@@ -2508,10 +2504,9 @@ pub fn configure(b: *std.Build) ImplementationGraph {
         abplas_lp64_shared.addFileArg(lapacke_lp64_manifest);
 
         if (sparse_solves) {
-            const standard_sparse_check = b.addSystemCommand(&.{ "python3", "tools/generate_checked_abi.py", "--profile", "mkl2026.lp64", "--binding-set", sparse_lp64_set, "--target-contract", "apple-arm64-default-c-v1", "--zig", b.graph.zig_exe, "--check" });
-            abplas_lp64_static.step.dependOn(&standard_sparse_check.step);
+            abplas_lp64_static.step.dependOn(&sparse_lp64_check.step);
             abplas_lp64_shared.addArg("--sparse-manifest");
-            abplas_lp64_shared.addFileArg(b.path("interface_subset/mkl2026.lp64/sparse-csr-csc-mv-mm-trsv-trsm-ordinary-lp64-v1/abi_manifest.json"));
+            abplas_lp64_shared.addFileArg(sparse_lp64_manifest);
         }
         if (feast_manifest) |manifest| {
             abplas_lp64_shared.addArg("--feast-manifest");

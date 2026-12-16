@@ -92,6 +92,17 @@ fn borrowedAxpby(d: *Device, code: gpu.cuda.Image) !void {
         });
         try d.read(output, &actual);
         try t.expectEqualSlices(f64, &.{ -71, 2, 12, -13, 16, 83 }, &actual);
+        // Inactive SIMT inputs can be absent. Exercise a padded tile with
+        // both input addresses zero and no readable A or B allocation.
+        try borrowed.launch("zynum_gemm_nn_f64", .{ .grid = .{ 1, 1, 1 }, .threads = 256 }, .{
+            @as(u64, 0), @as(u64, 0),  dst.address,
+            @as(u32, 1), @as(u32, 2),  @as(u32, 0),
+            @as(u32, 0), @as(u32, 0),  @as(u32, 2),
+            @as(f64, 1), @as(f64, -2),
+        });
+        try d.read(output, &actual);
+        try t.expectEqualSlices(f64, &.{ -71, -4, 12, 26, 16, 83 }, &actual);
+        try d.write(y, &.{ 2, 12, -13, 16 });
     }
     try gpu.cuda.unloadModule(scope.api, scope.context, module);
 
@@ -191,7 +202,47 @@ fn densePatternTest(comptime T: type, d: *Device) !void {
     try t.expectEqualSlices(T, &.{ 5, 6, 7 }, &result);
 }
 
+fn denseSplitY(d: *Device) !void {
+    const alloc = std.heap.page_allocator;
+    const first_cols: u32 = 65535 * 16;
+    const n = first_cols + 3;
+    const right = try alloc.alloc(f64, n);
+    defer alloc.free(right);
+    const output = try alloc.alloc(f64, 2 * n);
+    defer alloc.free(output);
+    for (right, 0..) |*value, j| value.* = @as(f64, @floatFromInt(j % 97)) - 48;
+    right[first_cols - 1] = -97;
+    right[first_cols..][0..3].* = .{ 97, -98, 99 };
+    for (0..n) |j| {
+        output[2 * j] = std.math.nan(f64);
+        output[2 * j + 1] = -123;
+    }
+    const a = try upload(f64, d, &.{3});
+    defer d.free(a) catch {};
+    const b = try upload(f64, d, right);
+    defer d.free(b) catch {};
+    const c = try upload(f64, d, output);
+    defer d.free(c) catch {};
+    try gpu.blas.gemm(f64, d, .{
+        .m = 1,
+        .n = n,
+        .k = 1,
+        .lda = 1,
+        .ldb = 1,
+        .ldc = 2,
+        .accumulation = .fp64_mma,
+    }, 1, a, b, 0, c);
+    try d.read(c, output);
+    for (right, 0..) |value, j| {
+        try t.expectEqual(3 * value, output[2 * j]);
+        try t.expectEqual(@as(f64, -123), output[2 * j + 1]);
+    }
+    print("FP64 GEMM split Y boundary and three-column tail passed\n", .{});
+}
+
 fn denseTest(comptime T: type, d: *Device, m: u32, n: u32, k: u32, mode: gpu.blas.Accumulation) !void {
+    @setFloatMode(.strict);
+    const Bits = if (T == f32) u32 else u64;
     const alloc = std.heap.page_allocator;
     const a = try alloc.alloc(T, @as(usize, m) * k);
     defer alloc.free(a);
@@ -203,8 +254,11 @@ fn denseTest(comptime T: type, d: *Device, m: u32, n: u32, k: u32, mode: gpu.bla
     const ldb = k;
     const ldc = m + 1;
     const len = @as(usize, ldc) * n;
-    for (a[0 .. m * k], 0..) |*p, i| p.* = (@as(T, @floatFromInt(i % 23)) - 11) / 16;
-    for (b[0 .. k * n], 0..) |*p, i| p.* = (@as(T, @floatFromInt(i % 11)) - 5) / 8;
+    const ordered = mode == .ordered_fma;
+    const a_divisor: T = if (ordered) 19 else 16;
+    const b_divisor: T = if (ordered) 11 else 8;
+    for (a, 0..) |*p, i| p.* = (@as(T, @floatFromInt(i % 23)) - 11) / a_divisor;
+    for (b, 0..) |*p, i| p.* = (@as(T, @floatFromInt(i % 11)) - 5) / b_divisor;
     @memset(c[0..len], -71);
     for (0..n) |j| @memset(c[j * ldc ..][0..m], std.math.nan(T));
     const left = try upload(T, d, a[0 .. m * k]);
@@ -218,9 +272,17 @@ fn denseTest(comptime T: type, d: *Device, m: u32, n: u32, k: u32, mode: gpu.bla
     try d.read(out, c[0..len]);
     for (0..n) |j| {
         for (0..m) |i| {
-            var sum: f64 = 0;
-            for (0..k) |q| sum += @as(f64, a[q * lda + i]) * @as(f64, b[j * ldb + q]);
-            try near(T, c[j * ldc + i], -0.5 * sum, 0);
+            if (ordered) {
+                // Exercise rounding in each FMA and the no-read beta=0 epilogue.
+                var sum: T = 0;
+                for (0..k) |q| sum = @mulAdd(T, a[q * lda + i], b[j * ldb + q], sum);
+                const expected: T = @mulAdd(T, -0.5, sum, 0);
+                try t.expectEqual(@as(Bits, @bitCast(expected)), @as(Bits, @bitCast(c[j * ldc + i])));
+            } else {
+                var sum: f64 = 0;
+                for (0..k) |q| sum += @as(f64, a[q * lda + i]) * @as(f64, b[j * ldb + q]);
+                try near(T, c[j * ldc + i], -0.5 * sum, 0);
+            }
         }
         try t.expectEqual(-71, c[j * ldc + m]);
     }
@@ -1312,6 +1374,10 @@ pub fn main(init: std.process.Init) !void {
         print("{s} GEMV passed\n", .{@typeName(T)});
         if (T == f64) {
             try denseTest(T, &d, 37, 41, 17, .fp64_mma);
+            try denseTest(T, &d, 7, 9, 35, .fp64_mma);
+            try denseSplitY(&d);
+            try denseTest(T, &d, 509, 511, 35, .fp64_mma);
+            try denseTest(T, &d, 641, 769, 5, .fp64_mma);
             try denseTest(T, &d, 64, 64, 32, .fp64_mma);
             try denseTest(T, &d, 288, 256, 16, .fp64_mma);
             try denseTest(T, &d, 2048, 1024, 16, .fp64_mma);

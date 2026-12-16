@@ -344,12 +344,12 @@ class SourceTests(unittest.TestCase):
         device = [
             item for item in declarations if item["category"] == "separate_device_interface"
         ]
-        self.assertEqual(27, len(device))
+        self.assertEqual(29, len(device))
         self.assertEqual(359 if STANDALONE_SOURCE_PACKAGE else 500, len(declarations) - len(device))
         self.assertTrue(all(item["declaration_kind"] == "at_export" for item in device))
         self.assertTrue(all(item["visibility"] == "default" for item in device))
         generated = [item for item in device if item["exported_name"] == "not_observed"]
-        self.assertEqual(20, len(generated))
+        self.assertEqual(23, len(generated))
         self.assertEqual(
             [("src/gpu/kernels/blas/gemv.zig", "tree.symbol(T)")],
             [(item["source_path"], item["name_expression"]) for item in generated
@@ -360,7 +360,7 @@ class SourceTests(unittest.TestCase):
         self.assertIn("fft.kernel(f32, 512, .narrow).name", {item["name_expression"] for item in generated})
         self.assertTrue(all(item["name_expression"] and item["reason"] for item in generated))
         device_names = {item["exported_name"] for item in device if item not in generated}
-        self.assertEqual(7, len(device_names))
+        self.assertEqual(6, len(device_names))
         self.assertTrue(device_names.isdisjoint(public | hidden))
         self.assertEqual(
             {(path, target, name) for path, sites in observer.DEVICE_EXPORT_SITES.items()
@@ -407,6 +407,42 @@ class SourceTests(unittest.TestCase):
         self.assertTrue(
             all(item["manifest_mapping"] for item in projection["cross_reference"])
         )
+
+    def test_gemm_device_exports_reject_changes_to_indirect_bindings(self) -> None:
+        plan_path = "src/gpu/plan/gemm.zig"
+        aligned_path = "src/gpu/kernels/blas/gemm_aligned.zig"
+        warp_path = "src/gpu/kernels/blas/mma_warp.zig"
+        plan = (ROOT / plan_path).read_text(encoding="utf-8")
+        aligned = (ROOT / aligned_path).read_text(encoding="utf-8")
+        warp = (ROOT / warp_path).read_text(encoding="utf-8")
+        for source, text, old, replacement in (
+            (aligned_path, aligned, "Aligned(.f64_aligned, 2)", "Aligned(.f32_aligned, 2)"),
+            (aligned_path, aligned, "plan.Variant.f64_aligned.kernel()", "plan.Variant.f32_aligned.kernel()"),
+            (aligned_path, aligned, "n: u32, k: u32, lda: u32", "k: u32, n: u32, lda: u32"),
+            (aligned_path, aligned, "fn entry(a: [*]allowzero", "fn entry(a: [*]"),
+            (warp_path, warp, "plan.Variant.warp_16 })", "plan.Variant.warp_8 })"),
+            (warp_path, warp, "&Kernel(tile.rows).entry", "&Kernel(8).entry"),
+            (warp_path, warp, "callconv(.nvptx_kernel)", "callconv(.c)"),
+        ):
+            with self.subTest(source=source, replacement=replacement):
+                self.assertIn(old, text)
+                with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                    observer.scan_device_exports(text.replace(old, replacement), source, gemm_plan=plan)
+
+        for source_path, text, old, replacement in (
+            (aligned_path, aligned, "zynum_gemm_nn_f32_async_64_32", "changed_f32"),
+            (aligned_path, aligned, "zynum_gemm_nn_f64_async_64_32", "changed_f64"),
+            (warp_path, warp, "zynum_gemm_nn_f64_mma_8_16", "changed_warp_8"),
+            (warp_path, warp, "zynum_gemm_nn_f64_mma_16_16", "changed_warp_16"),
+            (warp_path, warp, '"zynum_gemm_nn_f64"', '"zynum_gemm_nn_f64_mma_8_16"'),
+        ):
+            with self.subTest(symbol=old):
+                self.assertIn(old, plan)
+                with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                    observer.scan_device_exports(text, source_path, gemm_plan=plan.replace(old, replacement))
+
+        with self.assertRaisesRegex(observer.ObservationError, "missing reviewed GEMM export plan"):
+            observer.scan_device_exports(aligned, aligned_path)
 
     def test_source_only_classification_runs_without_git_or_external_commands(self) -> None:
         with mock.patch.object(observer, "run_command", side_effect=AssertionError("subprocess")):

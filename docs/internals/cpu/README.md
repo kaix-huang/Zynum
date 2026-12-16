@@ -10,7 +10,10 @@ same core.
 isolated BLAS objects and other numerical domains use the same operations.
 [BLAS modes](../../../src/blas/core/shared/scalar.zig) decode option bytes.
 [Storage checks](../../../src/numerics/storage.zig) compute byte ranges and
-column-major extents. The calling interface maps errors and decides overlap.
+column-major extents. The calling interface checks the provider lease against
+caller storage before initializing any task.
+[Worker floating-point state](../../../src/blas/fp_environment.zig) is shared
+by standalone BLAS objects and [solver checks](../../../src/numerics/floating_point.zig).
 
 | Topic | Guide |
 | --- | --- |

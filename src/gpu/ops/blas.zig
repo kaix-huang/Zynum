@@ -4,28 +4,15 @@
 //! Column-major real BLAS. All dimensions and strides count elements.
 //! Operations enqueue on the explicit session stream. No implicit copies.
 const mem = @import("../standalone/device.zig");
-const Kind = @import("../plan/gemm.zig").Variant;
+const gemm_plan = @import("../plan/gemm.zig");
+const Kind = gemm_plan.Variant;
 const gemv_plan = @import("../plan/gemv.zig");
 const Device = mem.Device;
 const Buffer = mem.Buffer;
 const Error = mem.Error;
 
-pub const Accumulation = enum {
-    /// Ascending K, scalar FMA in the operand precision.
-    ordered_fma,
-    /// Binary64 matrix instructions with a hardware-defined four-term order.
-    /// This never enables TF32 or substitutes a lower-precision operand.
-    fp64_mma,
-};
-pub const Gemm = struct {
-    m: u32,
-    n: u32,
-    k: u32,
-    lda: u32,
-    ldb: u32,
-    ldc: u32,
-    accumulation: Accumulation = .ordered_fma,
-};
+pub const Accumulation = gemm_plan.Accumulation;
+pub const Gemm = gemm_plan.Gemm;
 
 pub const Gemv = struct {
     /// Physical shape of column-major A, regardless of the transpose mode.
@@ -188,21 +175,6 @@ pub fn diagonal(comptime T: type, d: *Device, diag: Buffer(T), x: Buffer(T), y: 
     if (x.len == 0) return;
     try mem.launch(d, "zynum_gpu_diagonal_" ++ @typeName(T), .{ try mem.blocks(x.len), 1, 1 }, 256, .{ a.address, b.address, c.address, @as(u64, x.len) });
 }
-fn select(comptime T: type, g: Gemm, a: u64, b: u64) Error!Kind {
-    const alignment = 16 / @sizeOf(T);
-    const aligned = (a | b) % 16 == 0 and g.lda % alignment == 0 and g.ldb % alignment == 0;
-    if (g.accumulation == .ordered_fma) {
-        if (T == f64) return .simt64;
-        if (aligned and Kind.f32_aligned.kernel().tile.complete(g.m, g.n, g.k)) return .f32_aligned;
-        return .simt32;
-    }
-    if (T != f64) return error.UnsupportedPrecision;
-    if (!aligned) return .tensor;
-    const area = @as(u64, g.m) * g.n;
-    if (area >= 2048 * 1024 and Kind.large.kernel().tile.complete(g.m, g.n, g.k)) return .large;
-    if (area > 256 * 256 and Kind.medium.kernel().tile.complete(g.m, g.n, g.k)) return .medium;
-    return if (Kind.small.kernel().tile.complete(g.m, g.n, g.k)) .small else .tensor;
-}
 /// C = alpha*A*B + beta*C. Input buffers may be shared. A and B are
 /// not read when alpha or K is zero. beta=0 never reads the old C.
 pub fn gemm(comptime T: type, d: *Device, g: Gemm, alpha: T, a: Buffer(T), b: Buffer(T), beta: T, c: Buffer(T)) Error!void {
@@ -213,22 +185,29 @@ pub fn gemm(comptime T: type, d: *Device, g: Gemm, alpha: T, a: Buffer(T), b: Bu
     const result = try d.region(T, c, try mem.extent(g.m, g.n, g.ldc));
     try left.disjoint(result);
     try right.disjoint(result);
-    const kind = try select(T, g, left.address, right.address);
+    const requested = try gemm_plan.select(T, g, left.address, right.address, d.binding.limits.multiprocessors);
     if (g.m == 0 or g.n == 0 or (!active and mem.isOne(beta))) return;
+    const kind = switch (requested) {
+        inline else => |variant| blk: {
+            const kernel = comptime variant.kernel();
+            if (comptime kernel.legacy) |prior| {
+                if (!try mem.optionalKernelAvailable(d, kernel.name)) break :blk prior;
+            }
+            break :blk variant;
+        },
+    };
     switch (kind) {
         inline else => |variant| {
             const kernel = comptime variant.kernel();
             if (comptime kernel.scalar != T) return error.UnsupportedPrecision;
             const tile = kernel.tile;
-            var first: u32 = 0;
-            while (first < g.n) {
-                // Each complete slice starts on a tile boundary. No partial
-                // launch is needed to cover the CUDA Y dimension limit.
-                const cols: u32 = @min(g.n - first, 65535 * tile.columns);
-                const b_addr = if (active) right.address + @as(u64, first) * g.ldb * @sizeOf(T) else right.address;
-                const c_addr = result.address + @as(u64, first) * g.ldc * @sizeOf(T);
-                try mem.launch(d, kernel.name, .{ mem.ceil(g.m, tile.rows), mem.ceil(cols, tile.columns), 1 }, tile.threads, .{ left.address, b_addr, c_addr, g.m, cols, g.k, g.lda, g.ldb, g.ldc, alpha, beta });
-                first += cols;
+            for (0..tile.sliceCount(g.n)) |i| {
+                const part = tile.slice(g.m, g.n, @intCast(i));
+                const b_addr = if (active) right.address + part.byteOffset(T, g.ldb) else right.address;
+                const c_addr = result.address + part.byteOffset(T, g.ldc);
+                try mem.launch(d, kernel.name, part.grid, tile.threads, .{
+                    left.address, b_addr, c_addr, g.m, part.columns, g.k, g.lda, g.ldb, g.ldc, alpha, beta,
+                });
             }
         },
     }
@@ -310,30 +289,6 @@ test "packed GEMV requires aligned complete rows and a representable last elemen
     try t.expect(!usePackedTile(f32, g, 16, span, span));
     g.m = 6144;
     try t.expect(usePackedTile(f32, g, 16, span, span));
-}
-
-test "GEMM aligned dispatch requires complete tiles" {
-    const t = @import("std").testing;
-    const a = 16;
-    const b = 32;
-    var g: Gemm = .{ .m = 64, .n = 32, .k = 16, .lda = 2048, .ldb = 16, .ldc = 2048 };
-    try t.expectEqual(Kind.f32_aligned, try select(f32, g, a, b));
-    try t.expectEqual(Kind.simt64, try select(f64, g, a, b));
-    try t.expectEqual(Kind.simt32, try select(f32, g, a + 4, b));
-    g.n = 31;
-    try t.expectEqual(Kind.simt32, try select(f32, g, a, b));
-
-    g.accumulation = .fp64_mma;
-    g.m = 2048;
-    g.n = 1024;
-    try t.expectError(error.UnsupportedPrecision, select(f32, g, a, b));
-    try t.expectEqual(Kind.large, try select(f64, g, a, b));
-    g.n = 992;
-    try t.expectEqual(Kind.medium, try select(f64, g, a, b));
-    g.n = 1008;
-    try t.expectEqual(Kind.small, try select(f64, g, a, b));
-    g.k = 15;
-    try t.expectEqual(Kind.tensor, try select(f64, g, a, b));
 }
 
 test "GEMV validates view spans and no-op tokens without a CUDA context" {

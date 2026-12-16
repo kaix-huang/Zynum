@@ -48,33 +48,47 @@ def main():
     parser.add_argument('--output', type=Path)
     parser.add_argument('--zig', default='zig')
     parser.add_argument('--check', action='store_true')
+    parser.add_argument('--emit-manifest', type=Path,
+                        help='After --check, emit the full v1 manifest (custom in-tree cache: ZYNUM_MANIFEST_CACHE_DIR)')
     parser.add_argument('--compose-base', type=Path)
     parser.add_argument('--component-manifest', type=Path, action='append')
     parser.add_argument('--output-manifest', type=Path)
+    parser.add_argument('--manifest-cache-dir', type=Path,
+                        help=argparse.SUPPRESS)
     args = parser.parse_args()
+    from generate_interfaces import (_canonical_path, check_outputs, emit_composed_manifest,
+                                     emit_full_manifest, resolve_manifest, write_outputs)
     try:
+        if args.manifest_cache_dir is not None and args.emit_manifest is None and args.compose_base is None:
+            raise ValueError('--manifest-cache-dir requires --emit-manifest or --compose-base')
+        if args.emit_manifest is not None and not args.check:
+            raise ValueError('--emit-manifest requires --check')
         if args.compose_base is not None:
             if not args.component_manifest or args.output_manifest is None or args.profile or args.component or args.output or args.check or args.target_contract:
                 raise ValueError('Composition requires only base/component manifests and one output manifest')
-            value = compose(json.loads(args.compose_base.read_text()), [json.loads(p.read_text()) for p in args.component_manifest])
-            args.output_manifest.parent.mkdir(parents=True, exist_ok=True)
-            args.output_manifest.write_text(json.dumps(value, indent=2) + '\n')
+            value = compose(resolve_manifest(args.compose_base, args.zig),
+                            [resolve_manifest(p, args.zig) for p in args.component_manifest])
+            emit_composed_manifest(args.output_manifest, value, cache_dir=args.manifest_cache_dir)
             return
         if not args.profile or not args.component or args.target_contract != TARGET or args.output is None or args.component_manifest or args.output_manifest:
             raise ValueError('Generation requires an explicit reviewed profile/component/target/output')
         generated = outputs(args.profile, args.component, args.target_contract, args.zig)
+        folder = Path('interface_components') / args.profile / (args.component + '-v1')
+        output_root, expected = _canonical_path(args.output), generated
+        development = output_root == ROOT / folder
+        if development:
+            output_root = ROOT
+            expected = {(folder / name).as_posix(): text for name, text in generated.items()}
         if args.check:
-            for n, text in generated.items():
-                if not (args.output / n).is_file() or (args.output / n).read_text() != text:
-                    raise ValueError('Generated component drift: ' + n)
+            check_outputs(output_root, expected, development=development)
+            if args.emit_manifest is not None:
+                emit_full_manifest(args.emit_manifest, generated, cache_dir=args.manifest_cache_dir)
         else:
-            args.output.mkdir(parents=True, exist_ok=True)
-            for n, text in generated.items():
-                (args.output / n).write_text(text)
+            write_outputs(output_root, expected, development=development)
         print(json.dumps({'component': args.component, 'profile': args.profile,
                           'functions': len(manifest_for(args.profile, args.component, args.target_contract)['plan']['bindings']),
                           'outputs': 5, 'runtime': 'pending'}))
-    except (ValueError, KeyError) as error:
+    except (ValueError, KeyError, OSError) as error:
         parser.error(str(error))
 
 if __name__ == '__main__':

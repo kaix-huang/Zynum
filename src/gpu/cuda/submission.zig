@@ -39,6 +39,7 @@ pub fn requireCurrent(api: *const Api, context: Handle) Error!void {
 
 pub const Limits = struct {
     sm: u32,
+    multiprocessors: u32,
     grid: [3]u32,
     threads: u32,
 };
@@ -49,14 +50,22 @@ fn attribute(api: *const Api, device: c_int, key: c_int) Error!u32 {
     return std.math.cast(u32, value) orelse error.InvalidDevice;
 }
 
-pub fn deviceLimits(api: *const Api, device: c_int) Error!Limits {
+pub fn computeCapability(api: *const Api, device: c_int) Error!u32 {
     const major = try attribute(api, device, 75);
     const minor = try attribute(api, device, 76);
     if (major > 100 or minor > 9) return error.InvalidDevice;
+    return major * 10 + minor;
+}
+
+pub fn deviceLimits(api: *const Api, device: c_int) Error!Limits {
+    const sm = try computeCapability(api, device);
+    const processors = try attribute(api, device, 16); // CU_DEVICE_ATTRIBUTE_MULTIPROCESSOR_COUNT
+    if (processors == 0) return error.InvalidDevice;
     // CU_DEVICE_ATTRIBUTE_MAX_GRID_DIM_{X,Y,Z}, MAX_THREADS_PER_BLOCK,
     // and MAX_BLOCK_DIM_X. Zynum kernels use one-dimensional blocks.
     return .{
-        .sm = major * 10 + minor,
+        .sm = sm,
+        .multiprocessors = processors,
         .grid = .{ try attribute(api, device, 5), try attribute(api, device, 6), try attribute(api, device, 7) },
         .threads = @min(try attribute(api, device, 1), try attribute(api, device, 2)),
     };
@@ -85,11 +94,17 @@ pub fn unloadModule(api: *const Api, context: Handle, module: Handle) Error!void
 
 const marker_name = signature.module_marker;
 
-fn function(api: *const Api, module: Handle, name: [:0]const u8) Error!Handle {
+fn findFunction(api: *const Api, module: Handle, name: [:0]const u8, comptime allow_missing: bool) Error!Handle {
     if (module == null) return error.InvalidModule;
     var result: Handle = null;
-    try check(api.cuModuleGetFunction(&result, module, name));
+    const status = api.cuModuleGetFunction(&result, module, name);
+    if (allow_missing and status == 500) return null; // CUDA_ERROR_NOT_FOUND
+    try check(status);
     return result orelse error.InvalidModule;
+}
+
+fn function(api: *const Api, module: Handle, name: [:0]const u8) Error!Handle {
+    return findFunction(api, module, name, false);
 }
 
 /// Inspect the marker in an explicitly supplied, trusted module. A marker
@@ -105,6 +120,7 @@ pub fn moduleMarker(api: *const Api, context: Handle, module: Handle) Error!Hand
 const CacheEntry = struct {
     function: Handle = null,
     threads: u32 = 0,
+    missing: bool = false,
 };
 
 /// Shared by a standalone device and a caller-owned CUDA binding. The
@@ -137,11 +153,35 @@ pub const Binding = struct {
         return .{ .context = context, .stream = stream, .module = module, .marker = marker, .limits = limits };
     }
 
+    /// Probe optional symbols only in a newly owned context before any work
+    /// can be submitted. CUDA may report earlier asynchronous launch failures
+    /// from cuModuleGetFunction, so ordinary launch lookup must stay exact.
+    pub fn prepareStandalone(self: *Binding, api: *const Api) Error!void {
+        try requireCurrent(api, self.context);
+        inline for (signature.entries) |item| {
+            if (comptime item.optional) {
+                const cached = &self.cache[comptime signature.indexOf(item.name).?];
+                if (cached.function == null and !cached.missing) {
+                    cached.function = try findFunction(api, self.module, item.name, true);
+                    cached.missing = cached.function == null;
+                }
+            }
+        }
+    }
+
+    pub fn optionalAvailable(self: *const Binding, comptime name: [:0]const u8) Error!bool {
+        const cached = self.cache[comptime signature.indexOf(name).?];
+        if (cached.missing) return false;
+        if (cached.function == null) return error.InvalidModule;
+        return true;
+    }
+
     fn entry(self: *Binding, api: *const Api, comptime name: [:0]const u8) Error!CacheEntry {
         const slot = comptime signature.indexOf(name).?;
         const cached = &self.cache[slot];
-        if (cached.function != null) return cached.*;
-        const f = try function(api, self.module, name);
+        if (cached.missing) return error.InvalidModule;
+        if (cached.threads != 0) return cached.*;
+        const f = cached.function orelse try function(api, self.module, name);
         // CU_FUNC_ATTRIBUTE_MAX_THREADS_PER_BLOCK.
         var threads: c_int = 0;
         try check(api.cuFuncGetAttribute(&threads, 0, f));
@@ -233,11 +273,13 @@ test "borrowed launch checks owner, symbol, device and function limits and cache
             out.* = 3;
             return 0;
         }
+        var processors: c_int = 64;
         fn getDeviceAttribute(out: *c_int, key: c_int, device: c_int) callconv(.c) c_int {
             if (device != 3) return 1;
             out.* = switch (key) {
                 1, 2 => 1024,
                 5, 6, 7 => 16,
+                16 => processors,
                 75 => major,
                 76 => 0,
                 else => return 1,
@@ -308,12 +350,16 @@ test "borrowed launch checks owner, symbol, device and function limits and cache
     Fake.major = 7;
     try t.expectError(error.UnsupportedDevice, Borrowed.bind(&api, Fake.context, Fake.stream, Fake.module));
     Fake.major = 8;
+    Fake.processors = 0;
+    try t.expectError(error.InvalidDevice, Borrowed.bind(&api, Fake.context, Fake.stream, Fake.module));
+    Fake.processors = 64;
     Fake.with_marker = false;
     try t.expectError(error.InvalidImage, Borrowed.bind(&api, Fake.context, Fake.stream, Fake.module));
     Fake.with_marker = true;
 
     var borrowed = try Borrowed.bind(&api, Fake.context, Fake.stream, Fake.module);
     try t.expectEqual(Fake.marker, borrowed.marker());
+    try t.expectEqual(@as(u32, 64), borrowed.binding.limits.multiprocessors);
     Fake.current = Fake.foreign;
     try t.expectError(error.InvalidContext, borrowed.launch(name, geometry, args));
     Fake.current = Fake.context;

@@ -97,7 +97,7 @@ context and restarting an idle worker service have distinct contracts.
 Standalone callers choose resources. The compatibility profile can supply
 its reviewed reference owner. An integrated profile requires explicit
 provider inputs and reports missing capabilities. The current native
-resource ABI supports host work and scratch. See [provider boundaries](native_runtime_provider.md).
+resource ABI supports host work and scratch. See [provider boundaries](native_runtime_provider.md) and the [installed CMake package](cmake-package.md).
 
 ## GPU execution
 

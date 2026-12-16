@@ -13,6 +13,7 @@ from unittest.mock import patch
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'tools'))
+from generate_interfaces import resolve_manifest
 import checked_abi_schema as schema
 import standard_abi_bindings as standard
 import generate_checked_abi as generator
@@ -55,7 +56,7 @@ class PosvProfileTests(unittest.TestCase):
         # membership before invoking clang or touching the requested output.
         manifest_path=ROOT/'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-posv-ordinary-lp64-v1/abi_manifest.json'
         for change in ('unknown','missing','extra'):
-            value=json.loads(manifest_path.read_text())
+            value=resolve_manifest(manifest_path)
             if change=='unknown': value['plan']['set']='unreviewed-posv-ordinary-lp64-v1'
             elif change=='missing': value['plan']['symbols'].remove('LAPACKE_dposv')
             else: value['plan']['symbols'].append('LAPACKE_unreviewed')
@@ -94,7 +95,11 @@ class PosvProfileTests(unittest.TestCase):
             if '-posv-ordinary-' not in name: continue
             with self.subTest(name=name):
                 generated=generator.subset_outputs(row['profile'],name,standard.TARGET_ID)
-                for path,content in generated.items(): self.assertEqual((ROOT/path).read_text(),content,path)
+                for path, content in generated.items():
+                    manifest = ROOT / path
+                    actual = (json.dumps(resolve_manifest(manifest), indent=2) + '\n'
+                              if manifest.name == 'abi_manifest.json' else manifest.read_text())
+                    self.assertEqual(actual, content, path)
                 manifest=json.loads(next(v for k,v in generated.items() if k.endswith('/abi_manifest.json')))
                 self.assertFalse(manifest['posv_numerical_scope']['abplas_adoption'])
 

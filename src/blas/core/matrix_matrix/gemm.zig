@@ -355,7 +355,7 @@ fn gemmNoTransComplexF32(resources: CallResources, m_: BlasInt, n_: BlasInt, k_:
     const n = toUsize(n_);
     const k = toUsize(k_);
     if (comptime builtin.target.cpu.arch == .x86_64 and @import("zynum-build-options").dynamic_dispatch) {
-        if (m >= 4 and k != 0 and planner.workerAllowsOrderedFma())
+        if (m >= 4 and k != 0 and gemm_dispatch.workerAllowsOrderedFma())
             return gemm_dispatch.compactC32(m, n, k, alpha, a, lda, b, ldb, beta, c, ldc);
     }
     basic_gemm.CompactC32.product(m, n, k, alpha, a, lda, b, ldb, beta, c, ldc);
@@ -1103,7 +1103,7 @@ fn gemmNoTransComplexF64(resources: CallResources, m_: BlasInt, n_: BlasInt, k_:
     if (comptime builtin.target.cpu.arch == .x86_64 and @import("zynum-build-options").dynamic_dispatch) {
         // Dispatch the same ordered fused recurrence once per product. The
         // baseline graph otherwise makes software FMA calls in every K step.
-        if (m >= 2 and k != 0 and planner.workerAllowsOrderedFma())
+        if (m >= 2 and k != 0 and gemm_dispatch.workerAllowsOrderedFma())
             return gemm_dispatch.compactC64(m, n, k, alpha, a, lda, b, ldb, beta, c, ldc);
     }
     basic_gemm.CompactC64.product(m, n, k, alpha, a, lda, b, ldb, beta, c, ldc);
@@ -1278,8 +1278,8 @@ const ComplexF64SlabTask = struct {
 
 fn slabControlsSupported() bool {
     return switch (builtin.target.cpu.arch) {
-        .aarch64 => planner.workerHasDefaultFpcr(),
-        .x86_64 => planner.workerAllowsOrderedFma(),
+        .aarch64 => @import("../../fp_environment.zig").defaultControls(),
+        .x86_64 => gemm_dispatch.workerAllowsOrderedFma(),
         else => false,
     };
 }
@@ -1714,12 +1714,6 @@ pub fn gemmWithResources(comptime T: type, resources: CallResources, transa: Ord
             c[idxc] = add(T, mul(T, alpha, sum), if (isZero(T, beta)) zero(T) else mul(T, beta, c[idxc]));
         }
     }
-}
-
-/// Explicit portable-generic policy: even one-task and scaling-only writes use
-/// the injected provider. It never enters the legacy GEMV/packed fallbacks.
-pub fn gemmF64NNExplicit(operation: *const @import("zynum-execution").Operation, args: @import("../structured/operands.zig").MatrixProduct(f64), report: *@import("zynum-execution").CallReport) @import("zynum-execution").ExecutionError!void {
-    try planner.noTransF64Explicit(operation, args.output.row_count, args.output.column_count, args.left.column_count, args.product_scale, args.left.values, args.left.leading_dimension, args.right.values, args.right.leading_dimension, args.output_scale, args.output.values, args.output.leading_dimension, report);
 }
 
 /// Shared original Core scale semantics: beta zero never reads output.

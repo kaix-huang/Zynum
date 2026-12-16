@@ -270,7 +270,10 @@ export fn zynum_native_gemm_f64_nn_v1(storage: ?*anyopaque, m64: u64, n64: u64, 
         .result_scale = beta,
     };
     var result: execution.CallReport = .{};
-    native.matrixMultiplyF64NN(ctx.core(), args, &result) catch |err| {
+    @import("zynum-core").native.adapter.multiplyF64(.nn, ctx.core(), args, &result, .{
+        .owner = std.mem.asBytes(ctx),
+        .result = std.mem.asBytes(report),
+    }) catch |err| {
         reportResult(report, result);
         return mathematicalStatus(err);
     };
@@ -313,7 +316,10 @@ export fn zynum_native_gemm_f64_tn_v1(storage: ?*anyopaque, m64: u64, n64: u64, 
         .result_scale = beta,
     };
     var result: execution.CallReport = .{};
-    native.matrixMultiplyF64TN(ctx.core(), args, &result) catch |err| {
+    @import("zynum-core").native.adapter.multiplyF64(.tn, ctx.core(), args, &result, .{
+        .owner = std.mem.asBytes(ctx),
+        .result = std.mem.asBytes(report),
+    }) catch |err| {
         reportResult(report, result);
         return mathematicalStatus(err);
     };
@@ -339,6 +345,14 @@ fn declaredF64MatrixRange(address: usize, capacity64: u64, bytes: usize, rows: i
     return .{ .address = address, .backing = capacity, .backing_bytes = bytes, .required_bytes = required_bytes };
 }
 export fn zynum_native_gemm_f64_row_major_tn_v1(storage: ?*anyopaque, m64: u64, n64: u64, k64: u64, alpha: f64, a_raw: ?*align(1) const f64, a_capacity: u64, lda64: u64, b_raw: ?*align(1) const f64, b_capacity: u64, ldb64: u64, beta: f64, c_raw: ?*align(1) f64, c_capacity: u64, ldc64: u64, report_raw: ?*align(1) Report) i32 {
+    return rowMajorTN(false, storage, m64, n64, k64, alpha, a_raw, a_capacity, lda64, b_raw, b_capacity, ldb64, beta, c_raw, c_capacity, ldc64, report_raw);
+}
+
+export fn zynum_native_gemm_f64_row_major_tn_ordered_v1(storage: ?*anyopaque, m64: u64, n64: u64, k64: u64, alpha: f64, a_raw: ?*align(1) const f64, a_capacity: u64, lda64: u64, b_raw: ?*align(1) const f64, b_capacity: u64, ldb64: u64, beta: f64, c_raw: ?*align(1) f64, c_capacity: u64, ldc64: u64, report_raw: ?*align(1) Report) i32 {
+    return rowMajorTN(true, storage, m64, n64, k64, alpha, a_raw, a_capacity, lda64, b_raw, b_capacity, ldb64, beta, c_raw, c_capacity, ldc64, report_raw);
+}
+
+fn rowMajorTN(comptime ordered: bool, storage: ?*anyopaque, m64: u64, n64: u64, k64: u64, alpha: f64, a_raw: ?*align(1) const f64, a_capacity: u64, lda64: u64, b_raw: ?*align(1) const f64, b_capacity: u64, ldb64: u64, beta: f64, c_raw: ?*align(1) f64, c_capacity: u64, ldc64: u64, report_raw: ?*align(1) Report) i32 {
     const ctx = contextPointer(storage) orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
     const report_pointer = report_raw orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
     const report_address = @intFromPtr(report_pointer);
@@ -371,7 +385,6 @@ export fn zynum_native_gemm_f64_row_major_tn_v1(storage: ?*anyopaque, m64: u64, 
         overlaps(output.address, output.backing_bytes, b.address, b.backing_bytes)) return c.ZYNUM_NATIVE_VIEW_INVALID;
     const report = reportPointer(report_raw, storage, @sizeOf(Context)) orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
     // C_row^T = alpha * B_row^T * A_row + beta*C_row^T: column NT(n,m,k).
-    // The original Core packs its internal right operand, which is public A.
     const args: native.MatrixProductF64 = .{
         .left_matrix = .{ .values = constSlice(b), .row_count = n, .column_count = k, .leading_dimension = ldb },
         .right_matrix = .{ .values = constSlice(a), .row_count = m, .column_count = k, .leading_dimension = lda, .operation = .transposed },
@@ -380,7 +393,10 @@ export fn zynum_native_gemm_f64_row_major_tn_v1(storage: ?*anyopaque, m64: u64, 
         .result_scale = beta,
     };
     var result: execution.CallReport = .{};
-    native.matrixMultiplyF64NT(ctx.core(), args, &result) catch |err| {
+    @import("zynum-core").native.adapter.multiplyF64(if (ordered) .ordered_nt else .nt, ctx.core(), args, &result, .{
+        .owner = std.mem.asBytes(ctx),
+        .result = std.mem.asBytes(report),
+    }) catch |err| {
         reportResult(report, result);
         return mathematicalStatus(err);
     };

@@ -89,6 +89,15 @@ zynum_native_status zynum_native_gemm_f64_row_major_tn_v1(void *storage,
  const double *b, uint64_t b_capacity_elements, uint64_t ldb, double beta,
  double *c, uint64_t c_capacity_elements, uint64_t ldc,
  zynum_native_report_v1 *report);
+/* Same row-major TN contract. One provider submission reads both strided
+   inputs directly. Each dot starts at +0 and uses one binary64 FMA per
+   element in ascending k order. Scratch depends only on the task count. */
+zynum_native_status zynum_native_gemm_f64_row_major_tn_ordered_v1(void *storage,
+ uint64_t m, uint64_t n, uint64_t k, double alpha,
+ const double *a, uint64_t a_capacity_elements, uint64_t lda,
+ const double *b, uint64_t b_capacity_elements, uint64_t ldb, double beta,
+ double *c, uint64_t c_capacity_elements, uint64_t ldc,
+ zynum_native_report_v1 *report);
 /* Complex128 row-major CN: C = alpha*adjoint(A)*B + beta*C, with physical
    A(k,m), B(k,n), C(m,n). Complex values use Heteris Data's interleaved
    double(real,imag) representation (16 bytes, alignment 8). All capacities and

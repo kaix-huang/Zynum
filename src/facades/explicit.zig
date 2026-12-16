@@ -41,6 +41,7 @@ pub const dense = struct {
     pub const matrixMultiplyF64NN = core.explicit.matrixMultiplyF64NN;
     pub const matrixMultiplyF64TN = core.explicit.matrixMultiplyF64TN;
     pub const matrixMultiplyF64NT = core.explicit.matrixMultiplyF64NT;
+    pub const matrixMultiplyF64NTOrdered = core.explicit.matrixMultiplyF64NTOrdered;
     pub const matrixMultiplyC128TN = core.explicit.matrixMultiplyC128TN;
     pub const matrixMultiplyC128NC = core.explicit.matrixMultiplyC128NC;
 

@@ -41,9 +41,7 @@ pub const multiplyMatrixVector = operations.multiplyMatrixVector;
 pub const multiplyMatrixVectorAdmitted = operations.multiplyMatrixVectorAdmitted;
 pub const multiplyMatrices = operations.multiplyMatrices;
 pub const multiplyRealMatricesAdmitted = operations.multiplyRealMatricesAdmitted;
-pub const multiplyF64NNExplicit = operations.multiplyF64NNExplicit;
-pub const multiplyF64TNExplicit = operations.multiplyF64TNExplicit;
-pub const multiplyF64NTExplicit = operations.multiplyF64NTExplicit;
+pub const explicit_f64 = @import("matrix_matrix/explicit_f64.zig");
 pub const multiplyComplexMatricesAdmitted = operations.multiplyComplexMatricesAdmitted;
 
 pub const multiplyC128Explicit = operations.multiplyC128Explicit;

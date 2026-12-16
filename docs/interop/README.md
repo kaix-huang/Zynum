@@ -25,6 +25,12 @@ and its source files. Both families share the Core source list. A change to
 a listed file requires a fresh review before those interfaces can be emitted.
 Checked Sparse has its own [entry source list](../../tools/checked_sparse_sources.py).
 
+For these families, each `abi_manifest.json` under `interface_subset/` or
+`interface_components/` records the selection, target and interface digest.
+The build checks that reference and installs the complete v1 manifest,
+including the current source and review records. Use the installed manifest
+for consumers. The build cache holds intermediate expansions.
+
 Use the [generator](../../tools/generate_interfaces.py) from the full checkout.
 Select one family to check it independently, or omit `--family` to verify
 every committed output.

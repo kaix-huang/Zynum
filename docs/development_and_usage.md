@@ -4,35 +4,27 @@ This guide covers the full development checkout. For downstream application
 setup, stage the standalone package and use its public guide.
 [Standalone package](standalone.md) · [User guide](users/README.md)
 
-## Native RuntimeProvider SDK (in development)
+## Native RuntimeProvider SDK
 
-The default reference profile builds without an external SDK. The
-development-only integrated profile requires
-`-Dexecution-profile=integrated_native` and the Heteris contract headers.
-Supply an explicit absolute include path with `-Dheteris-include` or
-`ZYNUM_HETERIS_INCLUDE`. When both are set they must resolve to the same
-path. In a split Data/resource SDK use `-Dheteris-data-include` or
-`ZYNUM_HETERIS_DATA_INCLUDE` for the Data headers. Use the same paths in
-nested builds. The integrated graph must reject missing or incompatible
-resources. Use `-Dpoison-reference=true` on the integrated graph to catch
-references to the legacy owner during compilation. Exercise the missing-SDK
-and mismatched-path failures separately. The headers alone support build
-checks. To register `test-native-provider-math` and `test-native-runtime-c`,
-pass an explicit prebuilt `-Dheteris-runtime-archive`. Keep provider
-submission, close and cleanup checks distinct from a header-only build.
+Use the provider guide for SDK setup, profile options and caller ownership.
+Use `-Dpoison-reference=true` during development to catch integrated code
+that reaches the reference owner. Verify missing and mismatched SDK inputs
+independently of real-provider submission and cleanup.
 [Native provider guide](native_runtime_provider.md#profiles-and-builds)
 
 ## Local setup
 
-The private manifest and workflows pin Zig 0.17.0 as their baseline.
-The standalone package requires Zig 0.17.1. Record the actual compiler
+The private manifest lists Zig 0.17.0 as its minimum and current private CI
+uses that compiler. The standalone package and CMake integration require
+Zig 0.17.1. Record the actual compiler
 and use the matching workflow to interpret evidence. Use an external
 prefix and caches. Start with the [contributor checks](contributors/README.md#required-checks)
 for full validation.
 
-Without a supplied CPU, the ordinary build uses baseline host code plus
-runtime-selected kernels. An explicit CPU selects a specialized build
-unless `-Ddispatch=dynamic` is also specified. The standalone Zig and
+The default reference build uses baseline host code with runtime-selected
+kernels. An explicit CPU selects a specialized reference build unless
+you also set `-Ddispatch=dynamic`. Integrated builds require specialized
+code and default to baseline. The standalone Zig and
 BLAS runtime control recipes are in the [public Zig guide source](../distribution/standalone/repository/docs/users/README.md#choose-a-cpu-build).
 
 - Use `test-dynamic-dispatch` for native automatic and forced-baseline
@@ -64,7 +56,10 @@ ordered compiler-enumerated namesets, environments, applicable modes and native
 evidence. Inventory-dependent tests require the exact `-Dcpu=baseline`
 query. A native CPU alias, model or feature modifier selects a different
 query. A native row without an observation stays pending. Cross-compilation,
-emulation and other target classes provide separate evidence.
+emulation and other target classes provide separate evidence. An enumerator
+must execute on its matching native target. The Linux ARM64 baseline
+enumeration is complete for Debug, ReleaseSafe and ReleaseFast. Enumeration
+records test names and order. Test body results require a separate run.
 
 For POSIX structure-gated foreign compilation and linkage, run
 `test-inventory-link` with the declared target and optimize mode under the
@@ -99,7 +94,13 @@ inventory enumeration and performance require their own evidence.
    register those observations through the checker.
 4. Close CURRENT/NEXT through the reviewed publication process, then run
    the test gates on the accepted inventory. Record correctness execution
-   separately from enumeration.
+   separately from enumeration. Submit at most 64 blocks per refresh.
+
+After the final refresh, check the reviewed tree from the repository root.
+
+```sh
+env -i HOME="$HOME" PATH="$PATH" python3 -B tools/check_test_inventory.py --root . --require-current-only
+```
 
 Use `python3 -B tools/check_build_inventory.py --refresh-source-derived`
 for the separate build-source refresh. Review inventory, checker and runner

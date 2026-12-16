@@ -14,6 +14,7 @@ from unittest.mock import patch
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
+from generate_interfaces import resolve_manifest
 import checked_abi_schema as schema
 import standard_abi_bindings as standard
 import generate_checked_abi as generator
@@ -119,7 +120,7 @@ class GetriProfileTests(unittest.TestCase):
         name = 'potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-posv-trtrs-trtri-getri-ordinary-lp64-v1'
         manifest = ROOT / 'interface_subset/mkl2026.lp64' / name / 'abi_manifest.json'
         for change in ('standalone', 'unknown', 'missing', 'extra', 'duplicate'):
-            value = json.loads(manifest.read_text())
+            value = resolve_manifest(manifest)
             if change == 'standalone':
                 value['plan']['set'] = 'getri-ordinary-lp64-v1'
             elif change == 'unknown':

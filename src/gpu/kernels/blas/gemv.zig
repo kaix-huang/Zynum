@@ -245,7 +245,7 @@ fn RegisterN(comptime T: type, comptime tree: shape.RegisterTree) type {
         // PTXAS can exchange operands when it schedules independent loads.
         // On binary64 only, replay exceptional rows with explicit NaN
         // precedence to retain the original lane's sign and payload.
-        noinline fn nanRow(g: Inputs) T {
+        fn nanRow(g: Inputs) T {
             @setFloatMode(.strict);
             var sums: [groups]T = @splat(0);
             for (0..32 / groups) |i| {
@@ -277,7 +277,9 @@ fn RegisterN(comptime T: type, comptime tree: shape.RegisterTree) type {
             if (lane != 0 or row >= len) return;
             if (T == f64 and std.math.isNan(sum)) {
                 @branchHint(.unlikely);
-                sum = nanRow(g);
+                // The four-lane tree can keep the replay inputs in registers.
+                // The single-lane tree uses wider offsets and benefits from a call.
+                sum = @call(if (tree == .quad) .always_inline else .never_inline, nanRow, .{g});
             }
             Module(T).store(&y[row * incy], sum, alpha, beta);
         }

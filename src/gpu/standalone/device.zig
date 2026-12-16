@@ -7,7 +7,9 @@
 const std = @import("std");
 const cuda = @import("../cuda/driver.zig");
 const submission = @import("../cuda/submission.zig");
-const Launch = @import("../launch.zig").Launch;
+const scalar = @import("../plan/scalar.zig");
+const kernel_launch = @import("../launch.zig");
+const Launch = kernel_launch.Launch;
 const Context = @import("context.zig").Context;
 pub const Complex = @import("../plan/fft.zig").Complex;
 pub const Error = cuda.Error || error{
@@ -33,29 +35,9 @@ pub const Error = cuda.Error || error{
     UnsupportedMode,
 };
 
-pub fn real(comptime T: type) void {
-    if (T != f32 and T != f64) @compileError("expected f32 or f64");
-}
-/// The host may flush tiny operands even when the device consumes the
-/// original bits. A plain bitCast-and-mask is folded back into a float
-/// comparison by LLVM, so keep the scalar load in the integer domain.
-fn bitsOf(x: anytype) @Int(.unsigned, @bitSizeOf(@TypeOf(x))) {
-    const U = @Int(.unsigned, @bitSizeOf(@TypeOf(x)));
-    const word: U = @bitCast(x);
-    const integer: *const volatile U = &word;
-    return integer.*;
-}
-pub inline fn isZero(x: anytype) bool {
-    const T = @TypeOf(x);
-    comptime real(T);
-    return bitsOf(x) << 1 == 0;
-}
-pub inline fn isOne(x: anytype) bool {
-    const T = @TypeOf(x);
-    comptime real(T);
-    const U = if (T == f32) u32 else u64;
-    return bitsOf(x) == @as(U, @bitCast(@as(T, 1)));
-}
+pub const real = scalar.real;
+pub const isZero = scalar.isZero;
+pub const isOne = scalar.isOne;
 pub fn add(a: usize, b: usize) Error!usize {
     return std.math.add(usize, a, b) catch error.SizeOverflow;
 }
@@ -210,7 +192,8 @@ pub const Device = struct {
         errdefer ctx.deinit(@as([]const Slot, &.{})) catch {};
         if (ctx.sm < 80) return error.UnsupportedDevice;
         const mod = try submission.loadModule(&ctx.driver.api, ctx.context, image);
-        const binding = try submission.Binding.bind(&ctx.driver.api, ctx.context, ctx.stream, mod);
+        var binding = try submission.Binding.bind(&ctx.driver.api, ctx.context, ctx.stream, mod);
+        try binding.prepareStandalone(&ctx.driver.api);
         const session = try newSession();
         @memset(options.slots, .{});
         self.* = .{ .owner = self, .ctx = ctx, .binding = binding, .ordinal = options.ordinal, .limit = options.byte_limit, .slots = options.slots, .session = session };
@@ -326,6 +309,11 @@ pub const Device = struct {
         try self.ctx.download(r.address, std.mem.sliceAsBytes(host));
     }
 };
+
+pub fn optionalKernelAvailable(d: *const Device, comptime name: [:0]const u8) Error!bool {
+    try d.check();
+    return d.binding.optionalAvailable(name);
+}
 
 pub fn launch(self: *Device, comptime name: [:0]const u8, grid: [3]u32, threads: u32, args: anytype) Error!void {
     try self.check();

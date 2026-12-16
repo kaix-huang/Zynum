@@ -24,6 +24,13 @@ profile provides general typed BLAS products. A coefficient of zero on the
 existing result skips reading it in the explicit GEMM routes.
 [Runnable F64 GEMM](../../examples/zig/matrix_multiply.zig)
 
+For a long reduction with few output columns, `dense.matrixMultiplyF64NTOrdered`
+reads A and B in place. Pass the same views as `matrixMultiplyF64NT`, with
+the right matrix transposed. Each dot product starts at +0 and uses fused
+multiply-add in ascending K order. The ordered call needs one provider lease
+for task metadata and no packed matrix. Empty output needs no submission.
+A rejected batch leaves C unchanged. Check the output state after a worker error.
+
 ### Typed BLAS overlap
 
 Typed BLAS validates extents and operation-specific aliasing before writing,

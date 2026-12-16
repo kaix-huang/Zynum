@@ -214,8 +214,13 @@ def compose(base, components):
             'Composition requires an existing finite LAPACKE base')
     plan = base.get('plan', {})
     require(plan.get('profile') in PROFILES, 'Unsupported composition profile')
-    expected = select_binding_set(plan['profile'], plan.get('set'), plan.get('target', {}).get('id'))
-    require(digest(plan) == digest(expected), 'Base manifest differs from its accepted finite plan')
+    from generate_checked_abi import subset_manifest
+    selection = plan.get('set')
+    require(isinstance(selection, str) and not selection.startswith('sparse-'),
+            'Composition requires a LAPACKE binding set')
+    expected = select_binding_set(plan['profile'], selection, plan.get('target', {}).get('id'))
+    require(digest(base) == digest(subset_manifest(expected)),
+            'Base manifest differs from its accepted finite plan or metadata')
     require(isinstance(components, list) and 0 < len(components) <= len(COMPONENTS), 'Invalid component list')
     checked = [validate_component(v, plan['profile']) for v in components]
     names = [v['plan']['component'] for v in checked]

@@ -79,9 +79,10 @@ class ReviewedSparseSourceTests(unittest.TestCase):
     def test_current_reviewed_sources(self):
         from checked_sparse_sources import verify_sources
         sources = verify_sources()['sha256']
-        self.assertEqual(25, len(sources))
+        self.assertEqual(26, len(sources))
         self.assertIn('tools/checked_complex_wire.py', sources)
         self.assertIn('src/patterns/operator.zig', sources)
+        self.assertIn('src/blas/fp_environment.zig', sources)
         self.assertIn('src/blas/scalar.zig', sources)
         self.assertIn('src/blas/types.zig', sources)
         self.assertIn('src/numerics/floating_point.zig', sources)

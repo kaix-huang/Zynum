@@ -890,6 +890,10 @@ static int rejection_paths(zynum_workspace_v1 work) {
 }
 
 int main(void) {
+#if defined(__linux__) && defined(__x86_64__) && defined(__GNUC__) && !defined(__clang__)
+    /* A bundled compiler runtime must never shadow the host CPU detector. */
+    CHECK(__builtin_cpu_supports("sse2") != 0);
+#endif
     uint64_t scratch[8192];
     const zynum_workspace_v1 workspace = {scratch, sizeof scratch};
     CHECK(real_products(workspace) == 0);

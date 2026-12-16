@@ -38,6 +38,15 @@ else if (x86_64_simd.enabled)
 else
     .generic;
 
+pub fn workerAllowsOrderedFma() bool {
+    switch (activeCapability()) {
+        .x86_64_avx2_fma, .x86_64_avx512f_fma => {},
+        else => return false,
+    }
+
+    return @import("../../fp_environment.zig").defaultControls();
+}
+
 pub fn activeCapability() catalog.IsaCapability {
     if (comptime @import("zynum-build-options").dynamic_dispatch) return @import("../multiversion/client.zig").activeCapability();
     return active_capability;
@@ -102,6 +111,13 @@ pub fn noTransRealF64(task: Task(f64)) void {
     if (comptime @import("zynum-build-options").dynamic_dispatch) return @import("../multiversion/client.zig").call(.matrix_matrix_noTransRealF64, void, .{task});
     executor.runF64(task);
 }
+
+// Dynamic tiers carry ordered_f64 on the existing F64 packet. Static
+// builds can bind the bounded executor without pulling in packing caches.
+pub const orderedF64 = if (@import("zynum-build-options").dynamic_dispatch)
+    noTransRealF64
+else
+    executor.runOrderedF64;
 
 fn compactWidth(comptime lanes: comptime_int) comptime_int {
     if (x86_features.has_avx512f and x86_features.has_fma) return 4 * lanes;

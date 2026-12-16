@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+from types import SimpleNamespace
 # Rejected profile requests must not create local import-cache artifacts either.
 sys.dont_write_bytecode = True
 from checked_abi_schema import DEFAULT_PROFILE, ProfileError, select_profile, select_binding_set
@@ -279,41 +280,195 @@ _STEV_ZIG_TEMPLATE = 'fn TridiagonalEigen(comptime T: type, comptime level: Leve
 
 _GELSD_ZIG_TEMPLATE = 'fn RankLeastSquares(comptime T: type, comptime level: Level) type {\n    return struct {\n        fn invoke(layout: c_int, m: WireInt, n: WireInt, nrhs: WireInt, a: ?[*]align(1) T, lda: WireInt, b: ?[*]align(1) T, ldb: WireInt, singular: ?[*]align(1) T, rcond: T, rank: ?[*]align(1) WireInt, work: ?[*]align(1) T, lwork: WireInt, iwork: ?[*]align(1) WireInt) WireInt {\n            const result = binding.Shared.gelsdRawManagedWithDefaults(true, T, InternalInt, level, binding.Provider.Execution.getContext(), .{\n                .layout = layout,\n                .column = .{\n                    .m = @intCast(m), .n = @intCast(n), .nrhs = @intCast(nrhs),\n                    .a = a, .lda = @intCast(lda), .b = b, .ldb = @intCast(ldb),\n                    .singular = singular, .rcond = rcond,\n                    .rank = if (rank) |ptr| @as([*]align(1) InternalInt, @ptrCast(ptr)) else null,\n                    .work = work, .lwork = @intCast(lwork),\n                    .iwork = if (iwork) |ptr| @as([*]align(1) InternalInt, @ptrCast(ptr)) else null,\n                },\n            }, profileDefaults()) catch |err| terminal(@errorName(err));\n            // All managed cleanup has completed before any terminal invariant fault.\n            // Only actual unfinished bidiagonal edges are returned as positive INFO.\n            return switch (result) {\n                .lapacke_info => |info| @intCast(info),\n                .admission_fault => |err| terminal(@errorName(err)),\n                .numerical_fault => |err| terminal(@errorName(err)),\n            };\n        }\n        fn high(layout: c_int, m: WireInt, n: WireInt, nrhs: WireInt, a: ?[*]align(1) T, lda: WireInt, b: ?[*]align(1) T, ldb: WireInt, singular: ?[*]align(1) T, rcond: T, rank: ?[*]align(1) WireInt) callconv(.c) WireInt {\n            return invoke(layout, m, n, nrhs, a, lda, b, ldb, singular, rcond, rank, null, 0, null);\n        }\n        fn workEntry(layout: c_int, m: WireInt, n: WireInt, nrhs: WireInt, a: ?[*]align(1) T, lda: WireInt, b: ?[*]align(1) T, ldb: WireInt, singular: ?[*]align(1) T, rcond: T, rank: ?[*]align(1) WireInt, work: ?[*]align(1) T, lwork: WireInt, iwork: ?[*]align(1) WireInt) callconv(.c) WireInt {\n            return invoke(layout, m, n, nrhs, a, lda, b, ldb, singular, rcond, rank, work, lwork, iwork);\n        }\n        pub const call = if (level == .high) high else workEntry;\n    };\n}\n'
 
+def _subset_features(plan):
+    binding_set = plan["set"]
+    operations = {binding["operation"] for binding in plan["bindings"]}
+    return SimpleNamespace(
+        qr=any(op.startswith('qr.') for op in operations),
+        hermitian=any(op.startswith('hermitian.') for op in operations),
+        lu=binding_set in ('potrf-potrs-getrf-getrs-ordinary-lp64-v1',
+                          'potrf-potrs-getrf-getrs-ordinary-ilp64-v1') or '-gesv-' in binding_set,
+        gelsd='least_squares.rank_revealing' in operations,
+        gesvd='svd.decompose' in operations,
+        posv='cholesky.driver' in operations,
+        trtrs='triangular.solve' in operations,
+        trtri='triangular.inverse' in operations,
+        getri='lu.inverse' in operations,
+        complex_gelsd='least_squares.rank_revealing_complex' in operations,
+        stev='-stev-' in binding_set,
+        gesv='-gesv-' in binding_set,
+    )
+
+
+def subset_manifest(plan):
+    """Materialize the LAPACKE v1 record from its accepted plan, without Zig."""
+    from collections.abc import Mapping
+    if (not isinstance(plan, Mapping) or plan.get('schema') != 'standard-finite-binding-plan-v1'
+            or plan.get('profile') not in ('mkl2026.lp64', 'mkl2026.ilp64')
+            or not isinstance(plan.get('set'), str) or plan['set'].startswith('sparse-')
+            or 'declaration_inventory_sha256' not in plan):
+        raise ProfileError('Expected an accepted LAPACKE subset plan')
+    features = _subset_features(plan)
+    wide = plan['profile'] == 'mkl2026.ilp64'
+    wire, internal = ('c_longlong', 'i64') if wide else ('c_int', 'i32')
+    # Plan contents are immutable. Conversion here is only JSON serialization.
+    def plain(value):
+        from collections.abc import Mapping
+        if isinstance(value, Mapping):
+            return {key: plain(item) for key, item in value.items()}
+        if isinstance(value, tuple):
+            return [plain(item) for item in value]
+        return value
+    manifest = {'schema': 'zynum-finite-interface-subset-v1', 'plan': plain(plan),
+                'renderer': ('potrf-potrs-getrf-getrs-gesv-stev-gelsd-ordinary-native-arm64-v1' if features.gelsd else 'potrf-potrs-getrf-getrs-gesv-stev-ordinary-native-arm64-v1' if features.stev else 'potrf-potrs-getrf-getrs-gesv-ordinary-native-arm64-v1' if features.gesv else 'potrf-potrs-getrf-getrs-ordinary-native-arm64-v1' if features.lu else
+                             'potrf-potrs-ordinary-native-arm64-v1'),
+                'renderer_source_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+                'type_declaration_reference': {'path': 'mkl_types.h',
+                                         'sha256': dict(plan['declaration_headers'])['mkl_types.h'],
+                                         'purpose': 'reference layout only; installed header is standalone'},
+                'default_complex_only': True, 'custom_type_or_packing_overrides_supported': False,
+                'integer_model': {'ordinary_c_type': 'long long int' if wide else 'int',
+                                  'wire_zig_type': wire, 'internal_zig_type': internal,
+                                  'layout_c_type': 'int', 'triangle_c_type': 'char'},
+                'terminal': 'abort after managed raw call returns and cleanup/end completes; never invent INFO',
+                'standard_xerbla_compatibility': False,
+                'diagnostic_handlers': {
+                    'source': 'src/interop/lapacke_default_errors.c',
+                    'integer_macro': 'ZYNUM_LAPACKE_ILP64' if wide else None,
+                    'compilation': 'separate C object, no numerical state',
+                    'replacement': 'weak defaults with external calls; target evidence required',
+                    'runtime_status': 'pending-for-generated-artifact',
+                },
+                'export_list_kind': 'COFF declaration list only; not Mach-O linker enforcement',
+                'platform_support_exports': ['__dso_handle', '_mh_dylib_header'],
+                'public_api_ready': False, 'full_vendor_profile_ready': False,
+                'this_generated_artifact_runtime_status': 'pending'}
+    if features.complex_gelsd:
+        template = ROOT / 'tools/interface_templates/complex_gelsd_lp64.zig.in'
+        manifest['renderer'] = 'complex-gelsd-ordinary-native-arm64-lp64-v1' if len(plan['bindings']) == 4 else manifest['renderer'] + '-complex-gelsd-lp64-v1'
+        manifest['terminal'] = 'raw resource/precondition or internal invariant faults abort after cleanup; complex GELSD QR exhaustion returns actual unfinished edges; separate finite numeric faults return own token 1'
+        manifest.setdefault('input_templates', []).append({'path': 'tools/interface_templates/complex_gelsd_lp64.zig.in', 'sha256': hashlib.sha256(template.read_bytes()).hexdigest()})
+        manifest['complex_gelsd_numerical_scope'] = {
+            'finite_minimum_norm_and_residual_energy': True,
+            'rhs_normalization': 'Reference safe-range B units; restore solution rows only, retaining scaled tall residual rows',
+            'query_auxiliary_lengths': 'own recommendation, one real and one integer slot',
+            'valid_standard_minimum_work': 'existing admitted Context fallback',
+            'positive_info': 'actual unfinished bidiagonal edge count on QR exhaustion; separate numeric faults retain own token 1',
+            'unchecked_nonfinite_and_range_failure': 'return positive token after cleanup; preserve B/rank commit',
+            'vendor_nonfinite_trajectories_identical': False,
+            'vendor_payload_flags_rounding_identical': False,
+        }
+    if features.getri:
+        template = ROOT / 'tools/interface_templates/getri.zig.in'
+        manifest['renderer'] = 'getri-ordinary-native-arm64-v1' if len(plan['bindings']) == 8 else manifest['renderer'] + '-getri-v1'
+        manifest.setdefault('input_templates', []).append({'path': 'tools/interface_templates/getri.zig.in', 'sha256': hashlib.sha256(template.read_bytes()).hexdigest()})
+        manifest['getri_numerical_scope'] = {
+            'core': 'same native-width LU inverse and shared wide output elements',
+            'public_work': 'own valid max(1,n) minimum; query encoding rounds upward; high owns a public lease',
+            'intrinsic_work': 'zero for n<=1, otherwise n*n wide elements borrowed from the same Context',
+            'pivot_reads': 'only the first n-1 validated one-based values; singular positive INFO bypasses pivots',
+            'positive_info': 'first exact zero U diagonal; A unchanged and no intrinsic allocation',
+            'intrinsic_workspace_oom': -1010, 'row_transpose_oom': -1011,
+            'admission': 'one operation through high query, execution, full publication and cleanup',
+            'vendor_rounding_payload_exception_flag_equivalence': False, 'abplas_adoption': False,
+        }
+    if features.trtri:
+        template = ROOT / 'tools/interface_templates/trtri.zig.in'
+        manifest['renderer'] = 'trtri-ordinary-native-arm64-v1' if len(plan['bindings']) == 8 else manifest['renderer'] + '-trtri-v1'
+        manifest.setdefault('input_templates', []).append({'path': 'tools/interface_templates/trtri.zig.in', 'sha256': hashlib.sha256(template.read_bytes()).hexdigest()})
+        manifest['trtri_numerical_scope'] = {
+            'core': 'same native-width triangular inverse with existing wide arithmetic',
+            'workspace': 'zero for empty/singleton, otherwise n existing wide elements borrowed from shared scratch',
+            'positive_info': 'first exact zero diagonal before mutation; A unchanged',
+            'unit_diagonal': 'stored diagonal and opposite triangle not read or written',
+            'intrinsic_workspace_oom': -1010,
+            'row_transpose_oom': -1011,
+            'admission': 'one existing operation through scans, callbacks, copyback and reverse cleanup',
+            'vendor_rounding_payload_exception_flag_equivalence': False,
+            'abplas_adoption': False,
+        }
+    if features.trtrs:
+        template = ROOT / 'tools/interface_templates/trtrs.zig.in'
+        manifest['renderer'] = 'trtrs-ordinary-native-arm64-v1' if len(plan['bindings']) == 8 else manifest['renderer'] + '-trtrs-v1'
+        manifest.setdefault('input_templates', []).append({'path': 'tools/interface_templates/trtrs.zig.in', 'sha256': hashlib.sha256(template.read_bytes()).hexdigest()})
+        manifest['trtrs_numerical_scope'] = {
+            'core': 'existing native-width common triangular IEEE core, also used by existing LU legs',
+            'unit_diagonal': 'stored diagonal and opposite triangle not read',
+            'zero_rhs': 'nonunit exact diagonal singularity still checked',
+            'positive_info': 'first exact zero diagonal; RHS unchanged',
+            'admission': 'one existing Context operation through scans, callbacks, scratch, copyback and reverse cleanup',
+            'vendor_nonfinite_payload_rounding_equivalence': False,
+            'abplas_adoption': False,
+        }
+    if features.posv:
+        template = ROOT / 'tools/interface_templates/posv.zig.in'
+        manifest['renderer'] += '-posv-v1'
+        manifest.setdefault('input_templates', []).append({'path': 'tools/interface_templates/posv.zig.in', 'sha256': hashlib.sha256(template.read_bytes()).hexdigest()})
+        manifest['posv_numerical_scope'] = {
+            'factor': 'existing four-scalar ordinary POTRF core',
+            'solve': 'existing four-scalar IEEE POTRS core',
+            'admission': 'one shared operation through checks, scratch, copyback and cleanup',
+            'zero_rhs': 'A is still factored',
+            'positive_info': 'B unchanged; own unblocked partial factor, no vendor-byte-identical failed A claim',
+            'abplas_adoption': False,
+        }
+    if features.gesvd:
+        template = ROOT / 'tools/interface_templates/gesvd_lp64.zig.in'
+        manifest['renderer'] = 'gesvd-ordinary-native-arm64-lp64-v1' if len(plan['bindings']) == 8 else manifest['renderer'] + '-gesvd-lp64-v1'
+        manifest['terminal'] = 'raw resource/precondition or internal invariant faults abort after managed cleanup; GESVD QR exhaustion returns retained upper bidiagonal factors and actual unfinished edges; separate finite numeric faults return own token 1'
+        manifest.setdefault('input_templates', []).append({'path': 'tools/interface_templates/gesvd_lp64.zig.in', 'sha256': hashlib.sha256(template.read_bytes()).hexdigest()})
+        manifest['gesvd_numerical_scope'] = {
+            'finite_full_thin_overwrite_none_rectangular': True,
+            'query': 'own upward-rounded WORK[0]; complex imaginary zero; no RWORK query output',
+            'standard_minimum_work': 'Reference path-specific minimum; shared Context staging',
+            'leading_dimension_policy': 'MKL documented legal stride domain and Reference LAPACKE v3.12.1 row precedence',
+            'positive_info': 'actual unfinished bidiagonal edge count on QR exhaustion; separate numeric faults retain own token 1',
+            'partial_failure_payload': 'S diagonal and WORK[1:k] or RWORK[0:k-1] upper edges in original input units; requested U/VT factors reconstruct A; high superb mirrors those edges',
+            'partial_failure_native_checks': 'finite representability and rounded unitarity before copyback; edge underflow stays a separate range fault',
+            'superb_failure_payload_vendor_equivalence': False,
+            'vendor_nonfinite_trajectories_identical': False,
+            'vendor_payload_flags_rounding_identical': False,
+        }
+    if features.hermitian:
+        template = ROOT / 'tools/interface_templates/hermitian_lp64.zig.in'
+        manifest['renderer'] += '-hermitian-lp64-v1'
+        manifest.setdefault('input_templates', []).append({'path': 'tools/interface_templates/hermitian_lp64.zig.in', 'sha256': hashlib.sha256(template.read_bytes()).hexdigest()})
+        manifest['hermitian_numerical_scope'] = {'finite_hermitian_definite': True, 'own_ieee_contract': 'heev_ieee_v1', 'vendor_nonfinite_trajectories_identical': False, 'vendor_payload_flags_rounding_identical': False}
+    if features.qr:
+        template = ROOT / 'tools/interface_templates/qr_lp64.zig.in'
+        manifest['renderer'] += '-qr-lp64-v1'
+        manifest.setdefault('input_templates', []).append({'path':'tools/interface_templates/qr_lp64.zig.in','sha256':hashlib.sha256(template.read_bytes()).hexdigest()})
+    if any(b['operation'].startswith('qr.generate') for b in plan['bindings']):
+        template = ROOT / 'tools/interface_templates/q_generate_lp64.zig.in'
+        manifest.setdefault('input_templates', []).append({'path':'tools/interface_templates/q_generate_lp64.zig.in','sha256':hashlib.sha256(template.read_bytes()).hexdigest()})
+        manifest['qr_numerical_scope'] = {'own_ieee_contract':'lapack_ieee_v1','vendor_nonfinite_trajectories_identical':False,'vendor_payload_flags_rounding_identical':False}
+    if features.lu:
+        manifest['integer_model']['transpose_c_type'] = 'char'
+        manifest['integer_model']['pivot_element_c_type'] = 'long long int' if wide else 'int'
+    return manifest
+
+
 def _render_subset(plan, zig):
     profile, binding_set = plan["profile"], plan["set"]
-    # This branch has only two reviewed width models and one native target.
-    with_qr = any(b['operation'].startswith('qr.') for b in plan['bindings'])
+    features = _subset_features(plan)
     standalone_qr = binding_set == 'geqrf-ormqr-unmqr-ordinary-lp64-v1'
-    with_hermitian = any(b['operation'].startswith('hermitian.') for b in plan['bindings'])
     standalone_hermitian = binding_set == 'hermitian-eigen-ordinary-lp64-v1'
     wide = profile == 'mkl2026.ilp64'
     wire, internal, byte_count = ('c_longlong', 'i64', 8) if wide else ('c_int', 'i32', 4)
     suffix = 'ilp64' if wide else 'lp64'
-    with_lu = binding_set in ('potrf-potrs-getrf-getrs-ordinary-lp64-v1',
-                              'potrf-potrs-getrf-getrs-ordinary-ilp64-v1')
-    with_gelsd = any(b['operation'] == 'least_squares.rank_revealing' for b in plan['bindings'])
-    with_gesvd = any(b['operation'] == 'svd.decompose' for b in plan['bindings'])
-    with_posv = any(b['operation'] == 'cholesky.driver' for b in plan['bindings'])
-    with_trtrs = any(b['operation'] == 'triangular.solve' for b in plan['bindings'])
-    with_trtri = any(b['operation'] == 'triangular.inverse' for b in plan['bindings'])
-    with_getri = any(b['operation'] == 'lu.inverse' for b in plan['bindings'])
-    with_complex_gelsd = any(b['operation'] == 'least_squares.rank_revealing_complex' for b in plan['bindings'])
-    with_stev = '-stev-' in binding_set
-    with_gesv = '-gesv-' in binding_set
-    with_lu = with_lu or with_gesv
-    family = 'POTRF_POTRS_GETRF_GETRS_GESV_STEV_GELSD' if with_gelsd else 'POTRF_POTRS_GETRF_GETRS_GESV_STEV' if with_stev else 'POTRF_POTRS_GETRF_GETRS_GESV' if with_gesv else 'POTRF_POTRS_GETRF_GETRS' if with_lu else 'POTRF_POTRS'
+    family = 'POTRF_POTRS_GETRF_GETRS_GESV_STEV_GELSD' if features.gelsd else 'POTRF_POTRS_GETRF_GETRS_GESV_STEV' if features.stev else 'POTRF_POTRS_GETRF_GETRS_GESV' if features.gesv else 'POTRF_POTRS_GETRF_GETRS' if features.lu else 'POTRF_POTRS'
     if standalone_hermitian:
         family = 'HERMITIAN_EIGEN'
-    elif with_hermitian:
+    elif features.hermitian:
         family += '_HEEV_HEGV'
     if standalone_qr: family = 'GEQRF_ORMQR_UNMQR'
-    elif with_qr: family += '_GEQRF_ORMQR_UNMQR'
-    if with_complex_gelsd: family = 'COMPLEX_GELSD' if len(plan['bindings']) == 4 else family + '_COMPLEX_GELSD'
-    if with_gesvd: family = 'GESVD' if len(plan['bindings']) == 8 else family + '_GESVD'
-    if with_posv: family += '_POSV'
-    if with_trtrs: family = 'TRTRS' if len(plan['bindings']) == 8 else family + '_TRTRS'
-    if with_trtri: family = 'TRTRI' if len(plan['bindings']) == 8 else family + '_TRTRI'
-    if with_getri: family = 'GETRI' if len(plan['bindings']) == 8 else family + '_GETRI'
+    elif features.qr: family += '_GEQRF_ORMQR_UNMQR'
+    if features.complex_gelsd: family = 'COMPLEX_GELSD' if len(plan['bindings']) == 4 else family + '_COMPLEX_GELSD'
+    if features.gesvd: family = 'GESVD' if len(plan['bindings']) == 8 else family + '_GESVD'
+    if features.posv: family += '_POSV'
+    if features.trtrs: family = 'TRTRS' if len(plan['bindings']) == 8 else family + '_TRTRS'
+    if features.trtri: family = 'TRTRI' if len(plan['bindings']) == 8 else family + '_TRTRI'
+    if features.getri: family = 'GETRI' if len(plan['bindings']) == 8 else family + '_GETRI'
     guard = 'ZYNUM_LAPACKE_' + family + '_' + suffix.upper() + '_V1_H'
     header = [
         '/* Finite experimental declarations; not a complete MKL SDK. */',
@@ -389,167 +544,34 @@ def _render_subset(plan, zig):
                '#undef ZYNUM_SUBSET_ALIGNOF', '#endif']
     source = (_SUBSET_ZIG_TEMPLATE.replace('@@WIRE_INT@@', wire)
               .replace('@@INTERNAL_INT@@', internal).replace('@@INTEGER_BYTES@@', str(byte_count)))
-    if with_lu:
+    if features.lu:
         source += _LU_ZIG_TEMPLATE
-    if with_gesv:
+    if features.gesv:
         source += _GESV_ZIG_TEMPLATE
-    if with_posv:
+    if features.posv:
         source += (ROOT / 'tools/interface_templates/posv.zig.in').read_text()
-    if with_trtrs:
+    if features.trtrs:
         source += (ROOT / 'tools/interface_templates/trtrs.zig.in').read_text()
-    if with_trtri:
+    if features.trtri:
         source += (ROOT / 'tools/interface_templates/trtri.zig.in').read_text()
-    if with_getri:
+    if features.getri:
         source += (ROOT / 'tools/interface_templates/getri.zig.in').read_text()
-    if with_stev:
+    if features.stev:
         source += _STEV_ZIG_TEMPLATE
-    if with_gelsd:
+    if features.gelsd:
         source += _GELSD_ZIG_TEMPLATE
-    if with_complex_gelsd:
+    if features.complex_gelsd:
         source += (ROOT / 'tools/interface_templates/complex_gelsd_lp64.zig.in').read_text()
-    if with_gesvd:
+    if features.gesvd:
         source += (ROOT / 'tools/interface_templates/gesvd_lp64.zig.in').read_text()
-    if with_hermitian:
+    if features.hermitian:
         source += (ROOT / 'tools/interface_templates/hermitian_lp64.zig.in').read_text()
-    if with_qr:
+    if features.qr:
         source += (ROOT / 'tools/interface_templates/qr_lp64.zig.in').read_text()
     if any(b['operation'].startswith('qr.generate') for b in plan['bindings']):
         source += (ROOT / 'tools/interface_templates/q_generate_lp64.zig.in').read_text()
     source += 'comptime {\n' + '\n'.join(exports) + '\n}\n'
-    # Plan contents are immutable. Conversion here is only JSON serialization.
-    def plain(value):
-        from collections.abc import Mapping
-        if isinstance(value, Mapping):
-            return {key: plain(item) for key, item in value.items()}
-        if isinstance(value, tuple):
-            return [plain(item) for item in value]
-        return value
-    manifest = {'schema': 'zynum-finite-interface-subset-v1', 'plan': plain(plan),
-                'renderer': ('potrf-potrs-getrf-getrs-gesv-stev-gelsd-ordinary-native-arm64-v1' if with_gelsd else 'potrf-potrs-getrf-getrs-gesv-stev-ordinary-native-arm64-v1' if with_stev else 'potrf-potrs-getrf-getrs-gesv-ordinary-native-arm64-v1' if with_gesv else 'potrf-potrs-getrf-getrs-ordinary-native-arm64-v1' if with_lu else
-                             'potrf-potrs-ordinary-native-arm64-v1'),
-                'renderer_source_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-                'type_declaration_reference': {'path': 'mkl_types.h',
-                                         'sha256': dict(plan['declaration_headers'])['mkl_types.h'],
-                                         'purpose': 'reference layout only; installed header is standalone'},
-                'default_complex_only': True, 'custom_type_or_packing_overrides_supported': False,
-                'integer_model': {'ordinary_c_type': 'long long int' if wide else 'int',
-                                  'wire_zig_type': wire, 'internal_zig_type': internal,
-                                  'layout_c_type': 'int', 'triangle_c_type': 'char'},
-                'terminal': 'abort after managed raw call returns and cleanup/end completes; never invent INFO',
-                'standard_xerbla_compatibility': False,
-                'diagnostic_handlers': {
-                    'source': 'src/interop/lapacke_default_errors.c',
-                    'integer_macro': 'ZYNUM_LAPACKE_ILP64' if wide else None,
-                    'compilation': 'separate C object, no numerical state',
-                    'replacement': 'weak defaults with external calls; target evidence required',
-                    'runtime_status': 'pending-for-generated-artifact',
-                },
-                'export_list_kind': 'COFF declaration list only; not Mach-O linker enforcement',
-                'platform_support_exports': ['__dso_handle', '_mh_dylib_header'],
-                'public_api_ready': False, 'full_vendor_profile_ready': False,
-                'this_generated_artifact_runtime_status': 'pending'}
-    if with_complex_gelsd:
-        template = ROOT / 'tools/interface_templates/complex_gelsd_lp64.zig.in'
-        manifest['renderer'] = 'complex-gelsd-ordinary-native-arm64-lp64-v1' if len(plan['bindings']) == 4 else manifest['renderer'] + '-complex-gelsd-lp64-v1'
-        manifest['terminal'] = 'raw resource/precondition or internal invariant faults abort after cleanup; complex GELSD QR exhaustion returns actual unfinished edges; separate finite numeric faults return own token 1'
-        manifest.setdefault('input_templates', []).append({'path': 'tools/interface_templates/complex_gelsd_lp64.zig.in', 'sha256': hashlib.sha256(template.read_bytes()).hexdigest()})
-        manifest['complex_gelsd_numerical_scope'] = {
-            'finite_minimum_norm_and_residual_energy': True,
-            'rhs_normalization': 'Reference safe-range B units; restore solution rows only, retaining scaled tall residual rows',
-            'query_auxiliary_lengths': 'own recommendation, one real and one integer slot',
-            'valid_standard_minimum_work': 'existing admitted Context fallback',
-            'positive_info': 'actual unfinished bidiagonal edge count on QR exhaustion; separate numeric faults retain own token 1',
-            'unchecked_nonfinite_and_range_failure': 'return positive token after cleanup; preserve B/rank commit',
-            'vendor_nonfinite_trajectories_identical': False,
-            'vendor_payload_flags_rounding_identical': False,
-        }
-    if with_getri:
-        template = ROOT / 'tools/interface_templates/getri.zig.in'
-        manifest['renderer'] = 'getri-ordinary-native-arm64-v1' if len(plan['bindings']) == 8 else manifest['renderer'] + '-getri-v1'
-        manifest.setdefault('input_templates', []).append({'path': 'tools/interface_templates/getri.zig.in', 'sha256': hashlib.sha256(template.read_bytes()).hexdigest()})
-        manifest['getri_numerical_scope'] = {
-            'core': 'same native-width LU inverse and shared wide output elements',
-            'public_work': 'own valid max(1,n) minimum; query encoding rounds upward; high owns a public lease',
-            'intrinsic_work': 'zero for n<=1, otherwise n*n wide elements borrowed from the same Context',
-            'pivot_reads': 'only the first n-1 validated one-based values; singular positive INFO bypasses pivots',
-            'positive_info': 'first exact zero U diagonal; A unchanged and no intrinsic allocation',
-            'intrinsic_workspace_oom': -1010, 'row_transpose_oom': -1011,
-            'admission': 'one operation through high query, execution, full publication and cleanup',
-            'vendor_rounding_payload_exception_flag_equivalence': False, 'abplas_adoption': False,
-        }
-    if with_trtri:
-        template = ROOT / 'tools/interface_templates/trtri.zig.in'
-        manifest['renderer'] = 'trtri-ordinary-native-arm64-v1' if len(plan['bindings']) == 8 else manifest['renderer'] + '-trtri-v1'
-        manifest.setdefault('input_templates', []).append({'path': 'tools/interface_templates/trtri.zig.in', 'sha256': hashlib.sha256(template.read_bytes()).hexdigest()})
-        manifest['trtri_numerical_scope'] = {
-            'core': 'same native-width triangular inverse with existing wide arithmetic',
-            'workspace': 'zero for empty/singleton, otherwise n existing wide elements borrowed from shared scratch',
-            'positive_info': 'first exact zero diagonal before mutation; A unchanged',
-            'unit_diagonal': 'stored diagonal and opposite triangle not read or written',
-            'intrinsic_workspace_oom': -1010,
-            'row_transpose_oom': -1011,
-            'admission': 'one existing operation through scans, callbacks, copyback and reverse cleanup',
-            'vendor_rounding_payload_exception_flag_equivalence': False,
-            'abplas_adoption': False,
-        }
-    if with_trtrs:
-        template = ROOT / 'tools/interface_templates/trtrs.zig.in'
-        manifest['renderer'] = 'trtrs-ordinary-native-arm64-v1' if len(plan['bindings']) == 8 else manifest['renderer'] + '-trtrs-v1'
-        manifest.setdefault('input_templates', []).append({'path': 'tools/interface_templates/trtrs.zig.in', 'sha256': hashlib.sha256(template.read_bytes()).hexdigest()})
-        manifest['trtrs_numerical_scope'] = {
-            'core': 'existing native-width common triangular IEEE core, also used by existing LU legs',
-            'unit_diagonal': 'stored diagonal and opposite triangle not read',
-            'zero_rhs': 'nonunit exact diagonal singularity still checked',
-            'positive_info': 'first exact zero diagonal; RHS unchanged',
-            'admission': 'one existing Context operation through scans, callbacks, scratch, copyback and reverse cleanup',
-            'vendor_nonfinite_payload_rounding_equivalence': False,
-            'abplas_adoption': False,
-        }
-    if with_posv:
-        template = ROOT / 'tools/interface_templates/posv.zig.in'
-        manifest['renderer'] += '-posv-v1'
-        manifest.setdefault('input_templates', []).append({'path': 'tools/interface_templates/posv.zig.in', 'sha256': hashlib.sha256(template.read_bytes()).hexdigest()})
-        manifest['posv_numerical_scope'] = {
-            'factor': 'existing four-scalar ordinary POTRF core',
-            'solve': 'existing four-scalar IEEE POTRS core',
-            'admission': 'one shared operation through checks, scratch, copyback and cleanup',
-            'zero_rhs': 'A is still factored',
-            'positive_info': 'B unchanged; own unblocked partial factor, no vendor-byte-identical failed A claim',
-            'abplas_adoption': False,
-        }
-    if with_gesvd:
-        template = ROOT / 'tools/interface_templates/gesvd_lp64.zig.in'
-        manifest['renderer'] = 'gesvd-ordinary-native-arm64-lp64-v1' if len(plan['bindings']) == 8 else manifest['renderer'] + '-gesvd-lp64-v1'
-        manifest['terminal'] = 'raw resource/precondition or internal invariant faults abort after managed cleanup; GESVD QR exhaustion returns retained upper bidiagonal factors and actual unfinished edges; separate finite numeric faults return own token 1'
-        manifest.setdefault('input_templates', []).append({'path': 'tools/interface_templates/gesvd_lp64.zig.in', 'sha256': hashlib.sha256(template.read_bytes()).hexdigest()})
-        manifest['gesvd_numerical_scope'] = {
-            'finite_full_thin_overwrite_none_rectangular': True,
-            'query': 'own upward-rounded WORK[0]; complex imaginary zero; no RWORK query output',
-            'standard_minimum_work': 'Reference path-specific minimum; shared Context staging',
-            'leading_dimension_policy': 'MKL documented legal stride domain and Reference LAPACKE v3.12.1 row precedence',
-            'positive_info': 'actual unfinished bidiagonal edge count on QR exhaustion; separate numeric faults retain own token 1',
-            'partial_failure_payload': 'S diagonal and WORK[1:k] or RWORK[0:k-1] upper edges in original input units; requested U/VT factors reconstruct A; high superb mirrors those edges',
-            'partial_failure_native_checks': 'finite representability and rounded unitarity before copyback; edge underflow stays a separate range fault',
-            'superb_failure_payload_vendor_equivalence': False,
-            'vendor_nonfinite_trajectories_identical': False,
-            'vendor_payload_flags_rounding_identical': False,
-        }
-    if with_hermitian:
-        template = ROOT / 'tools/interface_templates/hermitian_lp64.zig.in'
-        manifest['renderer'] += '-hermitian-lp64-v1'
-        manifest.setdefault('input_templates', []).append({'path': 'tools/interface_templates/hermitian_lp64.zig.in', 'sha256': hashlib.sha256(template.read_bytes()).hexdigest()})
-        manifest['hermitian_numerical_scope'] = {'finite_hermitian_definite': True, 'own_ieee_contract': 'heev_ieee_v1', 'vendor_nonfinite_trajectories_identical': False, 'vendor_payload_flags_rounding_identical': False}
-    if with_qr:
-        template = ROOT / 'tools/interface_templates/qr_lp64.zig.in'
-        manifest['renderer'] += '-qr-lp64-v1'
-        manifest.setdefault('input_templates', []).append({'path':'tools/interface_templates/qr_lp64.zig.in','sha256':hashlib.sha256(template.read_bytes()).hexdigest()})
-    if any(b['operation'].startswith('qr.generate') for b in plan['bindings']):
-        template = ROOT / 'tools/interface_templates/q_generate_lp64.zig.in'
-        manifest.setdefault('input_templates', []).append({'path':'tools/interface_templates/q_generate_lp64.zig.in','sha256':hashlib.sha256(template.read_bytes()).hexdigest()})
-        manifest['qr_numerical_scope'] = {'own_ieee_contract':'lapack_ieee_v1','vendor_nonfinite_trajectories_identical':False,'vendor_payload_flags_rounding_identical':False}
-    if with_lu:
-        manifest['integer_model']['transpose_c_type'] = 'char'
-        manifest['integer_model']['pivot_element_c_type'] = 'long long int' if wide else 'int'
+    manifest = subset_manifest(plan)
     header_path, zig_path, manifest_path, exports_path = plan['output_paths']
     result = {header_path: '\n'.join(header) + '\n', zig_path: source,
               manifest_path: json.dumps(manifest, indent=2) + '\n',
@@ -572,24 +594,32 @@ def main():
     parser.add_argument('--binding-set', help='Explicit finite standard binding set; requires --target-contract')
     parser.add_argument('--target-contract', help='Explicit reviewed target contract; requires --binding-set')
     parser.add_argument('--check', action='store_true')
+    parser.add_argument('--emit-manifest', type=Path,
+                        help='After --check, emit the full v1 manifest (custom in-tree cache: ZYNUM_MANIFEST_CACHE_DIR)')
+    parser.add_argument('--manifest-cache-dir', type=Path,
+                        help=argparse.SUPPRESS)
     args = parser.parse_args()
+    from generate_interfaces import check_outputs, emit_full_manifest, write_outputs
     try:
+        if args.manifest_cache_dir is not None and args.emit_manifest is None:
+            raise ProfileError('--manifest-cache-dir requires --emit-manifest')
+        if args.emit_manifest is not None and (not args.check or args.binding_set is None):
+            raise ProfileError('--emit-manifest requires a finite --check')
         if args.binding_set is None and args.target_contract is None:
             generated = outputs(args.zig, args.profile)
         else:
             if not args.binding_set or not args.target_contract:
                 raise ProfileError('Finite generation requires both --binding-set and --target-contract')
             generated = subset_outputs(args.profile, args.binding_set, args.target_contract, args.zig)
-    except ProfileError as error:
-        parser.error(str(error))
-    for name, content in generated.items():
-        path = args.root / name
+        development = args.root.resolve() == ROOT
         if args.check:
-            if not path.is_file() or path.read_text() != content:
-                raise SystemExit('Generated drift: ' + name)
+            check_outputs(args.root, generated, development=development)
+            if args.emit_manifest is not None:
+                emit_full_manifest(args.emit_manifest, generated, cache_dir=args.manifest_cache_dir)
         else:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content)
+            write_outputs(args.root, generated, development=development)
+    except (ValueError, OSError) as error:
+        parser.error(str(error))
     if args.binding_set is None:
         print(('Checked' if args.check else 'Generated') + ' 6 checked ABI outputs, 8 functions')
     else:

@@ -73,7 +73,7 @@ fn submit(token: c.heteris_rp_token, begin: u64, end: u64, grain: u64, limit: u3
     }
     if (submissions == 2) if (close_after_packing) |context| {
         const snapshot = context.snapshot();
-        second_phase_admitted = snapshot.active_operations == 1 and snapshot.resource_pins == 3;
+        second_phase_admitted = snapshot.active_operations == 1 and snapshot.resource_pins == 1 and live_scratch == 1;
     };
     var forward: Forward = .{ .callback = task_fn, .data = data, .submission = submissions };
     var status = original.cpu_bulk_sync.?(token, begin, end, grain, limit, callback, &forward, out);
@@ -88,7 +88,9 @@ fn submit(token: c.heteris_rp_token, begin: u64, end: u64, grain: u64, limit: u3
     if (submissions == 1) if (close_after_packing) |context| {
         _ = context.requestClose();
         var report: execution.CallReport = .{};
-        close_was_busy = context.tryProgressClose(&report) == .busy and context.snapshot().active_operations == 1;
+        const snapshot = context.snapshot();
+        close_was_busy = context.tryProgressClose(&report) == .busy and
+            snapshot.active_operations == 1 and snapshot.resource_pins == 1 and live_scratch == 1;
     };
     return status;
 }
@@ -180,7 +182,7 @@ test "native original generic GEMM covers padded row-column partitions and singl
             }
         }
         try std.testing.expectEqual(@as(usize, shapes.len), submissions);
-        try std.testing.expectEqual(@as(usize, shapes.len * 2), allocations);
+        try std.testing.expectEqual(@as(usize, shapes.len), allocations);
         try std.testing.expect(callbacks.load(.monotonic) >= shapes.len);
     }
 }
@@ -197,34 +199,51 @@ test "scaling-only and beta-zero paths use provider and do not read empty operan
     try native.matrixMultiplyF64NN(&fixture.context, args(&nan, &nan, &output, 2, 2, 2, 2, 2, 3, 0, 2), &fixture.report);
     try std.testing.expectEqualSlices(f64, &.{ 4, 6, 99, 8, 10, 99 }, &output);
     try std.testing.expectEqual(@as(usize, 2), submissions);
-    try std.testing.expectEqual(@as(usize, 4), allocations);
+    try std.testing.expectEqual(@as(usize, 2), allocations);
     var singleton = [_]f64{std.math.nan(f64)};
     try native.matrixMultiplyF64NN(&fixture.context, args(&.{2}, &.{3}, &singleton, 1, 1, 1, 1, 1, 1, 1, 0), &fixture.report);
     try std.testing.expectEqual(@as(f64, 6), singleton[0]);
 }
 
 test "scratch failures and rejected submissions leave output unchanged without replay" {
-    for ([_]Mode{ .budget, .oom_second, .reject }) |failure| {
+    const Failure = enum { budget, out_of_memory, reject };
+    for ([_]Failure{ .budget, .out_of_memory, .reject }) |failure| {
         var fixture: Fixture = .{};
         try fixture.init(2);
         defer fixture.deinit();
-        mode = failure;
+        mode = switch (failure) {
+            .budget => .budget,
+            .out_of_memory => .normal,
+            .reject => .reject,
+        };
+        if (failure == .out_of_memory) {
+            fail_allocation = 1;
+            allocation_status = c.HETERIS_OUT_OF_MEMORY;
+        }
         var output = [_]f64{ 7, 7, 7, 7 };
         const input = [_]f64{ 1, 2, 3, 4 };
         const expected: native.NativeError = switch (failure) {
             .budget => error.ResourceBudgetExceeded,
-            .oom_second => error.OutOfMemory,
+            .out_of_memory => error.OutOfMemory,
             .reject => error.ProviderRejected,
-            else => unreachable,
         };
         try std.testing.expectError(expected, native.matrixMultiplyF64NN(&fixture.context, args(&input, &input, &output, 2, 2, 2, 2, 2, 2, 1, 1), &fixture.report));
         try std.testing.expectEqualSlices(f64, &.{ 7, 7, 7, 7 }, &output);
         try std.testing.expectEqual(execution.OutputState.unchanged, fixture.report.output);
         try std.testing.expectEqual(@as(usize, if (failure == .reject) 1 else 0), submissions);
         try std.testing.expectEqual(@as(usize, 0), callbacks.load(.monotonic));
+        if (failure == .reject) {
+            try expectBulkDiagnostic(fixture.report, 1);
+        } else {
+            const status = if (failure == .budget) c.HETERIS_BUDGET_EXCEEDED else c.HETERIS_OUT_OF_MEMORY;
+            try std.testing.expectEqualDeep(execution.CallReport{ .provider = .{ .stage = .scratch_allocate, .returned_status = status } }, fixture.report);
+        }
         // A later independent request succeeds on the same Runtime after all
         // failed-call leases are freed. It is not an automatic retry.
+        try std.testing.expectEqual(@as(usize, 1), allocations);
+        try std.testing.expectEqual(@as(usize, 0), live_scratch);
         mode = .normal;
+        fail_allocation = 0;
         try native.matrixMultiplyF64NN(&fixture.context, args(&input, &input, &output, 2, 2, 2, 2, 2, 2, 1, 1), &fixture.report);
         try std.testing.expectEqualSlices(f64, &.{ 14, 17, 22, 29 }, &output);
     }
@@ -235,6 +254,7 @@ test "real-worker callback failure is quiescent partial-invalid and never replay
     try fixture.init(2);
     defer fixture.deinit();
     mode = .callback_error;
+    close_after_packing = &fixture.context;
     var output = [_]f64{ 7, 7, 7, 7 };
     const input = [_]f64{ 1, 2, 3, 4 };
     try std.testing.expectError(error.ProviderCallbackFailed, native.matrixMultiplyF64NN(&fixture.context, args(&input, &input, &output, 2, 2, 2, 2, 2, 2, 1, 1), &fixture.report));
@@ -245,6 +265,9 @@ test "real-worker callback failure is quiescent partial-invalid and never replay
     const expected = [_]f64{ 14, 17, 22, 29 };
     for (output, expected) |value, full| try std.testing.expect(value == 7 or value == full);
     try std.testing.expect(callbacks.load(.monotonic) > 0);
+    try std.testing.expectEqual(@as(usize, 1), allocations);
+    try std.testing.expectEqual(@as(usize, 0), live_scratch);
+    try std.testing.expect(close_was_busy);
 }
 
 test "invalid and empty views never allocate or submit; closing Context rejects valid work" {
@@ -349,10 +372,91 @@ test "native TN reuses original Fortran oracle across padded tails large K and t
             allocations = 0;
             submissions = 0;
             try expectTNCase(&fixture, shape[0], shape[1], shape[2], shape[3], shape[4], shape[5], 0.75, -0.25);
-            try std.testing.expectEqual(@as(usize, 5), allocations);
+            try std.testing.expectEqual(@as(usize, 1), allocations);
             try expectBulkDiagnostic(fixture.report, 2);
             try std.testing.expectEqual(@as(u64, @min(limit, shape[0] * shape[1])), fixture.report.provider.callbacks_completed);
         }
+    }
+}
+
+test "native small TN shares one lease and batch across padded arithmetic faults and close" {
+    const allocator = std.testing.allocator;
+    const m = 9;
+    const n = 1025;
+    const k = 8;
+    const lda = k + 3;
+    const ldb = k + 2;
+    const ldc = m + 2;
+    const a = try allocator.alloc(f64, lda * m);
+    defer allocator.free(a);
+    const b = try allocator.alloc(f64, ldb * n);
+    defer allocator.free(b);
+    const output = try allocator.alloc(f64, ldc * n);
+    defer allocator.free(output);
+    const initial = try allocator.alloc(f64, ldc * n);
+    defer allocator.free(initial);
+    const expected = try allocator.alloc(f64, ldc * n);
+    defer allocator.free(expected);
+    @memset(a, std.math.nan(f64));
+    @memset(b, std.math.nan(f64));
+    @memset(initial, -777);
+    for (0..m) |i| for (0..k) |q| {
+        a[i * lda + q] = sampleTN(q, i, 23);
+    };
+    for (0..n) |j| {
+        for (0..k) |q| b[j * ldb + q] = sampleTN(q, j, 29);
+        for (0..m) |i| initial[j * ldc + i] = sampleTN(i, j, 31);
+    }
+    // An exact ascending-K oracle, independent of the matrix packing.
+    @memcpy(expected, initial);
+    for (0..n) |j| for (0..m) |i| {
+        var sum: f64 = 0;
+        for (0..k) |q| sum = @mulAdd(f64, a[i * lda + q], b[j * ldb + q], sum);
+        expected[j * ldc + i] = @mulAdd(f64, 0.75, sum, -0.25 * initial[j * ldc + i]);
+    };
+
+    for ([_]u32{ 1, 2 }) |limit| {
+        var fixture: Fixture = .{};
+        try fixture.init(limit);
+        defer fixture.deinit();
+        const product = tnArgs(a, b, output, m, n, k, lda, ldb, ldc, 0.75, -0.25);
+        for ([_]BulkFailure{ .reject, .callback, .execution, .none }) |failure| {
+            @memcpy(output, initial);
+            allocations = 0;
+            submissions = 0;
+            callbacks.store(0, .monotonic);
+            fail_submission = 1;
+            bulk_failure = failure;
+            if (failure == .none) close_after_packing = &fixture.context;
+            const result = native.matrixMultiplyF64TN(&fixture.context, product, &fixture.report);
+            switch (failure) {
+                .reject => {
+                    try std.testing.expectError(error.ProviderRejected, result);
+                    try std.testing.expectEqual(execution.OutputState.unchanged, fixture.report.output);
+                    try std.testing.expectEqualSlices(f64, initial, output);
+                },
+                .callback, .execution => {
+                    const err: native.NativeError = if (failure == .callback) error.ProviderCallbackFailed else error.ProviderExecutionFailed;
+                    try std.testing.expectError(err, result);
+                    try std.testing.expectEqual(execution.OutputState.partial_or_invalid, fixture.report.output);
+                    for (output, initial, expected) |got, old, complete|
+                        try std.testing.expect(got == old or got == complete);
+                },
+                .none => {
+                    try result;
+                    try std.testing.expect(close_was_busy);
+                    try std.testing.expectEqual(execution.OutputState.complete, fixture.report.output);
+                    try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(expected), std.mem.sliceAsBytes(output));
+                    try std.testing.expectEqual(@as(u64, limit), fixture.report.provider.callbacks_completed);
+                },
+            }
+            try std.testing.expectEqual(@as(usize, 1), allocations);
+            try std.testing.expectEqual(@as(usize, 1), submissions);
+            try expectBulkDiagnostic(fixture.report, 1);
+            try std.testing.expectEqual(@as(usize, 0), live_scratch);
+            try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().resource_pins);
+        }
+        try std.testing.expectError(error.ContextClosing, native.matrixMultiplyF64TN(&fixture.context, product, &fixture.report));
     }
 }
 
@@ -369,7 +473,7 @@ test "native TN scaling empty and beta zero preserve provider semantics and NaN 
         try native.matrixMultiplyF64TN(&fixture.context, tnArgs(&nan, &nan, &output, 2, 2, 2, 2, 2, 3, 0, 2), &fixture.report);
         try std.testing.expectEqualSlices(f64, &.{ 4, 6, 99, 8, 10, 99 }, &output);
         try std.testing.expectEqual(@as(usize, 2), submissions);
-        try std.testing.expectEqual(@as(usize, 4), allocations);
+        try std.testing.expectEqual(@as(usize, 2), allocations);
         output = .{ std.math.nan(f64), std.math.nan(f64), 99, std.math.nan(f64), std.math.nan(f64), 99 };
         const finite = [_]f64{ 1, 2, 3, 4 };
         try native.matrixMultiplyF64TN(&fixture.context, tnArgs(&finite, &finite, &output, 2, 2, 2, 2, 2, 3, 1, 0), &fixture.report);
@@ -388,30 +492,28 @@ test "native TN scaling empty and beta zero preserve provider semantics and NaN 
     }
 }
 
-test "native TN each provider allocation failure preserves C and terminal allocation diagnostics" {
+test "native TN rejected unified lease preserves C and terminal allocation diagnostics" {
     for ([_]u32{ 1, 2 }) |limit| for ([_]i32{ c.HETERIS_BUDGET_EXCEEDED, c.HETERIS_OUT_OF_MEMORY }) |status| {
-        for (1..6) |site| {
-            var fixture: Fixture = .{};
-            try fixture.init(limit);
-            defer fixture.deinit();
-            fail_allocation = site;
-            allocation_status = status;
-            var output = [_]f64{ 7, 7, 7, 7 };
-            const input = [_]f64{ 1, 2, 3, 4 };
-            const expected: native.NativeError = if (status == c.HETERIS_BUDGET_EXCEEDED) error.ResourceBudgetExceeded else error.OutOfMemory;
-            try std.testing.expectError(expected, native.matrixMultiplyF64TN(&fixture.context, tnArgs(&input, &input, &output, 2, 2, 2, 2, 2, 2, 1, 1), &fixture.report));
-            try std.testing.expectEqualSlices(f64, &.{ 7, 7, 7, 7 }, &output);
-            try std.testing.expectEqualDeep(execution.CallReport{ .provider = .{ .stage = .scratch_allocate, .returned_status = status } }, fixture.report);
-            try std.testing.expectEqual(site, allocations);
-            try std.testing.expectEqual(@as(usize, if (site <= 3) 0 else 1), submissions);
-            try std.testing.expectEqual(@as(usize, 0), live_scratch);
-            try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().active_operations);
-            try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().resource_pins);
-            fail_allocation = 0;
-            // An explicit subsequent request proves cleanup; no implicit replay.
-            try native.matrixMultiplyF64TN(&fixture.context, tnArgs(&input, &input, &output, 2, 2, 2, 2, 2, 2, 1, 1), &fixture.report);
-            try std.testing.expectEqualSlices(f64, &.{ 12, 18, 18, 32 }, &output);
-        }
+        var fixture: Fixture = .{};
+        try fixture.init(limit);
+        defer fixture.deinit();
+        fail_allocation = 1;
+        allocation_status = status;
+        var output = [_]f64{ 7, 7, 7, 7 };
+        const input = [_]f64{ 1, 2, 3, 4 };
+        const expected: native.NativeError = if (status == c.HETERIS_BUDGET_EXCEEDED) error.ResourceBudgetExceeded else error.OutOfMemory;
+        try std.testing.expectError(expected, native.matrixMultiplyF64TN(&fixture.context, tnArgs(&input, &input, &output, 2, 2, 2, 2, 2, 2, 1, 1), &fixture.report));
+        try std.testing.expectEqualSlices(f64, &.{ 7, 7, 7, 7 }, &output);
+        try std.testing.expectEqualDeep(execution.CallReport{ .provider = .{ .stage = .scratch_allocate, .returned_status = status } }, fixture.report);
+        try std.testing.expectEqual(@as(usize, 1), allocations);
+        try std.testing.expectEqual(@as(usize, 0), submissions);
+        try std.testing.expectEqual(@as(usize, 0), live_scratch);
+        try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().active_operations);
+        try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().resource_pins);
+        fail_allocation = 0;
+        // An explicit subsequent request proves cleanup; no implicit replay.
+        try native.matrixMultiplyF64TN(&fixture.context, tnArgs(&input, &input, &output, 2, 2, 2, 2, 2, 2, 1, 1), &fixture.report);
+        try std.testing.expectEqualSlices(f64, &.{ 12, 18, 18, 32 }, &output);
     };
 }
 
@@ -442,6 +544,7 @@ test "native TN both bulks preserve exact rejection execution and callback diagn
                 const full = [_]f64{ 12, 18, 18, 32 };
                 for (output, full) |value, complete| try std.testing.expect(value == 7 or value == complete);
             }
+            try std.testing.expectEqual(@as(usize, 1), allocations);
             try std.testing.expectEqual(@as(usize, 0), live_scratch);
             try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().resource_pins);
         }
@@ -461,6 +564,7 @@ test "native TN close after quiescent packing keeps one admission and packed lea
     try std.testing.expectEqualSlices(f64, &.{ 12, 18, 18, 32 }, &output);
     try std.testing.expectEqual(@as(usize, 2), submissions);
     try expectBulkDiagnostic(fixture.report, 2);
+    try std.testing.expectEqual(@as(usize, 1), allocations);
     try std.testing.expectEqual(@as(usize, 0), live_scratch);
     try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().active_operations);
     try std.testing.expectError(error.ContextClosing, native.matrixMultiplyF64TN(&fixture.context, tnArgs(&input, &input, &output, 2, 2, 2, 2, 2, 2, 1, 1), &fixture.report));
@@ -1690,7 +1794,7 @@ test "native NT rectangular padded independent widened oracle exercises original
                 }
             };
             try std.testing.expectEqual(@as(usize, 2), submissions - before);
-            try std.testing.expectEqual(@as(usize, 5), allocations - before_allocations);
+            try std.testing.expectEqual(@as(usize, 1), allocations - before_allocations);
             try std.testing.expectEqual(execution.OutputState.complete, fixture.report.output);
             try std.testing.expectEqual(@as(usize, 0), live_scratch);
         }
@@ -1709,7 +1813,7 @@ test "native NT zero scaling empty output and IEEE data retain explicit provider
     try native.matrixMultiplyF64NT(&fixture.context, ntArgs(&nan, &nan, &output, 2, 2, 2, 2, 2, 3, -0.0, 2), &fixture.report);
     try std.testing.expectEqualSlices(f64, &.{ 4, 6, 99, 8, 10, 99 }, &output);
     try std.testing.expectEqual(@as(usize, 2), submissions);
-    try std.testing.expectEqual(@as(usize, 4), allocations);
+    try std.testing.expectEqual(@as(usize, 2), allocations);
     output = .{ std.math.nan(f64), std.math.nan(f64), 99, std.math.nan(f64), std.math.nan(f64), 99 };
     const finite = [_]f64{ 1, 2, 3, 4 };
     try native.matrixMultiplyF64NT(&fixture.context, ntArgs(&finite, &finite, &output, 2, 2, 2, 2, 2, 3, 1, 0), &fixture.report);
@@ -1760,30 +1864,28 @@ test "native NT physical validation aliases transforms and closing precede resou
     try std.testing.expectError(error.ContextClosing, native.matrixMultiplyF64NT(&fixture.context, ntArgs(&.{}, &.{}, &.{}, 0, 0, 0, 0, 0, 0, 1, 0), &fixture.report));
 }
 
-test "native NT each provider allocation failure preserves C and terminal allocation diagnostics" {
+test "native NT rejected unified lease preserves C and terminal allocation diagnostics" {
     for ([_]u32{ 1, 2 }) |limit| for ([_]i32{ c.HETERIS_BUDGET_EXCEEDED, c.HETERIS_OUT_OF_MEMORY }) |status| {
-        for (1..6) |site| {
-            var fixture: Fixture = .{};
-            try fixture.init(limit);
-            defer fixture.deinit();
-            fail_allocation = site;
-            allocation_status = status;
-            var output = [_]f64{ 7, 7, 7, 7 };
-            const input = [_]f64{ 1, 2, 3, 4 };
-            const expected: native.NativeError = if (status == c.HETERIS_BUDGET_EXCEEDED) error.ResourceBudgetExceeded else error.OutOfMemory;
-            try std.testing.expectError(expected, native.matrixMultiplyF64NT(&fixture.context, ntArgs(&input, &input, &output, 2, 2, 2, 2, 2, 2, 1, 1), &fixture.report));
-            try std.testing.expectEqualSlices(f64, &.{ 7, 7, 7, 7 }, &output);
-            try std.testing.expectEqualDeep(execution.CallReport{ .provider = .{ .stage = .scratch_allocate, .returned_status = status } }, fixture.report);
-            try std.testing.expectEqual(site, allocations);
-            try std.testing.expectEqual(@as(usize, if (site <= 3) 0 else 1), submissions);
-            try std.testing.expectEqual(@as(usize, 0), live_scratch);
-            try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().active_operations);
-            try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().resource_pins);
-            fail_allocation = 0;
-            // An explicit subsequent request proves cleanup; no implicit replay.
-            try native.matrixMultiplyF64NT(&fixture.context, ntArgs(&input, &input, &output, 2, 2, 2, 2, 2, 2, 1, 1), &fixture.report);
-            try std.testing.expectEqualSlices(f64, &.{ 17, 21, 21, 27 }, &output);
-        }
+        var fixture: Fixture = .{};
+        try fixture.init(limit);
+        defer fixture.deinit();
+        fail_allocation = 1;
+        allocation_status = status;
+        var output = [_]f64{ 7, 7, 7, 7 };
+        const input = [_]f64{ 1, 2, 3, 4 };
+        const expected: native.NativeError = if (status == c.HETERIS_BUDGET_EXCEEDED) error.ResourceBudgetExceeded else error.OutOfMemory;
+        try std.testing.expectError(expected, native.matrixMultiplyF64NT(&fixture.context, ntArgs(&input, &input, &output, 2, 2, 2, 2, 2, 2, 1, 1), &fixture.report));
+        try std.testing.expectEqualSlices(f64, &.{ 7, 7, 7, 7 }, &output);
+        try std.testing.expectEqualDeep(execution.CallReport{ .provider = .{ .stage = .scratch_allocate, .returned_status = status } }, fixture.report);
+        try std.testing.expectEqual(@as(usize, 1), allocations);
+        try std.testing.expectEqual(@as(usize, 0), submissions);
+        try std.testing.expectEqual(@as(usize, 0), live_scratch);
+        try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().active_operations);
+        try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().resource_pins);
+        fail_allocation = 0;
+        // An explicit subsequent request proves cleanup; no implicit replay.
+        try native.matrixMultiplyF64NT(&fixture.context, ntArgs(&input, &input, &output, 2, 2, 2, 2, 2, 2, 1, 1), &fixture.report);
+        try std.testing.expectEqualSlices(f64, &.{ 17, 21, 21, 27 }, &output);
     };
 }
 
@@ -1814,6 +1916,7 @@ test "native NT both bulks preserve exact rejection execution and callback diagn
                 const full = [_]f64{ 17, 21, 21, 27 };
                 for (output, full) |value, complete| try std.testing.expect(value == 7 or value == complete);
             }
+            try std.testing.expectEqual(@as(usize, 1), allocations);
             try std.testing.expectEqual(@as(usize, 0), live_scratch);
             try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().resource_pins);
         }
@@ -1833,6 +1936,7 @@ test "native NT close after quiescent packing keeps one admission and packed lea
     try std.testing.expectEqualSlices(f64, &.{ 17, 21, 21, 27 }, &output);
     try std.testing.expectEqual(@as(usize, 2), submissions);
     try expectBulkDiagnostic(fixture.report, 2);
+    try std.testing.expectEqual(@as(usize, 1), allocations);
     try std.testing.expectEqual(@as(usize, 0), live_scratch);
     try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().active_operations);
     try std.testing.expectError(error.ContextClosing, native.matrixMultiplyF64NT(&fixture.context, ntArgs(&input, &input, &output, 2, 2, 2, 2, 2, 2, 1, 1), &fixture.report));

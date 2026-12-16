@@ -8,6 +8,7 @@ from checked_sparse_schema import SparseProfileError
 ROOT = Path(__file__).resolve().parents[1]
 REVIEWED_SOURCES = {
     'include/zynum/checked/checked.h': '6d6ca6c9259d3b56612c1ed741c1b9deab3d3881f4f7147c1675107cc1a94c54',
+    'src/blas/fp_environment.zig': 'c0827545b7b225367b2e2014b500a4ba11e571c203aac54b2608e900c4cdf8a7',
     'src/blas/scalar.zig': 'ac38488eed31e01e9f26e3a2b024243e64b882f357abbcdfff17b60a03addafe',
     'src/blas/types.zig': 'a005dba016020d8dd55bb5e9d9bdf364912ab1c0108751b6d6275746e1c8c975',
     'src/checked/abi_types.zig': 'd80b207134bc498e83f8bafa35b3024d810a81c07e46897a1218fa6e2b7adec7',
@@ -15,7 +16,7 @@ REVIEWED_SOURCES = {
     'src/checked_sparse.zig': '5b0221c98f5c23383e5a60cc21f1ea27e6e0e6bf8ca7b1bcd4c39b6e30d0b852',
     'src/facades/sparse.zig': 'ed881481c60bfe6917f4c1594d025202de72755b31c1aef8c8ec4d621622c09c',
     'src/numerics/dense.zig': '7049c885757404511992c32296ac086d50ecc6d2208ba14b7cb58e772a5c496e',
-    'src/numerics/floating_point.zig': '0c764010eb6155f360d3280f0d5fedfd99e538df02a5c35728e74c8b7334f8bd',
+    'src/numerics/floating_point.zig': 'dca214f5b61c13b0533ec6dec0a61e47434cadca7785c011735eccb70f00b2ee',
     'src/numerics/storage.zig': '2b615abc2d108049e678e08e0280a9db42ee2e03fbc27494ee69725682ec7cf0',
     'src/numerics/synchronization.zig': '997ba34bf16c7945dbe3b220694f5eda98ca5f88fd181cdd8c25020d9d16cdf8',
     'src/patterns/operator.zig': 'd94c9ceb880d8b1559a8230d04b7e63764b30458eb5389b9df90d79b648d05e4',
@@ -27,7 +28,7 @@ REVIEWED_SOURCES = {
     'src/sparse/plan.zig': 'cae39ef17e6cb3d7b3d9011aabcac3e5651a29fe9017d205aa3cd0e3702d3363',
     'src/sparse/scalar.zig': '38fbcd9ee593950826d640d58eaa537335531dfeefea3dc3ad7777dacbc5aedd',
     'src/sparse/views.zig': 'd77e6a9cf6ff8027f81876afd23812b43367ac6a6107c91a6a16fc1ad7fe26af',
-    'tools/checked_abi_schema.py': 'a8259747f7d74429c4283b7e9f8ccf974f406e4f3ace97b468ea5f64e0dd75fd',
+    'tools/checked_abi_schema.py': '6b2f670196828363341f9b80cca99323e6748150abd892dbb310d73efeef5f4c',
     'tools/checked_complex_wire.py': '8aabb44c94f1f0f6fce466af19d26cde86616b9855e63b7c8b030e520f1ed730',
     'tools/checked_sparse_profile.py': 'a8484cbc9963c6c14c1c7baaf02bc411902af51acd936c1faf7ebf80165dc280',
     'tools/checked_sparse_schema.py': '48d1236432d37c1a27115df9eb4afb6d3238b826192775d0225472c5f2ad7f0a',

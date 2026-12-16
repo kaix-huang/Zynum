@@ -405,6 +405,19 @@ class PosvInventoryContractTests(unittest.TestCase):
         self.assertEqual(11, len(CHECKER.POSV_FINITE_SETS))
         self.assertEqual(44, len(CHECKER.POSV_OUTPUTS))
         self.assertEqual(51, len(CHECKER.POSV_CLASSIFICATIONS))
+        # Retain both ABI manifest installation records from earlier profiles
+        # even when the current build uses composed manifests.
+        templates = CHECKER.POSV_OBSERVATION_TEMPLATES
+        self.assertEqual(12, len(templates))
+        self.assertEqual(
+            "452c41f77443d5d7309b309d8d1ae4acfc388f2ef4ae27a82e2c7a03163330a6",
+            hashlib.sha256(CHECKER._canonical_inventory_bytes(templates)).hexdigest(),
+        )
+        for abi in ("lp64", "ilp64"):
+            name = f"install:build.zig:build:interface_subset/mkl2026.{abi}/{{s}}/abi_manifest.json"
+            fields = CHECKER._reviewed_observation_refresh_fields(name)
+            self.assertEqual(templates[name], fields)
+            self.assertIsNot(templates[name]["source_variants"], fields["source_variants"])
         targets = {row["path"]: row for row in inventory["generator_targets"]}
         classifications = {row["path"]: row for row in inventory["repository_file_classifications"]}
         for path in CHECKER.POSV_OUTPUTS:
@@ -2264,13 +2277,12 @@ class CheckedAbiProfileGenerationTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        # The normal generator uses sibling imports. Keep that search-path change
-        # local to this import, with no private fixture or generated baseline.
-        with mock.patch.object(sys, "path", [str(REPOSITORY_ROOT / "tools"), *sys.path]), \
-             mock.patch.object(sys, "dont_write_bytecode", True):
-            import checked_abi_schema
-            import generate_checked_abi
-            import numerical_operation_schema
+        # The renderer also imports the common manifest helpers on demand.
+        cls.enterClassContext(mock.patch.object(sys, "path", [str(REPOSITORY_ROOT / "tools"), *sys.path]))
+        cls.enterClassContext(mock.patch.object(sys, "dont_write_bytecode", True))
+        import checked_abi_schema
+        import generate_checked_abi
+        import numerical_operation_schema
         cls.schema = checked_abi_schema
         cls.generator = generate_checked_abi
         cls.core = numerical_operation_schema
@@ -2493,6 +2505,7 @@ class BuildInventoryTests(unittest.TestCase):
             "test/headers/compat_headers.h",
         })
         files.update(row["path"] for row in CHECKER.CHECKED_ABI_CLASSIFICATIONS)
+        files.update(CHECKER.CHECKED_ABI_SOURCE_SHA256)
         files.update(row["path"] for row in CHECKER.ADDITIVE_SPARSE_CLASSIFICATIONS)
         files.update(CHECKER.ADDITIVE_SPARSE_GENERATOR_PINS)
         files.update(row["path"] for row in CHECKER.CHECKED_CHOLESKY_CLASSIFICATIONS)
@@ -17308,11 +17321,12 @@ class FiniteStandardBindingGenerationTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        with mock.patch.object(sys, 'path', [str(REPOSITORY_ROOT / 'tools'), *sys.path]), \
-             mock.patch.object(sys, 'dont_write_bytecode', True):
-            import checked_abi_schema
-            import generate_checked_abi
-            import standard_abi_bindings
+        # The renderer also imports the common manifest helpers on demand.
+        cls.enterClassContext(mock.patch.object(sys, "path", [str(REPOSITORY_ROOT / "tools"), *sys.path]))
+        cls.enterClassContext(mock.patch.object(sys, "dont_write_bytecode", True))
+        import checked_abi_schema
+        import generate_checked_abi
+        import standard_abi_bindings
         cls.schema = checked_abi_schema
         cls.generator = generate_checked_abi
         cls.standard = standard_abi_bindings
@@ -17851,8 +17865,10 @@ class FiniteStandardBindingGenerationTests(unittest.TestCase):
             self.assertEqual(before, {str(p): p.read_bytes() for p in files})
             header = next(p for p in files if p.name == 'subset.h')
             header.write_text('intentional fixture output drift')
-            with self.assertRaisesRegex(SystemExit, 'Generated drift'):
+            with contextlib.redirect_stderr(io.StringIO()) as diagnostic, self.assertRaises(SystemExit) as stopped:
                 self.cli([*arguments, '--check'])
+            self.assertEqual(stopped.exception.code, 2)
+            self.assertIn('generated interface drift: ' + header.relative_to(output).as_posix(), diagnostic.getvalue())
             self.assertEqual('intentional fixture output drift', header.read_text())
         self.assertEqual(self.production_acceptances, dict(self.standard.GENERATION_ACCEPTANCES))
 
@@ -18500,6 +18516,271 @@ class NativeSpectralHeaderSourceContractTests(unittest.TestCase):
         ):
             with self.subTest(replacement=replacement), self.assertRaisesRegex(CHECKER.InventoryError, "reviewed native configure seam changed"):
                 CHECKER._reviewed_configure_projection(self.source.replace(call, replacement, 1))
+
+
+class DevelopmentManifestTests(unittest.TestCase):
+    profile = "mkl2026.lp64"
+    selection = "getri-ordinary-lp64-v1"
+    sparse_selection = "sparse-csr-csc-mv-mm-ordinary-lp64-v1"
+    subset_path = Path("interface_subset") / profile / selection / "abi_manifest.json"
+    component_dir = Path("interface_components") / profile / "potri-v1"
+    component_path = component_dir / "abi_manifest.json"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.enterClassContext(mock.patch.object(sys, "path", [str(REPOSITORY_ROOT / "tools"), *sys.path]))
+        cls.enterClassContext(mock.patch.object(sys, "dont_write_bytecode", True))
+        import generate_checked_abi
+        import generate_interfaces
+        import generate_lapacke_component
+
+        cls.subset = generate_checked_abi
+        cls.interfaces = generate_interfaces
+        cls.component = generate_lapacke_component
+        cls.target = cls.component.TARGET
+        with mock.patch.object(cls.subset.subprocess, "run", side_effect=cls.format_fixture):
+            cls.subset_outputs = cls.subset.subset_outputs(cls.profile, cls.selection, cls.target)
+            cls.sparse_outputs = cls.subset.subset_outputs(cls.profile, cls.sparse_selection, cls.target)
+            cls.component_outputs = cls.component.outputs(cls.profile, "potri", cls.target)
+        cls.full_text = cls.subset_outputs[cls.subset_path.as_posix()]
+        cls.full_value = json.loads(cls.full_text)
+
+    @staticmethod
+    def format_fixture(arguments, *, input, text, capture_output, check):
+        if arguments != ["zig", "fmt", "--stdin"] or not (text and capture_output and check):
+            raise AssertionError("Unexpected formatter call")
+        return mock.Mock(stdout=input)
+
+    def setUp(self):
+        temporary = self.enterContext(tempfile.TemporaryDirectory())
+        self.root = Path(temporary).resolve()
+        self.source = self.root / "development"
+        self.source.mkdir()
+
+    def cli(self, generator, *arguments, error=None):
+        diagnostic = io.StringIO()
+        with mock.patch.object(sys, "argv", [generator.__name__, *map(str, arguments)]), \
+                mock.patch.object(self.subset.subprocess, "run", side_effect=self.format_fixture), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(diagnostic):
+            if error is None:
+                generator.main()
+            else:
+                with self.assertRaises(SystemExit) as failure:
+                    generator.main()
+                self.assertEqual(failure.exception.code, 2)
+                self.assertIn(error, diagnostic.getvalue())
+
+    def test_source_references_resolve_and_reject_swaps_and_tampering(self):
+        interfaces = self.interfaces
+        component = {(self.component_dir / name).as_posix(): text
+                     for name, text in self.component_outputs.items()}
+        with mock.patch.object(interfaces, "ROOT", self.source), \
+                mock.patch.object(self.subset.subprocess, "run", side_effect=self.format_fixture):
+            for outputs in (self.subset_outputs, component):
+                interfaces.write_outputs(self.source, outputs, development=True)
+            manifests = (
+                (self.subset_path, self.full_value),
+                (self.component_path, json.loads(self.component_outputs["abi_manifest.json"])),
+            )
+            for relative, expected in manifests:
+                path = self.source / relative
+                with self.subTest(path=relative):
+                    self.assertEqual(path.read_bytes(), (REPOSITORY_ROOT / relative).read_bytes())
+                    self.assertEqual(interfaces.resolve_manifest(path), expected)
+            reference = self.source / self.subset_path
+            tampered = json.loads(reference.read_bytes())
+            tampered["semantic_sha256"] = tampered["semantic_sha256"][::-1]
+            for wrong in (json.dumps(tampered).encode(), (self.source / self.component_path).read_bytes(),
+                          self.full_text.encode()):
+                reference.write_bytes(wrong)
+                with self.assertRaisesRegex(ValueError, "generated interface drift"):
+                    interfaces.resolve_manifest(reference)
+
+    def test_external_generation_keeps_full_manifest_and_checks_before_emitting(self):
+        output = self.root / "external"
+        cache = self.root / "cache"
+        destination = cache / "abi_manifest.json"
+        args = ("--root", output, "--profile", self.profile, "--binding-set", self.selection,
+                "--target-contract", self.target)
+        self.cli(self.subset, *args)
+        manifest = output / self.subset_path
+        self.assertEqual(manifest.read_bytes(), self.full_text.encode())
+        self.assertEqual(self.interfaces.resolve_manifest(manifest), self.full_value)
+        misplaced = self.root / "misplaced.json"
+        misplaced.write_bytes((REPOSITORY_ROOT / self.subset_path).read_bytes())
+        with self.assertRaisesRegex(ValueError, "outside its source path"):
+            self.interfaces.resolve_manifest(misplaced)
+        for _ in range(2):
+            self.cli(self.subset, *args, "--check", "--emit-manifest", destination,
+                     "--manifest-cache-dir", cache)
+            self.assertEqual(destination.read_bytes(), manifest.read_bytes())
+
+        component_dir = output / "component"
+        component_args = ("--output", component_dir, "--profile", self.profile,
+                          "--component", "potri", "--target-contract", self.target)
+        self.cli(self.component, *component_args)
+        full_component = self.component_outputs["abi_manifest.json"].encode()
+        component_cache = cache / "component.json"
+        self.cli(self.component, *component_args, "--check", "--emit-manifest", component_cache,
+                 "--manifest-cache-dir", cache)
+        self.assertEqual((component_dir / "abi_manifest.json").read_bytes(), full_component)
+        self.assertEqual(component_cache.read_bytes(), full_component)
+        manifest.with_name("exports.def").write_text("drift", encoding="utf-8")
+        destination.unlink()
+        self.cli(self.subset, *args, "--check", "--emit-manifest", destination,
+                 "--manifest-cache-dir", cache, error="generated interface drift")
+        self.assertFalse(destination.exists())
+
+    def test_emit_refuses_unrelated_destinations_and_accepts_selected_cache(self):
+        interfaces = self.interfaces
+        cache = self.source / "custom"
+        cache.mkdir()
+        outside = self.root / "outside.json"
+        source = self.source / self.subset_path
+        source.parent.mkdir(parents=True)
+        source.write_bytes((REPOSITORY_ROOT / self.subset_path).read_bytes())
+        def emit(path, *, cache_dir=None):
+            interfaces.emit_full_manifest(path, self.subset_outputs, cache_dir=cache_dir)
+
+        with mock.patch.object(interfaces, "ROOT", self.source), \
+                mock.patch.dict(os.environ, {"ZYNUM_MANIFEST_CACHE_DIR": str(cache)}):
+            with self.assertRaisesRegex(ValueError, "inside the source tree"):
+                emit(source)
+            with self.assertRaisesRegex(ValueError, "overlaps the source tree"):
+                emit(source, cache_dir=source.parent)
+            self.assertEqual(source.read_bytes(), (REPOSITORY_ROOT / self.subset_path).read_bytes())
+            with self.assertRaisesRegex(ValueError, "outside the selected cache"):
+                emit(outside, cache_dir=cache)
+            self.assertFalse(outside.exists())
+            with self.assertRaisesRegex(ValueError, "cache directory must be absolute"):
+                emit(outside, cache_dir=Path("relative"))
+            directory = cache / "directory"
+            directory.mkdir()
+            with self.assertRaisesRegex(ValueError, "not a regular file"):
+                emit(directory, cache_dir=cache)
+            plan = {key: self.full_value["plan"][key] for key in ("profile", "set", "target")}
+            forged = json.dumps({"schema": self.full_value["schema"], "plan": plan}).encode()
+            for original in (b"", b"unrelated\n", forged):
+                outside.write_bytes(original)
+                with self.assertRaisesRegex(ValueError, "unrelated content"):
+                    emit(outside)
+                self.assertEqual(outside.read_bytes(), original)
+            destination = cache / "abi_manifest.json"
+            destination.touch()
+            for _ in range(2):
+                emit(destination, cache_dir=cache)
+                self.assertEqual(destination.read_bytes(), self.full_text.encode())
+
+    def test_component_symbolic_link_is_rejected(self):
+        link = self.root / "alias"
+        try:
+            link.symlink_to(REPOSITORY_ROOT / self.component_dir, target_is_directory=True)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f"Symbolic links unavailable: {error}")
+        self.cli(self.component, "--check", "--profile", self.profile, "--component", "potri",
+                 "--target-contract", self.target, "--output", link, error="crosses a symbolic link")
+
+    def test_symbolic_link_is_rejected_before_parent_path_is_collapsed(self):
+        folder = self.root / "folder"
+        folder.mkdir()
+        link = self.root / "alias"
+        try:
+            link.symlink_to(folder, target_is_directory=True)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f"Symbolic links unavailable: {error}")
+        destination = self.root / "out.json"
+        traversal = link / ".." / destination.name
+        with self.assertRaisesRegex(ValueError, "crosses a symbolic link"):
+            self.interfaces.emit_full_manifest(traversal, self.subset_outputs)
+        self.assertFalse(destination.exists())
+        self.interfaces.emit_full_manifest(folder / ".." / destination.name, self.subset_outputs)
+        self.assertEqual(destination.read_bytes(), self.full_text.encode())
+
+    @unittest.skipUnless(sys.platform == "darwin", "Darwin system temporary directories")
+    def test_darwin_system_temporary_aliases_resolve_for_checked_outputs(self):
+        for alias, target in ((Path("/tmp"), Path("/private/tmp")),
+                              (Path("/var/tmp"), Path("/private/var/tmp"))):
+            with self.subTest(alias=alias):
+                if alias.resolve() != target:
+                    continue
+                with tempfile.TemporaryDirectory(dir=alias) as temporary:
+                    cache = Path(temporary)
+                    self.assertEqual(self.interfaces._canonical_path(cache), target / cache.name)
+                    destination = cache / "out.json"
+                    self.interfaces.emit_full_manifest(destination, self.subset_outputs, cache_dir=cache)
+                    self.assertEqual(destination.read_bytes(), self.full_text.encode())
+
+    def test_emit_arguments_require_the_checked_generation_mode(self):
+        destination = self.root / "unwritten.json"
+        self.cli(self.subset, "--emit-manifest", destination, error="requires a finite --check")
+        self.cli(self.subset, "--check", "--emit-manifest", destination, error="requires a finite --check")
+        self.cli(self.subset, "--manifest-cache-dir", self.root, error="requires --emit-manifest")
+        self.cli(self.component, "--emit-manifest", destination, error="requires --check")
+        self.cli(self.component, "--manifest-cache-dir", self.root,
+                 error="requires --emit-manifest or --compose-base")
+        self.assertFalse(destination.exists())
+
+    def test_compose_rejects_injected_and_sparse_bases_and_preserves_warm_output(self):
+        base = self.root / "base.json"
+        component = self.root / "component.json"
+        destination = self.root / "composed.json"
+        component.write_text(self.component_outputs["abi_manifest.json"], encoding="utf-8")
+        args = ("--compose-base", base, "--component-manifest", component, "--output-manifest", destination)
+        base.write_text(self.full_text, encoding="utf-8")
+        self.cli(self.component, *args)
+        composed = destination.read_bytes()
+        self.assertEqual(json.loads(composed)["base"], self.full_value)
+        self.cli(self.component, *args)
+        self.assertEqual(destination.read_bytes(), composed)
+        destination.write_bytes(b"unrelated")
+        self.cli(self.component, *args, error="unrelated content")
+        self.assertEqual(destination.read_bytes(), b"unrelated")
+        destination.write_bytes(composed)
+        injected = {**self.full_value, "injected_reviewer_claim": True}
+        base.write_text(json.dumps(injected), encoding="utf-8")
+        self.cli(self.component, *args, error="Base manifest")
+        sparse = next(text for name, text in self.sparse_outputs.items() if name.endswith("/abi_manifest.json"))
+        base.write_text(sparse, encoding="utf-8")
+        self.cli(self.component, *args, error="requires a LAPACKE binding set")
+        self.assertEqual(destination.read_bytes(), composed)
+
+    def test_reviewed_manifests_still_expand_to_full_v1_bytes(self):
+        paths = sorted(key for key in CHECKER.OPERATOR_PHASE_SOURCE_SHA256 if key.startswith("interface_subset/"))
+        self.assertEqual(len(paths), 27)
+        digest = hashlib.sha256()
+        with mock.patch.object(self.subset.subprocess, "run", side_effect=self.format_fixture):
+            for path in paths:
+                _, profile, binding, _ = path.split("/")
+                text = self.subset.subset_outputs(profile, binding, self.target)[path]
+                reference = self.interfaces.development_reference(path, text)
+                self.assertEqual((REPOSITORY_ROOT / path).read_bytes(), reference.encode())
+                digest.update(path.encode() + b"\0" + hashlib.sha256(text.encode()).digest())
+        # Complete v1 bytes include the reviewed shared-f64-batches-v1 source cut.
+        self.assertEqual(digest.hexdigest(), "d5b4c356d377221612b8da38f6109b5cf46569086e3b0688b8293b753cc70523")
+
+    def test_package_manifests_have_live_producers_and_install_edges(self):
+        inventory = json.loads((REPOSITORY_ROOT / "tools/build_inventory.json").read_bytes())
+        rows = {row["id"]: row for row in inventory["build_observations"]}
+        for row in rows.values():
+            for target in row.get("direct_dependencies", ()):
+                self.assertIn(target["id"], rows)
+        self.assertEqual(14, sum("--emit-manifest" in row.get("argv_shape", ()) for row in rows.values()))
+        for key, facts in CHECKER.FINITE_MANIFEST_OBSERVATIONS.items():
+            entry = rows[key]
+            for field, value in facts.items():
+                self.assertEqual(entry[field], value, (key, field))
+            if key.startswith("install:") and key.endswith(".json"):
+                for producer in facts["producer"].split(" or "):
+                    self.assertIn("--manifest-cache-dir", rows[producer]["argv_shape"])
+        # Lazy paths used by a warm install must still verify the entire
+        # selection, including inputs that Zig itself cannot observe.
+        source = (REPOSITORY_ROOT / "build.zig").read_text()
+        for line in ("run.has_side_effects = true;", "run.addFileInput(reference);",
+                     "run.addFileInput(renderer);", "useManifestCacheDirectory(run);"):
+            with self.subTest(line=line):
+                self.assertEqual(source.count(line), 1)
+                with self.assertRaisesRegex(CHECKER.InventoryError, "finite manifest helper changed"):
+                    CHECKER._reviewed_configure_projection(source.replace(line, ""))
 
 
 if __name__ == "__main__":

@@ -41,6 +41,13 @@ CHECKER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(CHECKER)
 
 
+def _assert_numerics_closure(case: unittest.TestCase, sources: list[str]) -> None:
+    case.assertEqual(140, len(sources))
+    case.assertEqual(
+        "04c70448ccae24790fb02b1f222a227d793824318c3aa5bce98ca442358112e1",
+        CHECKER._fact_digest(sources),
+    )
+
 
 class SourceOnlyRefreshTests(unittest.TestCase):
     """A source refresh never grants current-source native qualification."""
@@ -88,11 +95,12 @@ class SourceOnlyRefreshTests(unittest.TestCase):
         row["unreviewed"] = True
         with self.assertRaises(CHECKER.InventoryError):
             CHECKER._assert_source_only_native_unchanged(self.inventory, changed)
-        changed = copy.deepcopy(self.inventory)
+        pending = _pending_native_fixture(self.inventory)
+        changed = copy.deepcopy(pending)
         row = next(row for row in changed["test_mode_rows"] if row["expectation_state"] == CHECKER.PENDING_STATE)
         row["expectation_state"] = CHECKER.FROZEN_STATE
         with self.assertRaises(CHECKER.InventoryError):
-            CHECKER._assert_source_only_native_unchanged(self.inventory, changed)
+            CHECKER._assert_source_only_native_unchanged(pending, changed)
 
     def test_python_rows_allow_only_the_source_derived_set_foreign_key(self) -> None:
         changed = copy.deepcopy(self.inventory)
@@ -132,7 +140,7 @@ class SourceOnlyRefreshTests(unittest.TestCase):
         # This local policy test requires one explicit controlled frozen row.
         # Restore only an archived test observation in the temporary fixture;
         # the shared factory and the real inventory keep their existing behavior.
-        fixture.inventory = self._controlled_native_ledger()
+        fixture.inventory = _pending_native_fixture(self._controlled_native_ledger())
         data = CHECKER._canonical_inventory_bytes(fixture.inventory)
         fixture.inventory_path.write_bytes(data)
         self.enterContext(fixture._reviewed_digest_slots(
@@ -279,13 +287,14 @@ class NativeReopenTests(unittest.TestCase):
         )
 
     def test_exact_selection_rejects_empty_duplicate_unknown_and_nonfrozen_rows(self) -> None:
-        pending = next(row["id"] for row in self.historical["test_mode_rows"] if row["expectation_state"] == CHECKER.PENDING_STATE)
+        fixture = _pending_native_fixture(self.historical)
+        pending = next(row["id"] for row in fixture["test_mode_rows"] if row["expectation_state"] == CHECKER.PENDING_STATE)
         python = next(row["id"] for row in self.historical["test_mode_rows"] if row["root_id"].startswith("python-root:"))
         unavailable = next(row["id"] for row in self.historical["test_mode_rows"] if row["disposition"] != "execute")
         for identifiers in ((), ("",), (self.selected[0], self.selected[0]), (" row:unknown ",),
                             (pending,), (python,), (unavailable,)):
             with self.subTest(identifiers=identifiers), self.assertRaises(CHECKER.InventoryError):
-                CHECKER._selected_reopen_native_rows(self.historical, identifiers)
+                CHECKER._selected_reopen_native_rows(fixture, identifiers)
         self.assertEqual(set(self.selected), CHECKER._selected_reopen_native_rows(self.historical, self.selected))
         for field, value in (("enumeration_class_id", "enumeration-class:unreviewed"), ("disposition", "skip")):
             bad = copy.deepcopy(self.historical)
@@ -556,6 +565,40 @@ def _pending_gap_count(inventory: dict[str, Any]) -> int:
         if gap["kind"] == "native-test-enumeration-required"
     )
 
+
+_LINUX_ARM64 = "env:aarch64-linux-gnu-baseline"
+
+
+def _pending_native_fixture(inventory: dict[str, Any], minimum: int = 1) -> dict[str, Any]:
+    """Withdraw fixture observations only, using sets also observed on a peer."""
+    fixture = copy.deepcopy(inventory)
+    rows = fixture["test_mode_rows"]
+    needed = minimum - sum(row["expectation_state"] == CHECKER.PENDING_STATE for row in rows)
+    if needed <= 0:
+        return fixture
+
+    peer_sets = {}
+    for row in rows:
+        if row["environment_id"] != _LINUX_ARM64 and row["expectation_state"] == CHECKER.FROZEN_STATE:
+            peer_sets.setdefault((row["root_id"], row["optimize_mode_id"]), row["expected_test_set_id"])
+    withheld = [
+        row for row in rows
+        if row["environment_id"] == _LINUX_ARM64
+        and row["root_id"].startswith("zig-root:")
+        and row["expectation_state"] == CHECKER.FROZEN_STATE
+        and row["expected_test_set_id"] == peer_sets.get((row["root_id"], row["optimize_mode_id"]))
+    ][:needed]
+    if len(withheld) != needed:
+        raise AssertionError("pending fixture requires matching reviewed native sets")
+    withheld_ids = {row["id"] for row in withheld}
+    for row in withheld:
+        row.update(expectation_state=CHECKER.PENDING_STATE, expected_test_set_id=None)
+    fixture["native_observation_bindings"] = [
+        binding for binding in fixture["native_observation_bindings"] if binding["row_id"] not in withheld_ids
+    ]
+    CHECKER._refresh_native_gaps(fixture)
+    fixture["strict_summary"] = CHECKER._section_summary(fixture)
+    return fixture
 
 
 def _source_refreshed_build_fixture(context: Any) -> dict[str, Any]:
@@ -1052,6 +1095,21 @@ class CommonCoreContextReachabilityTests(NumericsResourcesReachabilityTests):
             CHECKER._zig_module_source('unreviewed_owner', self.graph)
 
 
+def _assert_shared_f64_batch_closure(
+    test: unittest.TestCase, closure: list[str], previous_count: int, previous_digest: str,
+) -> None:
+    """Verify the exact reviewed additions to the common numerical Core."""
+    added = {
+        "src/blas/core/matrix_matrix/explicit_f64.zig",
+        "src/blas/core/matrix_matrix/task_plan.zig",
+    }
+    previous = [path for path in closure if path not in added]
+    test.assertEqual(previous_count + len(added), len(closure))
+    test.assertEqual(previous_count, len(previous))
+    test.assertEqual(previous_digest, CHECKER._fact_digest(previous))
+    test.assertEqual(sorted([*previous, *added]), closure)
+
+
 class ManagedLapackeReachabilityTests(NumericsResourcesReachabilityTests):
     """Exact source closure and owner receipts, independently of native counts."""
 
@@ -1060,9 +1118,9 @@ class ManagedLapackeReachabilityTests(NumericsResourcesReachabilityTests):
         self.assertEqual(["test/lapack/lapack_test.zig", "src/general_operator_candidate_test.zig",
                           "src/facades/lapack.zig", "src/interop/lapacke_binding.zig", "src/interop/fftw_binding.zig",
                           "src/zynum.zig", "src/numerics/execution/root.zig"], row["source_entry_paths"])
-        self.assertEqual(324, len(row["source_reachability"]))
-        self.assertEqual('c50433f2af9e0f3e667158ac2de902ed62e4de2598f70f5722bd51ecd60446ac',
-                         CHECKER._fact_digest(row["source_reachability"]))
+        _assert_shared_f64_batch_closure(
+            self, row["source_reachability"], 330, "8aa192304b532cd4e589b16228bb6c4c37b3fb177268a059a64454e67d8f7874",
+        )
         for path in ("src/blas/core/execution/reference_resources.zig", "src/blas/scalar.zig",
                      "src/lapack/qr_contract.zig"):
             self.assertIn(path, row["source_reachability"])
@@ -1192,9 +1250,9 @@ class ManagedSparseReachabilityTests(unittest.TestCase):
         row = next(row for row in self.discovered["test_roots"] if row["id"] == "zig-root:sparse-tests")
         self.assertEqual(["test/sparse/sparse_test.zig", "src/checked/mixed_adapter_test.zig", "src/facades/sparse.zig", "src/interop/mkl_sparse_binding.zig", "src/zynum.zig",
                           "src/numerics/execution/root.zig"], row["source_entry_paths"])
-        self.assertEqual(241, len(row["source_reachability"]))
-        self.assertEqual("8d0eb7ae27b20896463e2ffd4434043c239646d120b5ed5021bededa865d60b1",
-                         CHECKER._fact_digest(row["source_reachability"]))
+        _assert_shared_f64_batch_closure(
+            self, row["source_reachability"], 247, "45bbebced2c76c17f596f4cc16df044f352c8183c0f0b27cd83d882ffb85644f",
+        )
         for path in ("src/blas/core/execution/reference_resources.zig", "src/blas/scalar.zig",
                      "src/lapack/qr_contract.zig"):
             self.assertIn(path, row["source_reachability"])
@@ -1270,9 +1328,7 @@ class ManagedSparseReachabilityTests(unittest.TestCase):
         for path in ("src/sparse/object.zig", "src/blas/core/operand_kernels.zig",
                      "src/blas/core/matrix_matrix/structured_blocked.zig"):
             self.assertNotIn(path, numerics["source_reachability"])
-        self.assertEqual(134, len(numerics["source_reachability"]))
-        self.assertEqual("4491d9b745f8fb9b3f818f9887a24be1538d81b892d54a9d8eab4fd3d04b944f",
-                         CHECKER._fact_digest(numerics["source_reachability"]))
+        _assert_numerics_closure(self, numerics["source_reachability"])
 
 
 class InterfaceServicesReachabilityTests(unittest.TestCase):
@@ -1289,6 +1345,11 @@ class InterfaceServicesReachabilityTests(unittest.TestCase):
         self.assertEqual("src/gpu/root.zig", root["physical_path"])
         self.assertFalse(root["native_inventory_evidence"])
         self.assertIn("src/gpu/kernels/fft/fft_block.zig", root["source_reachability"])
+        session, = [r for r in self.discovered["correctness_only_roots"]
+                    if r["id"] == CHECKER.STANDALONE_GPU_SESSION_ID]
+        self.assertEqual("test-gpu-host", session["selector_step"])
+        self.assertEqual(["test/gpu/session.zig"], session["source_reachability"])
+        self.assertFalse(session["native_inventory_evidence"])
         self.assertTrue(all(p.startswith("src/gpu/") for p in root["source_reachability"]))
         self.assertFalse(any(row["root_id"] == root["id"] for row in self.discovered["test_mode_rows"]))
         for entry in self.discovered["zig_test_files"]:
@@ -1443,13 +1504,13 @@ class TestInventoryTests(unittest.TestCase):
             shutil.copy2(source, destination)
         self.inventory_path = self.root / "tools/test_inventory.json"
         self.synthetic_module_names: list[str] = []
-        self.synthetic_module_stack = contextlib.ExitStack()
+        self.fixture_contexts = contextlib.ExitStack()
         self.synthetic_source_directory = tempfile.TemporaryDirectory(
             prefix="test-inventory-synthetic-modules-"
         )
 
     def tearDown(self) -> None:
-        self.synthetic_module_stack.close()
+        self.fixture_contexts.close()
         self.synthetic_source_directory.cleanup()
         self.temporary.cleanup()
 
@@ -1464,7 +1525,7 @@ class TestInventoryTests(unittest.TestCase):
             b"",
             hashlib.sha256(b"").hexdigest(),
         )
-        registry = self.synthetic_module_stack.enter_context(
+        registry = self.fixture_contexts.enter_context(
             CHECKER._registered_python_tooling_modules((reviewed,))
         )
         binding = registry[0]
@@ -1670,6 +1731,17 @@ class TestInventoryTests(unittest.TestCase):
             encoding="utf-8",
         )
         return path, f"{class_name}.{method_name}"
+
+    def _use_pending_native_fixture(self, minimum: int = 1) -> None:
+        fixture = _pending_native_fixture(self.inventory, minimum)
+        if fixture == self.inventory:
+            return
+        self.inventory = fixture
+        self._write(fixture)
+        self.fixture_contexts.enter_context(self._reviewed_digest_slots(
+            inventory_current=hashlib.sha256(self.inventory_path.read_bytes()).hexdigest(),
+            native_current=CHECKER._native_projection_digest(fixture),
+        ))
 
     def _native_refresh_protocol(
         self, *, pending: bool, candidate_ordinal: int = 0
@@ -2014,6 +2086,7 @@ class TestInventoryTests(unittest.TestCase):
                 "correctness-root:native-provider-c_tests",
                 "correctness-root:neutral-resource-core",
                 CHECKER.STANDALONE_GPU_HOST_ID,
+                CHECKER.STANDALONE_GPU_SESSION_ID,
                 CHECKER.STANDALONE_GPU_IMAGE_ID,
                 CHECKER.STANDALONE_ZIG_TEST_ID,
                 "correctness-root:standalone-build-profiles",
@@ -2054,11 +2127,7 @@ class TestInventoryTests(unittest.TestCase):
         )
         # The reviewed source closure includes the common execution owner and
         # factor policy; it does not imply dependency test execution.
-        self.assertEqual(134, len(numerics_roots[0]["source_reachability"]))
-        self.assertEqual(
-            "4491d9b745f8fb9b3f818f9887a24be1538d81b892d54a9d8eab4fd3d04b944f",
-            CHECKER._fact_digest(numerics_roots[0]["source_reachability"]),
-        )
+        _assert_numerics_closure(self, numerics_roots[0]["source_reachability"])
         self.assertEqual(
             [{'alias': 'zynum-numerics-resources',
               'path': 'src/numerics/resources.zig',
@@ -2067,7 +2136,7 @@ class TestInventoryTests(unittest.TestCase):
               'target': 'target',
               'compile_symbol': 'numerics_contract_tests',
               'attachment_owner': 'execution_test_mod',
-              'build_contract_sha256': '83e2c3c41e87ea301cc80d784200e90475cb2adc2b3e6c61eb56452a8f9e05e4'},
+              'build_contract_sha256': '75bf2316b3b35cc518992ae0b070d0fc23c87166b06650f6147fc84d72f52d90'},
              {'alias': 'zynum-execution',
               'path': 'src/numerics/execution/root.zig',
               'source_sha256': 'd3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14',
@@ -2075,7 +2144,7 @@ class TestInventoryTests(unittest.TestCase):
               'target': 'target',
               'compile_symbol': 'numerics_contract_tests',
               'attachment_owner': 'numerics_contract_tests.root_module',
-              'build_contract_sha256': '83e2c3c41e87ea301cc80d784200e90475cb2adc2b3e6c61eb56452a8f9e05e4'}],
+              'build_contract_sha256': '75bf2316b3b35cc518992ae0b070d0fc23c87166b06650f6147fc84d72f52d90'}],
             numerics_roots[0]["named_dependency_sources"],
         )
         reaching_sources = {
@@ -2338,40 +2407,49 @@ class TestInventoryTests(unittest.TestCase):
                     for row in rows
                 ),
             )
+        arm_rows = [
+            row for row in rows
+            if row["environment_id"] == _LINUX_ARM64
+            and row["root_id"].startswith("zig-root:")
+            and row["disposition"] == "execute"
+        ]
+        self.assertEqual(72, len(arm_rows))
+        self.assertTrue(all(row["expectation_state"] in {CHECKER.PENDING_STATE, CHECKER.FROZEN_STATE}
+                            for row in arm_rows))
+        arm_pending = [row["id"] for row in arm_rows if row["expectation_state"] == CHECKER.PENDING_STATE]
         pending_gaps = {
-            gap["id"]: len(gap["subject_ids"])
+            gap["id"]: gap["subject_ids"]
             for gap in self.inventory["known_gaps"]
             if gap["kind"] == "native-test-enumeration-required"
         }
-        self.assertEqual(
-            {
-                "gap:native-test-enumeration:env-aarch64-linux-gnu-baseline": 72,
-            },
-            pending_gaps,
-        )
+        gap_id = "gap:native-test-enumeration:env-aarch64-linux-gnu-baseline"
+        self.assertEqual({gap_id: arm_pending} if arm_pending else {}, pending_gaps)
         numerics_rows = [row for row in rows if row["root_id"] == "zig-root:numerics-contract-tests"]
         compiler_counts = {
+            _LINUX_ARM64: 220,
             "env:aarch64-macos-baseline": 220,
             "env:x86-64-linux-gnu-baseline": 220,
             "env:x86-64-windows-gnu-baseline": 219,
         }
         self.assertEqual(
             sorted((environment, f"mode:{mode}")
-                   for environment in ("env:aarch64-linux-gnu-baseline", *compiler_counts)
+                   for environment in compiler_counts
                    for mode in CHECKER.MODES),
             sorted((row["environment_id"], row["optimize_mode_id"]) for row in numerics_rows),
         )
         sets_by_id = {row["id"]: row for row in self.inventory["expected_test_sets"]}
         for row in numerics_rows:
-            if row["environment_id"] == "env:aarch64-linux-gnu-baseline":
-                self.assertEqual(CHECKER.PENDING_STATE, row["expectation_state"])
+            environment = row["environment_id"]
+            if row["expectation_state"] == CHECKER.PENDING_STATE:
+                self.assertEqual(_LINUX_ARM64, environment)
                 self.assertIsNone(row["expected_test_set_id"])
-            else:
-                self.assertEqual(CHECKER.FROZEN_STATE, row["expectation_state"])
-                expected_set = sets_by_id[row["expected_test_set_id"]]
-                self.assertEqual(compiler_counts[row["environment_id"]], expected_set["count"])
-                self.assertEqual(expected_set["count"], len(expected_set["tests"]))
-                self.assertEqual(CHECKER.ZIG_ENUMERATION_SOURCE, expected_set["enumeration_source"])
+                continue
+            self.assertEqual(CHECKER.FROZEN_STATE, row["expectation_state"])
+            expected_set = sets_by_id[row["expected_test_set_id"]]
+            self.assertEqual(compiler_counts[environment], expected_set["count"])
+            self.assertEqual("zig-root:numerics-contract-tests", expected_set["root_id"])
+            self.assertEqual(expected_set["count"], len(expected_set["tests"]))
+            self.assertEqual(CHECKER.ZIG_ENUMERATION_SOURCE, expected_set["enumeration_source"])
         local_execution = [row for row in rows
             if row["root_id"] == "zig-root:execution-contract-tests"
             and row["environment_id"] == "env:aarch64-macos-baseline"]
@@ -8940,7 +9018,7 @@ class TestInventoryTests(unittest.TestCase):
                 [(frozen["environment_id"], self.root / "unused-protocol.log")],
             )
 
-        inventory = copy.deepcopy(self.inventory)
+        inventory = _pending_native_fixture(self.inventory)
         pending = next(
             row
             for row in inventory["test_mode_rows"]
@@ -8970,7 +9048,7 @@ class TestInventoryTests(unittest.TestCase):
         self._write(inventory)
         self.assertIn("foreign key", self._errors())
 
-        inventory = copy.deepcopy(self.inventory)
+        inventory = _pending_native_fixture(self.inventory)
         row = next(
             row
             for row in inventory["test_mode_rows"]
@@ -9044,7 +9122,7 @@ class TestInventoryTests(unittest.TestCase):
         for arguments, expected_status in executor_cases:
             with self.subTest(native_executor=arguments), contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(expected_status, CHECKER.main(arguments))
-        inventory = copy.deepcopy(self.inventory)
+        inventory = _pending_native_fixture(self.inventory)
         native_gap = next(
             gap
             for gap in inventory["known_gaps"]
@@ -9070,10 +9148,12 @@ class TestInventoryTests(unittest.TestCase):
                 if key != "GIT_PAGER"
             },
         )
-        self.assertEqual(1, default.returncode)
+        incomplete = _pending_gap_count(self.inventory)
+        status = f"matrix incomplete: {incomplete} row" if incomplete else "matrix complete"
+        self.assertEqual(int(incomplete != 0), default.returncode, default.stderr)
         self.assertIn(
-            f"matrix incomplete: {CHECKER._matrix_incomplete_count(self.inventory)} rows",
-            default.stderr,
+            status,
+            default.stderr if incomplete else default.stdout,
         )
 
         structure = subprocess.run(
@@ -9095,9 +9175,15 @@ class TestInventoryTests(unittest.TestCase):
         )
         self.assertEqual(0, structure.returncode, structure.stderr)
         self.assertIn(
-            f"matrix incomplete: {CHECKER._matrix_incomplete_count(self.inventory)} rows",
+            status,
             structure.stdout,
         )
+        if not incomplete:
+            self._use_pending_native_fixture()
+            diagnostic = io.StringIO()
+            with contextlib.redirect_stderr(diagnostic):
+                self.assertEqual(1, CHECKER.main(["--root", str(self.root)]))
+            self.assertIn("matrix incomplete: 1 row requires native compiler enumeration", diagnostic.getvalue())
 
     def test_explicit_test_optimize_and_mode_mismatch_fail(self) -> None:
         workflow = self.root / ".github/workflows/ci.yml"
@@ -9240,6 +9326,7 @@ class TestInventoryTests(unittest.TestCase):
             payload = value.encode("utf-8")
             return f"{tag}:{len(payload)}:{payload.hex()}"
 
+        self._use_pending_native_fixture()
         pending_row = next(
             row
             for row in self.inventory["test_mode_rows"]
@@ -9991,6 +10078,8 @@ class TestInventoryTests(unittest.TestCase):
         self.assertIn("production optimize", self._errors())
 
     def test_reviewed_native_projection_rejects_coherent_forgery(self) -> None:
+        self.assertIsNone(CHECKER.NEXT_NATIVE_PROJECTION_SHA256)
+        self._use_pending_native_fixture()
         baseline = self._source_current_fixture_inventory()
         projection = CHECKER._native_projection(baseline)
         self.assertEqual(CHECKER.NATIVE_PROJECTION_SCHEMA_ID, projection["schema_id"])
@@ -10004,7 +10093,6 @@ class TestInventoryTests(unittest.TestCase):
         )
         current_digest = CHECKER._native_projection_digest(baseline)
         self.assertEqual(CHECKER.CURRENT_NATIVE_PROJECTION_SHA256, current_digest)
-        self.assertIsNone(CHECKER.NEXT_NATIVE_PROJECTION_SHA256)
         self.assertEqual(
             [],
             CHECKER.validate(self.root, self.inventory_path, structure_only=True),
@@ -10045,6 +10133,7 @@ class TestInventoryTests(unittest.TestCase):
     def test_reviewed_native_projection_blocks_refresh_and_direct_publication(
         self,
     ) -> None:
+        self._use_pending_native_fixture()
         baseline = self._source_current_fixture_inventory()
         environment_id, protocol = self._native_refresh_protocol(pending=False)
         forged = self._freeze_pending_native_rows(baseline)
@@ -10174,6 +10263,7 @@ class TestInventoryTests(unittest.TestCase):
             shutil.rmtree(foreign_quarantine, ignore_errors=True)
 
     def test_reviewed_native_projection_two_slot_migration(self) -> None:
+        self._use_pending_native_fixture(minimum=2)
         baseline = self._source_current_fixture_inventory()
         old_bytes = self.inventory_path.read_bytes()
         baseline_generation = hashlib.sha256(old_bytes).hexdigest()
@@ -11644,6 +11734,24 @@ def _periodic_laplacian_source_fact_pair() -> tuple[dict[str, Any], dict[str, An
     return copy.deepcopy(_PERIODIC_LAPLACIAN_FACT_PAIR)
 
 
+def _assert_live_native_math_prefix(test: unittest.TestCase, historical: list[dict[str, Any]]) -> None:
+    """Project the reviewed shared-FP64-batch declaration change onto a frozen prefix."""
+    path = "src/native_provider_math_test.zig"
+    expected = [dict(row) for row in historical]
+    test.assertEqual(expected[7]["name"],
+                     "native TN each provider allocation failure preserves C and terminal allocation diagnostics")
+    expected[7]["name"] = "native TN rejected unified lease preserves C and terminal allocation diagnostics"
+    expected.insert(6, {
+        "name": "native small TN shares one lease and batch across padded arithmetic faults and close",
+        "kind": "named",
+    })
+    for ordinal in range(6, len(expected)):
+        expected[ordinal]["ordinal"] = ordinal
+        expected[ordinal]["id"] = f"zig-decl:{path}:{ordinal}"
+    current = CHECKER._zig_declarations((REPOSITORY_ROOT / path).read_text(), path)
+    test.assertEqual(expected, current[:len(expected)])
+
+
 class PeriodicLaplacianSourceRefreshTests(unittest.TestCase):
     """The exact source transition cannot manufacture native qualifications."""
 
@@ -11699,8 +11807,7 @@ class PeriodicLaplacianSourceRefreshTests(unittest.TestCase):
             recovered = next(row for row in _native_spectral_source_fact_pair()[0]["zig_test_files"]
                              if row["path"] == new["path"])["declarations"]
             self.assertEqual(new["declarations"], recovered)
-            self.assertEqual(recovered, CHECKER._zig_declarations(
-                (REPOSITORY_ROOT / new["path"]).read_text(), new["path"])[:len(recovered)])
+            _assert_live_native_math_prefix(self, recovered)
         oracle = (REPOSITORY_ROOT / _PERIODIC_LAPLACIAN_ORACLE_PATH).read_text()
         self.assertEqual([], CHECKER._zig_declarations(oracle, _PERIODIC_LAPLACIAN_ORACLE_PATH))
         self.assertEqual(["std"], CHECKER._zig_imports(oracle, _PERIODIC_LAPLACIAN_ORACLE_PATH))
@@ -11927,10 +12034,8 @@ class TNOracleSourceRefreshTests(unittest.TestCase):
         self.assertEqual(5, len(old_files[provider]["declarations"]))
         self.assertEqual(11, len(new_files[provider]["declarations"]))
         self.assertEqual(old_files[provider]["declarations"], new_files[provider]["declarations"][:5])
-        # Historical TN owns the first eleven; the Laplacian test above checks
-        # the complete current parser output and both exact source digests.
-        self.assertEqual(new_files[provider]["declarations"], CHECKER._zig_declarations(
-            (REPOSITORY_ROOT / provider).read_text(), provider)[:11])
+        # The historical TN cut owns eleven declarations before the later lease change.
+        _assert_live_native_math_prefix(self, new_files[provider]["declarations"])
         fortran = "test/abi/fortran_compat_test.zig"
         self.assertEqual(old_files[fortran]["declarations"], CHECKER._zig_declarations(
             (REPOSITORY_ROOT / fortran).read_text(), fortran))
@@ -12445,10 +12550,7 @@ class NativeSpectralSourceRefreshTests(unittest.TestCase):
             self.assertEqual(17, len(old["declarations"]))
             self.assertEqual(25, len(new["declarations"]))
             self.assertEqual(old["declarations"], new["declarations"][:17])
-            live_declarations = CHECKER._zig_declarations(
-                (REPOSITORY_ROOT / new["path"]).read_text(), new["path"],
-            )
-            self.assertEqual(new["declarations"], live_declarations[:len(new["declarations"])])
+            _assert_live_native_math_prefix(self, new["declarations"])
 
     def test_refresh_base_only_preserves_native_and_final_candidate_policy_stays_strict(self) -> None:
         previous, current = copy.deepcopy(self.previous), copy.deepcopy(self.current)

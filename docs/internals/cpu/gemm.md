@@ -19,6 +19,28 @@ The explicit F64 and C128 domain operations have their own arithmetic contracts.
 Preserve evaluation order and floating-point controls on the caller and workers.
 Check domain eligibility independently of compatibility kernels.
 
+## Ordered binary64 products
+
+The [explicit FP64 planner](../../../src/blas/core/matrix_matrix/explicit_f64.zig)
+and the reference planner share [output partitions](../../../src/blas/core/matrix_matrix/task_plan.zig).
+Each worker retains the whole K reduction. In column-major coordinates,
+packed TN transposes A and packed NT transposes B. Both reuse NN kernels.
+The [direct NT kernel](../../../src/blas/kernels/shared/matrix_matrix/ordered_nt.zig)
+reads the original strides and needs no packing space. The task records
+and any packed operand share one scratch lease until all work completes.
+
+On Apple silicon, [direct NT](../../../src/blas/kernels/arch/aarch64/matrix_matrix/sme_nt.zig)
+and [wide prepared products](../../../src/blas/kernels/arch/aarch64/matrix_matrix/sme_rotate.zig)
+share an [SME calling convention](../../../src/blas/kernels/arch/aarch64/asm/streaming_panel.zig)
+and [rounding checks](../../../src/blas/kernels/arch/aarch64/matrix_matrix/ordered_proof.zig).
+They require default worker controls, free streaming state and eight binary64
+lanes. For a wide rotation, SME2 reads four transposed slices of B together
+and applies the four outer products in order. A partial group uses one slice
+at a time. If the inexact flag is clear, a rounded scalar prefix or a bound on all
+integer partial sums must establish its final value. An inconclusive check in
+direct NT replays the same increasing-K calculation from +0. This is safe only
+for the overwrite case. It never resubmits work to the provider.
+
 ## Real and complex plans
 
 [Packed SIMD](../../../src/blas/kernels/shared/matrix_matrix/packed_simd.zig) shares the
