@@ -96,20 +96,25 @@ pub fn applyValidated(spec: Spec, width: usize, input: []const f64, output: []f6
         .output = output.ptr,
         .fuse_correction = arithmetic == .fused,
     };
-    // Select a register count once for the entire y partition. Four
-    // binary64 lanes keep the full row in registers on AVX2 and AVX-512.
-    if (x86_fma and arithmetic == .fused and spec.order == fixed_order and
+    // Specialize both the register count and the rounding policy once
+    // per y partition. Testing the final contraction inside the hot row
+    // loop costs throughput on AVX-512.
+    if (x86_fma and spec.order == fixed_order and
         spec.shape[0] <= max_tile_x and spec.shape[0] * width <= short_line and width >= vector_lanes)
     {
         switch (1 + (width - 1) / vector_lanes) {
-            inline 1...12 => |count| return panel.apply(true, count, first_y, last_y),
+            inline 1...12 => |count| switch (arithmetic) {
+                inline else => |mode| return panel.apply(mode, count, first_y, last_y),
+            },
             else => {},
         }
     }
+    // The general row path shares its neighbor loop and takes the final
+    // correction policy from the panel, including for fused_neighbors.
     if (arithmetic == .separate) {
-        panel.apply(false, null, first_y, last_y);
+        panel.apply(.separate, null, first_y, last_y);
     } else {
-        panel.apply(true, null, first_y, last_y);
+        panel.apply(.fused, null, first_y, last_y);
     }
 }
 
@@ -226,8 +231,9 @@ const Panel = struct {
 
     // Keep offsets and coefficients separate. Each axis uses one weight
     // for both directions and every x position shares the y/z offsets.
-    inline fn fusedLine(self: Panel, comptime count: usize, first: usize, heads: *const XHeads, outer: *const [2 * fixed_taps]usize) void {
+    inline fn packedLine(self: Panel, comptime mode: Arithmetic, comptime count: usize, first: usize, heads: *const XHeads, outer: *const [2 * fixed_taps]usize) void {
         @setFloatMode(.strict);
+        const fused = mode != .separate;
         const Fragment = blocks.Fragment(vector_lanes, count);
         const spec = self.spec;
         const in_line = self.input + first * self.width;
@@ -240,26 +246,27 @@ const Panel = struct {
             sum.scale(spec.diagonal[first + x]);
             for (0..fixed_order) |d| {
                 const pair = heads[x][2 * d ..][0..2];
-                sum.add(true, coefficients[d], in_line + pair[0]);
-                sum.add(true, coefficients[d], in_line + pair[1]);
+                sum.add(fused, coefficients[d], in_line + pair[0]);
+                sum.add(fused, coefficients[d], in_line + pair[1]);
             }
             inline for (1..3) |axis| {
                 for (0..fixed_order) |d| {
                     const i = (axis - 1) * fixed_taps + 2 * d;
                     const c = coefficients[axis * (fixed_order + 1) + d];
-                    sum.add(true, c, self.input + outer[i] + along);
-                    sum.add(true, c, self.input + outer[i + 1] + along);
+                    sum.add(fused, c, self.input + outer[i] + along);
+                    sum.add(fused, c, self.input + outer[i + 1] + along);
                 }
             }
-            sum.add(true, spec.correction[first + x] / spec.divisor, center);
+            sum.add(mode == .fused, spec.correction[first + x] / spec.divisor, center);
             sum.store(out_line + along);
         }
     }
 
-    inline fn line(self: Panel, comptime fused: bool, comptime vectors: ?usize, heads: *const XHeads, y: usize, z: usize) void {
+    inline fn line(self: Panel, comptime mode: Arithmetic, comptime vectors: ?usize, heads: *const XHeads, y: usize, z: usize) void {
         @setFloatMode(.strict);
         const spec = self.spec;
         const nx = spec.shape[0];
+        const fused = mode != .separate;
         const first = (z * spec.shape[1] + y) * nx;
         const width = self.width;
         const packed_heads = vectors != null;
@@ -277,7 +284,7 @@ const Panel = struct {
         }
 
         if (vectors) |count|
-            return self.fusedLine(count, first, heads, &storage);
+            return self.packedLine(mode, count, first, heads, &storage);
 
         const neighbors = storage[0 .. 2 * taps];
         // Two sets of twelve NEON vectors leave room for the shared load.
@@ -293,7 +300,7 @@ const Panel = struct {
         for (x..nx) |i| blocks.visit(.stencil, self.width, self.row(fused, first, i, neighbors));
     }
 
-    fn apply(self: Panel, comptime fused: bool, comptime vectors: ?usize, first_y: usize, last_y: usize) void {
+    fn apply(self: Panel, comptime mode: Arithmetic, comptime vectors: ?usize, first_y: usize, last_y: usize) void {
         @setFloatMode(.strict);
         var heads: XHeads = undefined;
         if (vectors != null) {
@@ -317,7 +324,7 @@ const Panel = struct {
             while (y0 < last_y) {
                 const y1 = y0 + @min(last_y - y0, y_step);
                 for (z0..z1) |z| {
-                    for (y0..y1) |y| self.line(fused, vectors, &heads, y, z);
+                    for (y0..y1) |y| self.line(mode, vectors, &heads, y, z);
                 }
                 y0 = y1;
             }

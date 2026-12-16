@@ -529,6 +529,8 @@ class SourceTests(unittest.TestCase):
             (observer._STENCIL_SOURCE, "std.enums.values(plan.Kernel)", ".{plan.Kernel.fused}"),
             (observer._STENCIL_SOURCE, "output: [*]f64", "output: [*]const f64"),
             (observer._STENCIL_PLAN_SOURCE, "++ @tagName(k)", '++ "only_one"'),
+            (observer._STENCIL_PLAN_SOURCE, "    separate6,", ""),
+            (observer._STENCIL_PLAN_SOURCE, "    fused_neighbors6,", "    renamed6,"),
         ):
             text = original(ROOT, source)
             self.assertIn(old, text)
