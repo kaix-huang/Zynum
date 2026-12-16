@@ -1,18 +1,52 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-//! Periodic finite-difference Poisson solver on a Cartesian grid.
+//! A real periodic stencil and a Fourier Poisson solver on Cartesian grids.
+//! The following restrictions apply to the Fourier solver only.
 //! Index x + nx*(y + ny*z). Each axis has length 1, 2, 4, …, 1024.
 //! Solves −Δ_h u = f − mean(f) with zero mean gauge. This is an IEEE
 //! spectral solve. It does not certify a residual or reject nonfinite RHS.
 const std = @import("std");
 const mem = @import("../standalone/device.zig");
 const fft = @import("fft.zig");
+const stencil = @import("../plan/periodic_stencil.zig");
 const common = @import("../plan/fft.zig");
 const Device = mem.Device;
 const Buffer = mem.Buffer;
 const Error = mem.Error;
 const max_axis = common.lengths[common.lengths.len - 1];
+
+/// Ordered real finite-difference stencil on an arbitrary positive grid.
+/// Each point stores width contiguous f64 values. The three axes have
+/// periodic boundaries and x varies fastest. Orders 1 through 9 are valid.
+pub const Stencil = stencil.Spec;
+pub const StencilArithmetic = stencil.Arithmetic;
+pub const StencilBuffers = struct {
+    input: Buffer(f64),
+    output: Buffer(f64),
+    diagonal: Buffer(f64),
+    /// Axis-major blocks of order + 1 coefficients. Slot zero is unused.
+    coefficients: Buffer(f64),
+    correction: Buffer(f64),
+};
+
+/// Enqueue one kernel on the caller's stream. No scratch or offset tables.
+/// Start with diagonal * input. Accumulate +d then -d for each axis and
+/// finish with (correction / divisor) * input. Only output is writable.
+pub fn applyStencil(d: *Device, s: Stencil, buffers: StencilBuffers) Error!void {
+    const p = try stencil.plan(s);
+    const args = .{ buffers.input, buffers.output, buffers.diagonal, buffers.coefficients, buffers.correction };
+    var regions: [args.len]mem.Region = undefined;
+    inline for (args, 0..) |buffer, i| regions[i] = try d.region(f64, buffer, p.elements[i]);
+    for (regions, 0..) |r, i| if (i != 1) try r.disjoint(regions[1]);
+    switch (p.kernel) {
+        inline else => |kernel| try mem.launch(d, kernel.name(), p.grid, stencil.threads, .{
+            regions[0].address, regions[1].address, regions[2].address, regions[3].address, regions[4].address,
+            s.shape[0],         s.shape[1],         s.shape[2],         s.width,            s.order,
+            s.divisor,
+        }),
+    }
+}
 
 pub const Grid = struct {
     lengths: [3]u32,

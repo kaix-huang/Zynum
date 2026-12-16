@@ -45,22 +45,44 @@ workspace_len: u32,
 partial_grid: [3]u32,
 merge_grid: [3]u32,
 
+// Short reductions benefit from independent output tiles. As K grows,
+// increase the panel size to reuse more of each operand per transfer.
+const short_k = 2304;
+const tile_budget = 108;
+
+fn selectWidth(m: u32, n: u32, k: u32) Width {
+    if (k <= short_k or @min(m, n) <= 16) return .w16;
+    if (@min(m, n) <= 32) return .w32;
+    if (@max(m, n) <= 48) return .w48;
+    return if (k <= 32768) .w32 else .w64;
+}
+
+fn planes(width: Width, area: u32, k: u32, tiles: u32) u32 {
+    // A plane costs one dense copy of the result in scratch. Share the
+    // parallelism budget across output tiles and keep every plane live.
+    const target: u32 = switch (width) {
+        .w16 => if (k <= short_k and area >= 128)
+            @max(@min(32, 96 / tiles, k / 8), @min(64, 2 * tile_budget / tiles, k / 48))
+        else
+            @min(k / 64, if (tiles > 1) @as(u32, tile_budget) else 128),
+        .w32 => if (tiles > 1)
+            std.math.clamp(k / 56, tile_budget / tiles, 2 * tile_budget / tiles)
+        else if (k <= 16384)
+            @min(96, k / 32)
+        else
+            max_parts,
+        .w48, .w64 => @min(tile_budget, k / 32),
+    };
+    return @max(2, target);
+}
+
 pub fn init(m: u32, n: u32, k: u32) ?Split {
     if (m == 0 or n == 0 or m > 64 or n > 64 or k < 8) return null;
-    // Tile the long side separately on thin products. A wide square
-    // would issue mostly zero-padded MMA instructions on those edges.
-    const width: Width = switch (@min(m, n)) {
-        0...16 => .w16,
-        17...32 => .w32,
-        else => if (@max(m, n) <= 48) .w48 else .w64,
-    };
+    const width = selectWidth(m, n, k);
     var grid = width.tile().grid(m, n);
-    // Extra tiles already expose independent work. Fewer planes then
-    // reduce workspace traffic and keep the order independent of the GPU.
-    const limit: u32 = if (grid[0] * grid[1] > 1) 108 else if (width == .w16) 128 else max_parts;
-    const parts = std.math.clamp(k / 64, 2, limit);
-    grid[2] = parts;
     const area = m * n;
+    const parts = planes(width, area, k, grid[0] * grid[1]);
+    grid[2] = parts;
     return .{
         .width = width,
         .parts = parts,

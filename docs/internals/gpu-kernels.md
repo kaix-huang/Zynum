@@ -59,7 +59,10 @@ replayed.
 ## Split a long NT reduction
 
 The [split plan](../../src/gpu/plan/gemm_split.zig) assigns interleaved
-four-term groups to independent planes. The [kernel](../../src/gpu/kernels/blas/gemm_nt_split.zig)
+four-term groups to independent planes. Shorter reductions use smaller
+tiles to expose independent work without writing as many planes. The
+partition count is a function of the dimensions, so query scratch space
+with the matching planner. The [kernel](../../src/gpu/kernels/blas/gemm_nt_split.zig)
 advances each operand once per panel. Even strides and a 16-byte-aligned
 base allow paired loads for complete pairs. A tile ending on an odd row
 uses single-element loads for that operand. The merge visits each lane's planes
@@ -156,6 +159,18 @@ share the same Zig enum. Its value gives the workspace multiplier.
 The compiler specializes the tile and both entry point names together.
 Changing the partition count changes the reduction order, so callers
 select it explicitly.
+
+## Map a periodic grid
+
+The [stencil plan](../../src/gpu/plan/periodic_stencil.zig) selects a
+three-dimensional launch for fused radius six when each dimension is
+at least six, the point-lane count fits in 32 bits and both grid y
+and z fit in 16 bits. Threads in x cover contiguous lanes of a line.
+The [kernel](../../src/gpu/kernels/periodic_stencil.zig) can then wrap
+each offset once. Other shapes use a flat 64-bit grid-stride loop and
+allow multiple wraps. Both paths keep the requested arithmetic and
+neighbor order. Test unequal axes, widths crossing a warp, singleton
+axes and the index-width boundary when changing the mapping.
 
 ## Choose an FFT launch
 

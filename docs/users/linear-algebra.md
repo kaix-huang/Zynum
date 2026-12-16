@@ -118,8 +118,22 @@ submission, even if other rows completed.
 
 For several weighted sums over the same inputs, place the rows together.
 Pass the same index slice and a separate weight slice to each `IndexedRow.init`.
-Within a task, equal index spans can share input loads while each output
-keeps its own accumulation order.
+The scheduler balances whole rows by term count and keeps runs together
+when they fit. Within a task, equal index spans can share input loads
+without changing the order of each sum.
+
+For repeated accumulation with fixed row counts, use
+`prepareRows(context, input_rows, csr, report)` once. It validates and
+copies the offsets and terms into one provider lease. Adjacent output rows
+with identical index sequences share the index storage. You can discard
+the original arrays after preparation.
+
+Call `accumulatePrepared(context, panel, handle, report)` with a new width,
+input and output on each pass. The output starts from its existing values.
+Both arithmetic modes preserve the original term order. Keep the context
+alive and at the same address. After all uses, call
+`releaseRows(context, handle, report)` exactly once. This drops the pin
+even during close. For a single pass, `.accumulate` avoids the copy.
 
 See the [executable examples](../../test/numerics/real_panels.zig) and
 [benchmark](../../bench/README.md#real-panels).

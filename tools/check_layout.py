@@ -42,14 +42,20 @@ DISPATCH = "blas/kernels/multiversion/client.zig"
 CPU_DISPATCH = "blas/cpu/dispatch.zig"
 PANEL = "numerics/real_panels.zig"
 TASK = "numerics/panel_task.zig"
+MEMORY = "numerics/panel_memory.zig"
+PREPARE = "numerics/prepared_panel.zig"
+PACKED = "sparse/prepared_rows.zig"
 LEAVES = {"sparse/indexed_rows.zig", "poisson/periodic_stencil.zig"}
 LOCAL_INPUTS = {
     "blas/cpu/features.zig": set(),
     CPU_DISPATCH: {"blas/cpu/features.zig"},
     "numerics/row_block.zig": set(),
     **{leaf: {"numerics/row_block.zig"} for leaf in LEAVES},
-    TASK: LEAVES | {"numerics/floating_point.zig"},
-    PANEL: LEAVES | {TASK, CPU_DISPATCH, "numerics/storage.zig"},
+    MEMORY: {"numerics/storage.zig"},
+    PACKED: {"sparse/indexed_rows.zig", "numerics/row_block.zig", "numerics/storage.zig"},
+    PREPARE: {MEMORY, PACKED, "sparse/indexed_rows.zig"},
+    TASK: LEAVES | {PACKED, "numerics/floating_point.zig"},
+    PANEL: LEAVES | {TASK, MEMORY, PREPARE, CPU_DISPATCH, "numerics/storage.zig"},
 }
 
 # Directed imports between GPU components. Each directory can also import itself.
@@ -86,7 +92,7 @@ def allowed(src, dest, in_host_tests):
         return origin == target
     if src.as_posix() in LOCAL_INPUTS:
         return dest.as_posix() in LOCAL_INPUTS[src.as_posix()]
-    if dest.as_posix() in {PANEL, TASK}:
+    if dest.as_posix() in {PANEL, TASK, MEMORY, PREPARE, PACKED}:
         return (src.as_posix(), dest.as_posix()) in {
             ("zynum.zig", PANEL), ("panel_object_root.zig", TASK),
         }
@@ -144,7 +150,11 @@ def check_sources():
         gpu = src.parts[:2] == ("src", "gpu")
         local = src.relative_to("src").as_posix() if src.parts[0] == "src" else None
         restricted = gpu or local in SCALARS or local in LOCAL_INPUTS
-        modules = BUILTINS | {"zynum-execution", "zynum-build-options"} if local == PANEL else BUILTINS
+        modules = BUILTINS
+        if local in {PANEL, PREPARE, MEMORY}:
+            modules = modules | {"zynum-execution"}
+        if local == PANEL:
+            modules = modules | {"zynum-build-options"}
         if gpu and src.parts[2] not in GPU:
             yield f"{src}: unassigned GPU component"
             continue

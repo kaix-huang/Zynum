@@ -20,6 +20,7 @@ comptime {
     _ = @import("kernels/fft/radix4.zig");
     _ = @import("kernels/fft/fft_register.zig");
     _ = @import("kernels/fft/fft_block.zig");
+    _ = @import("kernels/periodic_stencil.zig");
     _ = @import("kernels/elementwise.zig");
     _ = @import("kernels/arithmetic.zig");
     _ = @import("kernels/lapack/eigen.zig");

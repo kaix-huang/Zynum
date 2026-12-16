@@ -22,6 +22,13 @@ pub const Action = union(enum) {
     stencil: Stencil,
 };
 
+// Only the admission layer can resolve a plan to a trusted snapshot.
+// Neither task path carries a context or a provider lease.
+pub const Work = union(enum) {
+    borrowed: *const Action,
+    prepared: *const @import("../sparse/prepared_rows.zig").Snapshot,
+};
+
 pub const Panel = struct {
     width: usize,
     input: []const f64,
@@ -43,7 +50,7 @@ fn admissible() bool {
 pub const Task = extern struct {
     claim: *Claim,
     panel: *const Panel,
-    action: *const Action,
+    work: *const Work,
     begin: usize,
     end: usize,
 
@@ -57,10 +64,19 @@ pub const Task = extern struct {
         }
         if (state != .claimed) return;
         const p = t.panel.*;
-        switch (t.action.*) {
-            .stencil => |spec| stencil.applyValidated(spec, p.width, p.input, p.output, p.arithmetic, t.begin, t.end),
-            .gather => |list| t.runRows(.{ .gather = list }),
-            .accumulate => |csr| t.runRows(.{ .accumulate = csr }),
+        switch (t.work.*) {
+            .borrowed => |action| switch (action.*) {
+                .stencil => |spec| stencil.applyValidated(spec, p.width, p.input, p.output, p.arithmetic, t.begin, t.end),
+                .gather => |list| t.runRows(.{ .gather = list }),
+                .accumulate => |csr| t.runRows(.{ .accumulate = csr }),
+            },
+            .prepared => |snapshot| {
+                if (p.arithmetic == .fused) {
+                    snapshot.applyValidated(true, p.width, p.input, p.output, t.begin, t.end);
+                } else {
+                    snapshot.applyValidated(false, p.width, p.input, p.output, t.begin, t.end);
+                }
+            },
         }
     }
 

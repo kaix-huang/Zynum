@@ -165,6 +165,7 @@ explicitly permits overlap.
 | Symmetric eigenproblem | [`gpu.eigensolver.syev`](../../src/gpu/ops/lapack.zig) | Batches of order 1–32. Supply a finite, bitwise symmetric matrix. Eigenvalues are ascending and eigenvectors are columns. Each successful result passes residual and orthogonality checks. |
 | Complex FFT | [`gpu.fft.Plan(T)`](../../src/gpu/ops/fft.zig) | Out-of-place batches of power-of-two lengths from 1 to 1024. Strides count complex elements. Both directions are unnormalized. Scale by `1/n` after a round trip. |
 | SpMV and SpMM | [`gpu.sparse.Plan(T)`](../../src/gpu/ops/sparse.zig) | The plan snapshots a validated zero-based CSR matrix, including values. Use `apply` for a vector or `multiply` for multiple columns. |
+| Real periodic stencil | [`gpu.poisson.applyStencil`](#real-periodic-stencil) | Ordered FP64 application on a three-dimensional grid with one or more values per point. |
 | Periodic Poisson | [`gpu.poisson.Plan(T)`](../../src/gpu/ops/poisson.zig) | `solveIeee` solves the finite-difference equation −Δₕu = f − mean(f) with the zero mode removed. Each axis is a power of two from 1 to 1024. Supply two complex grids. This path allows nonfinite input and does not certify a real-space residual. |
 | Operator patterns | [`gpu.patterns`](../../src/gpu/ops/patterns.zig) | Chebyshev series, Horner evaluation and powers of user-provided actions. Scratch stays on device. |
 
@@ -191,8 +192,11 @@ For a long reduction over an NT product, choose `.fp64_split` explicitly
 and call `gpu.blas.gemmSplit` with nonzero alpha, 1–64 rows and columns
 and `k >= 8`. Allocate `try gpu.blas.gemmSplitWorkspaceLen(g)` **f64
 elements** distinct from A, B and C. The first kernel writes partial
-products. The second merges them in a fixed tree and applies alpha and
-beta once. Keep all four buffers live until the stream completes, even
+products. The second merges them in a tree and applies alpha and beta
+once. The tree is fixed for a given plan. Shapes and library versions can
+change the partition count, workspace size and rounding. Query the length
+for each plan. Use the default ordered FMA path for a fixed left-to-right sum.
+Keep all four buffers live until the stream completes, even
 if the second launch fails. [Compare both orders](../performance/gpu.md).
 
 ## Batched Cholesky solves
@@ -286,6 +290,25 @@ All paths use the requested precision. Parallel reductions can round
 differently from ordered FMA. A reduction incompatible with the chosen
 orientation returns `error.UnsupportedMode`. Measure representative
 shapes with the accuracy and memory limits of the calling application.
+
+## Real periodic stencil
+
+Use `gpu.poisson.applyStencil` for one application on the current stream.
+For `shape = .{ nx, ny, nz }`, store points in x-fastest order with
+`width` contiguous values per point. Input and output each hold
+`nx * ny * nz * width` doubles. Keep the writable output disjoint from
+the inputs. Diagonal and correction each hold one double per point.
+
+Choose a radius `order` from 1 to 9 and a positive finite `divisor`.
+Coefficients have three blocks of length `order + 1` in x, y, z order.
+Slot zero of each block is unused. For each lane, start with
+`diagonal * input`, add the positive then negative neighbor at each
+distance in axis order, then add `(correction / divisor) * input`.
+Repeated periodic images each contribute, even on singleton axes.
+
+Choose `.separate` for individually rounded products, `.fused_neighbors`
+to fuse the neighbor terms, or `.fused` to also fuse the correction.
+No scratch allocation or host synchronization is required.
 
 ## Supply your own action
 

@@ -218,7 +218,7 @@ fn Kernel(comptime width: Split.Width) type {
                 .thread = thread,
             };
             // The shared plan guarantees at least one live group per plane.
-            const count = 1 + (@as(usize, k) - 1 - tile.first) / tile.step;
+            const count = 1 + ((k - 1) / mma_depth - split) / parts;
             compute(tile, count, lane, &sums);
 
             inline for (0..col_fragments) |j| {
@@ -249,11 +249,16 @@ fn zynum_nt_merge_f64(tmp: [*]const f64, c: [*]f64, m: u32, n: u32, ldc: u32, pa
     const part = tid / outputs;
     var sum: f64 = 0;
     if (element < area) {
-        // The planner bounds every dense plane to 64×64 elements.
-        // Unroll the fixed upper bound without changing addition order.
-        inline for (0..@divExact(Split.max_parts, merge_groups)) |q| {
-            const at = part + q * merge_groups;
-            if (at < parts) sum += tmp[element + at * area];
+        // Skip the upper half uniformly when the plan uses fewer planes.
+        // Each lane still adds its terms in increasing plane order.
+        const half = @divExact(Split.max_parts, 2);
+        inline for (0..2) |block| {
+            if (block == 0 or parts > half) {
+                inline for (0..@divExact(half, merge_groups)) |q| {
+                    const at = part + block * half + q * merge_groups;
+                    if (at < parts) sum += tmp[element + at * area];
+                }
+            }
         }
     }
     totals[tid] = sum;

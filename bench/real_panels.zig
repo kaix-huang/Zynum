@@ -4,8 +4,8 @@
 const std = @import("std");
 const explicit = @import("zynum").explicit;
 const panels = explicit.real_panels;
-const Action = enum { gather, accumulate, stencil };
-const Selection = enum { all, gather, accumulate, stencil };
+const Action = enum { gather, accumulate, stencil, @"prepared-accumulate" };
+const Selection = enum { all, gather, accumulate, stencil, @"prepared-accumulate" };
 const Locality = enum { nearby, scattered };
 const Config = struct {
     shape: [3]usize = @splat(16),
@@ -78,7 +78,7 @@ fn parse(args: *std.process.Args.Iterator) !Config {
     }
     if (config.verify_only and sampling or config.order > 9 or
         (config.arithmetic == .fused_neighbors and config.action != .stencil) or
-        (config.shared_rows != 1 and config.action != .gather and config.action != .accumulate))
+        (config.shared_rows != 1 and (config.action == .all or config.action == .stencil)))
         return error.InvalidBenchmarkArguments;
     return config;
 }
@@ -211,7 +211,7 @@ fn toFloat(n: anytype) f64 {
     return @floatFromInt(n);
 }
 
-fn csv(writer: *std.Io.Writer, config: Config, kind: Action, width: usize, tag: []const u8, sample: usize, ns: f64, updates: f64, callbacks: u64, hash: u64) !void {
+fn csv(writer: *std.Io.Writer, config: Config, kind: Action, width: usize, tag: []const u8, sample: usize, ns: f64, updates: f64, callbacks: u64, hash: u64, retained_bytes: ?usize) !void {
     var label: [48]u8 = undefined;
     const locality = if (kind == .stencil)
         "periodic"
@@ -219,14 +219,16 @@ fn csv(writer: *std.Io.Writer, config: Config, kind: Action, width: usize, tag: 
         @tagName(config.locality)
     else
         try std.fmt.bufPrint(&label, "{s}-shared-{d}", .{ @tagName(config.locality), config.shared_rows });
-    try writer.print("{s},{d},{d},{d},{d},{d},{d},{s},{s},{d},{d},{s},{d},{d:.1},{d:.3},{x}\n", .{
+    try writer.print("{s},{d},{d},{d},{d},{d},{d},{s},{s},{d},{d},{s},{d},{d:.1},{d:.3},{x}", .{
         @tagName(kind),                            config.shape[0], config.shape[1],                        config.shape[2], width,     if (kind == .stencil) @as(usize, 0) else config.terms,
         if (kind == .stencil) config.order else 0, locality,        @tagName(config.arithmetic),            config.threads,  callbacks, tag,
         sample,                                    ns,              if (ns == 0) 0 else updates * 1e9 / ns, hash,
     });
+    if (retained_bytes) |n| try writer.print(",{d}", .{n});
+    try writer.writeByte('\n');
 }
 
-fn runCase(gpa: std.mem.Allocator, io: std.Io, writer: *std.Io.Writer, context: *explicit.Context, config: Config, kind: Action, width: usize) !void {
+fn runCase(gpa: std.mem.Allocator, io: std.Io, writer: *std.Io.Writer, context: *explicit.Context, scratch_owner: *const explicit.SerialResources, config: Config, kind: Action, width: usize) !void {
     var arena = std.heap.ArenaAllocator.init(gpa);
     defer arena.deinit();
     const allocator = arena.allocator();
@@ -249,15 +251,34 @@ fn runCase(gpa: std.mem.Allocator, io: std.Io, writer: *std.Io.Writer, context: 
     const samples = try allocator.alloc(i96, if (config.verify_only) 0 else config.samples);
     const panel: panels.Panel = .{ .width = width, .input = input, .output = output, .arithmetic = config.arithmetic };
     var report: explicit.CallReport = .{};
+    var prepare_ns: i96 = 0;
+    var retained_bytes: ?usize = null;
+    const prepared = if (kind == .@"prepared-accumulate") prepare: {
+        const before = scratch_owner.scratch_live;
+        const start = if (config.verify_only) 0 else std.Io.Clock.awake.now(io).nanoseconds;
+        const handle = try panels.prepareRows(context, rows, action.accumulate, &report);
+        if (!config.verify_only) prepare_ns = std.Io.Clock.awake.now(io).nanoseconds - start;
+        retained_bytes = scratch_owner.scratch_live - before;
+        break :prepare handle;
+    } else null;
+    defer if (prepared) |handle| {
+        var release_report: explicit.CallReport = .{};
+        panels.releaseRows(context, handle, &release_report) catch @panic("benchmark could not release prepared rows");
+    };
+    if (prepared != null and !config.verify_only and prepare_ns <= 0) return error.InvalidClockSample;
     const iterations = try std.math.add(usize, samples.len, 1);
     for (0..iterations) |sample| {
-        if (kind == .accumulate) {
+        if (action == .accumulate) {
             for (output, 0..) |*out, i| out.* = fixtureValue(i, 47);
         } else {
             @memset(output, std.math.nan(f64));
         }
         const start = if (sample != 0) std.Io.Clock.awake.now(io).nanoseconds else 0;
-        try panels.apply(context, panel, action, &report);
+        if (prepared) |handle| {
+            try panels.accumulatePrepared(context, panel, handle, &report);
+        } else {
+            try panels.apply(context, panel, action, &report);
+        }
         const elapsed = if (sample != 0) std.Io.Clock.awake.now(io).nanoseconds - start else 0;
         if (report.output != .complete or report.provider.callbacks_completed == 0) return error.IncompletePanel;
         if (sample == 0 or sample == samples.len) {
@@ -269,15 +290,16 @@ fn runCase(gpa: std.mem.Allocator, io: std.Io, writer: *std.Io.Writer, context: 
         }
     }
     if (config.verify_only) {
-        try csv(writer, config, kind, width, "verify", 0, 0, updates, report.provider.callbacks_completed, hash);
+        try csv(writer, config, kind, width, "verify", 0, 0, updates, report.provider.callbacks_completed, hash, retained_bytes);
         return;
     }
-    for (samples, 1..) |elapsed, i| try csv(writer, config, kind, width, "sample", i, toFloat(elapsed), updates, report.provider.callbacks_completed, hash);
+    if (prepared != null) try csv(writer, config, kind, width, "prepare", 0, toFloat(prepare_ns), 0, 0, hash, retained_bytes);
+    for (samples, 1..) |elapsed, i| try csv(writer, config, kind, width, "sample", i, toFloat(elapsed), updates, report.provider.callbacks_completed, hash, retained_bytes);
     std.mem.sort(i96, samples, {}, std.sort.asc(i96));
     const n = samples.len;
     const median = (toFloat(samples[(n - 1) / 2]) + toFloat(samples[n / 2])) / 2;
-    try csv(writer, config, kind, width, "median", 0, median, updates, report.provider.callbacks_completed, hash);
-    try csv(writer, config, kind, width, "p95", 0, toFloat(samples[n - n / 20 - 1]), updates, report.provider.callbacks_completed, hash);
+    try csv(writer, config, kind, width, "median", 0, median, updates, report.provider.callbacks_completed, hash, retained_bytes);
+    try csv(writer, config, kind, width, "p95", 0, toFloat(samples[n - n / 20 - 1]), updates, report.provider.callbacks_completed, hash, retained_bytes);
 }
 
 pub fn main(init: std.process.Init) !void {
@@ -285,12 +307,16 @@ pub fn main(init: std.process.Init) !void {
     defer args.deinit();
     _ = args.next();
     const config = try parse(&args);
-    var serial = explicit.SerialResources.init(init.gpa, 4096);
+    const use_prepared = config.action == .@"prepared-accumulate";
+    // The pinned snapshot and the transient task batch share this budget.
+    const scratch_limit: usize = if (use_prepared) std.math.maxInt(usize) else 4096;
+    var serial = explicit.SerialResources.init(init.gpa, scratch_limit);
     var concurrent: explicit.ConcurrentResources = undefined;
     var context = if (config.threads == 1) serial.initContext() else ctx: {
-        concurrent = try explicit.ConcurrentResources.init(init.io, init.gpa, 4096, config.threads);
+        concurrent = try explicit.ConcurrentResources.init(init.io, init.gpa, scratch_limit, config.threads);
         break :ctx concurrent.initContext();
     };
+    const scratch_owner = if (config.threads == 1) &serial else &concurrent.serial;
     defer {
         var report: explicit.CallReport = .{};
         _ = context.requestClose();
@@ -300,12 +326,16 @@ pub fn main(init: std.process.Init) !void {
     var buffer: [4096]u8 = undefined;
     var output = std.Io.File.stdout().writerStreaming(init.io, &buffer);
     const writer = &output.interface;
-    try writer.writeAll("action,nx,ny,nz,width,terms,order,locality,arithmetic,threads,callbacks,kind,sample,elapsed_ns,updates_per_second,reference_hash\n");
+    try writer.writeAll("action,nx,ny,nz,width,terms,order,locality,arithmetic,threads,callbacks,kind,sample,elapsed_ns,updates_per_second,reference_hash");
+    if (use_prepared) try writer.writeAll(",retained_bytes");
+    try writer.writeByte('\n');
     const widths: []const usize = if (config.width) |width| &.{width} else &.{ 24, 33, 35 };
     for (widths) |width| {
-        for ([_]Action{ .gather, .accumulate, .stencil }) |kind| {
-            if (config.action == .all or std.mem.eql(u8, @tagName(config.action), @tagName(kind))) {
-                try runCase(init.gpa, init.io, writer, &context, config, kind, width);
+        for (std.enums.values(Action)) |kind| {
+            if ((config.action == .all and kind != .@"prepared-accumulate") or
+                std.mem.eql(u8, @tagName(config.action), @tagName(kind)))
+            {
+                try runCase(init.gpa, init.io, writer, &context, scratch_owner, config, kind, width);
             }
         }
     }

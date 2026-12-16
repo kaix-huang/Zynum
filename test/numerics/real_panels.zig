@@ -257,6 +257,108 @@ test "validation, empty table, rejection and close leave caller storage intact" 
     try std.testing.expectEqualSlices(f64, &.{ 1, 2, 41, 42 }, &storage);
 }
 
+test "concurrent gather preserves ordered sums across unequal shared row groups" {
+    var owner = try explicit.ConcurrentResources.init(std.testing.io, std.testing.allocator, 4096, 2);
+    var ctx = owner.initContext();
+    defer close(&ctx) catch unreachable;
+
+    // The first six rows and the last four each have twelve terms in
+    // total. The second group is too short for the wide gather kernel.
+    const width = 33;
+    const indices = [_]i64{ 0, 1, 2 };
+    const delta = 0x1p-27;
+    var rows: [10]panels.IndexedRow = undefined;
+    @memset(rows[0..6], try panels.IndexedRow.init(indices[0..2], &.{ 1, 1 - delta }));
+    @memset(rows[6..], try panels.IndexedRow.init(&indices, &.{ 1, 1 - delta, -2 }));
+    var input: [3 * width]f64 = undefined;
+    for (0..width) |j| {
+        input[j] = -1;
+        input[width + j] = 1 + delta;
+        input[2 * width + j] = if (j == 0) -0.0 else @floatFromInt(j);
+    }
+    var output: [rows.len * width]f64 = undefined;
+    const action: panels.Action = .{ .gather = &rows };
+    for ([_]panels.Arithmetic{ .separate, .fused }) |mode| {
+        @memset(&output, std.math.nan(f64));
+        var report: explicit.CallReport = .{};
+        const panel: panels.Panel = .{ .width = width, .input = &input, .output = &output, .arithmetic = mode };
+        try panels.apply(&ctx, panel, action, &report);
+        try std.testing.expectEqual(@as(u64, 2), report.provider.callbacks_completed);
+        try expectOrdered(panel, action, &.{});
+    }
+}
+
+test "prepared scatter replays copied rows at arbitrary widths across group boundaries" {
+    var owner = try explicit.ConcurrentResources.init(std.testing.io, std.testing.allocator, 64 * 1024, 2);
+    var ctx = owner.initContext();
+    defer close(&ctx) catch unreachable;
+    var report: explicit.CallReport = .{};
+    // A task boundary falls inside the first group. Preserve the two
+    // contributions from index 1, the empty row, and the reordered group.
+    const offsets = [_]u64{ 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 55, 60, 65 };
+    const row_count = offsets.len - 1;
+    const delta = 0x1p-27;
+    var entries: [65]panels.Entry = undefined;
+    for (0..13) |i| {
+        const block = entries[5 * i ..][0..5];
+        const k: f64 = @floatFromInt(i + 1);
+        block.* = .{
+            .{ .index = 1, .weight = 1 - delta },
+            .{ .index = 0, .weight = k },
+            .{ .index = 2, .weight = -k },
+            .{ .index = 1, .weight = -1 },
+            .{ .index = 3, .weight = k * 0.125 },
+        };
+        if (i >= 11) std.mem.swap(panels.Entry, &block[1], &block[2]);
+    }
+    const original = entries;
+    const plan = try panels.prepareRows(&ctx, 4, .{ .offsets = &offsets, .entries = &entries }, &report);
+    defer panels.releaseRows(&ctx, plan, &report) catch unreachable;
+    @memset(&entries, .{ .index = 4, .weight = std.math.nan(f64) });
+    const reference: panels.Action = .{ .accumulate = .{ .offsets = &offsets, .entries = &original } };
+    var input: [4 * 67]f64 = undefined;
+    var initial: [row_count * 67]f64 = undefined;
+    var output: [initial.len]f64 = undefined;
+    for ([_]usize{ 1, 2, 3, 4, 7, 8, 15, 16, 17, 31, 32, 33, 64, 67 }) |width| {
+        for (0..width) |col| {
+            input[col] = if (col % 3 == 0) 0x1p54 else @floatFromInt(col);
+            input[width + col] = 1 + delta;
+            input[2 * width + col] = if (col % 3 == 0) 0x1p54 else -0.5;
+            input[3 * width + col] = @floatFromInt(width - col);
+        }
+        const dst = output[0 .. row_count * width];
+        @memset(initial[0..dst.len], -1);
+        @memset(initial[11 * width .. 12 * width], -0.0);
+        for ([_]panels.Arithmetic{ .separate, .fused }) |mode| {
+            @memcpy(dst, initial[0..dst.len]);
+            const panel: panels.Panel = .{ .width = width, .input = input[0 .. 4 * width], .output = dst, .arithmetic = mode };
+            try panels.accumulatePrepared(&ctx, panel, plan, &report);
+            try std.testing.expectEqual(@as(u64, 2), report.provider.callbacks_completed);
+            try expectOrdered(panel, reference, &initial);
+        }
+    }
+}
+
+test "prepared scatter validates the source before leasing and preserves empty rows" {
+    var owner = explicit.SerialResources.init(std.testing.allocator, 4096);
+    var ctx = owner.initContext();
+    defer close(&ctx) catch unreachable;
+    var report: explicit.CallReport = .{};
+    const entry = [_]panels.Entry{.{ .index = 0, .weight = 1 }};
+    for ([_][]const u64{ &.{}, &.{ 1, 1 }, &.{ 0, 1, 0 }, &.{ 0, 2 }, &.{0} }) |offsets| {
+        try std.testing.expectError(error.InvalidArgument, panels.prepareRows(&ctx, 1, .{ .offsets = offsets, .entries = &entry }, &report));
+    }
+    try std.testing.expectError(error.InvalidArgument, panels.prepareRows(&ctx, 0, .{ .offsets = &.{ 0, 1 }, .entries = &entry }, &report));
+    try std.testing.expectError(error.ExtentOverflow, panels.prepareRows(&ctx, std.math.maxInt(usize), .{ .offsets = &.{0}, .entries = &.{} }, &report));
+    try std.testing.expectEqual(@as(usize, 0), ctx.snapshot().resource_pins);
+    const empty = try panels.prepareRows(&ctx, 0, .{ .offsets = &.{ 0, 0, 0 }, .entries = &.{} }, &report);
+    defer panels.releaseRows(&ctx, empty, &report) catch unreachable;
+    var dst = [_]f64{ -0.0, 1, -3, 2 };
+    const before = dst;
+    try panels.accumulatePrepared(&ctx, .{ .width = 2, .input = &.{}, .output = &dst, .arithmetic = .fused }, empty, &report);
+    try std.testing.expectEqualSlices(u8, std.mem.asBytes(&before), std.mem.asBytes(&dst));
+}
+
 test "periodic stencil partitions y and preserves all three arithmetic policies" {
     var owner = try explicit.ConcurrentResources.init(std.testing.io, std.testing.allocator, 4096, 2);
     var ctx = owner.initContext();
@@ -287,6 +389,84 @@ test "periodic stencil partitions y and preserves all three arithmetic policies"
             }
             want = sum(mode == .fused, correction[row] / 0.93, input[i], want);
             try std.testing.expectEqual(@as(u64, @bitCast(want)), @as(u64, @bitCast(value)));
+        }
+    }
+}
+
+test "periodic rows preserve tap order across wraps, odd x tails and partial tiles" {
+    try checkPeriodicRows(6);
+    try checkPeriodicRows(9);
+}
+
+fn checkPeriodicRows(comptime order: usize) !void {
+    @setFloatMode(.strict);
+    var owner = try explicit.ConcurrentResources.init(std.testing.io, std.testing.allocator, 4096, 2);
+    var ctx = owner.initContext();
+    defer close(&ctx) catch unreachable;
+    const shape = [3]usize{ 5, 5, 9 };
+    const rows = shape[0] * shape[1] * shape[2];
+    const taps = 2 * order;
+    const divisor = 1.39;
+    const strides = [_]usize{ 1, shape[0], shape[0] * shape[1] };
+    var offsets: [3][9 * taps]i64 = undefined;
+    var axes: [3][]const i64 = undefined;
+    for (shape, strides, 0..) |dim, stride, axis| {
+        for (0..dim) |coord| {
+            for (0..taps) |i| {
+                const d: i64 = @intCast(1 + i / 2);
+                const value: i64 = @intCast(coord);
+                const shifted = @mod(value + if (i % 2 == 0) d else -d, @as(i64, @intCast(dim)));
+                offsets[axis][coord * taps + i] = (shifted - value) * @as(i64, @intCast(stride));
+            }
+        }
+        axes[axis] = offsets[axis][0 .. dim * taps];
+    }
+    var diagonal: [rows]f64 = undefined;
+    var correction: [rows]f64 = undefined;
+    var coefficients: [3 * (order + 1)]f64 = undefined;
+    for (&diagonal, &correction, 0..) |*d, *c, i| {
+        d.* = @as(f64, @floatFromInt(i % 11)) / 13 - 0.44;
+        c.* = @as(f64, @floatFromInt(i % 17)) / 19 - 0.32;
+    }
+    for (&coefficients, 0..) |*c, i| c.* = if (i % (order + 1) == 0) std.math.nan(f64) else @as(f64, @floatFromInt(i)) / 31 - 0.61;
+    const spec: panels.Stencil = .{
+        .shape = shape,
+        .order = order,
+        .offsets = axes,
+        .diagonal = &diagonal,
+        .coefficients = &coefficients,
+        .correction = &correction,
+        .divisor = divisor,
+    };
+
+    var input: [rows * 49]f64 = undefined;
+    var output: [input.len + 1]f64 = undefined;
+    for (&input, 0..) |*v, i| v.* = @as(f64, @floatFromInt(i % 101)) / 97 - 0.73;
+    for ([_]usize{ 2, 4, 5, 8, 11, 16, 17, 23, 24, 25, 32, 33, 37, 41, 48, 49 }) |width| {
+        const length = rows * width;
+        for ([_]panels.Arithmetic{ .separate, .fused_neighbors, .fused }) |mode| {
+            @memset(&output, -911.0);
+            var report: explicit.CallReport = .{};
+            const panel: panels.Panel = .{ .width = width, .input = input[0..length], .output = output[0..length], .arithmetic = mode };
+            try panels.apply(&ctx, panel, .{ .stencil = spec }, &report);
+            try std.testing.expectEqual(@as(f64, -911.0), output[length]);
+            for (panel.output, 0..) |actual, i| {
+                const row = i / width;
+                var want = diagonal[row] * input[i];
+                for (shape, strides, 0..) |dim, stride, axis| {
+                    const x = row / stride % dim;
+                    const base = row - x * stride;
+                    for (1..order + 1) |d| {
+                        const factor = coefficients[axis * (order + 1) + d];
+                        for ([_]usize{ (x + d) % dim, (x + dim - d % dim) % dim }) |other| {
+                            const source = (base + other * stride) * width + i % width;
+                            want = sum(mode != .separate, factor, input[source], want);
+                        }
+                    }
+                }
+                want = sum(mode == .fused, correction[row] / divisor, input[i], want);
+                try std.testing.expectEqual(@as(u64, @bitCast(want)), @as(u64, @bitCast(actual)));
+            }
         }
     }
 }
