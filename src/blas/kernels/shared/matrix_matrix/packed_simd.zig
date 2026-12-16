@@ -29,6 +29,8 @@ pub const Config = struct {
     paired_b_load: bool = false,
     pack_a: bool = false,
     k_block: comptime_int = 0,
+    large_direct_k: comptime_int = 0,
+    a_prefetch_k: comptime_int = 0,
 };
 
 fn checkConfig(comptime T: type, comptime cfg: Config) void {
@@ -196,17 +198,36 @@ fn kernelPacked(
     b_pack: []const T,
     i: usize,
     j: usize,
+    comptime continue_from_c: bool,
 ) void {
     const V = @Vector(cfg.lane_count, T);
     const zero: V = @splat(0);
     var acc: [groups][cfg.tile_n]V = undefined;
     inline for (0..groups) |group| {
         inline for (0..cfg.tile_n) |col| {
-            acc[group][col] = zero;
+            acc[group][col] = if (comptime continue_from_c)
+                loadVec(T, cfg.lane_count, task.c, task.ldc, i + group * cfg.lane_count, j + col)
+            else
+                zero;
         }
     }
 
     var p: usize = 0;
+    if (comptime cfg.a_prefetch_k != 0 and groups == cfg.row_groups) {
+        const bound = task.k -| cfg.a_prefetch_k;
+        while (p + cfg.k_unroll <= bound) : (p += cfg.k_unroll) {
+            inline for (0..cfg.k_unroll) |u| {
+                const ahead = p + u + cfg.a_prefetch_k;
+                const a_row = task.a + matIndex(task.lda, i, ahead);
+                inline for (0..groups) |group| {
+                    @prefetch(a_row + group * cfg.lane_count, .{ .rw = .read, .locality = 3, .cache = .data });
+                }
+                // A split vector can touch the line after the last start.
+                @prefetch(a_row + groups * cfg.lane_count - 1, .{ .rw = .read, .locality = 3, .cache = .data });
+                accumulatePackedP(T, cfg, groups, false, task, b_pack, i, p + u, &acc);
+            }
+        }
+    }
     // The ordinary loads schedule better in the four-step main loop;
     // paired vector materialization is useful for its remaining K steps.
     while (p + cfg.k_unroll <= task.k) : (p += cfg.k_unroll) {
@@ -226,10 +247,13 @@ fn kernelPacked(
     }
 }
 
-fn tailRowsScalarPacked(comptime T: type, comptime cfg: Config, comptime direct_store: bool, task: gemm_task.Task(T), b_pack: []const T, row_start: usize, j: usize) void {
+fn tailRowsScalarPacked(comptime T: type, comptime cfg: Config, comptime direct_store: bool, task: gemm_task.Task(T), b_pack: []const T, row_start: usize, j: usize, comptime continue_from_c: bool) void {
     var i = row_start;
     while (i < task.m) : (i += 1) {
         var acc: [cfg.tile_n]T = @splat(@as(T, 0));
+        if (comptime continue_from_c) {
+            inline for (0..cfg.tile_n) |col| acc[col] = task.c[matIndex(task.ldc, i, j + col)];
+        }
         for (0..task.k) |p| {
             const av = task.a[matIndex(task.lda, i, p)];
             const b_base = p * cfg.tile_n;
@@ -243,13 +267,13 @@ fn tailRowsScalarPacked(comptime T: type, comptime cfg: Config, comptime direct_
     }
 }
 
-fn tailRowsPacked(comptime T: type, comptime cfg: Config, comptime direct_store: bool, task: gemm_task.Task(T), b_pack: []const T, row_start: usize, j: usize) void {
+fn tailRowsPacked(comptime T: type, comptime cfg: Config, comptime direct_store: bool, task: gemm_task.Task(T), b_pack: []const T, row_start: usize, j: usize, comptime continue_from_c: bool) void {
     var i = row_start;
 
     inline for (1..cfg.row_groups) |offset| {
         const groups = cfg.row_groups - offset;
         while (i + cfg.lane_count * groups <= task.m) : (i += cfg.lane_count * groups) {
-            kernelPacked(T, cfg, groups, direct_store, task, b_pack, i, j);
+            kernelPacked(T, cfg, groups, direct_store, task, b_pack, i, j, continue_from_c);
         }
     }
 
@@ -261,35 +285,35 @@ fn tailRowsPacked(comptime T: type, comptime cfg: Config, comptime direct_store:
             .k_unroll = cfg.k_unroll,
         };
         while (i + cfg.tail_vector_lanes <= task.m) : (i += cfg.tail_vector_lanes) {
-            kernelPacked(T, tail_cfg, 1, direct_store, task, b_pack, i, j);
+            kernelPacked(T, tail_cfg, 1, direct_store, task, b_pack, i, j, continue_from_c);
         }
     }
 
-    tailRowsScalarPacked(T, cfg, direct_store, task, b_pack, i, j);
+    tailRowsScalarPacked(T, cfg, direct_store, task, b_pack, i, j, continue_from_c);
 }
 
-fn runPreparedPanel(comptime T: type, comptime cfg: Config, comptime direct_store: bool, task: gemm_task.Task(T), panel: []const T, j: usize) void {
+fn runPreparedPanel(comptime T: type, comptime cfg: Config, comptime direct_store: bool, task: gemm_task.Task(T), panel: []const T, j: usize, comptime continue_from_c: bool) void {
     var i: usize = 0;
     while (i + cfg.lane_count * cfg.row_groups <= task.m) : (i += cfg.lane_count * cfg.row_groups) {
-        kernelPacked(T, cfg, cfg.row_groups, direct_store, task, panel, i, j);
+        kernelPacked(T, cfg, cfg.row_groups, direct_store, task, panel, i, j, continue_from_c);
     }
-    tailRowsPacked(T, cfg, direct_store, task, panel, i, j);
+    tailRowsPacked(T, cfg, direct_store, task, panel, i, j, continue_from_c);
 }
 
-fn runPanel(comptime T: type, comptime cfg: Config, comptime direct_store: bool, task: gemm_task.Task(T), b_pack: []T, j: usize) void {
-    runPreparedPanel(T, cfg, direct_store, task, preparePanel(T, cfg, task, j, b_pack), j);
+fn runPanel(comptime T: type, comptime cfg: Config, comptime direct_store: bool, task: gemm_task.Task(T), b_pack: []T, j: usize, comptime continue_from_c: bool) void {
+    runPreparedPanel(T, cfg, direct_store, task, preparePanel(T, cfg, task, j, b_pack), j, continue_from_c);
 }
 
-fn tailColsPackedN(comptime T: type, comptime cfg: Config, comptime direct_store: bool, task: gemm_task.Task(T), b_pack: []T, j: usize) void {
-    runPanel(T, cfg, direct_store, task, b_pack, j);
+fn tailColsPackedN(comptime T: type, comptime cfg: Config, comptime direct_store: bool, task: gemm_task.Task(T), b_pack: []T, j: usize, comptime continue_from_c: bool) void {
+    runPanel(T, cfg, direct_store, task, b_pack, j, continue_from_c);
 }
 
-fn tailColsPacked(comptime T: type, comptime cfg: Config, comptime direct_store: bool, task: gemm_task.Task(T), b_pack: []T, j: usize) void {
+fn tailColsPacked(comptime T: type, comptime cfg: Config, comptime direct_store: bool, task: gemm_task.Task(T), b_pack: []T, j: usize, comptime continue_from_c: bool) void {
     const tile_n = task.n1 - j;
     if (tile_n == 0) return;
     inline for (1..cfg.tile_n) |tail_tile_n| {
         if (tile_n == tail_tile_n) {
-            tailColsPackedN(T, withTile(cfg, tail_tile_n), direct_store, task, b_pack, j);
+            tailColsPackedN(T, withTile(cfg, tail_tile_n), direct_store, task, b_pack, j, continue_from_c);
             return;
         }
     }
@@ -302,15 +326,15 @@ fn tailColsGeneric(comptime T: type, task: gemm_task.Task(T), j: usize) void {
     fallbackReal(T, tail);
 }
 
-fn noTransRealWithPack(comptime T: type, comptime cfg: Config, comptime direct_store: bool, task: gemm_task.Task(T), b_pack: []T) void {
+fn noTransRealWithPack(comptime T: type, comptime cfg: Config, comptime direct_store: bool, task: gemm_task.Task(T), b_pack: []T, comptime continue_from_c: bool) void {
     var j = task.n0;
     while (j + cfg.tile_n <= task.n1) : (j += cfg.tile_n) {
-        runPanel(T, cfg, direct_store, task, b_pack, j);
+        runPanel(T, cfg, direct_store, task, b_pack, j, continue_from_c);
     }
 
     if (j < task.n1) {
         if (comptime cfg.pack_tail_columns) {
-            tailColsPacked(T, cfg, direct_store, task, b_pack, j);
+            tailColsPacked(T, cfg, direct_store, task, b_pack, j, continue_from_c);
         } else {
             tailColsGeneric(T, task, j);
         }
@@ -322,8 +346,9 @@ fn noTransRealWithPack(comptime T: type, comptime cfg: Config, comptime direct_s
 fn withPackedA(comptime T: type, comptime cfg: Config, comptime direct_store: bool, task: gemm_task.Task(T), b_pack: []T) bool {
     const mr = cfg.lane_count * cfg.row_groups;
     const blocks = @divCeil(task.m, mr);
-    const a_pack = std.heap.c_allocator.alloc(T, blocks * mr * task.k) catch return false;
-    defer std.heap.c_allocator.free(a_pack);
+    const allocator = task.scratch_allocator orelse std.heap.c_allocator;
+    const a_pack = allocator.alloc(T, blocks * mr * task.k) catch return false;
+    defer allocator.free(a_pack);
     for (0..blocks) |block| {
         const row = block * mr;
         const count = @min(mr, task.m - row);
@@ -340,7 +365,7 @@ fn withPackedA(comptime T: type, comptime cfg: Config, comptime direct_store: bo
             sub.a = a_pack.ptr + block * mr * task.k;
             sub.lda = mr;
             sub.c = task.c + block * mr;
-            runPreparedPanel(T, cfg, direct_store, sub, panel, j);
+            runPreparedPanel(T, cfg, direct_store, sub, panel, j, false);
         }
     }
     if (j < task.n1) {
@@ -354,7 +379,7 @@ fn withPackedA(comptime T: type, comptime cfg: Config, comptime direct_store: bo
                     sub.a = a_pack.ptr + block * mr * task.k;
                     sub.lda = mr;
                     sub.c = task.c + block * mr;
-                    runPreparedPanel(T, tail_cfg, direct_store, sub, panel, j);
+                    runPreparedPanel(T, tail_cfg, direct_store, sub, panel, j, false);
                 }
                 break;
             }
@@ -373,20 +398,126 @@ fn noTransRealWithPackSelected(comptime T: type, comptime cfg: Config, task: gem
             }
         }
     }
-    if (task.alpha == 1 and task.beta == 0) return noTransRealWithPack(T, cfg, true, task, b_pack);
-    return noTransRealWithPack(T, cfg, false, task, b_pack);
+    if (task.alpha == 1 and task.beta == 0) return noTransRealWithPack(T, cfg, true, task, b_pack, false);
+    return noTransRealWithPack(T, cfg, false, task, b_pack, false);
 }
 
 fn noTransRealWithHeapPack(comptime T: type, comptime cfg: Config, task: gemm_task.Task(T), pack_elems: usize) void {
-    const b_pack = std.heap.c_allocator.alloc(T, pack_elems) catch {
+    const allocator = task.scratch_allocator orelse std.heap.c_allocator;
+    const b_pack = allocator.alloc(T, pack_elems) catch {
         fallbackReal(T, task);
         return;
     };
-    defer std.heap.c_allocator.free(b_pack);
+    defer allocator.free(b_pack);
     noTransRealWithPackSelected(T, cfg, task, b_pack);
 }
 
+inline fn withAPrefetch(comptime cfg: Config) Config {
+    var tuned = cfg;
+    tuned.a_prefetch_k = 8;
+    return tuned;
+}
+
+noinline fn largeDirect(comptime T: type, comptime cfg: Config, task: gemm_task.Task(T)) void {
+    if (comptime T == f64 and @import("builtin").target.cpu.arch == .x86_64 and cfg.lane_count == 8 and cfg.row_groups == 3) {
+        if (task.m >= 384 and task.k >= 384 and task.lda >= 384)
+            return largeDirectBody(T, withAPrefetch(cfg), task);
+    }
+    return largeDirectBody(T, cfg, task);
+}
+
+// Store the exact native-width accumulator between K panels. Continuing
+// from that value preserves the same FMA sequence for alpha=1 and beta=0.
+inline fn largeDirectBody(comptime T: type, comptime cfg: Config, task: gemm_task.Task(T)) void {
+    const kc = cfg.large_direct_k;
+    comptime std.debug.assert(kc * cfg.tile_n * @sizeOf(T) <= 8192);
+    var b_pack: [kc * cfg.tile_n]T align(64) = undefined;
+    var p: usize = 0;
+    while (p < task.k) {
+        var part = task;
+        part.k = @min(kc, task.k - p);
+        part.a = task.a + matIndex(task.lda, 0, p);
+        part.b = task.b + p;
+        if (p == 0) {
+            noTransRealWithPack(T, cfg, true, part, &b_pack, false);
+        } else {
+            noTransRealWithPack(T, cfg, true, part, &b_pack, true);
+        }
+        p += part.k;
+    }
+}
+
+// Three groups of eight columns keep 24 independent accumulators live.
+// Limiting the unroll allows all of them to stay in AVX-512 registers.
+fn registerTile(comptime cfg: Config, comptime kc: usize) Config {
+    var tuned = cfg;
+    tuned.tile_n = 8;
+    tuned.row_groups = 3;
+    tuned.k_unroll = 2;
+    tuned.large_direct_k = kc;
+    return tuned;
+}
+
+const checked_pack_bytes = 32 * 1024;
+
+noinline fn runCheckedWholeF64(comptime cfg: Config, task: gemm_task.Task(f64)) void {
+    var packed_b: [checked_pack_bytes / @sizeOf(f64)]f64 align(64) = undefined;
+    if (task.alpha == 1 and task.beta == 0)
+        return noTransRealWithPack(f64, cfg, true, task, &packed_b, false);
+    return noTransRealWithPack(f64, cfg, false, task, &packed_b, false);
+}
+
+fn checkedTile(comptime cfg: Config) Config {
+    if (cfg.lane_count == 8) return registerTile(cfg, 128);
+    var selected = cfg;
+    selected.large_direct_k = 128;
+    return selected;
+}
+
+/// The public checked transpose owns the input lease. This worker packs only
+/// B into fixed, plan-bounded stack storage. The direct epilogue alone can
+/// carry an exact native accumulator through consecutive K panels in C.
+pub fn checkedF64PackedB(comptime cfg: Config, task: gemm_task.Task(f64)) void {
+    const selected = comptime checkedTile(cfg);
+    const plan_elems = plannedStackPackElems(f64, selected, task);
+    const direct = task.alpha == 1 and task.beta == 0;
+    if (direct and task.m >= 128 and task.n1 - task.n0 >= 64 and task.k >= 320) {
+        if (comptime cfg.lane_count == 8) {
+            if (task.m >= 768 and task.k >= 768 and 96 * selected.tile_n <= plan_elems)
+                return largeDirect(f64, registerTile(cfg, 96), task);
+        }
+        if (selected.large_direct_k * selected.tile_n <= plan_elems)
+            return largeDirect(f64, selected, task);
+    }
+    if (checked_pack_bytes / @sizeOf(f64) <= plan_elems and
+        task.k <= checked_pack_bytes / (@sizeOf(f64) * selected.tile_n))
+    {
+        return runCheckedWholeF64(selected, task);
+    }
+    return generic.noTransRealF64(task);
+}
+
 pub fn noTransReal(comptime T: type, comptime cfg: Config, task: gemm_task.Task(T)) void {
+    if (comptime cfg.large_direct_k != 0) {
+        if (task.b_layout == .no_trans and task.alpha == 1 and task.beta == 0 and
+            task.m >= 128 and task.n1 - task.n0 >= 64 and task.k >= (if (T == f64) 320 else 640) and
+            cfg.large_direct_k * cfg.tile_n <= plannedStackPackElems(T, cfg, task))
+        {
+            if (T == f64) {
+                // Reduce the cache footprint of the active A panel when
+                // rows and contraction length are both large.
+                if (task.m >= 768 and task.k >= 768)
+                    return largeDirect(T, registerTile(cfg, 96), task);
+                return largeDirect(T, registerTile(cfg, cfg.large_direct_k), task);
+            }
+            // Three F32 groups help when every A and C column starts on a
+            // cache line. Retain the wider original tile for split loads.
+            if (task.lda & 15 == 0 and task.ldc & 15 == 0 and
+                (@intFromPtr(task.a) | @intFromPtr(task.c)) & 63 == 0)
+                return largeDirect(T, registerTile(cfg, cfg.large_direct_k), task);
+            return largeDirect(T, cfg, task);
+        }
+    }
     if (comptime cfg.k_block != 0) {
         if (task.m >= 64 and task.n1 - task.n0 >= 24 and task.k > cfg.k_block) {
             var p: usize = 0;

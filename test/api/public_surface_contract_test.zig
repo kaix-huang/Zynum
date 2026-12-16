@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 const std = @import("std");
-const builtin = @import("builtin");
 const inventory = @import("public_surface_inventory.zig");
 const surface = @import("public-surface");
+const direct_blas = @import("public-blas-module");
 const options = @import("public-surface-contract-options");
 
 const ExpectedField = struct {
@@ -140,7 +140,14 @@ fn expectSurfaceInventory(comptime wanted: inventory.Surface, comptime Root: typ
     inline for (inventory.namespaces) |entry| {
         if (entry.surface == wanted) {
             const Namespace = namespaceForRole(Root, entry.role);
-            try expectExactDeclarations(Namespace, entry.public_declarations);
+            const extra: []const []const u8 = if (wanted == .zynum and entry.role == .root)
+                &.{ "dense", "eigensolver", "execution", "explicit", "fft", "grid", "lapack", "patterns", "poisson", "sparse", "spectral" }
+            else if (entry.role == .api_operations)
+                &.{"testing"}
+            else
+                &.{};
+            const expected = comptime entry.public_declarations ++ extra;
+            try expectExactDeclarations(Namespace, expected);
             try std.testing.expect(!@hasDecl(Namespace, "shutdown"));
         }
     }
@@ -1527,7 +1534,7 @@ fn expectFacadeContract(comptime Facade: type) !void {
         "AliasingNotAllowed",
     };
     try expectExactErrorSet(Views.Error, expected_errors);
-    try std.testing.expectEqual(builtin.mode != .fast, Views.runtime_checks_enabled);
+    try std.testing.expectEqual(true, Views.runtime_checks_enabled);
     try std.testing.expectEqualStrings("blas.api.views.MatrixTransform", @typeName(Views.MatrixTransform));
     try expectEnum(Views.MatrixTransform, u2, &.{
         .{ .name = "normal", .value = 0 },
@@ -1637,7 +1644,7 @@ test "inventory is a complete three-surface partition" {
     try expectRecordedOwnerContract("blas.types", "complexF32", "fn (re: f32, im: f32) ComplexF32", &.{ "result.re = re", "result.im = im" });
     try expectRecordedOwnerContract("blas.types", "complexF64", "fn (re: f64, im: f64) ComplexF64", &.{ "result.re = re", "result.im = im" });
     try expectRecordedOwnerContract("blas.api.views", "optionField", "fn (options: anytype, comptime name: []const u8, fallback: anytype) @TypeOf(fallback)", &.{ "runtime generic values", "name is comptime", "result type exactly @TypeOf(fallback)" });
-    try expectRecordedOwnerContract("blas.api.views", "ConstVector", "fn (comptime T: type) type", &.{ "stride: BlasInt = 1", "capacity outside fast" });
+    try expectRecordedOwnerContract("blas.api.views", "ConstVector", "fn (comptime T: type) type", &.{ "stride: BlasInt = 1", "capacity in every optimize mode" });
     try expectRecordedOwnerContract("blas.api.views", "Vector", "fn (comptime T: type) type", &.{ "asConst preserves storage, length, and stride", "stride: BlasInt = 1" });
     try expectRecordedOwnerContract("blas.api.views", "ConstMatrix", "fn (comptime T: type) type", &.{ "operation = .normal", "transposed/adjoint preserve storage shape", "effective counts swap" });
     try expectRecordedOwnerContract("blas.api.views", "Matrix", "fn (comptime T: type) type", &.{ "asConst preserves fields", "operation to .normal" });
@@ -1730,9 +1737,9 @@ test "inventory is a complete three-surface partition" {
     const separate = inventory.module_instance_relations[1];
     try std.testing.expectEqual(inventory.Surface.zynum_dot_blas, separate.left_surface);
     try std.testing.expectEqual(inventory.Surface.zynum_blas, separate.right_surface);
-    try std.testing.expect(!separate.coimport_supported);
-    try std.testing.expect(!separate.nominal_types_equal);
-    try std.testing.expect(!separate.nominal_signature_types_equal);
+    try std.testing.expect(separate.coimport_supported);
+    try std.testing.expect(separate.nominal_types_equal);
+    try std.testing.expect(separate.nominal_signature_types_equal);
     try std.testing.expect(separate.recorded_type_names_equal);
     try std.testing.expect(separate.error_sets_structurally_equal);
     try std.testing.expect(separate.relation.len != 0);
@@ -1752,5 +1759,8 @@ test "facade-local owners and signature closure are frozen" {
     if (options.is_top_level) {
         try expectFacadeContract(surface.blas);
         try expectTopLevelFlatAliases();
+        expectType(surface.blas.ConstVector(f64), direct_blas.ConstVector(f64));
+        expectType(surface.blas.api.views.MatrixTransform, direct_blas.api.views.MatrixTransform);
+        expectType(@TypeOf(surface.blas.runtime.configureWorkerThread), @TypeOf(direct_blas.runtime.configureWorkerThread));
     }
 }

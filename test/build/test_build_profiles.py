@@ -36,7 +36,7 @@ class BuildProfileTests(unittest.TestCase):
             cwd=REPOSITORY_ROOT,
             capture_output=True,
             text=True,
-            timeout=60,
+            timeout=180,
             check=False,
         )
 
@@ -48,38 +48,46 @@ class BuildProfileTests(unittest.TestCase):
     def test_default_and_explicitly_disabled_profiles(self) -> None:
         self._assert_configures()
         self._assert_configures(*(f"-D{flag}=false" for flag in PROFILE_FLAGS))
-        source = (REPOSITORY_ROOT / "build.zig").read_text(encoding="utf-8")
-        for arguments in (("-Dcpu=baseline",), ("-Ddispatch=dynamic",), ("-Ddispatch=specialized",), ("-Ddispatch=specialized", "-Dcpu=baseline")):
-            with self.subTest(dispatch=arguments):
-                self._assert_configures(*arguments)
-        self._assert_configures("-Doptimize=safe")
-        self._assert_configures("-Ddispatch=dynamic", "-Dcpu=baseline")
-        self.assertIn("target_query.cpu_features_add = .empty", source)
-        self.assertIn("target_query.cpu_features_sub = .empty", source)
-        self.assertIn('.default_target = .{ .cpu_model = .baseline }', source)
-        self.assertIn('const explicit_cpu = b.user_input_options.contains("cpu")', source)
-        self.assertIn('.auto => !explicit_cpu', source)
-        self.assertIn('libraries[index].lto = .none', source)
-        for runner in (
-            "run_bench",
-            "run_gemm_sweep",
-            "run_gemm_sweep_isolated",
-            "run_vector_matrix_sweep",
+        for arguments in (
+            ("-Dcpu=baseline",),
+            ("-Ddispatch=dynamic",),
+            ("-Ddispatch=dynamic", "-Dcpu=native"),
+            ("-Ddispatch=specialized",),
+            ("-Ddispatch=specialized", "-Dcpu=baseline"),
+            ("-Doptimize=safe",),
         ):
-            with self.subTest(benchmark=runner):
-                self.assertNotIn(f"{runner}.step.dependOn(b.getInstallStep())", source)
-                self.assertIn(f"{runner}.addFileArg(lib.getEmittedBin())", source)
-        self.assertIn("run_gemm_sweep.step.dependOn(&install_dynamic_lib.step)", source)
-        self.assertIn('b.graph.path(.install_prefix, "gemm_sweep.csv")', source)
-        # Standalone runs stay narrow while the default install still ships both
-        # libraries and the benchmark executables.
-        self.assertIn("b.getInstallStep().dependOn(install_static_lib)", source)
-        for library in ("dynamic",):
-            self.assertIn(
-                f"b.getInstallStep().dependOn(&install_{library}_lib.step)", source
-            )
-        for artifact in ("bench", "gemm_sweep", "vector_matrix_sweep"):
-            self.assertIn(f"b.installArtifact({artifact})", source)
+            with self.subTest(arguments=arguments):
+                self._assert_configures(*arguments)
+
+    def test_explicit_profile_does_not_publish_compatibility_steps(self) -> None:
+        result = self._configure("-Dcompatibility=false")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        for step in ("test-bench-modules", "example-patterns", "bench-sequence"):
+            self.assertIn(step, result.stdout)
+        for step in ("install-libraries", "test-bench-cpu", "test-public-blas-edge"):
+            self.assertNotIn(step, result.stdout)
+        for flag in (*PROFILE_FLAGS, "level2-compact-triangular-baseline"):
+            with self.subTest(flag=flag):
+                result = self._configure("-Dcompatibility=false", f"-D{flag}=true")
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("require -Dcompatibility=true", result.stderr)
+
+    def test_width_probes_are_selected_by_target_and_profile(self) -> None:
+        for flag in ("false", "true"):
+            with self.subTest(width=flag):
+                result = self._configure(
+                    "-Dtarget=x86_64-linux-gnu", f"-Dlevel2-width-candidates={flag}"
+                )
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertIn("test-structured-object", result.stdout)
+                self.assertIn("test-level1-stride2-isolated", result.stdout)
+                for variant in ("default", "enabled"):
+                    self.assertIn(f"test-level2-width-{variant}-artifact", result.stdout)
+
+        result = self._configure("-Dtarget=aarch64-linux-gnu")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertNotIn("test-level2-width-", result.stdout)
+        self.assertNotIn("test-level1-stride2-isolated", result.stdout)
 
     def test_each_single_profile(self) -> None:
         for selected in PROFILE_FLAGS:

@@ -1,89 +1,45 @@
 # Zynum
 
-[![Zig 0.17](https://img.shields.io/badge/Zig-0.17-f7a41d?logo=zig&logoColor=white)](https://ziglang.org/)
-[![status: beta](https://img.shields.io/badge/status-beta-orange)](#stability)
-[![license: LGPL-3.0-or-later](https://img.shields.io/badge/license-LGPL--3.0--or--later-blue.svg)](LICENSE)
+Zynum is a numerical library written in Zig. It provides BLAS, LAPACK,
+sparse products, FFTs, periodic Poisson solvers and eigensolvers. Compose
+polynomial filters and iterative solvers over matrices, stencils or your
+own matrix-free operators.
 
-Zynum is a Zig-native BLAS library with **Level 1–3 routines**, typed vector
-and matrix views, and standard **CBLAS and Fortran ABI** entry points. It
-supports real and complex arithmetic, portable fallbacks, and architecture-aware
-kernels for AArch64 and x86_64.
+The CPU library builds with Zig 0.17.1 and has no Rust, MPI, CUDA or external
+numerical library dependency. The optional GPU module uses Zig kernels and
+an explicit driver session.
 
 ## Quick start
 
-Requires **Zig 0.17.x**. Build the shared and static libraries, C headers,
-Fortran module, and pkg-config metadata:
+From the package root, run a matrix product with caller-owned resources.
 
 ```sh
-zig build --release=fast -Ddispatch=dynamic
+zig build example -Dcompatibility=false --release=fast
 ```
 
-Artifacts are installed under `zig-out/`. Dynamic dispatch selects kernels
-supported by the CPU and operating system. For a build specialized to the local
-CPU, use `zig build -Dcpu=native --release=fast`. Zig 0.17 recognizes Apple M5
-and its SME features directly. Set `ZYNUM_MAXIMUM_THREADS` before the first call
-to cap workers; otherwise Zynum uses the available CPU count as its ceiling.
+The example forms column-major views and calls the checked F64 product.
+In the example, `context` borrows the scratch allocator and `report`
+records output and provider diagnostics. [Complete Zig example](examples/zig/matrix_multiply.zig)
 
-For C and C++, include `<zynum/blas/cblas.h>` and link `zynum_blas`:
-
-```sh
-cc examples/cblas/dgemm.c -I zig-out/include -L zig-out/lib -lzynum_blas \
-  -Wl,-rpath,zig-out/lib -o zig-out/dgemm
-./zig-out/dgemm
+```zig
+const dense = @import("zynum").dense;
+try dense.matrixMultiplyF64NN(&context, .{
+    .left_matrix = a,
+    .right_matrix = b,
+    .result_matrix = c,
+}, &report);
 ```
 
-Zig consumers import `zynum` or `zynum-blas`. The typed API exposes operations
-such as `matrixMultiply`, `matrixVectorMultiply`, and `addScaledVector`.
+## Find your task
 
-See the [build and API guide](docs/development_and_usage.md),
-[C/Fortran compatibility guide](docs/fortran_compatibility.md), and
-[runnable examples](examples/README.md) for integration details.
+- Add Zynum to a Zig project and choose a CPU build profile. [Using Zynum from Zig](docs/users/README.md)
+- Multiply matrices, factor a system or compute eigenpairs. [Linear algebra](docs/users/linear-algebra.md)
+- Reuse a transform plan or solve a periodic grid problem. [FFT and Poisson](docs/users/transforms.md)
+- Build a matrix-free filter, preconditioner or Krylov solve. [Operator patterns](docs/users/patterns.md)
+- Link a versioned CPU API, CBLAS or GNU Fortran BLAS. [C, C++ and Fortran](docs/users/c-interfaces.md)
+- Run kernels on an NVIDIA GPU. [GPU guide](docs/users/gpu.md)
+- Verify a change or reproduce a measurement.
+  [Documentation index](docs/README.md) · [Performance](docs/performance/README.md)
 
-## Performance
-
-Measured on **2026-10-10** at source [`4ef1065`](https://github.com/kaix-huang/Zynum/commit/4ef1065691d80439e9286f2f4d5ff758f0818e05),
-using **Zig 0.17.0**, Apple M5, and macOS 27.0.1. The baseline-CPU,
-dynamic-dispatch `fast` build is compared with **Accelerate and OpenBLAS 0.3.34**
-using six cyclically interleaved fresh-process measurements per case.
-**Higher is better.** Zynum uses its default thread policy; comparator thread
-caps are 10. The charts show the median statistic for each library.
-
-![Level 1 performance](docs/assets/benchmarks/current/level1.svg)
-
-*Level 1: 46 real/complex vector cases, including 8 KiB and 8 MiB copies;
-median process rates in Gops or GB/s as labeled.*
-
-![Level 2 performance](docs/assets/benchmarks/current/level2.svg)
-
-*Level 2: 60 cases at n=128, 256, 512; median process rates in GFLOP/s.
-Timings include Python/ctypes call overhead.*
-
-![GEMM performance](docs/assets/benchmarks/current/gemm.svg)
-
-*GEMM: four scalar types across 42 NN column-major shapes; GFLOP/s from
-median per-call timings. This covers GEMM, not every Level 3 operation.*
-
-Performance varies by operation, shape, hardware, and thread policy.
-See [methodology, data, and reproduction commands](docs/performance/README.md)
-for the complete scope and measurement limitations.
-
-## Documentation
-
-| Topic | Guide |
-| --- | --- |
-| Build, install, and APIs | [User guide](docs/users/README.md) |
-| Design and runtime dispatch | [Architecture](docs/architecture.md) |
-| Tests and contribution checks | [Contributor guide](docs/contributors/README.md) |
-| Benchmarking and kernel design | [Performance guide](docs/performance/README.md) |
-| Support and security | [Support](SUPPORT.md) · [Security](SECURITY.md) |
-
-## Stability
-
-Zynum is **0.0.1-beta**. The BLAS module is available for evaluation and
-integration; Zig API names, dispatch policy, and internal layout may change.
-Other numerical modules are [planned](docs/roadmap.md).
-
-## License
-
-[LGPL-3.0-or-later](LICENSE). [COPYING](COPYING) contains the incorporated
-GPL v3 terms; both license files accompany distributions.
+Zynum is in beta. Pin a source revision when integrating the Zig API.
+[Changelog](CHANGELOG.md) · [LGPL-3.0-or-later](LICENSE)

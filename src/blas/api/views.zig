@@ -1,24 +1,23 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-//! Checked public vector and matrix views for the Zig BLAS API.
+//! Typed vector and matrix views for the Zig BLAS API.
 //!
-//! Views describe caller-owned buffers; they never allocate or copy data. In
-//! all builds they validate cheap structural invariants such as lengths, strides,
-//! and leading dimensions. debug, safe, and small builds also check
-//! backing slice capacity before operations cross into the unchecked core layer.
+//! Views describe caller-owned buffers. In every optimization mode they validate
+//! shape, storage extents, and backing slice capacity before operations form
+//! core operands.
 //! Matrices use BLAS-style column-major storage with an explicit leading dimension.
 
-const builtin = @import("builtin");
 const std = @import("std");
-const core = @import("../core/checked.zig");
+const scalar = @import("../core/shared/scalar.zig");
+const storage = @import("../../numerics/storage.zig");
 const types = @import("../types.zig");
 
 pub const BlasInt = types.BlasInt;
 pub const ComplexF32 = types.ComplexF32;
 pub const ComplexF64 = types.ComplexF64;
 
-/// Errors returned by checked public Zig views and operations.
+/// Errors returned by public Zig BLAS views and operations.
 pub const Error = error{
     DimensionMismatch,
     InvalidLength,
@@ -31,8 +30,8 @@ pub const Error = error{
 
 /// Backwards-compatible alias for the public BLAS API error set.
 pub const BlasError = Error;
-/// True for debug, safe, and small builds; false only in fast.
-pub const runtime_checks_enabled = builtin.mode != .fast;
+/// Public view and operation validation is enabled in every optimization mode.
+pub const runtime_checks_enabled = true;
 
 /// Logical matrix operation applied by multiplication APIs without changing storage.
 pub const MatrixTransform = enum {
@@ -52,7 +51,7 @@ pub fn expectScalarType(comptime T: type) void {
 }
 
 /// Translate a public matrix transform to the internal BLAS transpose mode.
-pub fn toCoreTranspose(transform: MatrixTransform) core.TransposeMode {
+pub fn toCoreTranspose(transform: MatrixTransform) scalar.TransposeMode {
     return switch (transform) {
         .normal => .no_trans,
         .transposed => .trans,
@@ -67,34 +66,37 @@ fn absoluteStride(stride: BlasInt) Error!usize {
 }
 
 /// Return the minimum element count required to store a strided vector view.
+/// An extent that cannot be represented by usize returns InvalidLength.
 pub fn requiredVectorStorageLength(length: BlasInt, stride: BlasInt) Error!usize {
     if (length < 0) return error.InvalidLength;
     if (length == 0) return 0;
     const step = try absoluteStride(stride);
     const len: usize = @intCast(length);
-    return 1 + (len - 1) * step;
+    const last_offset = std.math.mul(usize, len - 1, step) catch return error.InvalidLength;
+    return std.math.add(usize, last_offset, 1) catch error.InvalidLength;
 }
 
 /// Return the minimum element count required to store a column-major matrix view.
+/// An extent that cannot be represented by usize returns InvalidLength.
 pub fn requiredMatrixStorageLength(row_count: BlasInt, column_count: BlasInt, leading_dimension: BlasInt) Error!usize {
     if (row_count < 0 or column_count < 0) return error.InvalidLength;
     if (row_count == 0 or column_count == 0) return 0;
     if (leading_dimension < @max(@as(BlasInt, 1), row_count)) return error.InvalidLeadingDimension;
-    return @as(usize, @intCast(row_count)) + (@as(usize, @intCast(column_count - 1)) * @as(usize, @intCast(leading_dimension)));
+    return storage.columnMajorExtent(@intCast(row_count), @intCast(column_count), @intCast(leading_dimension)) catch error.InvalidLength;
 }
 
-/// Validate a vector view's structural fields in every build, and its backing
-/// slice capacity when runtime checks are enabled.
+/// Validate a vector view's structural fields, extent arithmetic, and backing
+/// slice capacity in every optimization mode.
 pub fn validateVectorStorage(data_len: usize, length: BlasInt, stride: BlasInt) Error!void {
     const required_len = try requiredVectorStorageLength(length, stride);
-    if (runtime_checks_enabled and data_len < required_len) return error.BufferTooSmall;
+    if (data_len < required_len) return error.BufferTooSmall;
 }
 
-/// Validate a matrix view's structural fields in every build, and its backing
-/// slice capacity when runtime checks are enabled.
+/// Validate a matrix view's structural fields, extent arithmetic, and backing
+/// slice capacity in every optimization mode.
 pub fn validateMatrixStorage(data_len: usize, row_count: BlasInt, column_count: BlasInt, leading_dimension: BlasInt) Error!void {
     const required_len = try requiredMatrixStorageLength(row_count, column_count, leading_dimension);
-    if (runtime_checks_enabled and data_len < required_len) return error.BufferTooSmall;
+    if (data_len < required_len) return error.BufferTooSmall;
 }
 
 /// Read an optional field from an anonymous options struct with a typed fallback.
@@ -223,7 +225,7 @@ pub fn Matrix(comptime T: type) type {
     };
 }
 
-/// Create a checked immutable vector view; `options` may set `length` and
+/// Validate and create an immutable vector view. `options` may set `length` and
 /// `stride`.
 pub fn constVector(comptime T: type, values: []const T, options: anytype) Error!ConstVector(T) {
     comptime expectScalarType(T);
@@ -233,7 +235,7 @@ pub fn constVector(comptime T: type, values: []const T, options: anytype) Error!
     return .{ .values = values, .length = length, .stride = stride };
 }
 
-/// Create a checked mutable vector view; `options` may set `length` and
+/// Validate and create a mutable vector view. `options` may set `length` and
 /// `stride`.
 pub fn vector(comptime T: type, values: []T, options: anytype) Error!Vector(T) {
     comptime expectScalarType(T);
@@ -243,7 +245,7 @@ pub fn vector(comptime T: type, values: []T, options: anytype) Error!Vector(T) {
     return .{ .values = values, .length = length, .stride = stride };
 }
 
-/// Create a checked immutable column-major matrix view.
+/// Validate and create an immutable column-major matrix view.
 ///
 /// `options` must provide `row_count` and `column_count`; `leading_dimension`
 /// defaults to `row_count`.
@@ -261,7 +263,7 @@ pub fn constMatrix(comptime T: type, values: []const T, options: anytype) Error!
     };
 }
 
-/// Create a checked mutable column-major matrix view.
+/// Validate and create a mutable column-major matrix view.
 ///
 /// `options` must provide `row_count` and `column_count`; `leading_dimension`
 /// defaults to `row_count`.

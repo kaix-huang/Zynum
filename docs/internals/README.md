@@ -1,37 +1,29 @@
-# Internal Design Guide
+# Implementation guide
 
-This layer is for maintainers and contributors who need implementation detail:
-module boundaries, call paths, ABI layering, dispatch ownership, and file split
-rules.
+Use the [architecture map](../architecture.md) to choose the owner of a change.
 
-## Core Maps
+| Change | Start here | Check |
+| --- | --- | --- |
+| Public Zig method | [Facades](../../src/facades) and [shared core](../../src/zynum.zig) | [Common domains](../../test/explicit.zig) in both profiles and [compatibility surface](../../test/api) with compatibility enabled |
+| BLAS arithmetic or dispatch | [CPU kernel contracts](cpu/README.md) | [Kernel checks](../../build/tests.zig) and [dispatch checks](../../build/dispatch.zig) |
+| Context lifetime or nested work | [Execution](cpu/threading.md) and [scheduling](cpu/scheduling.md) | [Worker controls](../../test/execution) |
+| Operator composition | [Public callbacks and transactional output](../../src/patterns/root.zig) and [internal callbacks that allow partial writes](../../src/patterns/operator.zig) | [Composed operations](../../test/patterns) |
+| Device algorithm | [GPU kernels](gpu-kernels.md) and [launch plans](../../src/gpu/plan) | [Image and device tests](../../test/gpu) |
+| Installed interfaces | [BLAS ABI](../users/fortran.md) or [CPU SDK](../../bindings/cpu) | [ABI checks](../../test/abi) and [installed consumers](../../bindings/cpu/cmake-consumer) |
 
-| Area | Primary docs |
-| --- | --- |
-| Module boundaries and ownership | [`../architecture.md`](../architecture.md) |
-| Public API checks and aliasing model | [`../development_and_usage.md`](../development_and_usage.md) |
-| ABI and generated compatibility files | [`../fortran_compatibility.md`](../fortran_compatibility.md) |
-| Zig `std.Io` threading notes | [`../common/zig_std_io_threading.md`](../common/zig_std_io_threading.md) |
-| CPU affinity and heterogeneous scheduling | [`../common/cpu_affinity_and_heterogeneous_scheduling.md`](../common/cpu_affinity_and_heterogeneous_scheduling.md) |
-| BLAS Level 1 implementation notes | [`../common/level1_optimization_notes.md`](../common/level1_optimization_notes.md) |
-| BLAS Level 2 implementation notes | [`../common/level2_optimization_notes.md`](../common/level2_optimization_notes.md) |
-| GEMM implementation rules | [`../common/gemm_optimization_notes.md`](../common/gemm_optimization_notes.md) |
+## Build ownership
 
-## Facade Pattern
+[build.zig](../../build.zig) constructs the module graph and chooses the profile.
+[Modules](../../build/modules.zig) bind common imports. [CPU tiers](../../build/tiers.zig)
+compile separate ISA objects. [Compatibility](../../build/compatibility.zig)
+installs the BLAS libraries and headers. [GPU steps](../../build/gpu.zig)
+build the device image only when requested.
 
-Stable import roots should stay as facades:
+[Benchmark steps](../../build/benchmarks.zig) share [library selection and
+report paths](../../build/bench_options.zig). The LAPACK and sparse
+[worker definitions](../../bench/modules/workers.zig) travel with the
+comparison suite so its build manifest covers the workers and their inputs.
 
-- `src/zynum.zig`
-- `src/blas.zig`
-- `src/blas/api.zig`
-- `src/blas/core.zig`
-- `src/blas/core/unchecked.zig`
-- `src/blas/core/vector.zig`
-- `src/blas/core/matrix_vector.zig`
-- `src/blas/core/matrix_matrix.zig`
-
-Concrete implementations should live below those facades, grouped by operation
-family or backend responsibility. Preserve facade exports when moving code so
-typed APIs, ABI wrappers, and tests do not learn implementation paths. Keep ABI
-wrappers on `src/blas/core/unchecked.zig`; public checked operations should continue
-to use `src/blas/core.zig` or the public API facade.
+Edit the declarations or generator inputs for derived files. The
+[contributor guide](../contributors/README.md) lists the regeneration
+commands. Preserve the numerical contract before [tuning](../performance/tuning.md).

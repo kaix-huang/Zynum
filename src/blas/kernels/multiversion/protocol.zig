@@ -13,6 +13,7 @@ const gemm_task = @import("../shared/matrix_matrix/task.zig");
 const catalog = @import("../shared/matrix_matrix/catalog.zig");
 const BlasInt = types.BlasInt;
 const Task = gemm_task.Task;
+const ComplexF64 = types.ComplexF64;
 
 pub const Scalar = enum(u32) { none = 0, f32 = 1, f64 = 2, c32 = 3, c64 = 4 };
 
@@ -90,8 +91,16 @@ pub const Operation = enum(u32) {
     matrix_matrix_freeCurrentThreadCaches = 61,
     matrix_matrix_noTransRealF32 = 62,
     matrix_matrix_noTransRealF64 = 63,
+    matrix_matrix_compactC64 = 64,
+    matrix_matrix_compactC32 = 65,
+    matrix_matrix_packCheckedTransposedAF64 = 66,
+    transform_lineComplex = 67,
+    transform_solveBatchedQl = 68,
+    transform_hartleyAxis = 69,
+    transform_checkEigenColumn = 70,
+    checked_dense_gemmC128 = 71,
 };
-pub const signature_sha256 = "2242a6e0eb644f0a3a6bc7cf11da05330c4a0cdee450dae434bb1dbe544df428";
+pub const signature_sha256 = "c07e844241dac9f4c3c31665807ac45e3e72b84311e41b0a841919b0c03a9653";
 pub fn validScalar(comptime operation: Operation, comptime T: type) bool {
     return switch (operation) {
         .vector_unary_scalUnitReal => T == f32 or T == f64,
@@ -158,6 +167,14 @@ pub fn validScalar(comptime operation: Operation, comptime T: type) bool {
         .matrix_matrix_freeCurrentThreadCaches => T == void,
         .matrix_matrix_noTransRealF32 => T == void,
         .matrix_matrix_noTransRealF64 => T == void,
+        .matrix_matrix_compactC64 => T == void,
+        .matrix_matrix_compactC32 => T == void,
+        .matrix_matrix_packCheckedTransposedAF64 => T == void,
+        .transform_lineComplex => T == types.ComplexF32 or T == types.ComplexF64,
+        .transform_solveBatchedQl => T == void,
+        .transform_hartleyAxis => T == void,
+        .transform_checkEigenColumn => T == void,
+        .checked_dense_gemmC128 => T == void,
     };
 }
 pub fn Result(comptime operation: Operation, comptime T: type) type {
@@ -227,6 +244,14 @@ pub fn Result(comptime operation: Operation, comptime T: type) type {
         .matrix_matrix_freeCurrentThreadCaches => void,
         .matrix_matrix_noTransRealF32 => void,
         .matrix_matrix_noTransRealF64 => void,
+        .matrix_matrix_compactC64 => void,
+        .matrix_matrix_compactC32 => void,
+        .matrix_matrix_packCheckedTransposedAF64 => void,
+        .transform_lineComplex => void,
+        .transform_solveBatchedQl => void,
+        .transform_hartleyAxis => void,
+        .transform_checkEigenColumn => void,
+        .checked_dense_gemmC128 => void,
     };
 }
 pub fn Args(comptime operation: Operation, comptime T: type) type {
@@ -258,10 +283,10 @@ pub fn Args(comptime operation: Operation, comptime T: type) type {
         .vector_binary_rotUnitRealStreaming => @Tuple(&.{ usize, [*]T, [*]T, T, T }),
         .vector_binary_supportsRotmUnitRealStreaming => @Tuple(&.{usize}),
         .vector_binary_rotmUnitReal => @Tuple(&.{ usize, [*]T, [*]T, T, T, T, T, T }),
-        .matrix_vector_gemvTransUnitReal => @Tuple(&.{ usize, usize, T, [*]const T, BlasInt, [*]const T, [*]T }),
-        .matrix_vector_gemvTransFullUnitReal => @Tuple(&.{ usize, usize, T, [*]const T, BlasInt, [*]const T, T, [*]T }),
-        .matrix_vector_gemvTransAmxUnitReal => @Tuple(&.{ usize, usize, T, [*]const T, BlasInt, [*]const T, [*]T }),
-        .matrix_vector_gemvNoTransUnitReal => @Tuple(&.{ usize, usize, T, [*]const T, BlasInt, [*]const T, [*]T }),
+        .matrix_vector_gemvTransUnitReal => @Tuple(&.{ usize, usize, T, [*]const T, BlasInt, [*]const T, [*]T, ?std.mem.Allocator }),
+        .matrix_vector_gemvTransFullUnitReal => @Tuple(&.{ usize, usize, T, [*]const T, BlasInt, [*]const T, T, [*]T, ?std.mem.Allocator }),
+        .matrix_vector_gemvTransAmxUnitReal => @Tuple(&.{ usize, usize, T, [*]const T, BlasInt, [*]const T, [*]T, ?std.mem.Allocator }),
+        .matrix_vector_gemvNoTransUnitReal => @Tuple(&.{ usize, usize, T, [*]const T, BlasInt, [*]const T, [*]T, ?std.mem.Allocator }),
         .matrix_vector_gemvNoTransUnitComplex => @Tuple(&.{ usize, usize, T, [*]const T, BlasInt, [*]const T, [*]T }),
         .matrix_vector_supportsGemvNoTransRowsUnitComplex => @Tuple(&.{ usize, usize, BlasInt }),
         .matrix_vector_gemvNoTransRowsUnitComplex => @Tuple(&.{ usize, usize, T, [*]const T, BlasInt, [*]const T, [*]T }),
@@ -280,7 +305,7 @@ pub fn Args(comptime operation: Operation, comptime T: type) type {
         .matrix_vector_supportsGemvTransFullUnitComplex => @Tuple(&.{ usize, usize, BlasInt, bool }),
         .matrix_vector_supportsGemvNoTransUnitComplex => @Tuple(&.{}),
         .matrix_vector_supportsGemvTransUnitComplex => @Tuple(&.{}),
-        .matrix_vector_gemvNoTransFullUnitReal => @Tuple(&.{ usize, usize, T, [*]const T, BlasInt, [*]const T, T, [*]T }),
+        .matrix_vector_gemvNoTransFullUnitReal => @Tuple(&.{ usize, usize, T, [*]const T, BlasInt, [*]const T, T, [*]T, ?std.mem.Allocator }),
         .matrix_vector_gemvNoTransPackLenUnitReal => @Tuple(&.{ usize, usize, BlasInt }),
         .matrix_vector_gemvNoTransPackUnitReal => @Tuple(&.{ usize, T, [*]const T, []T }),
         .matrix_vector_gemvNoTransPackedRowsUnitReal => @Tuple(&.{ usize, usize, [*]const T, BlasInt, [*]const T, [*]T, [*]T }),
@@ -292,10 +317,18 @@ pub fn Args(comptime operation: Operation, comptime T: type) type {
         .matrix_vector_symmetricColumnsUnit => @Tuple(&.{ bool, bool, usize, usize, usize, T, [*]const T, BlasInt, [*]const T, [*]T }),
         .matrix_matrix_candidates => @Tuple(&.{}),
         .matrix_matrix_noTransReal => @Tuple(&.{Task(T)}),
-        .matrix_matrix_tryNoTransRealF32Fast => @Tuple(&.{ gemm_task.BlasInt, gemm_task.BlasInt, gemm_task.BlasInt, f32, [*]const f32, gemm_task.BlasInt, [*]const f32, gemm_task.BlasInt, f32, [*]f32, gemm_task.BlasInt }),
+        .matrix_matrix_tryNoTransRealF32Fast => @Tuple(&.{ gemm_task.BlasInt, gemm_task.BlasInt, gemm_task.BlasInt, f32, [*]const f32, gemm_task.BlasInt, [*]const f32, gemm_task.BlasInt, f32, [*]f32, gemm_task.BlasInt, ?std.mem.Allocator }),
         .matrix_matrix_freeCurrentThreadCaches => @Tuple(&.{}),
         .matrix_matrix_noTransRealF32 => @Tuple(&.{Task(f32)}),
         .matrix_matrix_noTransRealF64 => @Tuple(&.{Task(f64)}),
+        .matrix_matrix_compactC64 => @Tuple(&.{ usize, usize, usize, types.ComplexF64, [*]const types.ComplexF64, BlasInt, [*]const types.ComplexF64, BlasInt, types.ComplexF64, [*]types.ComplexF64, BlasInt }),
+        .matrix_matrix_compactC32 => @Tuple(&.{ usize, usize, usize, types.ComplexF32, [*]const types.ComplexF32, BlasInt, [*]const types.ComplexF32, BlasInt, types.ComplexF32, [*]types.ComplexF32, BlasInt }),
+        .matrix_matrix_packCheckedTransposedAF64 => @Tuple(&.{ usize, usize, [*]const f64, BlasInt, []f64 }),
+        .transform_lineComplex => @Tuple(&.{ bool, []const T, []T, []const T }),
+        .transform_solveBatchedQl => @Tuple(&.{*anyopaque}),
+        .transform_hartleyAxis => @Tuple(&.{ []f64, []ComplexF64, []const ComplexF64, usize }),
+        .transform_checkEigenColumn => @Tuple(&.{*anyopaque}),
+        .checked_dense_gemmC128 => @Tuple(&.{*anyopaque}),
     };
 }
 pub fn Packet(comptime operation: Operation, comptime T: type) type {

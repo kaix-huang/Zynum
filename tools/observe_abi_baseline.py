@@ -881,7 +881,179 @@ def _routine_family(name: str) -> str:
     return base
 
 
+CHECKED_SOURCE_EXPORTS = {
+    "src/checked/exports.zig": frozenset({
+        "zynum_checked_csr_spmv_f32_u32", "zynum_checked_csr_spmv_f32_u64",
+        "zynum_checked_csr_spmv_f64_u32", "zynum_checked_csr_spmv_f64_u64",
+    }),
+    "interfaces/production/public/c/cholesky/real_exports.zig": frozenset({
+        "zynum_checked_cholesky_factor_f32", "zynum_checked_cholesky_solve_f32",
+        "zynum_checked_cholesky_factor_f64", "zynum_checked_cholesky_solve_f64",
+    }),
+    "interfaces/production/public/c/cholesky/complex_exports.zig": frozenset(
+        f"zynum_checked_cholesky_{operation}_complex_{precision}"
+        for operation in ("factor", "solve") for precision in ("f32", "f64")
+    ),
+    "src/checked/sparse_exports.zig": frozenset(
+        f"zynum_checked_csr_{operation}_{scalar}_{offset}_{column}"
+        for operation in ("spmv", "spmm")
+        for scalar in ("f32", "f64", "complex_f32", "complex_f64")
+        for offset in ("i32", "u32", "i64", "u64")
+        for column in ("i32", "u32", "i64", "u64")
+    ),
+}
+CPU_SOURCE_EXPORTS = {
+    "src/cpu.zig": frozenset({
+        "zynum_dense_gemm_f64_nn_v1", "zynum_dense_gemm_f64_tn_v1",
+        "zynum_dense_gemm_f64_nt_v1", "zynum_dense_gemm_c128_tn_v1",
+        "zynum_dense_gemm_c128_nc_v1", "zynum_grid_periodic_laplacian_f64_v1",
+        "zynum_grid_periodic_poisson_requirements_f64_v1",
+        "zynum_grid_periodic_poisson_f64_v1",
+        "zynum_grid_periodic_poisson_with_initial_f64_v1",
+        "zynum_dense_generalized_eigen_requirements_f64_v1",
+        "zynum_dense_generalized_eigen_requirements_c128_v1",
+        "zynum_dense_generalized_eigen_f64_v1",
+        "zynum_dense_generalized_eigen_c128_v1",
+        "zynum_spectral_chebyshev_requirements_f64_v1",
+        "zynum_spectral_chebyshev_series_f64_v1",
+        "zynum_spectral_chebyshev_moments_f64_v1",
+        "zynum_spectral_chebyshev_series_native_f64_v1",
+        "zynum_spectral_chebyshev_moments_native_f64_v1",
+    }),
+    "src/cpu_fourier.zig": frozenset({
+        "zynum_fft_requirements_v1", "zynum_fft_init_v1", "zynum_fft_execute_v1",
+        "zynum_grid_fourier_requirements_f64_v1",
+        "zynum_grid_fourier_init_f64_v1",
+        "zynum_grid_fourier_poisson_f64_v1",
+    }),
+}
+_GEMM_PLAN_SOURCE = "src/gpu/plan/gemm.zig"
+_GEMM_SPLIT_PLAN_SOURCE = "src/gpu/plan/gemm_split.zig"
+_GEMM_TN_SOURCE = "src/gpu/kernels/blas/gemm_tn.zig"
+_GEMM_NT_SOURCE = "src/gpu/kernels/blas/gemm_nt.zig"
+_GEMM_SPLIT_SOURCE = "src/gpu/kernels/blas/gemm_nt_split.zig"
+_DEVICE_PLANNER_DIR = "interfaces/production/adapters/numerics/cuda"
+_DEVICE_PLANNER_ROOT = f"{_DEVICE_PLANNER_DIR}/root.zig"
+_DEVICE_PLANNER_ABI = f"{_DEVICE_PLANNER_DIR}/abi.zig"
+_GEMM_PLANNER_SOURCE = f"{_DEVICE_PLANNER_DIR}/gemm.zig"
+_STENCIL_PLANNER_SOURCE = f"{_DEVICE_PLANNER_DIR}/stencil.zig"
+_DEVICE_PLANNER_HEADER = "include/zynum_device.h"
+_GEMM_PLANNER_HEADER = "include/zynum_device_gemm.h"
+_STENCIL_PLANNER_HEADER = "include/zynum_device_stencil.h"
+_DEVICE_PLANNER_SOURCES = (
+    _DEVICE_PLANNER_ROOT, _DEVICE_PLANNER_ABI, _GEMM_PLANNER_SOURCE, _STENCIL_PLANNER_SOURCE,
+)
+_DEVICE_PLANNER_HEADERS = (_DEVICE_PLANNER_HEADER, _GEMM_PLANNER_HEADER, _STENCIL_PLANNER_HEADER)
+_STENCIL_SOURCE = "src/gpu/kernels/periodic_stencil.zig"
+_STENCIL_PLAN_SOURCE = "src/gpu/plan/periodic_stencil.zig"
+_STENCIL_PLANNER_SYMBOL = "zynum_device_stencil_f64_v1"
+_GEMM_ORDERS = (("f32", "nn"), ("f64", "nn"), ("f64", "tn"), ("f64", "nt"))
+_GEMM_SPLIT_PLANNER_SYMBOL = "zynum_device_gemm_nt_split_f64_v1"
+_GEMM_TN_TILES = {16: (8, 64), 24: (8, 64), 32: (16, 128),
+                  40: (8, 64), 48: (8, 64), 64: (16, 128)}
+_GEMM_SPLIT_NAMES = {16: "zynum_nt_partials_f64", **{
+    width: f"zynum_nt_partials_f64_{width}" for width in (32, 48, 64)
+}}
+
+
+def _planner_symbol(scalar: str, layout: str) -> str:
+    prefix = "" if layout == "nn" else f"{layout}_"
+    return f"zynum_device_gemm_{prefix}{scalar}_v1"
+
+
+# Reviewed source sites in the independently built device image. Values are
+# (target expression, name expression) pairs, not compiled kernel names.
+DEVICE_EXPORT_SITES = {
+    "src/gpu/kernels/lapack/cholesky.zig": {
+        ("&Kernel(T, lanes).entry", "name(T, lanes)"),
+    },
+    "src/gpu/kernels/lapack/cholesky_solve.zig": {
+        ("&Kernel(T, tile).entry", "tile.name(T)"),
+    },
+    "src/gpu/kernels/sparse/csr.zig": {
+        ("&module.entry", "v.name(T)"),
+    },
+    "src/gpu/kernels/fft/fft.zig": {
+        ("&Module(T, n).entry", "fft.kernel(T, n, .base).name"),
+    },
+    "src/gpu/kernels/fft/fft_block.zig": {
+        ("&Transform(T, n, threads).entry", "fft.kernel(T, n, .block).name"),
+        ("&Transform(f32, 512, narrow_threads).entry", "fft.kernel(f32, 512, .narrow).name"),
+    },
+    "src/gpu/kernels/fft/fft_register.zig": {
+        ("&Kernel(T, n).entry", "fft.kernel(T, n, .registers).name"),
+    },
+    "src/gpu/kernels/blas/gemm.zig": {
+        ('&zynum_gemm_nn_f32', '"zynum_gemm_nn_f32"'),
+        ('&zynum_gemm_nn_f64', '"zynum_gemm_nn_f64"'),
+    },
+    _GEMM_TN_SOURCE: {("&Kernel(variant).entry", "variant.kernel().name")},
+    _GEMM_NT_SOURCE: {('&zynum_gemm_nt_f64', '"zynum_gemm_nt_f64"')},
+    _GEMM_SPLIT_SOURCE: {
+        ("&Kernel(width).entry", "width.name()"),
+        ("&zynum_nt_merge_f64", "Split.merge"),
+    },
+    "src/gpu/kernels/blas/gemm_aligned.zig": {
+        ("&Float.entry", "plan.Variant.f32_aligned.kernel().name"),
+        ("&Double.entry", "plan.Variant.f64_aligned.kernel().name"),
+    },
+    "src/gpu/kernels/blas/mma_warp.zig": {
+        ("&Kernel(tile.rows).entry", "kernel.name"),
+    },
+    "src/gpu/kernels/blas/gemv.zig": {
+        ('&tiled.entry', 'name(T, .n_tile)'),
+        ('&narrow.entry', 'name(T, .n_tile32)'),
+        ('&vectorized.entry', 'name(T, .n_packed)'),
+        ('&RegisterN(T, tree).entry', 'tree.symbol(T)'),
+        ('&partials.partial', 'plan.partial'),
+        ('&FinishSplitN(T, parts).entry', 'plan.finish'),
+        ('&BlockTranspose(T).entry', 'name(T, .t_block)'),
+        ('&kernels.scale', 'name(T, .scale)'),
+        ('&kernels.ordered(false).entry', 'name(T, .n)'),
+        ('&kernels.ordered(true).entry', 'name(T, .t)'),
+        ('&kernels.warpTranspose', 'name(T, .t_warp)'),
+    },
+    "src/gpu/kernels/fft/radix4.zig": {
+        ("&Module(T, n).entry", "fft.kernel(T, n, .radix4).name"),
+    },
+    "src/gpu/kernels/blas/mma.zig": {
+        ("&Kernel(variant).entry", "variant.kernel().name"),
+    },
+    "src/gpu/kernels/blas/mma_aligned.zig": {
+        ('&Small.entry', '"zynum_gemm_nn_f64_mma_32_16"'),
+        ('&Medium.entry', '"zynum_gemm_nn_f64_mma_32_32"'),
+        ('&Large.entry', '"zynum_gemm_nn_f64_mma_64_64"'),
+    },
+    _STENCIL_SOURCE: {("&Stencil(k).entry", "k.name()")},
+    "src/gpu/kernels/elementwise.zig": {
+        ('&@field(Module(T), name)', '"zynum_gpu_" ++ name ++ "_" ++ @typeName(T)'),
+    },
+}
+# Plain export fn is outside the legacy declaration count. Check these
+# separately so a newly added plain device export still requires review.
+DEVICE_PLAIN_EXPORTS = {
+    "src/gpu/kernels/lapack/eigen.zig": {
+        "zynum_gpu_syev_f32", "zynum_gpu_syev_f64",
+        "zynum_gpu_syev_small_f32", "zynum_gpu_syev_small_f64",
+    },
+    "src/gpu/image.zig": {"zynum_gpu_module_v1"},
+}
+NON_BLAS_ARTIFACT_CATEGORIES = frozenset({
+    "separate_checked_interface", "separate_cpu_interface",
+    "separate_device_interface", "test_probe",
+})
+
+
 def classify_symbol(name: str, source_path: str, visibility: str) -> str:
+    # These exact source declarations belong to separate checked packages or a
+    # test executable. They remain observed, without entering the legacy BLAS
+    # artifact's required symbol set or granting any checked-ABI readiness.
+    if name in CPU_SOURCE_EXPORTS.get(source_path, ()):
+        return "separate_cpu_interface" if visibility == "default" else "unclassified"
+    if name in CHECKED_SOURCE_EXPORTS.get(source_path, ()):
+        return "separate_checked_interface"
+    if source_path == "src/blas/runtime_lifecycle_probe.zig" and name == "main":
+        return "test_probe"
     family = _routine_family(name)
     if name.startswith("zynum_internal_") or visibility == "hidden":
         return "internal_bridge"
@@ -902,11 +1074,748 @@ def classify_symbol(name: str, source_path: str, visibility: str) -> str:
     return "unclassified"
 
 
+def artifact_source_symbol_sets(
+    declarations: list[dict[str, Any]],
+) -> tuple[set[str], set[str]]:
+    scoped = [entry for entry in declarations if entry["category"] not in NON_BLAS_ARTIFACT_CATEGORIES]
+    public = {entry["exported_name"] for entry in scoped
+              if entry["exported_name"] != "not_observed" and entry["visibility"] != "hidden"}
+    hidden = {entry["exported_name"] for entry in scoped
+              if entry["exported_name"] != "not_observed" and entry["visibility"] == "hidden"}
+    return public, hidden
+
+
+# Explicit production declaration ownership; do not scan arbitrary interface/test
+# trees or silently lose declarations relocated out of the mathematical src tree.
+EXPORT_SOURCE_ROOTS = ("src", "interfaces/production/public/c/cholesky")
+SOURCE_COMMITMENT_ROOTS = (
+    *EXPORT_SOURCE_ROOTS, "interfaces/production/adapters/c/cholesky",
+)
+
+
+def scan_repository_exports(root: Path) -> list[dict[str, Any]]:
+    for source in sorted(DEVICE_EXPORT_SITES.keys() | DEVICE_PLAIN_EXPORTS.keys()):
+        if not (root / source).is_file():
+            raise ObservationError(f"unknown_is_not_pass: missing reviewed device source {source}")
+    declarations = [entry for source in EXPORT_SOURCE_ROOTS
+                    for entry in scan_zig_exports(root / source, root)]
+    _verify_gpu_catalog(root)
+    declarations.extend(_scan_repository_planners(root))
+    return declarations
+
+
+def repository_source_commitment(root: Path) -> list[dict[str, str]]:
+    paths = [path for source in SOURCE_COMMITMENT_ROOTS
+             for path in sorted((root / source).rglob("*.zig"))]
+    paths.extend(root / source for source in (*_DEVICE_PLANNER_SOURCES, *_DEVICE_PLANNER_HEADERS)
+                 if (root / source).is_file())
+    return [{"path": path.relative_to(root).as_posix(), "sha256": sha256_file(path)}
+            for path in paths]
+
+
+def _reviewed_text(root: Path, source: str) -> str:
+    try:
+        return (root / source).read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ObservationError(f"unknown_is_not_pass: missing or unreadable reviewed source {source}") from exc
+
+
+_ZIG_NON_CODE = re.compile(
+    r"""//[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?m:^[ \t]*\\\\[^\n]*)"""
+)
+
+
+_GEMM_ALIGNED_SOURCE = "src/gpu/kernels/blas/gemm_aligned.zig"
+_GEMM_WARP_SOURCE = "src/gpu/kernels/blas/mma_warp.zig"
+_GEMM_TENSOR_SOURCE = "src/gpu/kernels/blas/mma.zig"
+
+# Related declaration slices are reviewed together. A matching @export
+# expression alone cannot bind the aliases, the loop variants or the ABI.
+_GEMM_EXPORT_FORMS = {
+    _GEMM_ALIGNED_SOURCE: (
+        ('const on_nvptx = @import("builtin").target.cpu.arch == .nvptx64;',
+         "const Float = Aligned(.f32_aligned, 1);",
+         "const Double = Aligned(.f64_aligned, 2);",
+         "const kernel = variant.kernel();", "const T = kernel.scalar;"),
+        """
+        comptime { if (on_nvptx) {
+            @export(&Float.entry, .{ .name = plan.Variant.f32_aligned.kernel().name });
+            @export(&Double.entry, .{ .name = plan.Variant.f64_aligned.kernel().name });
+        } }
+        """,
+    ),
+    _GEMM_WARP_SOURCE: (
+        ('const builtin = @import("builtin");',),
+        """
+        comptime { if (builtin.target.cpu.arch == .nvptx64) {
+            for (.{ plan.Variant.warp_8, plan.Variant.warp_16 }) |variant| {
+                const kernel = variant.kernel();
+                const tile = kernel.tile;
+                if (tile.columns != columns or tile.threads != threads or
+                    tile.depth != depth or tile.rows % fragment != 0)
+                    @compileError("single-warp GEMM launch does not match the MMA layout");
+                @export(&Kernel(tile.rows).entry, .{ .name = kernel.name });
+            }
+        } }
+        """,
+    ),
+    _GEMM_TN_SOURCE: (
+        ("fn Kernel(comptime variant: plan.Variant) type { const shape = variant.kernel().tile;",),
+        """
+        if (@import("builtin").target.cpu.arch == .nvptx64) {
+            for (.{ """ + ", ".join(f"plan.Variant.tn{rows}" for rows in _GEMM_TN_TILES) + """ }) |variant| {
+                @export(&Kernel(variant).entry, .{ .name = variant.kernel().name });
+            }
+        }
+        """,
+    ),
+    _GEMM_NT_SOURCE: (
+        ("const kernel = plan.Variant.nt.kernel();",),
+        """
+        if (@import("builtin").target.cpu.arch == .nvptx64) {
+            @export(&zynum_gemm_nt_f64, .{ .name = "zynum_gemm_nt_f64" });
+        }
+        """,
+    ),
+    _GEMM_TENSOR_SOURCE: (
+        ('const builtin = @import("builtin");',
+         "fn Kernel(comptime variant: plan.Variant) type { const tile = variant.kernel().tile;"),
+        """
+        comptime { if (builtin.target.cpu.arch == .nvptx64) {
+            for (.{ plan.Variant.tensor, plan.Variant.streamed }) |variant| {
+                @export(&Kernel(variant).entry, .{ .name = variant.kernel().name });
+            }
+        } }
+        """,
+    ),
+}
+_GEMM_VARIANT_NAMES = {
+    "simt32": ("f32", "zynum_gemm_nn_f32", "simtLaunch(f32_tile)", None),
+    "simt64": ("f64", "zynum_gemm_nn_f64", "simtLaunch(f64_tile)", None),
+    "small": ("f64", "zynum_gemm_nn_f64_mma_32_16", ".init(32, 16, 16, 128)", None),
+    "medium": ("f64", "zynum_gemm_nn_f64_mma_32_32", ".init(32, 32, 16, 128)", None),
+    "large": ("f64", "zynum_gemm_nn_f64_mma_64_64", ".init(64, 64, 16, 256)", None),
+    "f32_aligned": ("f32", "zynum_gemm_nn_f32_async_64_32", "aligned_tile", None),
+    "f64_aligned": ("f64", "zynum_gemm_nn_f64_async_64_32", "aligned_tile", "simt64"),
+    "warp_8": ("f64", "zynum_gemm_nn_f64_mma_8_16", ".init(8, 16, 4, 32)", "tensor"),
+    "warp_16": ("f64", "zynum_gemm_nn_f64_mma_16_16", ".init(16, 16, 4, 32)", "tensor"),
+    "tensor": ("f64", "zynum_gemm_nn_f64_tensor", ".init(64, 64, 16, 128)", None),
+    "streamed": ("f64", "zynum_gemm_nn_f64_mma_stream_32_32", ".init(32, 32, 16, 128)", "tensor"),
+    **{f"tn{rows}": ("f64", f"zynum_gemm_tn_f64_{rows}", f".init({rows}, 32, {depth}, {threads})", None)
+       for rows, (depth, threads) in _GEMM_TN_TILES.items()},
+    "nt": ("f64", "zynum_gemm_nt_f64", ".init(2, 2, 64, 32)", None),
+}
+
+
+def _device_code(text: str) -> str:
+    return _ZIG_NON_CODE.sub(lambda m: re.sub(r"[^\n]", " ", m.group()), text)
+
+
+_ZIG_DEVICE_TOKEN = re.compile(_ZIG_NON_CODE.pattern + r"|[A-Za-z_0-9]+|[^\s]")
+
+
+def _device_tokens(text: str) -> tuple[str, ...]:
+    # Keep each literal indivisible so it cannot masquerade as code.
+    return tuple(token for token in _ZIG_DEVICE_TOKEN.findall(text) if not token.startswith("//"))
+
+
+def _has_single_token_sequence(tokens: tuple[str, ...], pattern: str) -> bool:
+    expected = _device_tokens(pattern)
+    return sum(
+        tokens[i:i + len(expected)] == expected
+        for i, token in enumerate(tokens) if token == expected[0]
+    ) == 1
+
+
+def _verify_gemm_exports(text: str, code: str, source: str, plan_text: Optional[str]) -> None:
+    def require(condition: bool, reason: str) -> None:
+        if not condition:
+            raise ObservationError(f"unknown_is_not_pass: {source}: {reason}")
+
+    aliases, export_form = _GEMM_EXPORT_FORMS[source]
+    tokens = _device_tokens(text)
+    require(len(re.findall(r"\bconst\s+plan\b", code)) == 1,
+            "missing or ambiguous GEMM plan import")
+    for declaration in ('const plan = @import("../../plan/gemm.zig");', *aliases):
+        require(_has_single_token_sequence(tokens, declaration),
+                "changed or ambiguous GEMM export binding")
+    require(_has_single_token_sequence(tokens, export_form),
+            "changed or ambiguous GEMM export block")
+    aligned = source == _GEMM_ALIGNED_SOURCE
+    t = "T" if aligned else "f64"
+    pointer = "allowzero " if aligned or source in (_GEMM_TN_SOURCE, _GEMM_NT_SOURCE) else ""
+    entry = "zynum_gemm_nt_f64" if source == _GEMM_NT_SOURCE else "entry"
+    _verify_device_entry(text, source, entry,
+                         f"a: [*]{pointer}const {t}, b: [*]{pointer}const {t}, c: [*]{t}, "
+                         f"m: u32, n: u32, k: u32, lda: u32, ldb: u32, ldc: u32, alpha: {t}, beta: {t}")
+
+    require(plan_text is not None, "missing reviewed GEMM export plan")
+    assert plan_text is not None
+    plan_code = _device_code(plan_text)
+    variants = list(re.finditer(r"\bpub\s+const\s+Variant\s*=\s*enum\s*\{", plan_code))
+    require(len(variants) == 1, "missing or ambiguous GEMM Variant enum")
+    start = variants[0].end()
+    stop = _balanced(plan_code, start - 1, "{", "}")
+    constructors = list(re.finditer(
+        r"\bpub\s+fn\s+kernel\s*\(\s*comptime\s+k\s*:\s*Variant\s*\)\s*Kernel\s*\{",
+        plan_code[start:stop],
+    ))
+    require(len(constructors) == 1, "missing or ambiguous GEMM kernel constructor")
+    start += constructors[0].end()
+    stop = _balanced(plan_code, start - 1, "{", "}")
+    returned = re.match(r"\s*return\s+switch\s*\(\s*k\s*\)\s*\{", plan_code[start:stop])
+    require(returned is not None, "GEMM constructor does not return its Variant map")
+    assert returned is not None
+    start += returned.end()
+    end = _balanced(plan_code, start - 1, "{", "}")
+    require(plan_code[end + 1 : stop].strip() == ";", "GEMM constructor has extra code")
+    require(plan_code[start:end].count("=>") == len(_GEMM_VARIANT_NAMES),
+            "unreviewed GEMM kernel variant")
+    variant_tokens = _device_tokens(plan_text[start:end])
+    for variant, (scalar, symbol, tile, legacy) in _GEMM_VARIANT_NAMES.items():
+        require(variant_tokens.count(f'"{symbol}"') == 1,
+                f"missing or ambiguous GEMM symbol for {variant}")
+        cases = list(re.finditer(rf"\.{variant}\s*=>\s*\.\{{", plan_code[start:end]))
+        require(len(cases) == 1, f"missing or ambiguous GEMM variant {variant}")
+        arm = start + cases[0].end()
+        arm_end = _balanced(plan_code, arm - 1, "{", "}")
+        fields = f'.scalar = {scalar}, .name = "{symbol}", .tile = {tile}'
+        if legacy is not None:
+            fields += f", .legacy = .{legacy}"
+        require(_device_tokens(plan_text[arm:arm_end]) == _device_tokens(fields),
+                f"changed GEMM device entry for {variant}")
+
+
+_PLAIN_EXPORT = r"(?<![@\w])(?:pub\s+)?export\b"
+_PLAIN_OR_INDIRECT_EXPORT = r"@export\s*\(|" + _PLAIN_EXPORT
+
+
+def _require_device_forms(text: str, source: str, *forms: str) -> None:
+    tokens = _device_tokens(text)
+    for form in forms:
+        if not _has_single_token_sequence(tokens, form):
+            detail = " ".join(form.strip().split())
+            raise ObservationError(f"unknown_is_not_pass: {source}: changed or ambiguous {detail}")
+
+
+def _verify_device_entry(text: str, source: str, entry: str, parameters: str) -> None:
+    tokens = _device_tokens(text)
+    if len(re.findall(rf"\bfn\s+{entry}\s*\(", _device_code(text))) != 1 or not any(
+        _has_single_token_sequence(tokens, f"fn {entry}({parameters}{trailing}) callconv(.nvptx_kernel) void {{")
+        for trailing in ("", ",")
+    ):
+        raise ObservationError(f"unknown_is_not_pass: {source}: changed or ambiguous device parameters for {entry}")
+
+
+def _verify_split_exports(text: str, split_plan: Optional[str]) -> None:
+    source = _GEMM_SPLIT_SOURCE
+    _require_device_forms(
+        text, source, 'const Split = @import("../../plan/gemm_split.zig");',
+        "fn Kernel(comptime width: Split.Width) type {",
+        """
+        if (@import("builtin").target.cpu.arch == .nvptx64) {
+            for (@import("std").enums.values(Split.Width)) |width| {
+                @export(&Kernel(width).entry, .{ .name = width.name() });
+            }
+            @export(&zynum_nt_merge_f64, .{ .name = Split.merge });
+        }
+        """,
+    )
+    _verify_device_entry(text, source, "entry",
+                         "a: [*]const f64, b: [*]const f64, tmp: [*]f64, "
+                         "m: u32, n: u32, k: u32, lda: u32, ldb: u32, parts: u32")
+    _verify_device_entry(text, source, "zynum_nt_merge_f64",
+                         "tmp: [*]const f64, c: [*]f64, m: u32, n: u32, ldc: u32, "
+                         "parts: u32, alpha: f64, beta: f64")
+    if split_plan is None:
+        raise ObservationError("unknown_is_not_pass: missing reviewed split GEMM plan")
+    values = "".join(f"w{width} = {width}," for width in _GEMM_SPLIT_NAMES)
+    symbols = "".join(f'.w{width} => "{name}",' for width, name in _GEMM_SPLIT_NAMES.items())
+    _require_device_forms(
+        split_plan, _GEMM_SPLIT_PLAN_SOURCE,
+        f"pub const Width = enum(u32) {{ {values} pub fn name(width: Width) [:0]const u8 {{"
+        f" return switch (width) {{ {symbols} }}; }}",
+        'pub const merge = "zynum_nt_merge_f64";',
+        'pub const merge_threads = 128;',
+        'pub const outputs = 8;',
+    )
+
+
+def _verify_gpu_catalog(root: Path) -> None:
+    signature = "src/gpu/signature.zig"
+    _require_device_forms(
+        _reviewed_text(root, signature), signature, 'pub const gemm = @import("plan/gemm.zig");',
+        'pub const stencil = @import("plan/periodic_stencil.zig");',
+        """
+        for (std.enums.values(stencil.Kernel)) |kernel|
+            self.add(kernel.name(), stencil.threads, &.{ u64, u64, u64, u64, u64, u32, u32, u32, u32, u32, f64 });
+        """,
+        """
+        const split = gemm.Split;
+        for (std.enums.values(split.Width)) |width|
+            self.add(width.name(), split.threads, &.{ u64, u64, u64, u32, u32, u32, u32, u32, u32 });
+        self.add(split.merge, split.merge_threads, &.{ u64, u64, u32, u32, u32, u32, f64, f64 });
+        for (std.enums.values(gemm.Variant)) |variant| {
+            const k = variant.kernel();
+            self.append(.{
+                .name = k.name,
+                .threads = k.tile.threads,
+                .parameters = &.{ u64, u64, u64, u32, u32, u32, u32, u32, u32, k.scalar, k.scalar },
+                .optional = k.legacy != null,
+            });
+        }
+        """,
+    )
+    image = "src/gpu/image.zig"
+    _require_device_forms(_reviewed_text(root, image), image, *(
+        f'_ = @import("{Path(source).relative_to("src/gpu").as_posix()}");'
+        for source in (_GEMM_TN_SOURCE, _GEMM_NT_SOURCE, _GEMM_SPLIT_SOURCE, _STENCIL_SOURCE)
+    ))
+    stencil = _reviewed_text(root, _STENCIL_SOURCE)
+    _require_device_forms(
+        stencil, _STENCIL_SOURCE, 'const plan = @import("../plan/periodic_stencil.zig");',
+        """
+        comptime {
+            for (std.enums.values(plan.Kernel)) |k| @export(&Stencil(k).entry, .{ .name = k.name() });
+        }
+        """,
+        'fn Stencil(comptime kernel: plan.Kernel) type {',
+    )
+    _verify_device_entry(stencil, _STENCIL_SOURCE, "entry",
+                         "input: [*]const f64, output: [*]f64, diagonal: [*]const f64, "
+                         "coefficients: [*]const f64, correction: [*]const f64, nx: u32, ny: u32, "
+                         "nz: u32, width: u32, order: u32, divisor: f64")
+    _require_device_forms(
+        _reviewed_text(root, _STENCIL_PLAN_SOURCE), _STENCIL_PLAN_SOURCE, 'pub const threads = 256;',
+        """
+        pub const Kernel = enum {
+            separate, fused_neighbors, fused, separate6, fused_neighbors6, fused6,
+            pub fn byLine(self: Kernel) bool {
+                return switch (self) {
+                    .separate6, .fused_neighbors6, .fused6 => true,
+                    .separate, .fused_neighbors, .fused => false,
+                };
+            }
+            pub fn name(self: Kernel) [:0]const u8 {
+                return switch (self) {
+                    inline else => |k| "zynum_stencil_f64_" ++ @tagName(k),
+                };
+            }
+        """,
+    )
+
+
+def _device_header_code(header: str) -> str:
+    return re.sub(r"/\*.*?\*/|//[^\n]*", " ", header, flags=re.S)
+
+
+def _planner_header_provider(header: str, source: str) -> str:
+    providers = re.findall(
+        r"(?m)^[ \t]*#[ \t]*include[ \t]+<([a-z][a-z0-9_]*)_device_kernel\.h>[ \t]*$",
+        _device_header_code(header),
+    )
+    if len(providers) != 1:
+        raise ObservationError(f"unknown_is_not_pass: {source}: missing or ambiguous kernel contract")
+    return providers[0]
+
+
+def _verify_device_header(header: str, source: str, expected: str) -> None:
+    # Compare directives by line as well as declaration tokens. Moving a
+    # declaration onto a directive line can otherwise hide it from C.
+    code = _device_header_code(header)
+    directive_lines = r"(?m)^[ \t]*#[^\n]*"
+    if (re.search(r"(?:\\|\?\?/)[ \t]*\r?\n", header)
+            or _device_tokens(code) != _device_tokens(expected)
+            or [_device_tokens(line) for line in re.findall(directive_lines, code)]
+            != [_device_tokens(line) for line in re.findall(directive_lines, expected)]):
+        raise ObservationError(f"unknown_is_not_pass: {source}: changed planner header")
+
+
+def _verify_planner_header(header: str, source: str, guard: str, provider: str, *body: str) -> None:
+    expected = "\n".join((
+        f"#ifndef {guard}", f"#define {guard}",
+        "#include <stdint.h>", f"#include <{provider}_device_kernel.h>",
+        '#ifdef __cplusplus\nextern "C" {\n#endif',
+        *body, "#ifdef __cplusplus\n}\n#endif\n#endif",
+    ))
+    _verify_device_header(header, source, expected)
+
+
+def _require_planner_bindings(text: str, source: str, family: str, provider: str) -> None:
+    code = _device_code(text)
+    first_function = re.search(r"\bfn\b", code)
+    preamble = text[:first_function.start()] if first_function else text
+    _require_device_forms(
+        preamble, source,
+        'const std = @import("std");',
+        'const abi = @import("abi.zig");',
+        f'const plan = @import("zynum-device-plan").{family};',
+        'const c = @import("zynum-device-c");',
+        f"const Desc = c.zynum_device_{family}_desc_v1;",
+        f"const Status = c.zynum_device_{family}_status;",
+        f"const Manifest = c.{provider}_kernel_manifest_v1;",
+        f"const Invocation = c.{provider}_kernel_invocation_v1;",
+    )
+    if len(re.findall(r"@import\s*\(", code)) != 4 or re.search(r"@cImport\s*\(", code):
+        raise ObservationError(f"unknown_is_not_pass: {source}: unreviewed planner import")
+
+
+def _scan_repository_planners(root: Path) -> list[dict[str, Any]]:
+    sources = {path.relative_to(root).as_posix()
+               for path in (root / _DEVICE_PLANNER_DIR).rglob("*.zig")}
+    unreviewed = sources.difference(_DEVICE_PLANNER_SOURCES)
+    if unreviewed:
+        raise ObservationError(f"unknown_is_not_pass: unreviewed planner sources {sorted(unreviewed)}")
+    # A standalone source archive deliberately excludes the entire C planner.
+    if ((root / "SOURCE-SHA256SUMS").is_file() and not sources
+            and not any((root / header).exists() for header in _DEVICE_PLANNER_HEADERS)):
+        return []
+
+    source_root = _reviewed_text(root, _DEVICE_PLANNER_ROOT)
+    if _device_tokens(source_root) != _device_tokens("""
+        const std = @import("std");
+        pub const panic = std.debug.no_panic;
+        comptime {
+            _ = @import("gemm.zig");
+            _ = @import("stencil.zig");
+        }
+    """):
+        raise ObservationError(f"unknown_is_not_pass: {_DEVICE_PLANNER_ROOT}: changed planner root")
+    _verify_device_header(_reviewed_text(root, _DEVICE_PLANNER_HEADER), _DEVICE_PLANNER_HEADER, """
+        #ifndef ZYNUM_DEVICE_H
+        #define ZYNUM_DEVICE_H
+        #include "zynum_device_gemm.h"
+        #include "zynum_device_stencil.h"
+        #endif
+    """)
+    gemm_header = _reviewed_text(root, _GEMM_PLANNER_HEADER)
+    stencil_header = _reviewed_text(root, _STENCIL_PLANNER_HEADER)
+    provider = _planner_header_provider(gemm_header, _GEMM_PLANNER_HEADER)
+    declarations = _scan_gemm_planner(_reviewed_text(root, _GEMM_PLANNER_SOURCE), gemm_header, provider)
+    declarations.extend(
+        _scan_stencil_planner(_reviewed_text(root, _STENCIL_PLANNER_SOURCE), stencil_header, provider)
+    )
+    _verify_planner_abi(_reviewed_text(root, _DEVICE_PLANNER_ABI), provider)
+    return declarations
+
+
+def _verify_planner_abi(text: str, provider: str) -> None:
+    # The exported planners share this encoding and host pointer-range check.
+    constants = f"{provider.upper()}_KERNEL"
+    if _device_tokens(text) != _device_tokens(f"""
+        const std = @import("std");
+        const math = std.math;
+        const c = @import("zynum-device-c");
+        const Manifest = c.{provider}_kernel_manifest_v1;
+        const Invocation = c.{provider}_kernel_invocation_v1;
+        const Arg = c.{provider}_kernel_arg_v1;
+        const no_binding = c.{constants}_NO_BINDING;
+
+        pub const Range = struct {{
+            lo: usize,
+            hi: usize,
+            pub fn init(address: usize, comptime T: type, count: usize) ?Range {{
+                if (count == 0) return .{{ .lo = 0, .hi = 0 }};
+                if (address == 0 or address % @alignOf(T) != 0) return null;
+                const len = math.mul(usize, count, @sizeOf(T)) catch return null;
+                const end = math.add(usize, address, len) catch return null;
+                return .{{ .lo = address, .hi = end }};
+            }}
+            pub fn overlaps(a: Range, b: Range) bool {{
+                return a.lo < b.hi and b.lo < a.hi;
+            }}
+        }};
+        pub fn param(kind: u32, alignment: u32) c.{provider}_kernel_param_v1 {{
+            return .{{ .kind = kind, .alignment = alignment }};
+        }}
+        pub fn value(raw: u64) Arg {{
+            return .{{ .binding = no_binding, .reserved = 0, .value = raw, .bytes = 0 }};
+        }}
+        pub fn buffer(binding: u32, offset: u64, len: u64) Arg {{
+            return .{{ .binding = binding, .reserved = 0, .value = offset, .bytes = len }};
+        }}
+        pub fn initManifest(descriptor: *Manifest, comptime name: []const u8,
+                            threads: u32, policy: u32, count: u32) void {{
+            @memset(std.mem.asBytes(descriptor), 0);
+            descriptor.abi_version = c.{constants}_ABI_VERSION;
+            descriptor.struct_size = @sizeOf(Manifest);
+            descriptor.param_count = count;
+            descriptor.policy = policy;
+            descriptor.min_sm = 80;
+            descriptor.block = .{{ threads, 1, 1 }};
+            @memcpy(descriptor.symbol[0..name.len], name);
+        }}
+        pub fn initInvocation(invocation: *Invocation, grid: [3]u32) void {{
+            @memset(std.mem.asBytes(invocation), 0);
+            invocation.abi_version = c.{constants}_ABI_VERSION;
+            invocation.struct_size = @sizeOf(Invocation);
+            invocation.grid = grid;
+        }}
+    """):
+        raise ObservationError(f"unknown_is_not_pass: {_DEVICE_PLANNER_ABI}: changed shared planner ABI")
+
+
+def _scan_gemm_planner(text: str, header: str, provider: str) -> list[dict[str, Any]]:
+    source = _GEMM_PLANNER_SOURCE
+    constants = f"{provider.upper()}_KERNEL"
+    # Audit the C boundary, including buffer modes and argument order.
+    # Planner and device tests own shape selection and launch behavior.
+    zig_forms = [
+        *(f"const {alias} = abi.{alias};"
+          for alias in ("Range", "param", "value", "buffer", "initManifest", "initInvocation")),
+        f'const no_binding = c.{constants}_NO_BINDING;',
+        'const SplitPlan = c.zynum_device_gemm_split_plan_v1;',
+        """
+        invocation.args[3..11].* = .{
+            value(d.m), value(cols), value(d.k), value(d.lda), value(d.ldb), value(d.ldc), value(alpha), value(beta),
+        };
+        """,
+        'const kernel = variant.kernel();',
+        'initManifest(descriptor, kernel.name, tile.threads, d.policy, 11);',
+        f'descriptor.params[0] = param(c.{constants}_READ, operand_alignment);',
+        f'descriptor.params[1] = param(c.{constants}_READ, operand_alignment);',
+        'descriptor.params[2] = param(output_kind, @sizeOf(T));',
+        f'partials.params[2] = param(c.{constants}_OVERWRITE, 8);',
+        f'merge.params[0] = param(c.{constants}_READ, 8);',
+        'const Split = plan.Split;',
+        'const partials = &result.partials; switch (config.width) {'
+        'inline else => |width| initManifest(partials, width.name(), Split.threads, d.policy, 9), }',
+        'const merge = &result.merge; initManifest(merge, Split.merge, Split.merge_threads, d.policy, 8);',
+        """
+        first.args[0..9].* = .{
+            buffer(d.bindings[0], 0, spans.a), buffer(d.bindings[1], 0, spans.b), workspace,
+            value(d.m), value(d.n), value(d.k), value(d.lda), value(d.ldb), value(config.parts),
+        };
+        """,
+        """
+        last.args[0..8].* = .{
+            workspace, buffer(d.bindings[2], 0, spans.c), value(d.m), value(d.n),
+            value(d.ldc), value(config.parts), value(bits(alpha)), value(bits(beta)),
+        };
+        """,
+        """
+        export fn zynum_device_gemm_nt_split_f64_v1(desc_ptr: ?*align(1) const Desc,
+            alpha: f64, beta: f64, out: ?*align(1) SplitPlan) Status {
+        """,
+    ]
+    c_forms = [
+        "#define ZYNUM_DEVICE_GEMM_ABI_VERSION 1u",
+        "#define ZYNUM_DEVICE_GEMM_ORDERED_FMA 1u",
+        "#define ZYNUM_DEVICE_GEMM_FP64_MMA 2u",
+        "#define ZYNUM_DEVICE_GEMM_FP64_SPLIT 3u",
+        "typedef int32_t zynum_device_gemm_status;",
+        """
+        enum {
+            ZYNUM_DEVICE_GEMM_OK = 0, ZYNUM_DEVICE_GEMM_INVALID_ARGUMENT = 1,
+            ZYNUM_DEVICE_GEMM_UNSUPPORTED = 2, ZYNUM_DEVICE_GEMM_VIEW_INVALID = 3,
+            ZYNUM_DEVICE_GEMM_INSUFFICIENT_CAPACITY = 4, ZYNUM_DEVICE_GEMM_OVERFLOW = 13
+        };
+        """,
+        """
+        typedef struct zynum_device_gemm_desc_v1 {
+            uint32_t abi_version, struct_size, m, n, k, lda, ldb, ldc, policy, multiprocessors;
+            uint32_t bindings[3], alignment[3];
+            uint64_t c_bytes;
+        } zynum_device_gemm_desc_v1;
+        """,
+    ]
+    names = {_GEMM_SPLIT_PLANNER_SYMBOL}
+    for scalar, layout in _GEMM_ORDERS:
+        name = _planner_symbol(scalar, layout)
+        names.add(name)
+        zig_forms.append(
+            f"export fn {name}(d: ?*align(1) const Desc, alpha: {scalar}, beta: {scalar}, "
+            "manifest: ?*align(1) Manifest, invocations: ?[*]align(1) Invocation, "
+            "capacity: u32, count: ?*align(1) u32) Status {"
+            f" return build({scalar}, .{layout}, d, alpha, beta, manifest, invocations, capacity, count); }}"
+        )
+        c_type = "float" if scalar == "f32" else "double"
+        c_forms.append(
+            f"zynum_device_gemm_status {name}(const zynum_device_gemm_desc_v1 *, "
+            f"{c_type} alpha, {c_type} beta, {provider}_kernel_manifest_v1 *, "
+            f"{provider}_kernel_invocation_v1 *, uint32_t capacity, uint32_t *count);"
+        )
+    c_forms.extend((
+        f"""
+        typedef struct zynum_device_gemm_split_plan_v1 {{
+            uint64_t workspace_bytes;
+            uint32_t workspace_binding, workspace_alignment, parts, reserved;
+            {provider}_kernel_manifest_v1 partials, merge;
+            {provider}_kernel_invocation_v1 partials_call, merge_call;
+        }} zynum_device_gemm_split_plan_v1;
+        """,
+        """
+        zynum_device_gemm_status zynum_device_gemm_nt_split_f64_v1(
+            const zynum_device_gemm_desc_v1 *, double alpha, double beta, zynum_device_gemm_split_plan_v1 *);
+        """,
+    ))
+    _require_planner_bindings(text, source, "gemm", provider)
+    _require_device_forms(text, source, *zig_forms)
+    _verify_planner_header(header, _GEMM_PLANNER_HEADER, "ZYNUM_DEVICE_GEMM_H", provider, *c_forms)
+    return _observe_planner_exports(text, source, names)
+
+
+def _scan_stencil_planner(text: str, header: str, provider: str) -> list[dict[str, Any]]:
+    source = _STENCIL_PLANNER_SOURCE
+    constants = f"{provider.upper()}_KERNEL"
+    _require_planner_bindings(text, source, "stencil", provider)
+    _require_device_forms(
+        text, source,
+        f"""
+        export fn {_STENCIL_PLANNER_SYMBOL}(
+            desc: ?*align(1) const Desc, manifest: ?*align(1) Manifest,
+            invocation: ?*align(1) Invocation,
+        ) Status {{
+        """,
+        f"""
+        const output_kind: u32 = if (bytes[1] == d.output_bytes)
+            c.{constants}_OVERWRITE else c.{constants}_READ_WRITE;
+        """,
+        f"""
+        switch (p.kernel) {{
+            inline else => |k| abi.initManifest(m, k.name(), plan.threads, d.arithmetic, 11),
+        }}
+        abi.initInvocation(call, p.grid);
+        for (0..5) |i| {{
+            m.params[i] = abi.param(if (i == 1) output_kind else c.{constants}_READ, 8);
+            call.args[i] = abi.buffer(d.bindings[i], d.offsets[i], bytes[i]);
+        }}
+        for (m.params[5..10]) |*param| param.* = abi.param(c.{constants}_U32, 4);
+        m.params[10] = abi.param(c.{constants}_F64, 8);
+        call.args[5..11].* = .{{
+            abi.value(d.nx), abi.value(d.ny), abi.value(d.nz), abi.value(d.width),
+            abi.value(d.order), abi.value(@bitCast(d.divisor)),
+        }};
+        """,
+    )
+    _verify_planner_header(
+        header, _STENCIL_PLANNER_HEADER, "ZYNUM_DEVICE_STENCIL_H", provider,
+        "#define ZYNUM_DEVICE_STENCIL_ABI_VERSION 1u",
+        "#define ZYNUM_DEVICE_STENCIL_SEPARATE 1u",
+        "#define ZYNUM_DEVICE_STENCIL_FUSED 2u",
+        "#define ZYNUM_DEVICE_STENCIL_FUSED_NEIGHBORS 3u",
+        "typedef int32_t zynum_device_stencil_status;",
+        """
+        enum {
+            ZYNUM_DEVICE_STENCIL_OK = 0, ZYNUM_DEVICE_STENCIL_INVALID_ARGUMENT = 1,
+            ZYNUM_DEVICE_STENCIL_UNSUPPORTED = 2, ZYNUM_DEVICE_STENCIL_VIEW_INVALID = 3,
+            ZYNUM_DEVICE_STENCIL_OVERFLOW = 13
+        };
+        typedef struct zynum_device_stencil_desc_v1 {
+            uint32_t abi_version, struct_size, nx, ny, nz, width, order, arithmetic;
+            double divisor;
+            uint32_t bindings[5], reserved;
+            uint64_t offsets[5], output_bytes;
+        } zynum_device_stencil_desc_v1;
+        """,
+        f"""
+        zynum_device_stencil_status {_STENCIL_PLANNER_SYMBOL}(
+            const zynum_device_stencil_desc_v1 *,
+            {provider}_kernel_manifest_v1 *, {provider}_kernel_invocation_v1 *);
+        """,
+    )
+    return _observe_planner_exports(text, source, {_STENCIL_PLANNER_SYMBOL})
+
+
+def _observe_planner_exports(text: str, source: str, names: set[str]) -> list[dict[str, Any]]:
+    declarations = []
+    code = _device_code(text)
+    for match in re.finditer(_PLAIN_OR_INDIRECT_EXPORT, code):
+        exported = re.match(r"export\s+fn\s+(\w+)\s*\(", code[match.start():])
+        if exported is None or exported.group(1) not in names:
+            raise ObservationError(f"unknown_is_not_pass: {source}: unreviewed or duplicate planner export")
+        name = exported.group(1)
+        names.remove(name)
+        declarations.append({
+            "source_path": source, "line": _line_number(text, match.start()),
+            "source_target": name, "exported_name": name, "callconv": "c",
+            "visibility": "default", "declaration_kind": "export_fn",
+            "category": "separate_device_interface",
+            "reason": "host planner declared in source; exports were not observed in a compiled archive",
+        })
+    if names:
+        raise ObservationError(f"unknown_is_not_pass: {source}: missing planner exports {sorted(names)}")
+    return declarations
+
+
+def scan_device_exports(
+    text: str, source_path: str, *, gemm_plan: Optional[str] = None, split_plan: Optional[str] = None,
+) -> list[dict[str, Any]]:
+    # Preserve source offsets while skipping comments and strings.
+    code = _device_code(text)
+    if source_path in _GEMM_EXPORT_FORMS:
+        _verify_gemm_exports(text, code, source_path, gemm_plan)
+    if source_path == _GEMM_SPLIT_SOURCE:
+        _verify_split_exports(text, split_plan)
+    expected = set(DEVICE_EXPORT_SITES.get(source_path, ()))
+    plain_expected = set(DEVICE_PLAIN_EXPORTS.get(source_path, ()))
+    declarations = []
+    for match in re.finditer(r"@export\s*\(", code):
+        end = _balanced(code, match.end() - 1)
+        expression = " ".join(text[match.end() : end].split())
+        decoded = re.fullmatch(r"(.+?), \.\{ \.name = (.+?),? \}", expression)
+        key = decoded.groups() if decoded else None
+        entry = {
+            "source_path": source_path,
+            "line": _line_number(text, match.start()),
+            "source_target": "not_observed",
+            "exported_name": "not_observed",
+            "callconv": "not_observed",
+            "visibility": "not_observed",
+            "declaration_kind": "at_export",
+        }
+        if key is None or key not in expected:
+            entry.update(category="unclassified", reason="unreviewed or duplicate device export expression")
+        else:
+            expected.remove(key)
+            target, name_expression = key
+            literal = re.fullmatch(r'"([A-Za-z_][A-Za-z0-9_]*)"', name_expression)
+            entry.update(
+                category="separate_device_interface",
+                source_target=target[1:],
+                visibility="default",
+                reason="device entry points are declared in source and were not observed in a compiled image",
+            )
+            if literal:
+                entry["exported_name"] = literal.group(1)
+            else:
+                entry["name_expression"] = name_expression
+        declarations.append(entry)
+
+    for match in re.finditer(_PLAIN_EXPORT, code):
+        named = re.match(r"export\s+fn\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(", code[match.start():])
+        if named:
+            end = _balanced(code, match.start() + named.end() - 1)
+            convention = re.match(r"\s*callconv\s*\(\s*\.nvptx_kernel\s*\)", code[end + 1 :])
+            if named.group(1) in plain_expected and convention:
+                plain_expected.remove(named.group(1))
+                continue
+        raise ObservationError(
+            f"unknown_is_not_pass: unreviewed or duplicate plain device export at "
+            f"{source_path}:{_line_number(text, match.start())}"
+        )
+
+    if expected or plain_expected:
+        raise ObservationError(f"unknown_is_not_pass: missing reviewed device exports in {source_path}")
+    return declarations
+
+
 def scan_zig_exports(source_root: Path, repository_root: Path) -> list[dict[str, Any]]:
     declarations: list[dict[str, Any]] = []
     for path in sorted(source_root.rglob("*.zig")):
         text = path.read_text(encoding="utf-8")
         display = path.relative_to(repository_root).as_posix()
+        if display.startswith("src/gpu/"):
+            gemm_plan = None
+            if display in _GEMM_EXPORT_FORMS:
+                plan_path = repository_root / _GEMM_PLAN_SOURCE
+                if not plan_path.is_file():
+                    raise ObservationError("unknown_is_not_pass: missing reviewed GEMM export plan")
+                gemm_plan = plan_path.read_text(encoding="utf-8")
+            split_plan = (_reviewed_text(repository_root, _GEMM_SPLIT_PLAN_SOURCE)
+                          if display == _GEMM_SPLIT_SOURCE else None)
+            declarations.extend(scan_device_exports(text, display, gemm_plan=gemm_plan, split_plan=split_plan))
+            continue
         occupied: list[tuple[int, int]] = []
         for match in re.finditer(
             r"\bpub\s+export\s+fn\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(", text
@@ -940,24 +1849,29 @@ def scan_zig_exports(source_root: Path, repository_root: Path) -> list[dict[str,
             close = _balanced(text, open_offset)
             expression = text[open_offset + 1 : close]
             target_match = re.search(r"&\s*([A-Za-z_][A-Za-z0-9_]*)", expression)
-            name_match = re.search(r"\.name\s*=\s*\"([^\"]+)\"", expression)
+            name_match = re.search(r'\.name\s*=\s*"([^"]+)"(?=\s*[,}])', expression)
             visibility_match = re.search(
                 r"\.visibility\s*=\s*\.([A-Za-z0-9_]+)", expression
             )
-            # A hidden export may receive its name from build options. Account
-            # for the source site without inventing an observed linker symbol.
-            dynamic_hidden_name = (
-                target_match is not None
-                and name_match is None
-                and visibility_match is not None
-                and visibility_match.group(1) == "hidden"
-                and re.fullmatch(
+            # Report a generated name as an expression. A literal prefix is
+            # not a symbol, even when it appears in a hidden export.
+            dynamic_hidden_name = None
+            if target_match and not name_match:
+                prefix = {
+                    "execute": "zynum_internal_panels_",
+                    "ordered": "zynum_internal_ordered_f64_",
+                }.get(target_match.group(1))
+                allowed = r"options\.kernel_entry"
+                if display == "src/panel_object_root.zig" and prefix:
+                    allowed = rf'"{prefix}"\s*\+\+\s*tier'
+                generated = re.fullmatch(
                     r"\s*&\s*[A-Za-z_][A-Za-z0-9_]*\s*,\s*\.\{\s*"
-                    r"\.name\s*=\s*options\.kernel_entry\s*,\s*"
+                    rf"\.name\s*=\s*({allowed})\s*,\s*"
                     r"\.visibility\s*=\s*\.hidden\s*,?\s*\}\s*",
                     expression,
-                ) is not None
-            )
+                )
+                if generated:
+                    dynamic_hidden_name = generated.group(1)
             if not target_match or (not name_match and not dynamic_hidden_name):
                 declarations.append(
                     {
@@ -997,8 +1911,8 @@ def scan_zig_exports(source_root: Path, repository_root: Path) -> list[dict[str,
             }
             entry["category"] = classify_symbol(name, display, visibility)
             if dynamic_hidden_name:
-                entry["name_expression"] = "options.kernel_entry"
-                entry["reason"] = "hidden linker name is supplied by build options"
+                entry["name_expression"] = dynamic_hidden_name
+                entry["reason"] = "hidden linker name depends on the selected build target"
             declarations.append(entry)
     return sorted(
         declarations,
@@ -2358,17 +3272,45 @@ def run_consumers(
                 )
                 source_cache = temp / "source-local-cache"
                 source_global_cache = temp / "source-global-cache"
+                # Use the compiler directly with the explicit baseline graph.
+                # The archive supplies the module sources, never the options.
+                options = temp / "observer-build-options.zig"
+                options.write_text(
+                    "pub const reference_compat = false;\n"
+                    "pub const poison_reference = true;\n"
+                    "pub const native_identity_tests = false;\n"
+                    "pub const apple_amx = false;\n"
+                    "pub const dynamic_dispatch = false;\n"
+                    "pub const thread_limit: usize = 0;\n",
+                    encoding="utf-8",
+                )
                 output = temp / "source-zig-consumer"
                 compile_command = run_command(
                     (
                         "zig",
                         "build-exe",
                         "-lc",
+                        "-mcpu=baseline",
                         "--dep",
                         "zynum",
                         "-Mroot=examples/zig/matrix_multiply.zig",
-                        "-lc",
-                        "-Mzynum=src/zynum.zig",
+                        "--dep",
+                        "zynum-core",
+                        "-Mzynum=src/facades/explicit.zig",
+                        "--dep",
+                        "zynum-build-options",
+                        "--dep",
+                        "zynum-execution",
+                        "--dep",
+                        "zynum-numerics-resources",
+                        "-Mzynum-core=src/zynum.zig",
+                        "--dep",
+                        "zynum-build-options",
+                        "--dep",
+                        "zynum-numerics-resources",
+                        "-Mzynum-execution=src/numerics/execution/root.zig",
+                        "-Mzynum-numerics-resources=src/numerics/resources.zig",
+                        "-Mzynum-build-options=" + str(options),
                         "--cache-dir",
                         str(source_cache),
                         "--global-cache-dir",
@@ -2786,10 +3728,82 @@ def validate_policy(policy: Any) -> None:
             "policy consumer execution boundary does not match the observer"
         )
     allowed = set(policy.get("classification", {}).get("allowed", ()))
-    if "unclassified" not in allowed or not policy.get("classification", {}).get(
-        "unknown_is_failure"
-    ):
+    required = {"unclassified", *NON_BLAS_ARTIFACT_CATEGORIES}
+    if not required <= allowed or not policy.get("classification", {}).get("unknown_is_failure"):
         raise ObservationError("policy must fail closed for unknown classifications")
+
+
+def observe_source_projection(
+    root: Path, source_declarations: list[dict[str, Any]],
+) -> tuple[dict[str, Any], list[dict[str, str]], dict[str, int]]:
+    projection, projection_inputs, projection_counts = observe_projections(root)
+    generator_declarations = [
+        item
+        for item in source_declarations
+        if item["source_path"] in ("src/blas/abi/cblas.zig", "src/blas/abi/fortran.zig")
+    ]
+    generator_names = {item["exported_name"] for item in generator_declarations}
+    manifest_names = {item["symbol"] for item in projection["cross_reference"]}
+    for item in projection["cross_reference"]:
+        item["source_declarations"] = [
+            entry
+            for entry in generator_declarations
+            if entry["exported_name"] == item["symbol"]
+        ]
+        if not item["source_declarations"]:
+            item["missing"].append("source")
+    projection["source_missing"] = sorted(manifest_names - generator_names)
+    projection["source_extra"] = sorted(generator_names - manifest_names)
+    projection["missing"] = sorted(
+        set(projection["missing"]) | set(projection["source_missing"])
+    )
+    return projection, projection_inputs, projection_counts
+
+
+def source_classification(args: argparse.Namespace) -> dict[str, Any]:
+    if (
+        args.target or args.dynamic_library or args.static_library or args.install_prefix
+        or args.source_archive or args.run_consumers or args.public_zig_contract_digest
+    ):
+        raise ObservationError("source-only classification cannot accept artifact or consumer inputs")
+    root = args.root.resolve()
+    policy_path = args.policy.resolve()
+    policy_data = policy_path.read_bytes()
+    validate_policy(json.loads(policy_data))
+    declarations = scan_repository_exports(root)
+    if any(row["category"] == "unclassified" for row in declarations):
+        raise ObservationError("unknown_is_not_pass: unclassified source declarations")
+    projections, inputs, counts = observe_source_projection(root, declarations)
+    if (
+        projections["unclassified"] or projections["missing"] or projections["source_extra"]
+        or any(projections["extra"].values())
+    ):
+        raise ObservationError("source projection is incomplete or unclassified")
+    expected_cpu = {(path, name) for path, names in CPU_SOURCE_EXPORTS.items() for name in names}
+    cpu = [(row["source_path"], row["exported_name"]) for row in declarations
+           if row["category"] == "separate_cpu_interface"]
+    if set(cpu) != expected_cpu or len(cpu) != len(expected_cpu):
+        raise ObservationError("separate CPU source declarations do not match the reviewed set")
+    return {
+        "schema": {"name": "zynum.abi-source-classification", "version": 1},
+        "observer": {"path": OBSERVER_ID, "sha256": sha256_file(root / OBSERVER_ID)},
+        "policy": {"path": relative_display(policy_path, root), "sha256": sha256_bytes(policy_data)},
+        "source_files": repository_source_commitment(root),
+        "declarations": declarations,
+        "projections": projections,
+        "projection_inputs": inputs,
+        "projection_counts": counts,
+    }
+
+
+def require_artifact_source_toolchain(root: Path) -> None:
+    manifest = (root / "build.zig.zon").read_text(encoding="utf-8")
+    versions = re.findall(r'(?m)^\s*\.minimum_zig_version\s*=\s*"([^"]+)"\s*,', manifest)
+    historical = ARTIFACT_BUILD_CONFIGURATION["resolved"]["zig_version"]
+    if versions != [historical]:
+        raise ObservationError(
+            f"current source does not declare the artifact policy's historical Zig {historical}"
+        )
 
 
 def build_observation(args: argparse.Namespace) -> dict[str, Any]:
@@ -2827,38 +3841,11 @@ def build_observation(args: argparse.Namespace) -> dict[str, Any]:
         raise ObservationError(
             "artifact target does not match the canonical artifact build configuration"
         )
-    source_declarations = scan_zig_exports(root / "src", root)
-    projection, projection_inputs, projection_counts = observe_projections(root)
-    public_source_names = {
-        item["exported_name"]
-        for item in source_declarations
-        if item["exported_name"] != "not_observed" and item["visibility"] != "hidden"
-    }
-    hidden_source_names = {
-        item["exported_name"]
-        for item in source_declarations
-        if item["exported_name"] != "not_observed" and item["visibility"] == "hidden"
-    }
-    generator_declarations = [
-        item
-        for item in source_declarations
-        if item["source_path"] in ("src/blas/abi/cblas.zig", "src/blas/abi/fortran.zig")
-    ]
-    generator_names = {item["exported_name"] for item in generator_declarations}
-    manifest_names = {item["symbol"] for item in projection["cross_reference"]}
-    for item in projection["cross_reference"]:
-        item["source_declarations"] = [
-            entry
-            for entry in generator_declarations
-            if entry["exported_name"] == item["symbol"]
-        ]
-        if not item["source_declarations"]:
-            item["missing"].append("source")
-    projection["source_missing"] = sorted(manifest_names - generator_names)
-    projection["source_extra"] = sorted(generator_names - manifest_names)
-    projection["missing"] = sorted(
-        set(projection["missing"]) | set(projection["source_missing"])
-    )
+    if artifacts_requested:
+        require_artifact_source_toolchain(root)
+    source_declarations = scan_repository_exports(root)
+    public_source_names, hidden_source_names = artifact_source_symbol_sets(source_declarations)
+    projection, projection_inputs, projection_counts = observe_source_projection(root, source_declarations)
     dynamic = observe_artifact(
         args.dynamic_library.resolve() if args.dynamic_library else None,
         "dynamic",
@@ -2932,10 +3919,7 @@ def build_observation(args: argparse.Namespace) -> dict[str, Any]:
         ],
         key=lambda item: item["path"],
     )
-    source_commitment = [
-        {"path": path.relative_to(root).as_posix(), "sha256": sha256_file(path)}
-        for path in sorted((root / "src").rglob("*.zig"))
-    ]
+    source_commitment = repository_source_commitment(root)
     consumer_input_commitment = []
     if args.source_archive and args.source_archive.is_file():
         consumer_input_commitment.append(
@@ -3112,6 +4096,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument("--target", action="append", default=[])
     parser.add_argument("--public-zig-contract-digest")
     parser.add_argument("--run-consumers", action="store_true")
+    parser.add_argument("--source-only", action="store_true",
+                        help="classify source without issuing a Git or artifact observation")
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_SECONDS)
     args = parser.parse_args(argv)
     if args.timeout <= 0 or args.timeout > 600:
@@ -3154,13 +4140,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return 1
     try:
         args = parse_args(raw_args)
-        observation = build_observation(args)
-        validate_observation(observation)
+        if args.source_only:
+            observation = source_classification(args)
+        else:
+            observation = build_observation(args)
+            validate_observation(observation)
         output = args.output.resolve()
         if not output.parent.is_dir():
             raise ObservationError("output parent directory does not exist")
         output.write_bytes(canonical_json_bytes(observation))
-        return 0 if observation["summary"]["invariants_pass"] else 2
+        return 0 if args.source_only or observation["summary"]["invariants_pass"] else 2
     except (ObservationError, OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"observation failed: {exc}", file=sys.stderr)
         return 1

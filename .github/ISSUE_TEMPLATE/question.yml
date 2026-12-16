@@ -32,7 +32,8 @@ body:
         - Zynum version or commit:
         - Zig version:
         - OS:
-        - CPU:
+        - CPU and thread count:
+        - GPU and driver (if used):
         - Target:
     validations:
       required: true

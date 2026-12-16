@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 const std = @import("std");
-const cblas = @import("zynum_blas_cblas_compat").abi;
+const cblas = @import("zynum-blas-abi").cblas;
 const ref = @import("reference.zig");
 
 fn complexF32(re: f32, im: f32) cblas.ComplexF32 {

@@ -1,200 +1,187 @@
-# Performance
+# Measuring Zynum
 
-The README compares Zynum with Apple Accelerate and OpenBLAS using measurements
-from **2026-10-10 (Asia/Shanghai)** at clean source
-[`4ef1065`](https://github.com/kaix-huang/Zynum/commit/4ef1065691d80439e9286f2f4d5ff758f0818e05).
-The host is Apple M5 (10 logical CPUs, 32 GiB memory), macOS 27.0.1 (26A434),
-with Zig 0.17.0 and OpenBLAS 0.3.34. Accelerate is the system framework supplied
-with that macOS build.
+Choose a workload and check the numerical result before timing. Keep
+precision, inputs, build settings, thread policy and data placement fixed
+during comparisons. Retain raw samples with their metadata.
+[Benchmark methodology](benchmarking.md) · [Kernel tuning process](tuning.md)
 
-Zynum is built with `-Dcpu=baseline -Ddispatch=dynamic -Doptimize=fast`;
-baseline compilation still permits runtime selection of supported ISA kernels.
-The build inventory, test-inventory structure, inventory-gated baseline `fast`
-tests, host-tool smoke checks, and 132 dynamic-dispatch tests passed before
-measurement. Native evidence here covers this AArch64 macOS host; pending
-inventory rows for other targets remain pending.
+| Workload | Where to start |
+| --- | --- |
+| CPU BLAS and structured matrix kernels | [Checked report commands](#blas-reports) |
+| CPU factorizations, solves and sparse products | [Worker harness](../../bench/modules/README.md) |
+| Composed Zig operations | [Numerical sequence](#numerical-sequence) |
+| Installed CPU SDK accuracy | [C reference workloads](#cpu-reference-workloads) |
+| Installed CPU SDK performance | [CPU peer comparisons](#cpu-peer-comparisons) |
+| GPU kernels and device-to-device execution | [GPU measurements](gpu.md) |
+| Historical Level 1, Level 2 and GEMM | [Apple M5 archive](apple-m5.md) |
 
-## Scope and statistics
+## BLAS reports
 
-Each case has six cyclically interleaved fresh-process measurements per library.
-Zynum uses its default thread policy. Comparator thread caps are 10, with
-dynamic threading disabled where supported. Actual worker counts were not
-instrumented. Library order cycles through Zynum, Accelerate, and OpenBLAS by
-case and repeat, balancing execution positions. Compilation, tests and
-profiling are excluded from the timing interval.
-
-| Family | Cases | Measurement | Plotted statistic |
-| --- | ---: | --- | --- |
-| Level 1 | 46 | One-second windows; n=1,048,576 plus 8 KiB/8 MiB copies | Median process rate, Gops or GB/s |
-| Level 2 | 60 | n=128/256/512; minimum positive individual Python/ctypes call time per process | Median process rate, GFLOP/s |
-| GEMM | 168 | Four scalar types, 42 NN column-major shapes; 30 calibrated batches per process | GFLOP/s derived from median process-median per-call time |
-
-Level 1 excludes the four nonstandard AXPBY extensions. Level 2 includes
-foreign-call overhead and uses 100 repetitions at n=128/256 or 30 at n=512;
-it is not a native batched-call benchmark. GEMM calibrates batches to at least
-100 microseconds and records their call counts. It does not represent all
-Level 3 routines.
-
-The three chart datasets contain 822 aggregate rows and 4,932 process-case
-samples. Level 1/2 use `sampled-ok` reference checks; GEMM uses `checked-ok`
-from its sampled reference checker. These checks do not independently verify every output
-element. Selected cases on one host do not establish an all-function or
-cross-platform performance guarantee.
-
-The metadata reader recognizes kernel-coverage schema 1 while the generator
-emits schema 3. Its retained `kernel_coverage_invalid_document` diagnostic
-means the metadata does not validate per-call kernel selection.
-
-## Observed comparison
-
-Each case compares Zynum's plotted median rate with the higher median rate of
-Accelerate and OpenBLAS. Ratios above 1 favor Zynum. The geometric mean weights
-each measured case equally; it is not a weighted application speedup. Counts
-use a strict ratio of at least 1, with no noise tolerance or statistical
-significance claim.
-
-| Family | Cases at least as fast as the faster comparator | Geometric mean rate ratio |
-| --- | ---: | ---: |
-| Level 1 | 23 / 46 | 1.125x |
-| Level 2 | 46 / 60 | 1.207x |
-| GEMM | 97 / 168 | 0.942x |
-
-These results do not establish an all-case performance lead. The CSVs retain
-all six ordered samples and their dispersion, including slower cases. Small
-differences may be measurement noise. Cache-resident copy bandwidth is not
-DRAM bandwidth. This run also changes the OS and source relative to the older
-bundle, so it does not isolate a compiler-version effect.
-
-### Repeatability diagnostics
-
-Large sample ranges prompted focused repeats after the complete suite, using
-the same six-round interleaved policy. Level 1 repeats DDOT, DZASUM, and
-8 MiB DCOPY. Level 2 repeats the 20 legacy cases at n=128, including the
-variable SGEMV cases. GEMM repeats all four scalar types at M/N/K of
-1024/64/1024, 256/1536/256, and 128/128/4096 with kind and shape isolation.
-These diagnostics add 105 aggregate rows and 630 process-case samples; they
-do not replace the chart data.
-
-The table reports the largest within-row `(max - min) / median` sample-rate
-range among the rechecked library/case rows, and the largest absolute relative
-change in a row's plotted median rate between the full run and recheck.
-
-| Diagnostic | Full-run maximum range | Recheck maximum range | Maximum median shift | Evidence |
-| --- | ---: | ---: | ---: | --- |
-| Level 1 | 102.6% | 68.0% | 40.1% | [CSV](../assets/benchmarks/current/level1-recheck.csv), [metadata](../assets/benchmarks/current/level1-recheck.csv.meta.json) |
-| Level 2 | 68.6% | 65.1% | 8.2% | [CSV](../assets/benchmarks/current/level2-recheck.csv), [metadata](../assets/benchmarks/current/level2-recheck.csv.meta.json) |
-| GEMM | 64.4% | 81.1% | 44.5% | [CSV](../assets/benchmarks/current/gemm-recheck.csv), [metadata](../assets/benchmarks/current/gemm-recheck.csv.meta.json) |
-
-The cause of this variability was not isolated. The results describe the
-recorded runs; a dispatch change would need further controlled evidence rather
-than treating these medians as stable performance guarantees.
-
-## Current data
-
-All public benchmark assets use stable paths under
-[`docs/assets/benchmarks/current/`](../assets/benchmarks/current/).
-
-| Family | Data | Metadata | Figure |
-| --- | --- | --- | --- |
-| Level 1 | [CSV](../assets/benchmarks/current/level1.csv) | [JSON](../assets/benchmarks/current/level1.csv.meta.json) | [SVG](../assets/benchmarks/current/level1.svg) |
-| Level 2 | [CSV](../assets/benchmarks/current/level2.csv) | [JSON](../assets/benchmarks/current/level2.csv.meta.json) | [SVG](../assets/benchmarks/current/level2.svg) |
-| GEMM | [CSV](../assets/benchmarks/current/gemm.csv) | [JSON](../assets/benchmarks/current/gemm.csv.meta.json) | [SVG](../assets/benchmarks/current/gemm.svg) |
-
-The [source manifest](../assets/benchmarks/current/source.json) identifies the
-measured source contents, binaries, build settings, and host. This run used a
-clean source commit; source hashes also identify the measured
-source, test, build, header, and tooling contents. The manifest binds the
-curated CSVs, metadata, and figures by SHA-256. Timing values are
-observations and will vary when reproduced.
-
-## Reproduce
-
-Use the source commit and Zig 0.17.0 toolchain identified by the manifest.
-Run the correctness commands recorded in `source.json` first. The commands
-below reproduce the published measurement profile; each new run records its
-own Git identity and binary hashes. Use a fresh output directory and run the
-three families sequentially on an otherwise idle machine. Keep outputs local
-until their samples, correctness checks, and metadata have been reviewed.
-The sanitized environment leaves Zynum's thread and ISA caps unset.
+Use the default compatibility profile. Benchmark programs are outside the
+ordinary library installation. Run checked smoke cases with Zig 0.17.1. Report
+controllers use Python 3.11 or newer.
 
 ```sh
-env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" sh <<'ZYNUM_BENCHMARK'
-set -eu
-zig build -Dcpu=baseline -Ddispatch=dynamic -Doptimize=fast
-unset ZYNUM_MAXIMUM_THREADS
-export OPENBLAS_NUM_THREADS=10 OPENBLAS_DYNAMIC=0 VECLIB_MAXIMUM_THREADS=10
-export MKL_NUM_THREADS=10 MKL_DYNAMIC=FALSE OMP_NUM_THREADS=10 BLIS_NUM_THREADS=10
-mkdir -p zig-out/benchmarks
-python3 bench/tools/run_level1_report.py \
-  --level1-probe zig-out/bin/level1-probe --copy-probe zig-out/bin/dcopy-probe \
-  --n 1048576 --copy-byte-size 8KiB --copy-byte-size 8MiB \
-  --seconds 1 --copy-seconds 1 \
-  --op sswap --op dswap --op cswap --op zswap --op isamax --op idamax \
-  --op icamax --op izamax --op sscal --op saxpy --op sdot --op sasum \
-  --op snrm2 --op srot --op srotm --op dscal --op daxpy --op ddot \
-  --op dasum --op dnrm2 --op drot --op drotm --op sdsdot --op dsdot \
-  --op csscal --op cscal --op caxpy --op cdotu --op cdotc --op scasum \
-  --op scnrm2 --op csrot --op zdscal --op zscal --op zaxpy --op zdotu \
-  --op zdotc --op dzasum --op dznrm2 --op zdrot --op scopy --op dcopy \
-  --process-repeats 6 --process-schedule interleaved \
-  --build-target aarch64-macos --build-cpu baseline --build-optimize fast \
-  --csv zig-out/benchmarks/level1.csv --zynum zig-out/lib/libzynum_blas.dylib
-python3 bench/tools/run_level2_report.py \
-  --n 128 --n 256 --n 512 --op legacy --reps-small 100 --reps-large 30 \
-  --process-repeats 6 --process-schedule interleaved \
-  --build-target aarch64-macos --build-cpu baseline --build-optimize fast \
-  --csv zig-out/benchmarks/level2.csv --zynum zig-out/lib/libzynum_blas.dylib
-python3 bench/tools/run_gemm_sweep_isolated.py \
-  --gemm-sweep zig-out/bin/gemm-sweep --zynum-blas zig-out/lib/libzynum_blas.dylib \
-  --reps 30 --process-repeats 6 --process-schedule interleaved \
-  --isolate-kind --isolate-shape --check \
-  --build-target aarch64-macos --build-cpu baseline --build-optimize fast \
-  --csv zig-out/benchmarks/gemm.csv
-python3 bench/tools/plot_level1_report.py zig-out/benchmarks/level1.csv \
-  --bars-svg zig-out/benchmarks/level1.svg \
-  --ratio-svg zig-out/benchmarks/level1-ratio.svg --stat median
-python3 bench/tools/plot_level2_report.py zig-out/benchmarks/level2.csv \
-  --bars-svg zig-out/benchmarks/level2.svg --stat median
-python3 bench/tools/plot_gemm_sweep.py zig-out/benchmarks/gemm.csv \
-  zig-out/benchmarks/gemm.svg --stat median
-
-# Focused repeatability diagnostic after the full suite.
-python3 bench/tools/run_level1_report.py \
-  --level1-probe zig-out/bin/level1-probe --copy-probe zig-out/bin/dcopy-probe \
-  --n 1048576 --copy-byte-size 8KiB --copy-byte-size 8MiB --seconds 1 --copy-seconds 1 \
-  --op ddot --op dzasum --op dcopy \
-  --process-repeats 6 --process-schedule interleaved \
-  --build-target aarch64-macos --build-cpu baseline --build-optimize fast \
-  --csv zig-out/benchmarks/level1-recheck.csv \
-  --zynum zig-out/lib/libzynum_blas.dylib
-python3 bench/tools/run_level2_report.py \
-  --n 128 --op legacy --reps-small 100 --reps-large 30 \
-  --process-repeats 6 --process-schedule interleaved \
-  --build-target aarch64-macos --build-cpu baseline --build-optimize fast \
-  --csv zig-out/benchmarks/level2-recheck.csv \
-  --zynum zig-out/lib/libzynum_blas.dylib
-python3 bench/tools/run_gemm_sweep_isolated.py \
-  --gemm-sweep zig-out/bin/gemm-sweep --zynum-blas zig-out/lib/libzynum_blas.dylib \
-  --shape m1024_n64_k1024:1024:64:1024 \
-  --shape m256_n1536_k256:256:1536:256 \
-  --shape m128_n128_k4096:128:128:4096 \
-  --reps 30 --process-repeats 6 --process-schedule interleaved \
-  --isolate-kind --isolate-shape --check \
-  --build-target aarch64-macos --build-cpu baseline --build-optimize fast \
-  --csv zig-out/benchmarks/gemm-recheck.csv
-ZYNUM_BENCHMARK
+zig build bench-cpu-check test-bench-cpu --release=fast
+zig build test-bench-modules -Dcompatibility=false --release=fast
+zig build test-bench-tools -Dbench-python=python3
 ```
 
-## Kernel design
+Start with a short fresh-process GEMM run without comparators.
 
-- [Benchmark methodology](../common/benchmarking.md)
-- [Level 1 kernels](../common/level1_optimization_notes.md)
-- [Level 2 kernels](../common/level2_optimization_notes.md)
-- [GEMM and structured Level 3](../common/gemm_optimization_notes.md)
-- [AArch64](../aarch64/gemm_aarch64_optimization_notes.md) and
-  [x86_64](../x86_64/gemm_x86_64_optimization_notes.md) kernels
+```sh
+zig build bench-gemm-sweep-isolated --release=fast \
+  -Dbench-openblas=none -Dbench-accelerate=none -- \
+  --shape smoke:9:7:5 --kind dgemm --trans NN --check --reps 2 \
+  --process-repeats 2 --process-schedule interleaved
+```
 
-Public notes describe current contracts and implementation. Raw profiling,
-disassembly, experimental variants, and run-by-run records belong outside the
-repository. The current measurement bundle contains the curated evidence
-needed to interpret and reproduce the figures.
+Supply an absolute shared-library path to enable a comparator.
+`-Dbench-mkl` and `-Dbench-aocl-blis` select additional peers. Extend the
+shape plan to cover adjacent boundaries and record which routes ran.
+Use the corresponding report steps and [family checkers](benchmarking.md#blas-report-tools).
+
+| Family | Build step |
+| --- | --- |
+| Vector and matrix-vector | `bench-level1-report`, `bench-level2-report` |
+| Structured matrix products and solves | `bench-rank-k-report`, `bench-symm-report`, `bench-triangular-matrix-report` |
+| Scalar rotations | `bench-rotg-latency-report` |
+
+## Numerical sequence
+
+Run from the standalone root. This example measures one shape and can also
+check the sequence without timing.
+
+```sh
+zig build bench-sequence -Doptimize=ReleaseFast -- --edge 56 --samples 1
+```
+
+The default edges are 11 and 17. Select 11, 17, 32, 56 or 72 with `--edge`.
+Use `--verify-only` instead of `--samples` for one accuracy run with zero
+timing fields. The default uses one warm-up and three measurements per case.
+Choose `-Dcpu=baseline -Ddispatch=specialized` to measure a fixed baseline.
+
+The CSV covers the complete sequence and the individual stages. It follows
+a periodic Poisson solve, stencil, block projections, real generalized
+eigensolve, basis update and Chebyshev series. Independent checks cover all
+three grid axes, both block projections, eigenpairs, orthogonality and spectral
+output. Projection time includes copying and mirroring the small matrices.
+Setup and reference evaluation are outside the intervals. The CSV also
+records caller workspace, provider use and solver work.
+[Sequence source](../../bench/sequence.zig)
+
+## CPU reference workloads
+
+The installed C11 suite checks independent GEMM, generalized eigensolve,
+periodic stencil and Poisson, and Chebyshev results. It checks applicable
+padding and read-only storage, including 96 F64 stencil cases across four
+rounding modes. It records accuracy rather than elapsed time.
+[Install the CPU SDK](../users/c-interfaces.md#cpu-sdk)
+
+From the package root, use `prefix` for the relocated SDK and `build_root`
+for an external executable directory. Preserve the floating-point flags for
+the independent reference.
+
+```sh
+reference=bindings/cpu/reference
+build_reference() {
+  output=$1
+  shift
+  cc -std=c11 -O2 -fno-fast-math -ffp-contract=off -frounding-math -I"$prefix/include" \
+    "$reference/main.c" "$reference/dense.c" "$reference/eigen.c" "$reference/grid_spectral.c" \
+    "$prefix/lib/libzynum_cpu.a" "$@" -lm -ldl -pthread -o "$output"
+}
+build_reference "$build_root/cpu-reference"
+"$build_root/cpu-reference"
+```
+
+For the GNU/Linux OpenBLAS preflight, use an LP64 build that supplies both
+CBLAS and LAPACKE. Each implementation is scored against the same reference.
+The eigensolver copies inputs for destructive LAPACKE calls and compares
+clustered eigenspaces independently of individual vector phases.
+
+```sh
+build_reference "$build_root/cpu-reference-openblas" -DZYNUM_REFERENCE_OPENBLAS \
+  -isystem "$OPENBLAS_PREFIX/include" "$OPENBLAS_PREFIX/lib/libopenblas.so" \
+  "-Wl,-rpath,$OPENBLAS_PREFIX/lib"
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 "$build_root/cpu-reference-openblas"
+```
+
+On native Windows GNU, use the same validation sources with the SDK's static
+library. Point `$prefix` to the relocated SDK and `$work` to an external
+directory.
+
+```powershell
+$reference = 'bindings/cpu/reference'
+$inputs = @('main.c', 'dense.c', 'eigen.c', 'grid_spectral.c') | ForEach-Object {
+    Join-Path $reference $_
+}
+$exe = Join-Path $work 'cpu-reference.exe'
+zig cc -target x86_64-windows-gnu -std=c11 -O2 -fno-fast-math -ffp-contract=off -frounding-math `
+  -I (Join-Path $prefix 'include') @inputs (Join-Path $prefix 'lib/static/zynum_cpu.lib') -o $exe
+& $exe
+```
+
+## CPU peer comparisons
+
+The optional peer harness uses the installed shared CPU SDK on GNU/Linux.
+Dense groups need LP64 OpenBLAS with CBLAS and LAPACKE. Spectral groups use
+its CBLAS functions. The Poisson groups need double-precision FFTW.
+The ordinary SDK build has no comparator dependency.
+[Peer harness](../../bindings/cpu/peer-consumer/CMakeLists.txt)
+
+| Group | Comparison boundary |
+| --- | --- |
+| `gemm:12` | Unit alpha, zero beta and the same call counts |
+| `eigen:12` | Preallocated LAPACKE workspace, with input copies and scoring outside timing |
+| `poisson:7` | Iterative solve against the same discrete operator solved with FFTW, including the FFTW RHS copy |
+| `fourier:6` | Reused Fourier plans and projected source. FFTW uses `FFTW_MEASURE`. Timings exclude planning and include Zynum's residual check. |
+| `spectral:14`, `spectral-native:14` | Same panel, coefficients and operator with independently checked results. Timing includes callback and recurrence. Keep the two precisions separate. |
+
+Set `OPENBLAS_PREFIX` and `FFTW_PREFIX` to the installations. Use
+`OPENBLAS_LIBRARY` and `FFTW_LIBRARY` for the shared libraries selected by
+CMake. Select only the groups needed for a focused comparison.
+
+```sh
+peer_source=bindings/cpu/peer-consumer
+peer_build="$build_root/peer-consumer"
+cc_path=$(command -v cc)
+cmake -S "$peer_source" -B "$peer_build" -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER="$cc_path" -DCMAKE_PREFIX_PATH="$prefix" \
+  '-DZYNUM_PEER_GROUPS=dense;poisson;fourier;spectral;spectral-native' \
+  -DZYNUM_PEER_OPENBLAS_ROOT="$OPENBLAS_PREFIX" -DZYNUM_PEER_FFTW_ROOT="$FFTW_PREFIX"
+cmake --build "$peer_build"
+
+cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
+compare() {
+  worker=$1 backend=$2 library=$3
+  shift 3
+  python3 -B "$peer_source/compare.py" --verify-only --cpu "$cpu" \
+    --worker "$peer_build/zynum-$worker-peer" --sdk-library "$prefix/lib/libzynum_cpu.so" \
+    --peer-backend "$backend" --peer-library "$library" --compiler "$cc_path" \
+    --source-manifest SOURCE-SHA256SUMS --build-input "$peer_build/CMakeCache.txt" \
+    --output "$build_root/$worker-preflight" "$@"
+}
+compare dense openblas "$OPENBLAS_LIBRARY" --group gemm:12 --group eigen:12
+compare poisson fftw "$FFTW_LIBRARY" --group poisson:7
+compare fourier fftw "$FFTW_LIBRARY" --group fourier:6
+compare spectral openblas "$OPENBLAS_LIBRARY" --group spectral:14
+compare spectral-native openblas "$OPENBLAS_LIBRARY" --group spectral-native:14
+```
+
+Verification uses zero timing samples. For timings, replace `--verify-only`
+with `--measure --quiet-check /path/to/quiet_check.py` and use a fresh output
+directory. The checker exits successfully and emits `{"quiet":true}` only
+when idle capacity is sufficient. It runs before and after each pair. The
+runner pins fresh processes to the chosen CPU, caps OpenBLAS at one thread,
+and alternates backend order. Retain per-pair gate records, elapsed time
+and call counts, workspace, median, p95 and matched ratios.
+
+For complete-scope per-case parity add `--require-parity` to the measurement
+and omit `--case`. Both median and p95 must match or beat the selected peer
+in every registered case. Failure keeps paired samples and
+`aggregate/{parity.csv,receipt.json}`, reports `parity-failed` and exits 3.
+Use an SDK archive with the corresponding source manifest to record
+`sdk_source_binding=package-manifest`. An unpackaged installation retains
+the SDK library hash with an unverified source binding. Each comparison
+records the actual libraries resolved by the loader.

@@ -27,7 +27,10 @@ body:
         - LAPACK module
         - FFT module
         - Sparse module
-        - CNN or Transformer acceleration
+        - Poisson or eigensolver
+        - Operator patterns or Krylov methods
+        - CPU SDK
+        - GPU implementation
         - CPU kernel, target feature, or platform support
         - Build, packaging, or CI
         - Documentation

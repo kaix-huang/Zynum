@@ -1,7 +1,13 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
+const std = @import("std");
+const types = @import("../../types.zig");
 const gemm_task = @import("../shared/matrix_matrix/task.zig");
+const basic_gemm = @import("../shared/matrix_matrix/generic/basic.zig");
+const x86_features = @import("../arch/x86_64/features.zig");
+
+const BlasInt = gemm_task.BlasInt;
 const aarch64_asimd = @import("../arch/aarch64/matrix_matrix/asimd.zig");
 const aarch64_sme = @import("../arch/aarch64/matrix_matrix/sme.zig");
 const aarch64_sve2 = @import("../arch/aarch64/matrix_matrix/sve2.zig");
@@ -31,6 +37,15 @@ else if (x86_64_simd.enabled)
     .x86_64_sse2
 else
     .generic;
+
+pub fn workerAllowsOrderedFma() bool {
+    switch (activeCapability()) {
+        .x86_64_avx2_fma, .x86_64_avx512f_fma => {},
+        else => return false,
+    }
+
+    return @import("../../fp_environment.zig").defaultControls();
+}
 
 pub fn activeCapability() catalog.IsaCapability {
     if (comptime @import("zynum-build-options").dynamic_dispatch) return @import("../multiversion/client.zig").activeCapability();
@@ -74,10 +89,10 @@ pub fn noTransReal(comptime T: type, task: Task(T)) void {
     }
 }
 
-pub fn tryNoTransRealF32Fast(m: gemm_task.BlasInt, n: gemm_task.BlasInt, k: gemm_task.BlasInt, alpha: f32, a: [*]const f32, lda: gemm_task.BlasInt, b: [*]const f32, ldb: gemm_task.BlasInt, beta: f32, c: [*]f32, ldc: gemm_task.BlasInt) bool {
-    if (comptime @import("zynum-build-options").dynamic_dispatch) return @import("../multiversion/client.zig").call(.matrix_matrix_tryNoTransRealF32Fast, void, .{ m, n, k, alpha, a, lda, b, ldb, beta, c, ldc });
+pub fn tryNoTransRealF32Fast(m: gemm_task.BlasInt, n: gemm_task.BlasInt, k: gemm_task.BlasInt, alpha: f32, a: [*]const f32, lda: gemm_task.BlasInt, b: [*]const f32, ldb: gemm_task.BlasInt, beta: f32, c: [*]f32, ldc: gemm_task.BlasInt, scratch_allocator: ?std.mem.Allocator) bool {
+    if (comptime @import("zynum-build-options").dynamic_dispatch) return @import("../multiversion/client.zig").call(.matrix_matrix_tryNoTransRealF32Fast, void, .{ m, n, k, alpha, a, lda, b, ldb, beta, c, ldc, scratch_allocator });
     return switch (active_capability) {
-        .aarch64_sme => aarch64_sme.tryNoTransRealF32Fast(m, n, k, alpha, a, lda, b, ldb, beta, c, ldc),
+        .aarch64_sme => aarch64_sme.tryNoTransRealF32Fast(m, n, k, alpha, a, lda, b, ldb, beta, c, ldc, scratch_allocator),
         else => false,
     };
 }
@@ -95,4 +110,38 @@ pub fn noTransRealF32(task: Task(f32)) void {
 pub fn noTransRealF64(task: Task(f64)) void {
     if (comptime @import("zynum-build-options").dynamic_dispatch) return @import("../multiversion/client.zig").call(.matrix_matrix_noTransRealF64, void, .{task});
     executor.runF64(task);
+}
+
+// Dynamic tiers carry ordered_f64 on the existing F64 packet. Static
+// builds can bind the bounded executor without pulling in packing caches.
+pub const orderedF64 = if (@import("zynum-build-options").dynamic_dispatch)
+    noTransRealF64
+else
+    executor.runOrderedF64;
+
+fn compactWidth(comptime lanes: comptime_int) comptime_int {
+    if (x86_features.has_avx512f and x86_features.has_fma) return 4 * lanes;
+    if (x86_features.has_avx2 and x86_features.has_fma) return 2 * lanes;
+    return lanes;
+}
+
+/// Runs the compact complex-f64 kernel inside the CPU/OS-admitted ISA object.
+pub fn compactC64(m: usize, n: usize, k: usize, alpha: types.ComplexF64, a: [*]const types.ComplexF64, lda: BlasInt, b: [*]const types.ComplexF64, ldb: BlasInt, beta: types.ComplexF64, c: [*]types.ComplexF64, ldc: BlasInt) void {
+    if (comptime @import("zynum-build-options").dynamic_dispatch) return @import("../multiversion/client.zig").call(.matrix_matrix_compactC64, void, .{ m, n, k, alpha, a, lda, b, ldb, beta, c, ldc });
+    basic_gemm.CompactC64.productWithWidth(compactWidth(2), m, n, k, alpha, a, lda, b, ldb, beta, c, ldc);
+}
+
+/// Runs the compact complex-f32 kernel inside the CPU/OS-admitted ISA object.
+pub fn compactC32(m: usize, n: usize, k: usize, alpha: types.ComplexF32, a: [*]const types.ComplexF32, lda: BlasInt, b: [*]const types.ComplexF32, ldb: BlasInt, beta: types.ComplexF32, c: [*]types.ComplexF32, ldc: BlasInt) void {
+    if (comptime @import("zynum-build-options").dynamic_dispatch) return @import("../multiversion/client.zig").call(.matrix_matrix_compactC32, void, .{ m, n, k, alpha, a, lda, b, ldb, beta, c, ldc });
+    basic_gemm.CompactC32.productWithWidth(compactWidth(4), m, n, k, alpha, a, lda, b, ldb, beta, c, ldc);
+}
+
+/// The checked TN packing phase keeps identical lease size and storage.
+pub fn packCheckedTransposedAF64(m: usize, k: usize, a: [*]const f64, lda: BlasInt, destination: []f64) void {
+    if (comptime @import("zynum-build-options").dynamic_dispatch) return @import("../multiversion/client.zig").call(.matrix_matrix_packCheckedTransposedAF64, void, .{ m, k, a, lda, destination });
+    const packing = @import("../shared/matrix_matrix/packing.zig");
+    if (comptime x86_64_simd.supports_avx)
+        return packing.packTransposedAF64Vec4(m, k, a, lda, destination);
+    return packing.packTransposedA(f64, m, k, a, lda, destination);
 }

@@ -59,4 +59,9 @@ program zynum_blas_fortran_module_smoke
   call daxpy(n, alpha, x, inc, y, inc)
   call cgemm(no_transpose, no_transpose, inc, inc, inc, cone, ca, inc, ca, inc, czero, cc, inc)
   call zgemm(no_transpose, no_transpose, inc, inc, inc, zone, za, inc, za, inc, zzero, zc, inc)
+
+  if (any(c /= a)) error stop 1
+  if (any(y /= [8.0_c_double, 12.0_c_double])) error stop 2
+  if (cc(1) /= cmplx(0.0, 2.0, kind=blas_complex_float)) error stop 3
+  if (zc(1) /= cmplx(0.0, 2.0, kind=blas_complex_double)) error stop 4
 end program zynum_blas_fortran_module_smoke

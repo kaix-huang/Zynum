@@ -1,12 +1,18 @@
-# Zynum Examples
+# Examples
 
-These examples demonstrate the same matrix multiplication through the public Zig
-API, the CBLAS compatibility API, and the Fortran compatibility module. The Zig
-and Fortran examples use BLAS/Fortran column-major storage; the CBLAS example
-uses `CblasRowMajor`.
+Run the Zig steps from the standalone package root. The language guides
+show how to link a separate application against an installed library.
 
-All commands below are intended to run from the repository root. The expected
-result is:
+| Task | Example | How to run |
+| --- | --- | --- |
+| Multiply checked CPU matrices | [Zig](zig/matrix_multiply.zig) | `zig build example` or [use a package dependency](zig/README.md) |
+| Call CBLAS with row-major matrices | [C](cblas/dgemm.c) | [Compile and link](cblas/README.md) |
+| Use the generated BLAS module | [Fortran](fortran/dgemm.f90) | [Build the module and example](fortran/README.md) |
+| Compose Chebyshev, dense and iterative solves, and FFTs | [Operator patterns](operator_patterns.zig) | `zig build example-patterns` |
+| Apply a Chebyshev series to a sparse matrix on a GPU | [Three-site chain](gpu_chebyshev.zig) | `zig build example-gpu` |
+
+The Zig and Fortran matrix examples use column-major storage. All three
+matrix products give the same result.
 
 ```text
 C = A x B
@@ -14,48 +20,4 @@ C = A x B
    139.0   154.0
 ```
 
-## Zig Typed API
-
-`examples/zig/matrix_multiply.zig` uses `zynum.blas.matrixMultiply` with checked
-matrix views. The example has its own small Zig build file that consumes this
-repository as a local package dependency.
-
-```sh
-zig build --build-file examples/zig/build.zig run
-```
-
-## C / CBLAS
-
-`examples/cblas/dgemm.c` calls the BLAS-compatible `cblas_dgemm` symbol from the
-installed `zynum_blas` library.
-
-```sh
-zig build
-mkdir -p zig-out/examples
-cc -std=c11 examples/cblas/dgemm.c \
-  -I zig-out/include -L zig-out/lib -lzynum_blas \
-  -Wl,-rpath,zig-out/lib \
-  -o zig-out/examples/cblas-dgemm
-zig-out/examples/cblas-dgemm
-```
-
-## Fortran
-
-`examples/fortran/dgemm.f90` uses the generated Fortran 2003
-`zynum_blas_fortran` module and calls `dgemm`.
-
-```sh
-zig build
-mkdir -p zig-out/examples/fortran-mod
-gfortran -std=f2008 -J zig-out/examples/fortran-mod \
-  -c zig-out/include/zynum/blas/blas.f90 \
-  -o zig-out/examples/zynum_blas_fortran.o
-gfortran -std=f2008 -I zig-out/examples/fortran-mod \
-  examples/fortran/dgemm.f90 zig-out/examples/zynum_blas_fortran.o \
-  -L zig-out/lib -lzynum_blas -Wl,-rpath,zig-out/lib \
-  -o zig-out/examples/fortran-dgemm
-zig-out/examples/fortran-dgemm
-```
-
-If you install Zynum with a custom `--prefix`, adjust the `-I`, `-L`, module
-output, and runtime library search paths accordingly.
+For timing and reference comparisons, see [benchmarks](../docs/performance/README.md).

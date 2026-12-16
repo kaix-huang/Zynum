@@ -1,27 +1,20 @@
 ## Summary
 
-## Type of change
-
-- [ ] Bug fix
-- [ ] Feature or API change
-- [ ] Documentation or project housekeeping
-- [ ] CI, build, or tooling
+Describe the observable change and why it is useful.
 
 ## Validation
 
-- [ ] `zig fmt --check build.zig build.zig.zon src test bench examples tools`
-- [ ] `zig build test -Dcpu=baseline --summary failures`
-- [ ] `zig build generate-headers` when ABI exports changed
-- [ ] `zig build generate-kernel-coverage` when kernel descriptors changed
-- [ ] Examples touched or smoke-tested when docs/examples changed
-- [ ] `git status --short -- include/zynum/blas` shows no generated header drift after regenerating headers
-- [ ] Not run; explain below
+- [ ] Run `zig fmt --check build.zig build.zig.zon src test bench examples tools`.
+- [ ] Run the numerical tests for the affected profiles and report the target and optimization modes.
+- [ ] Check compatibility headers and a relocated consumer when changing an ABI.
+- [ ] Run the GPU host checks for GPU changes. List real devices tested separately.
+- [ ] Update examples, documentation and the changelog for user-visible changes.
+- [ ] Preserve licenses, attribution and the source manifest.
 
-## Compatibility and release notes
+Include commands, results, platform limitations and any checks you skipped.
+For performance changes, include numerical tolerances, hardware, the work
+inside the timer, sample counts and results for each comparator.
 
-- Public API/ABI impact:
-- Platform or target impact:
-- License/linking impact reviewed when relevant:
-- Changelog updated for user-visible changes:
+## Compatibility
 
-## Notes
+Describe API, ABI, ownership, workspace and platform impact.

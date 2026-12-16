@@ -27,6 +27,7 @@ observer = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = observer
 SPEC.loader.exec_module(observer)
 FIXTURES = Path(__file__).with_name("fixtures")
+STANDALONE_SOURCE_PACKAGE = (ROOT / "SOURCE-SHA256SUMS").is_file()
 
 
 def arguments(**overrides: object) -> argparse.Namespace:
@@ -54,6 +55,16 @@ def policy() -> dict[str, object]:
 
 
 class PolicyTests(unittest.TestCase):
+    def test_historical_artifact_policy_rejects_newer_source_toolchain(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / "build.zig.zon"
+            manifest.write_text('.{\n    .minimum_zig_version = "0.17.1",\n}\n', encoding="utf-8")
+            with self.assertRaisesRegex(observer.ObservationError, "historical Zig 0.16.0"):
+                observer.require_artifact_source_toolchain(root)
+            manifest.write_text('.{\n    .minimum_zig_version = "0.16.0",\n}\n', encoding="utf-8")
+            observer.require_artifact_source_toolchain(root)
+
     def test_artifact_build_configuration_is_exact(self) -> None:
         value = policy()
         observer.validate_policy(value)
@@ -279,8 +290,7 @@ class PolicyTests(unittest.TestCase):
 
 class SourceTests(unittest.TestCase):
     def test_real_repository_counts_and_cross_map(self) -> None:
-        declarations = observer.scan_zig_exports(ROOT / "src", ROOT)
-        self.assertEqual(335, len(declarations))
+        declarations = observer.scan_repository_exports(ROOT)
         self.assertEqual(
             161,
             sum(
@@ -303,8 +313,98 @@ class SourceTests(unittest.TestCase):
             ),
         )
         self.assertEqual(
-            16, sum(item["visibility"] == "hidden" for item in declarations)
+            18, sum(item["visibility"] == "hidden" for item in declarations)
         )
+        self.assertEqual(0 if STANDALONE_SOURCE_PACKAGE else 140, sum(item["category"] == "separate_checked_interface" for item in declarations))
+        self.assertEqual(0 if STANDALONE_SOURCE_PACKAGE else 1, sum(item["category"] == "test_probe" for item in declarations))
+        self.assertEqual(
+            [{
+                "source_path": "src/blas/reference_cache_hook.zig",
+                "line": 16,
+                "source_target": "releaseWorkerCaches",
+                "exported_name": "zynum_internal_reference_release_worker_caches",
+                "callconv": "c",
+                "visibility": "hidden",
+                "declaration_kind": "at_export",
+                "category": "internal_bridge",
+            }],
+            [
+                item for item in declarations
+                if item["exported_name"] == "zynum_internal_reference_release_worker_caches"
+            ],
+        )
+        public, hidden = observer.artifact_source_symbol_sets(declarations)
+        cpu = [item for item in declarations if item["category"] == "separate_cpu_interface"]
+        self.assertEqual(24, len(cpu))
+        self.assertTrue(all(item["callconv"] == "c" and item["visibility"] == "default" for item in cpu))
+        self.assertEqual(
+            {(path, name) for path, names in observer.CPU_SOURCE_EXPORTS.items() for name in names},
+            {(item["source_path"], item["exported_name"]) for item in cpu},
+        )
+        device = [item for item in declarations
+                  if item["category"] == "separate_device_interface" and item["declaration_kind"] == "at_export"]
+        planner = [item for item in declarations
+                   if item["category"] == "separate_device_interface" and item["declaration_kind"] == "export_fn"]
+        planner_paths = {
+            **{name: observer._GEMM_PLANNER_SOURCE for name in (
+                "zynum_device_gemm_f32_v1", "zynum_device_gemm_f64_v1",
+                "zynum_device_gemm_tn_f64_v1", "zynum_device_gemm_nt_f64_v1",
+                "zynum_device_gemm_nt_split_f64_v1",
+            )},
+            "zynum_device_stencil_f64_v1": observer._STENCIL_PLANNER_SOURCE,
+        }
+        self.assertEqual(0 if STANDALONE_SOURCE_PACKAGE else 6, len(planner))
+        self.assertEqual({} if STANDALONE_SOURCE_PACKAGE else planner_paths,
+                         {item["exported_name"]: item["source_path"] for item in planner})
+        self.assertTrue(all(item["callconv"] == "c" and item["visibility"] == "default" for item in planner))
+        self.assertTrue(set(planner_paths).isdisjoint(public | hidden))
+        self.assertEqual(34, len(device))
+        self.assertEqual(361 if STANDALONE_SOURCE_PACKAGE else 502,
+                         len(declarations) - len(device) - len(planner))
+        self.assertTrue(all(item["visibility"] == "default" for item in device))
+        generated = [item for item in device if item["exported_name"] == "not_observed"]
+        self.assertEqual(28, len(generated))
+        self.assertEqual(
+            [("src/gpu/kernels/blas/gemm_tn.zig", "variant.kernel().name"),
+             ("src/gpu/kernels/blas/mma.zig", "variant.kernel().name")],
+            [(item["source_path"], item["name_expression"]) for item in generated
+             if item["source_target"] == "Kernel(variant).entry"],
+        )
+        self.assertEqual(
+            [("src/gpu/kernels/blas/gemv.zig", "tree.symbol(T)")],
+            [(item["source_path"], item["name_expression"]) for item in generated
+             if item["source_target"] == "RegisterN(T, tree).entry"],
+        )
+        self.assertIn("name(T, .n_tile32)", {item["name_expression"] for item in generated})
+        self.assertIn("name(T, .n_packed)", {item["name_expression"] for item in generated})
+        self.assertIn("fft.kernel(f32, 512, .narrow).name", {item["name_expression"] for item in generated})
+        self.assertTrue(all(item["name_expression"] and item["reason"] for item in generated))
+        device_names = {item["exported_name"] for item in device if item not in generated}
+        self.assertEqual(6, len(device_names))
+        self.assertTrue(device_names.isdisjoint(public | hidden))
+        self.assertEqual(
+            {(path, target, name) for path, sites in observer.DEVICE_EXPORT_SITES.items()
+             for target, name in sites},
+            {
+                (
+                    item["source_path"],
+                    "&" + item["source_target"],
+                    item.get("name_expression", json.dumps(item["exported_name"])),
+                )
+                for item in device
+            },
+        )
+        names = {item["exported_name"] for item in cpu}
+        self.assertTrue(names.isdisjoint(public | hidden))
+        spec = importlib.util.spec_from_file_location(
+            "_cpu_exports", ROOT / "bindings/cpu/export_names.py"
+        )
+        sdk = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sdk)
+        self.assertEqual(sdk.expected_exports(), names)
+        self.assertNotIn("main", public)
+        self.assertFalse(any(name.startswith("zynum_checked_") for name in public | hidden))
+        self.assertIn("dgemm_", public)
         dynamic_export = next(
             item for item in declarations
             if item["source_path"] == "src/blas/kernels/multiversion/object.zig"
@@ -313,6 +413,16 @@ class SourceTests(unittest.TestCase):
         self.assertEqual("not_observed", dynamic_export["exported_name"])
         self.assertEqual("options.kernel_entry", dynamic_export["name_expression"])
         self.assertEqual("internal_bridge", dynamic_export["category"])
+        self.assertEqual(
+            {
+                "execute": ('"zynum_internal_panels_" ++ tier', "not_observed", "internal_bridge"),
+                "ordered": ('"zynum_internal_ordered_f64_" ++ tier', "not_observed", "internal_bridge"),
+            },
+            {
+                item["source_target"]: (item["name_expression"], item["exported_name"], item["category"])
+                for item in declarations if item["source_path"] == "src/panel_object_root.zig"
+            },
+        )
         self.assertFalse(
             [item for item in declarations if item["category"] == "unclassified"]
         )
@@ -327,6 +437,260 @@ class SourceTests(unittest.TestCase):
         self.assertTrue(
             all(item["manifest_mapping"] for item in projection["cross_reference"])
         )
+
+    def test_gemm_device_exports_reject_changes_to_indirect_bindings(self) -> None:
+        plan_path = "src/gpu/plan/gemm.zig"
+        aligned_path = "src/gpu/kernels/blas/gemm_aligned.zig"
+        warp_path = "src/gpu/kernels/blas/mma_warp.zig"
+        tensor_path = "src/gpu/kernels/blas/mma.zig"
+        plan = (ROOT / plan_path).read_text(encoding="utf-8")
+        aligned = (ROOT / aligned_path).read_text(encoding="utf-8")
+        warp = (ROOT / warp_path).read_text(encoding="utf-8")
+        tensor = (ROOT / tensor_path).read_text(encoding="utf-8")
+        for source, text, old, replacement in (
+            (aligned_path, aligned, "Aligned(.f64_aligned, 2)", "Aligned(.f32_aligned, 2)"),
+            (aligned_path, aligned, "plan.Variant.f64_aligned.kernel()", "plan.Variant.f32_aligned.kernel()"),
+            (aligned_path, aligned, "n: u32, k: u32, lda: u32", "k: u32, n: u32, lda: u32"),
+            (aligned_path, aligned, "fn entry(a: [*]allowzero", "fn entry(a: [*]"),
+            (warp_path, warp, "plan.Variant.warp_16 })", "plan.Variant.warp_8 })"),
+            (warp_path, warp, "&Kernel(tile.rows).entry", "&Kernel(8).entry"),
+            (warp_path, warp, "callconv(.nvptx_kernel)", "callconv(.c)"),
+            (tensor_path, tensor, "plan.Variant.tensor, ", ""),
+            (tensor_path, tensor, "plan.Variant.streamed })", "plan.Variant.tensor })"),
+            (tensor_path, tensor, "&Kernel(variant).entry", "&Kernel(.tensor).entry"),
+            (tensor_path, tensor, "variant.kernel().name", "plan.Variant.tensor.kernel().name"),
+            (tensor_path, tensor, "const tile = variant.kernel().tile;", "const tile = plan.Variant.tensor.kernel().tile;"),
+            (tensor_path, tensor, "beta: f64,", "beta: f32,"),
+        ):
+            with self.subTest(source=source, replacement=replacement):
+                self.assertIn(old, text)
+                with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                    observer.scan_device_exports(text.replace(old, replacement), source, gemm_plan=plan)
+
+        for source_path, text, old, replacement in (
+            (aligned_path, aligned, "zynum_gemm_nn_f32_async_64_32", "changed_f32"),
+            (aligned_path, aligned, "zynum_gemm_nn_f64_async_64_32", "changed_f64"),
+            (warp_path, warp, "zynum_gemm_nn_f64_mma_8_16", "changed_warp_8"),
+            (warp_path, warp, "zynum_gemm_nn_f64_mma_16_16", "changed_warp_16"),
+            (warp_path, warp, '"zynum_gemm_nn_f64"', '"zynum_gemm_nn_f64_mma_8_16"'),
+            (tensor_path, tensor, '"zynum_gemm_nn_f64_tensor"', '"changed_tensor"'),
+            (tensor_path, tensor, '"zynum_gemm_nn_f64_mma_stream_32_32"', '"changed_streamed"'),
+            (tensor_path, tensor, ".init(64, 64, 16, 128) }", ".init(64, 64, 16, 64) }"),
+            (tensor_path, tensor, ".init(32, 32, 16, 128), .legacy = .tensor", ".init(32, 64, 16, 128), .legacy = .tensor"),
+            (tensor_path, tensor, ".init(32, 32, 16, 128), .legacy = .tensor", ".init(32, 32, 16, 128), .legacy = .warp_16"),
+        ):
+            with self.subTest(symbol=old):
+                self.assertIn(old, plan)
+                with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                    observer.scan_device_exports(text, source_path, gemm_plan=plan.replace(old, replacement))
+
+        with self.assertRaisesRegex(observer.ObservationError, "missing reviewed GEMM export plan"):
+            observer.scan_device_exports(aligned, aligned_path)
+
+    def test_ordered_and_split_device_exports_reject_abi_drift(self) -> None:
+        plan = (ROOT / observer._GEMM_PLAN_SOURCE).read_text(encoding="utf-8")
+        split = (ROOT / observer._GEMM_SPLIT_PLAN_SOURCE).read_text(encoding="utf-8")
+        for source, plan_change, old, replacement in (
+            (observer._GEMM_TN_SOURCE, False, "plan.Variant.tn48", "plan.Variant.tn40"),
+            (observer._GEMM_TN_SOURCE, False, "variant.kernel().tile", "plan.Variant.tn16.kernel().tile"),
+            (observer._GEMM_TN_SOURCE, True, "zynum_gemm_tn_f64_24", "zynum_changed"),
+            (observer._GEMM_TN_SOURCE, True, ".tn16 => .{", ".extra => .{ .name = \"extra\" }, .tn16 => .{"),
+            (observer._GEMM_NT_SOURCE, False, "plan.Variant.nt.kernel()", "plan.Variant.tn16.kernel()"),
+            (observer._GEMM_NT_SOURCE, False, "[*]allowzero const f64", "[*]const f64"),
+            (observer._GEMM_NT_SOURCE, True, ".init(2, 2, 64, 32)", ".init(2, 2, 64, 64)"),
+            (observer._GEMM_SPLIT_SOURCE, False, "values(Split.Width)", "values(Wrong.Width)"),
+            (observer._GEMM_SPLIT_SOURCE, False, "Kernel(width).entry", "Kernel(.w16).entry"),
+            (observer._GEMM_SPLIT_SOURCE, False, "tmp: [*]const f64", "tmp: [*]f64"),
+            (observer._GEMM_SPLIT_SOURCE, True, "w48 = 48", "w48 = 56"),
+            (observer._GEMM_SPLIT_SOURCE, True, "zynum_nt_partials_f64_64", "zynum_changed"),
+            (observer._GEMM_SPLIT_SOURCE, True, 'merge = "zynum_nt_merge_f64"', 'merge = "zynum_changed"'),
+        ):
+            text = (ROOT / source).read_text(encoding="utf-8")
+            kwargs = {"gemm_plan": plan, "split_plan": split}
+            key = "split_plan" if source == observer._GEMM_SPLIT_SOURCE else "gemm_plan"
+            fixture = kwargs[key] if plan_change else text
+            self.assertIn(old, fixture)
+            if plan_change:
+                kwargs[key] = fixture.replace(old, replacement)
+            else:
+                text = fixture.replace(old, replacement)
+            with self.subTest(source=source, replacement=replacement):
+                with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                    observer.scan_device_exports(text, source, **kwargs)
+
+    def test_gpu_catalog_rejects_parameter_and_image_drift(self) -> None:
+        original = observer._reviewed_text
+        for source, old, replacement in (
+            ("src/gpu/signature.zig", "self.add(width.name(), split.threads, &.{ u64,",
+             "self.add(width.name(), split.threads, &.{ u32,"),
+            ("src/gpu/image.zig", "kernels/blas/gemm_nt_split.zig", "kernels/blas/gemm_nt.zig"),
+            ("src/gpu/image.zig", "kernels/periodic_stencil.zig", "plan/periodic_stencil.zig"),
+            ("src/gpu/signature.zig", "u32, u32, u32, u32, u32, f64 });", "u32, u32, u32, u32, u32, u64 });"),
+            (observer._STENCIL_SOURCE, "std.enums.values(plan.Kernel)", ".{plan.Kernel.fused}"),
+            (observer._STENCIL_SOURCE, "output: [*]f64", "output: [*]const f64"),
+            (observer._STENCIL_PLAN_SOURCE, "++ @tagName(k)", '++ "only_one"'),
+            (observer._STENCIL_PLAN_SOURCE, "    separate6,", ""),
+            (observer._STENCIL_PLAN_SOURCE, "    fused_neighbors6,", "    renamed6,"),
+        ):
+            text = original(ROOT, source)
+            self.assertIn(old, text)
+            changed = text.replace(old, replacement)
+            with self.subTest(source=source, replacement=replacement):
+                with mock.patch.object(observer, "_reviewed_text", side_effect=lambda root, path:
+                                       changed if path == source else original(root, path)):
+                    with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                        observer._verify_gpu_catalog(ROOT)
+
+    def test_host_planner_rejects_exports_aliases_and_descriptor_drift(self) -> None:
+        if STANDALONE_SOURCE_PACKAGE:
+            self.assertFalse((ROOT / observer._GEMM_PLANNER_SOURCE).exists())
+            self.assertFalse((ROOT / observer._GEMM_PLANNER_HEADER).exists())
+            return
+        text = (ROOT / observer._GEMM_PLANNER_SOURCE).read_text(encoding="utf-8")
+        header = (ROOT / observer._GEMM_PLANNER_HEADER).read_text(encoding="utf-8")
+        provider = observer._planner_header_provider(header, observer._GEMM_PLANNER_HEADER)
+        for old, changed in (
+            ("build(f64, .tn, d", "build(f64, .nt, d"),
+            ("const Desc = c.zynum_device_gemm_desc_v1;", "const Desc = c.zynum_device_gemm_split_plan_v1;"),
+            ("invocations: ?[*]align(1) Invocation", "invocations: ?*align(1) Invocation"),
+            ("initManifest(partials, width.name()", "initManifest(partials, Split.Width.w16.name()"),
+            ("value(d.lda),                      value(d.ldb)", "value(d.ldb), value(d.lda)"),
+            ("const Split = plan.Split;", 'const Split = @import("other");'),
+            ("const Range = abi.Range;", "const Range = plan.Range;"),
+            ("partials.params[2] = param(", "partials.params[1] = param("),
+        ):
+            self.assertIn(old, text)
+            with self.subTest(replacement=changed):
+                with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                    observer._scan_gemm_planner(text.replace(old, changed), header, provider)
+        for other_text, other_header in (
+            (text + "\nexport fn unknown() void {}", header),
+            (text + "\nexport threadlocal var unknown: u32 = 0;", header),
+            (text, header.replace("#ifdef __cplusplus\n}", "int unreviewed_entry(void);\n#ifdef __cplusplus\n}")),
+            (text, header.replace("#ifdef __cplusplus\n}", "extern int unreviewed_data;\n#ifdef __cplusplus\n}")),
+            (text + "\n" + text[text.index("export fn zynum_device_gemm_f32_v1"):], header),
+            (text, header.replace("partials_call, merge_call", "merge_call, partials_call")),
+            (text, header.replace("uint32_t *count", "uint64_t *count")),
+        ):
+            with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                observer._scan_gemm_planner(other_text, other_header, provider)
+
+    def test_stencil_planner_rejects_exports_aliases_and_descriptor_drift(self) -> None:
+        source = ROOT / observer._STENCIL_PLANNER_SOURCE
+        if STANDALONE_SOURCE_PACKAGE:
+            self.assertFalse(source.exists())
+            return
+        text = source.read_text(encoding="utf-8")
+        header = (ROOT / observer._STENCIL_PLANNER_HEADER).read_text(encoding="utf-8")
+        provider = observer._planner_header_provider(header, observer._STENCIL_PLANNER_HEADER)
+        constants = f"{provider.upper()}_KERNEL"
+        for old, changed in (
+            ("const Desc = c.zynum_device_stencil_desc_v1;", "const Desc = c.zynum_device_gemm_desc_v1;"),
+            ('@import("zynum-device-plan").stencil', '@import("zynum-device-plan").gemm'),
+            ("invocation: ?*align(1) Invocation", "invocation: ?[*]align(1) Invocation"),
+            ("abi.value(d.nx), abi.value(d.ny)", "abi.value(d.ny), abi.value(d.nx)"),
+            (f"else c.{constants}_READ_WRITE", f"else c.{constants}_OVERWRITE"),
+        ):
+            self.assertIn(old, text)
+            with self.subTest(replacement=changed):
+                with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                    observer._scan_stencil_planner(text.replace(old, changed), header, provider)
+        for old, changed in (
+            ("uint32_t bindings[5]", "uint32_t bindings[4]"),
+            ("double divisor;", "float divisor;"),
+            (f"{provider}_kernel_invocation_v1 *", f"const {provider}_kernel_invocation_v1 *"),
+            ('#ifdef __cplusplus\nextern "C" {', '#ifdef __cplusplus extern "C" {'),
+        ):
+            self.assertIn(old, header)
+            with self.subTest(replacement=changed):
+                with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                    observer._scan_stencil_planner(text, header.replace(old, changed), provider)
+        with self.assertRaisesRegex(observer.ObservationError, "unreviewed or duplicate planner export"):
+            observer._scan_stencil_planner(text + '\ncomptime { @export(&other, .{ .name = "extra" }); }', header, provider)
+
+    def test_planner_repository_checks_optional_file_set_and_source_commitments(self) -> None:
+        sources = (*observer._DEVICE_PLANNER_SOURCES, *observer._DEVICE_PLANNER_HEADERS)
+        if STANDALONE_SOURCE_PACKAGE:
+            self.assertTrue(all(not (ROOT / source).exists() for source in sources))
+            self.assertEqual([], observer._scan_repository_planners(ROOT))
+            return
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for source in sources:
+                path = root / source
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes((ROOT / source).read_bytes())
+            self.assertEqual(6, len(observer._scan_repository_planners(root)))
+            self.assertEqual(
+                {source: observer.sha256_file(root / source) for source in sources},
+                {row["path"]: row["sha256"] for row in observer.repository_source_commitment(root)},
+            )
+            gemm_header = (root / observer._GEMM_PLANNER_HEADER).read_text(encoding="utf-8")
+            provider = observer._planner_header_provider(gemm_header, observer._GEMM_PLANNER_HEADER)
+            include = f"#include <{provider}_device_kernel.h>"
+            for source, old, changed in (
+                (observer._GEMM_PLANNER_HEADER, include, ""),
+                (observer._GEMM_PLANNER_HEADER, include, include + "\n#include <other_sdk_device_kernel.h>"),
+                (observer._STENCIL_PLANNER_HEADER, include, "#include <other_sdk_device_kernel.h>"),
+                (observer._DEVICE_PLANNER_ABI, f"c.{provider}_kernel_arg_v1", "c.other_sdk_kernel_arg_v1"),
+                (observer._DEVICE_PLANNER_ROOT, '_ = @import("stencil.zig");', ''),
+                (observer._DEVICE_PLANNER_ABI, 'return a.lo < b.hi and b.lo < a.hi;', 'return false;'),
+                (observer._DEVICE_PLANNER_ABI, '.value = offset, .bytes = len', '.value = len, .bytes = offset'),
+                (observer._DEVICE_PLANNER_HEADER, '#include "zynum_device_stencil.h"', ''),
+                (observer._DEVICE_PLANNER_HEADER, '#endif\n', '#endif\nint unreviewed(void);\n'),
+            ):
+                path = root / source
+                original = path.read_text(encoding="utf-8")
+                self.assertIn(old, original)
+                with self.subTest(source=source, replacement=changed):
+                    path.write_text(original.replace(old, changed), encoding="utf-8")
+                    with self.assertRaisesRegex(observer.ObservationError, source):
+                        observer._scan_repository_planners(root)
+                    path.write_text(original, encoding="utf-8")
+
+            extra = root / observer._DEVICE_PLANNER_DIR / "unreviewed.zig"
+            extra.write_text("export fn unreviewed() void {}\n", encoding="utf-8")
+            with self.assertRaisesRegex(observer.ObservationError, "unreviewed planner sources"):
+                observer._scan_repository_planners(root)
+            extra.unlink()
+
+            (root / "SOURCE-SHA256SUMS").touch()
+            (root / observer._STENCIL_PLANNER_HEADER).unlink()
+            with self.assertRaisesRegex(observer.ObservationError, observer._STENCIL_PLANNER_HEADER):
+                observer._scan_repository_planners(root)
+
+    def test_source_only_classification_runs_without_git_or_external_commands(self) -> None:
+        with mock.patch.object(observer, "run_command", side_effect=AssertionError("subprocess")):
+            observation = observer.source_classification(arguments())
+        self.assertEqual("zynum.abi-source-classification", observation["schema"]["name"])
+        self.assertEqual(311, observation["projection_counts"]["c_prototypes"])
+        self.assertEqual([], observation["projections"]["missing"])
+        self.assertNotIn("artifact_build_configuration", observation)
+        self.assertNotIn("artifacts", observation)
+        self.assertNotIn("git", observation)
+
+    def test_source_only_refuses_artifact_inputs_and_missing_sdk_source(self) -> None:
+        with self.assertRaisesRegex(observer.ObservationError, "cannot accept artifact"):
+            observer.source_classification(arguments(target=["aarch64-macos"]))
+        declarations = observer.scan_repository_exports(ROOT)
+        first_cpu = next(row for row in declarations if row["category"] == "separate_cpu_interface")
+        declarations.remove(first_cpu)
+        with (
+            mock.patch.object(observer, "scan_repository_exports", return_value=declarations),
+            self.assertRaisesRegex(observer.ObservationError, "reviewed set"),
+        ):
+            observer.source_classification(arguments())
+
+    def test_register_gemv_export_is_specific_to_one_kernel_and_plan(self) -> None:
+        path = "src/gpu/kernels/blas/gemv.zig"
+        source = (ROOT / path).read_text(encoding="utf-8")
+        for token in ("&RegisterN(T, tree).entry", "tree.symbol(T)"):
+            with self.subTest(replaced=token):
+                with self.assertRaisesRegex(observer.ObservationError, "missing reviewed device"):
+                    observer.scan_device_exports(source.replace(token, "other"), path)
+        duplicate = '@export(&RegisterN(T, tree).entry, .{ .name = tree.symbol(T) });'
+        rows = observer.scan_device_exports(source + "\n" + duplicate, path)
+        self.assertEqual("unclassified", rows[-1]["category"])
 
     def test_synthetic_unknown_default_hidden_and_duplicate_sites(self) -> None:
         with tempfile.TemporaryDirectory() as name:
@@ -387,6 +751,76 @@ class SourceTests(unittest.TestCase):
             self.assertEqual("c", dynamic[0]["callconv"])
             self.assertEqual("unclassified", dynamic[1]["category"])
             self.assertEqual("unclassified", dynamic[2]["category"])
+            fft = "zynum_fft_execute_v1"
+            self.assertEqual("unclassified", observer.classify_symbol(fft, "src/cpu.zig", "default"))
+            self.assertEqual("unclassified", observer.classify_symbol(fft + "_extra", "src/cpu_fourier.zig", "default"))
+            self.assertEqual("unclassified", observer.classify_symbol(fft, "src/cpu_fourier.zig", "hidden"))
+            checked = "zynum_checked_csr_spmm_complex_f64_i64_i32"
+            self.assertEqual("separate_checked_interface", observer.classify_symbol(checked, "src/checked/sparse_exports.zig", "default"))
+            self.assertEqual("unclassified", observer.classify_symbol(checked, "src/unreviewed.zig", "default"))
+            self.assertEqual("unclassified", observer.classify_symbol(checked + "_extra", "src/checked/sparse_exports.zig", "default"))
+            self.assertEqual("test_probe", observer.classify_symbol("main", "src/blas/runtime_lifecycle_probe.zig", "default"))
+            self.assertEqual("unclassified", observer.classify_symbol("main", "src/unreviewed.zig", "default"))
+            unknown["category"] = "unclassified"
+            public, _ = observer.artifact_source_symbol_sets([unknown])
+            self.assertEqual({"mystery"}, public)
+
+
+            device_source = source / "gpu"
+            device_source.mkdir(parents=True)
+            csr = device_source / "kernels/sparse/csr.zig"
+            csr.parent.mkdir(parents=True)
+            reviewed = '@export(&module.entry, .{ .name = v.name(T) });'
+            extra = (
+                reviewed,
+                '@export(&other, .{ .name = "dgemm_" });',
+                '@export(&module.entry, .{ .name = v.name(U) });',
+                '@export(&module.entry, .{ .name = v.name(T), .visibility = .hidden });',
+            )
+            for text in extra:
+                with self.subTest(extra_device_export=text):
+                    csr.write_text(reviewed + "\n" + text, encoding="utf-8")
+                    rows = observer.scan_zig_exports(device_source, root)
+                    self.assertEqual(
+                        ["separate_device_interface", "unclassified"],
+                        [row["category"] for row in rows],
+                    )
+                    self.assertEqual(("v.name(T)", "not_observed"),
+                                     (rows[0]["name_expression"], rows[0]["exported_name"]))
+                    self.assertEqual("not_observed", rows[1]["exported_name"])
+            for text in (
+                "// " + reviewed,
+                r'const example = "@export(&module.entry, .{ .name = v.name(T) });";',
+                r"\\ " + reviewed,
+                '@export(&module.fake, .{ .name = v.name(T) });',
+            ):
+                with self.subTest(replaced_device_export=text):
+                    csr.write_text(text + "\n", encoding="utf-8")
+                    with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                        observer.scan_zig_exports(device_source, root)
+            csr.write_text(reviewed + "\n", encoding="utf-8")
+            marker = device_source / "image.zig"
+            plain = "export fn zynum_gpu_module_v1() callconv(.nvptx_kernel) void {}"
+            marker.write_text(plain + "\n", encoding="utf-8")
+            self.assertEqual(1, len(observer.scan_zig_exports(device_source, root)))
+            for text in (
+                plain + "\n" + plain,
+                plain.replace(".nvptx_kernel", ".c"),
+                'export fn @"dgemm_"() callconv(.nvptx_kernel) void {}',
+                'pub export fn zynum_gpu_module_v1() callconv(.nvptx_kernel) void {}',
+                plain + "\nexport threadlocal var unknown: u32 = 0;",
+            ):
+                with self.subTest(plain_device_export=text):
+                    marker.write_text(text + "\n", encoding="utf-8")
+                    with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                        observer.scan_zig_exports(device_source, root)
+            marker.write_text(plain + "\n", encoding="utf-8")
+            (source / "gpu/vulkan.zig").write_text(
+                "export fn newKernel() callconv(.spirv_kernel) void {}\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(observer.ObservationError, "unknown_is_not_pass"):
+                observer.scan_zig_exports(source, root)
 
     def test_projection_preserves_type_and_fortran_details(self) -> None:
         projection, _, _ = observer.observe_projections(ROOT)
@@ -950,7 +1384,11 @@ class BoundaryTests(unittest.TestCase):
                 command for command in seen if command[:2] == ("zig", "build-exe")
             )
             self.assertIn("-Mroot=examples/zig/matrix_multiply.zig", command)
-            self.assertIn("-Mzynum=src/zynum.zig", command)
+            self.assertIn("-mcpu=baseline", command)
+            self.assertIn("-Mzynum=src/facades/explicit.zig", command)
+            self.assertIn("-Mzynum-core=src/zynum.zig", command)
+            self.assertIn("-Mzynum-execution=src/numerics/execution/root.zig", command)
+            self.assertIn("-Mzynum-numerics-resources=src/numerics/resources.zig", command)
             self.assertIn("--cache-dir", command)
             self.assertIn("--global-cache-dir", command)
             self.assertFalse(any("build.zig" in argument for argument in command))
@@ -1489,6 +1927,7 @@ class BoundaryTests(unittest.TestCase):
                 mock.patch.object(
                     observer, "observe_artifact", side_effect=(failed, missing)
                 ),
+                mock.patch.object(observer, "require_artifact_source_toolchain"),
                 self.assertRaisesRegex(
                     observer.ObservationError, "artifact_observations_complete"
                 ),
@@ -1696,6 +2135,24 @@ class GitObservationTests(unittest.TestCase):
 
 
 class DeterminismTests(unittest.TestCase):
+    """Source determinism with a coherent test-only Git identity.
+
+    Live repository observation and incomplete Git states are tested separately;
+    these tests also run from source archives without inventing production Git.
+    """
+
+    def setUp(self) -> None:
+        repository = mock.Mock()
+        repository.observe_identity.return_value = observer.repository_git.RepositoryGitIdentity(
+            revision="1" * 40, branch="determinism-fixture", detached=False,
+            status_bytes=b"", status_lines=(),
+            status_sha256=observer.sha256_bytes(b""),
+            index_sha256=observer.sha256_bytes(b"determinism-fixture-index"),
+        )
+        patcher = mock.patch.object(observer.repository_git, "open_repository", return_value=repository)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_source_only_observation_is_byte_deterministic(self) -> None:
         first = observer.build_observation(arguments())
         second = observer.build_observation(arguments())
@@ -1734,6 +2191,37 @@ class DeterminismTests(unittest.TestCase):
             if item["path"] == "tools/abi_baseline_observation.json"
         )
         self.assertEqual(observer.sha256_file(policy_path), policy_input["sha256"])
+
+
+class CholeskyProductionDeclarationTests(unittest.TestCase):
+    def test_relocated_decoder_admission_and_tests_retain_source_commitments(self):
+        source_files = {row["path"]: row["sha256"] for row in observer.repository_source_commitment(ROOT)}
+        if STANDALONE_SOURCE_PACKAGE:
+            for path in ("src/lapack/core/cholesky.zig", "src/lapack/explicit_factorization.zig"):
+                self.assertEqual(observer.sha256_file(ROOT / path), source_files[path])
+            self.assertFalse(any(path.startswith("interfaces/production/adapters/c/cholesky/") for path in source_files))
+            return
+        for name in ("decode.zig", "factor_solve.zig", "adapter_test.zig"):
+            path = "interfaces/production/adapters/c/cholesky/" + name
+            self.assertEqual(observer.sha256_file(ROOT/path), source_files[path])
+        self.assertEqual(("src", "interfaces/production/public/c/cholesky"), observer.EXPORT_SOURCE_ROOTS)
+
+    def test_relocated_eight_cholesky_exports_remain_observed_outside_blas_set(self):
+        declarations = observer.scan_repository_exports(ROOT)
+        cholesky = [row for row in declarations if row["exported_name"].startswith("zynum_checked_cholesky_")]
+        if STANDALONE_SOURCE_PACKAGE:
+            self.assertEqual([], cholesky)
+            self.assertFalse((ROOT / "interfaces/production/public/c/cholesky").exists())
+            return
+        expected = {"zynum_checked_cholesky_" + operation + "_" + scalar
+                    for operation in ("factor", "solve")
+                    for scalar in ("f32", "f64", "complex_f32", "complex_f64")}
+        self.assertEqual(expected, {row["exported_name"] for row in cholesky})
+        self.assertEqual(8, len(cholesky))
+        self.assertTrue(all(row["source_path"].startswith("interfaces/production/public/c/cholesky/") for row in cholesky))
+        self.assertTrue(all(row["category"] == "separate_checked_interface" for row in cholesky))
+        public, hidden = observer.artifact_source_symbol_sets(declarations)
+        self.assertTrue(expected.isdisjoint(public | hidden))
 
 
 if __name__ == "__main__":

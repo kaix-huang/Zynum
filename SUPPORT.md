@@ -13,5 +13,5 @@ Choose the channel that best matches your request:
 
 Support is provided on a best-effort basis. Include the Zynum and Zig versions,
 operating system, CPU and target, relevant commands or code, expected result,
-and complete error output when applicable. Remove credentials and other private
+and any relevant GPU and driver details. Include complete error output when applicable. Remove credentials and other private
 information before posting.
