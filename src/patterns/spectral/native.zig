@@ -148,15 +148,20 @@ const Callback = struct {
 /// guard. This owns one Context operation through final logical publication.
 /// Neither admission nor these caller-thread loops claim a provider bulk charge.
 pub fn invoke(context: *execution.Context, args: Args, report: *Report) Status {
-    return invokeImpl(false, context, args, report);
+    return invokeImpl(false, false, context, args, report);
 }
 
 pub fn invokeNativeF64(context: *execution.Context, args: Args, report: *Report) Status {
-    return invokeImpl(true, context, args, report);
+    return invokeImpl(true, false, context, args, report);
 }
 
-fn invokeImpl(comptime native_f64: bool, context: *execution.Context, args: Args, report: *Report) Status {
+pub fn invokeSelfAdjointNativeF64(context: *execution.Context, args: Args, report: *Report) Status {
+    return invokeImpl(true, true, context, args, report);
+}
+
+fn invokeImpl(comptime native_f64: bool, comptime self_adjoint: bool, context: *execution.Context, args: Args, report: *Report) Status {
     report.* = .{};
+    if (self_adjoint and args.kind != .moments) return .invalid_argument;
     if (args.operator.apply == null) return .invalid_argument;
     if (args.orders == 0) return .invalid_argument;
     if (!std.math.isFinite(args.lower)) return .invalid_argument;
@@ -200,7 +205,7 @@ fn invokeImpl(comptime native_f64: bool, context: *execution.Context, args: Args
     const work = mutablePanel(.{ .address = args.work.address, .backing = args.work.backing, .ld = args.rows }, args.rows, (if (args.kind == .series) @as(u64, 4) else 3) * args.columns);
     const callback: Callback = .{ .context = context, .operator = args.operator };
     const evaluate_series = if (native_f64) Engine.seriesNativeF64 else Engine.series;
-    const evaluate_moments = if (native_f64) Engine.rawMomentsNativeF64 else Engine.rawMoments;
+    const evaluate_moments = if (self_adjoint) Engine.rawMomentsSelfAdjointNativeF64 else if (native_f64) Engine.rawMomentsNativeF64 else Engine.rawMoments;
     const result = if (args.kind == .series) evaluate_series(A, callback, x, coefficients, y, work, args.rows, args.columns, args.orders, args.lower, args.upper, &report.progress) else blk: {
         const stage: Panel = .{ .data = if (args.columns == 0) null else @ptrFromInt(args.work.address + @as(usize, @intCast(sizes.stage_offset * 8))), .rows = args.orders, .columns = args.columns, .ld = args.orders };
         break :blk evaluate_moments(A, callback, x, y, work, stage, args.rows, args.columns, args.orders, args.lower, args.upper, &report.progress);

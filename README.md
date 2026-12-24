@@ -17,7 +17,9 @@ and private test and release tooling.
 ### Zig
 
 Stage the standalone package and run its quick start with Zig 0.17.1.
-For full-checkout builds and architecture-specific validation, use the
+The [first calculation](docs/users/README.md#run-the-first-numerical-calculation)
+walks through matrix multiplication and operator patterns in an isolated
+build. For full-checkout builds and architecture-specific validation, use the
 development guide. [Source staging](docs/standalone.md#source-and-release-closure) · [Development setup](docs/development_and_usage.md#local-setup)
 
 ### C and C++

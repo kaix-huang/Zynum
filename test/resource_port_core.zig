@@ -918,3 +918,223 @@ test "complex generalized eigen preserves outputs across budget and sweep exhaus
     const expected: [4]C128 = @splat(placeholder);
     try std.testing.expectEqualSlices(C128, &expected, &coefficients);
 }
+
+const spectral = core.explicit.spectral;
+
+const SelfAdjointProbe = struct {
+    count: usize = 0,
+    reject_at: ?usize = null,
+    nonfinite_at: ?usize = null,
+
+    fn apply(raw: ?*anyopaque, _: *E.Context, input: dense.ConstMatrix(f64), output: dense.Matrix(f64)) !void {
+        const self: *SelfAdjointProbe = @ptrCast(@alignCast(raw.?));
+        self.count += 1;
+        if (self.reject_at == self.count) return error.OperatorRejected;
+        // Pairwise real symmetric blocks with eigenvalues 1 and 3.
+        for (0..input.column_count) |j| {
+            for (0..input.row_count) |i| {
+                const offset = j * input.leading_dimension;
+                output.values[j * output.leading_dimension + i] =
+                    2 * input.values[offset + i] + input.values[offset + (i ^ 1)];
+            }
+        }
+        if (self.nonfinite_at == self.count and output.values.len != 0)
+            output.values[0] = std.math.inf(f64);
+    }
+};
+
+test "self-adjoint native moments agree with real spectral decomposition and direct recurrence" {
+    var resources = E.SerialResources.init(std.testing.allocator, 0);
+    var context = resources.initContext();
+    defer {
+        var close_report: E.CallReport = .{};
+        _ = context.requestClose();
+        if (context.tryProgressClose(&close_report) != .closed) @panic("failed to close test context");
+    }
+    var probe: SelfAdjointProbe = .{};
+    const x = [_]f64{ 1, 2, -99, -3, 0.25 };
+    var direct: [44]f64 = undefined;
+    var reduced: [44]f64 = undefined;
+    var work: [64]f64 = undefined;
+    var report: spectral.Report = .{};
+    var args: spectral.Moments = .{
+        .input = .{ .values = &x, .row_count = 2, .column_count = 2, .leading_dimension = 3 },
+        .output = .{ .values = &reduced, .row_count = 0, .column_count = 2, .leading_dimension = 22 },
+        .workspace = &work,
+        .orders = 0,
+        .lower = -4,
+        .upper = 4,
+        .operator = .{ .apply = SelfAdjointProbe.apply, .context = &probe },
+    };
+    try std.testing.expectError(error.InvalidArgument, spectral.momentsSelfAdjointNativeF64(&context, args, &report));
+    try std.testing.expectEqual(@as(usize, 0), probe.count);
+    for ([_][2]f64{ .{ -4, 4 }, .{ 0, 5 }, .{ 1, 3 } }) |bounds| {
+        args.lower = bounds[0];
+        args.upper = bounds[1];
+        const center = (bounds[0] + bounds[1]) / 2;
+        const radius = (bounds[1] - bounds[0]) / 2;
+        for ([_]usize{ 1, 2, 3, 4, 20, 21 }) |count| {
+            args.orders = count;
+            args.output.row_count = count;
+            @memset(&direct, -99);
+            @memset(&reduced, -99);
+            @memset(&work, -99);
+            args.output.values = &direct;
+            probe.count = 0;
+            try spectral.momentsNativeF64(&context, args, &report);
+            try std.testing.expectEqual(count - 1, probe.count);
+            args.output.values = &reduced;
+            probe.count = 0;
+            try spectral.momentsSelfAdjointNativeF64(&context, args, &report);
+            try std.testing.expect(report.output_complete);
+            try std.testing.expectEqual(count / 2, probe.count);
+            try std.testing.expectEqual(count / 2, report.callbacks_returned);
+            try std.testing.expectEqual(@as(?usize, if (count == 1) null else count / 2), report.callback_order);
+            try std.testing.expectEqual(@as(?usize, count - 1), report.order);
+            for (0..2) |j| {
+                const a = x[j * 3];
+                const b = x[j * 3 + 1];
+                const minus = (a - b) * (a - b) / 2;
+                const plus = (a + b) * (a + b) / 2;
+                for (0..count) |k| {
+                    const degree: f64 = @floatFromInt(k);
+                    const expected = minus * @cos(degree * std.math.acos((1 - center) / radius)) +
+                        plus * @cos(degree * std.math.acos((3 - center) / radius));
+                    try std.testing.expectApproxEqAbs(expected, reduced[j * 22 + k], 1e-12);
+                    try std.testing.expectApproxEqAbs(direct[j * 22 + k], reduced[j * 22 + k], 1e-12);
+                }
+                for (count..22) |k| try std.testing.expectEqual(@as(f64, -99), reduced[j * 22 + k]);
+            }
+            const required = try spectral.workspaceElements(.moments, 2, 2, count);
+            for (work[required..]) |value| try std.testing.expectEqual(@as(f64, -99), value);
+        }
+    }
+}
+
+test "self-adjoint native moments preserve publication, alias and empty-panel rules" {
+    var resources = E.SerialResources.init(std.testing.allocator, 0);
+    var context = resources.initContext();
+    defer {
+        var close_report: E.CallReport = .{};
+        _ = context.requestClose();
+        if (context.tryProgressClose(&close_report) != .closed) @panic("failed to close test context");
+    }
+    var probe: SelfAdjointProbe = .{};
+    var x = [_]f64{ 1, 2, -99, -99, -99 };
+    const sentinel: [5]f64 = @splat(-99);
+    var output = sentinel;
+    var work: [11]f64 = undefined;
+    var report: spectral.Report = .{};
+    var args: spectral.Moments = .{
+        .input = .{ .values = &x, .row_count = 2, .column_count = 1, .leading_dimension = 2 },
+        .output = .{ .values = &output, .row_count = 5, .column_count = 1, .leading_dimension = 5 },
+        .workspace = &work,
+        .orders = 5,
+        .lower = 1,
+        .upper = 3,
+        .operator = .{ .apply = SelfAdjointProbe.apply, .context = &probe },
+    };
+    probe.reject_at = 2;
+    try std.testing.expectError(error.OperatorRejected, spectral.momentsSelfAdjointNativeF64(&context, args, &report));
+    try std.testing.expectEqual(spectral.Phase.apply, report.phase);
+    try std.testing.expectEqual(@as(?usize, 2), report.callback_order);
+    try std.testing.expectEqual(@as(usize, 2), report.callbacks_returned);
+    try std.testing.expect(!report.output_complete);
+    try std.testing.expectEqualSlices(f64, &sentinel, &output);
+    probe = .{ .nonfinite_at = 2 };
+    try std.testing.expectError(error.NumericalFailure, spectral.momentsSelfAdjointNativeF64(&context, args, &report));
+    try std.testing.expectEqualSlices(f64, &sentinel, &output);
+    probe = .{};
+    args.input.values = work[0..2];
+    try std.testing.expectError(error.AliasingNotAllowed, spectral.momentsSelfAdjointNativeF64(&context, args, &report));
+    args.input.values = &x;
+    x[0] = std.math.nan(f64);
+    try std.testing.expectError(error.NonFiniteInput, spectral.momentsSelfAdjointNativeF64(&context, args, &report));
+    try std.testing.expectEqual(@as(usize, 0), probe.count);
+    x[0] = 1;
+    args.output.values = &x;
+    try spectral.momentsSelfAdjointNativeF64(&context, args, &report);
+    try std.testing.expectEqualSlices(f64, &.{ 5, 4, 5, 4, 5 }, &x);
+
+    probe = .{};
+    args.input = .{ .values = &.{}, .row_count = 2, .column_count = 0, .leading_dimension = 2 };
+    args.output = .{ .values = &.{}, .row_count = 5, .column_count = 0, .leading_dimension = 5 };
+    args.workspace = &.{};
+    try spectral.momentsSelfAdjointNativeF64(&context, args, &report);
+    try std.testing.expectEqual(@as(?usize, null), report.order);
+    try std.testing.expectEqual(@as(usize, 0), probe.count);
+    args.input = .{ .values = &.{}, .row_count = 0, .column_count = 1, .leading_dimension = 0 };
+    args.output = .{ .values = &output, .row_count = 5, .column_count = 1, .leading_dimension = 5 };
+    args.workspace = &work;
+    try spectral.momentsSelfAdjointNativeF64(&context, args, &report);
+    try std.testing.expectEqualSlices(f64, &.{ 0, 0, 0, 0, 0 }, &output);
+    try std.testing.expectEqual(@as(usize, 2), probe.count);
+}
+
+test "self-adjoint native moments avoid intermediate doubled-dot overflow" {
+    var resources = E.SerialResources.init(std.testing.allocator, 0);
+    var context = resources.initContext();
+    defer {
+        var close_report: E.CallReport = .{};
+        _ = context.requestClose();
+        if (context.tryProgressClose(&close_report) != .closed) @panic("failed to close test context");
+    }
+    var probe: SelfAdjointProbe = .{};
+    // With the input in the eigenvalue-3 subspace, T1 and T2 both
+    // preserve it. Its squared norm is representable; twice that norm is not.
+    const x = [_]f64{ 0x1.4p511, 0x1.4p511 };
+    var output: [3]f64 = undefined;
+    var work: [9]f64 = undefined;
+    var report: spectral.Report = .{};
+    try spectral.momentsSelfAdjointNativeF64(&context, .{
+        .input = .{ .values = &x, .row_count = 2, .column_count = 1, .leading_dimension = 2 },
+        .output = .{ .values = &output, .row_count = 3, .column_count = 1, .leading_dimension = 3 },
+        .workspace = &work,
+        .orders = 3,
+        .lower = 1,
+        .upper = 3,
+        .operator = .{ .apply = SelfAdjointProbe.apply, .context = &probe },
+    }, &report);
+    const norm = 2 * x[0] * x[0];
+    try std.testing.expectEqualSlices(f64, &.{ norm, norm, norm }, &output);
+}
+
+test "self-adjoint native moments compare same-precision operator schedules" {
+    const rows = 2048;
+    const columns = 4;
+    const count = 256;
+    var resources = E.SerialResources.init(std.testing.allocator, 0);
+    var context = resources.initContext();
+    defer {
+        var close_report: E.CallReport = .{};
+        _ = context.requestClose();
+        if (context.tryProgressClose(&close_report) != .closed) @panic("failed to close test context");
+    }
+    var probe: SelfAdjointProbe = .{};
+    var report: spectral.Report = .{};
+    const x = try std.testing.allocator.alloc(f64, rows * columns);
+    defer std.testing.allocator.free(x);
+    for (x, 0..) |*value, i| value.* = @as(f64, @floatFromInt(i % 31)) / 31 - 0.5;
+    const direct = try std.testing.allocator.alloc(f64, count * columns);
+    defer std.testing.allocator.free(direct);
+    const reduced = try std.testing.allocator.alloc(f64, count * columns);
+    defer std.testing.allocator.free(reduced);
+    const work = try std.testing.allocator.alloc(f64, try spectral.workspaceElements(.moments, rows, columns, count));
+    defer std.testing.allocator.free(work);
+    var args: spectral.Moments = .{
+        .input = .{ .values = x, .row_count = rows, .column_count = columns, .leading_dimension = rows },
+        .output = .{ .values = direct, .row_count = count, .column_count = columns, .leading_dimension = count },
+        .workspace = work,
+        .orders = count,
+        .lower = 0,
+        .upper = 4,
+        .operator = .{ .apply = SelfAdjointProbe.apply, .context = &probe },
+    };
+    try spectral.momentsNativeF64(&context, args, &report);
+    try std.testing.expectEqual(@as(usize, count - 1), probe.count);
+    args.output.values = reduced;
+    probe.count = 0;
+    try spectral.momentsSelfAdjointNativeF64(&context, args, &report);
+    try std.testing.expectEqual(@as(usize, count / 2), probe.count);
+    for (direct, reduced) |a, b| try std.testing.expectApproxEqAbs(a, b, 1e-10);
+}

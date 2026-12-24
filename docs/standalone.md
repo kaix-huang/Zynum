@@ -6,7 +6,9 @@ start at the [standalone documentation](../distribution/standalone/repository/do
 
 ## Source and release closure
 
-Stage from the full development checkout. The stage tool takes an existing
+Stage from the full development checkout with Zig 0.17.1 and Python 3.11 or newer.
+Select a newer installed interpreter explicitly if your system `python3` is older.
+The stage tool takes an existing
 external parent directory and prints the path to a newly prepared source
 tree. The [allowlist](../distribution/standalone/source-files.txt) selects shared
 sources. The [standalone repository files](../distribution/standalone/repository)

@@ -77,13 +77,13 @@ pub fn workspaceElements(kind: Kind, rows: usize, columns: usize, orders: usize)
 /// Only a completed call publishes logical output; workspace may change on
 /// failure. Leading-dimension padding and excess workspace stay untouched.
 pub fn series(context: *execution.Context, args: Series, report: *Report) !void {
-    return invoke(.series, false, context, args, report);
+    return invoke(.series, false, false, context, args, report);
 }
 
 /// Compute raw moments independently per input column. Output rows index
 /// orders starting at zero. The borrowing and publication rules match series.
 pub fn moments(context: *execution.Context, args: Moments, report: *Report) !void {
-    return invoke(.moments, false, context, args, report);
+    return invoke(.moments, false, false, context, args, report);
 }
 
 /// Evaluate the series with explicitly selected binary64 recurrence and
@@ -98,7 +98,7 @@ pub fn moments(context: *execution.Context, args: Moments, report: *Report) !voi
 /// under cancellation. A successful call certifies completion and
 /// finiteness of the result.
 pub fn seriesNativeF64(context: *execution.Context, args: Series, report: *Report) !void {
-    return invoke(.series, true, context, args, report);
+    return invoke(.series, true, false, context, args, report);
 }
 
 /// Compute raw moments using the same native recurrence as seriesNativeF64.
@@ -106,7 +106,21 @@ pub fn seriesNativeF64(context: *execution.Context, args: Series, report: *Repor
 /// limit summation error. The borrowing rules and native numerical contract
 /// match seriesNativeF64.
 pub fn momentsNativeF64(context: *execution.Context, args: Moments, report: *Report) !void {
-    return invoke(.moments, true, context, args, report);
+    return invoke(.moments, true, false, context, args, report);
+}
+
+/// Compute raw moments for a real self-adjoint operator using the identities
+/// T[2j] = 2*T[j]^2 - I and T[2j-1] = 2*T[j]*T[j-1] - T[1].
+/// The caller explicitly asserts self-adjointness in the Euclidean inner
+/// product, a fixed linear operator, and an interval enclosing its spectrum.
+/// This precondition is not checked. No normalization is applied.
+/// Uses the same workspace and native binary64 contract as momentsNativeF64,
+/// with floor(orders/2) callbacks (none for zero columns). Callback order is
+/// the recurrence state degree j. During reduction and completion, report.order
+/// is the requested moment degree. Cancellation and roundoff differ from the
+/// direct recurrence; compare against an accuracy requirement before use.
+pub fn momentsSelfAdjointNativeF64(context: *execution.Context, args: Moments, report: *Report) !void {
+    return invoke(.moments, true, true, context, args, report);
 }
 
 fn sliceRange(values: []const f64) !storage.ByteRange {
@@ -153,7 +167,7 @@ const Bridge = struct {
     }
 };
 
-fn invoke(comptime kind: Kind, comptime native_f64: bool, context: *execution.Context, args: if (kind == .series) Series else Moments, report: *Report) !void {
+fn invoke(comptime kind: Kind, comptime native_f64: bool, comptime self_adjoint: bool, context: *execution.Context, args: if (kind == .series) Series else Moments, report: *Report) !void {
     const coefficients: []const f64 = if (kind == .series) args.coefficients else &.{};
     const orders = if (kind == .series) coefficients.len else args.orders;
     const ranges = [_]storage.ByteRange{
@@ -179,7 +193,7 @@ fn invoke(comptime kind: Kind, comptime native_f64: bool, context: *execution.Co
     // and report. Callback code receives just its borrowed panel views.
     var bridge: Bridge = .{ .operator = args.operator };
     var core_report: native.Report = .{};
-    const call = if (native_f64) native.invokeNativeF64 else native.invoke;
+    const call = if (self_adjoint) native.invokeSelfAdjointNativeF64 else if (native_f64) native.invokeNativeF64 else native.invoke;
     const status = call(context, .{
         .kind = nativeKind(kind),
         .rows = args.input.row_count,

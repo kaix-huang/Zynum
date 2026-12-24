@@ -121,3 +121,30 @@ Each provider call inside the callback needs independent admission. Requesting
 close rejects later child admissions while the admitted outer operation can
 finish its local work. A child rejection, including a worker's
 `WOULD_DEADLOCK`, reaches the outer call through the callback's raw return code.
+
+## Explicit Zig self-adjoint moments
+
+`zynum.explicit.spectral.momentsSelfAdjointNativeF64` accepts the same
+`Moments`, `Report`, and workspace as `momentsNativeF64`. Select it only when
+the supplied real linear operator is fixed, self-adjoint in the Euclidean
+inner product, and the supplied interval encloses its spectrum. The caller
+establishes these preconditions.
+
+For each input column, let `v[j] = T[j](D) x`. After the ordinary interval-scaled
+recurrence computes `v[j]`, the new path obtains
+
+- `mu[2j-1] = 2 dot(v[j-1], v[j]) - mu[1]` for j ≥ 2, using the
+  original dot for `mu[1]`.
+- `mu[2j] = 2 dot(v[j], v[j]) - mu[0]`, when this order is requested.
+
+It uses the existing compensated binary64 dot reduction and a fused
+multiply-add for the final difference. Raw probe norms are preserved.
+For positive Q it calls the operator floor(Q/2) times, except that empty
+column panels still complete without callbacks. For zero rows and nonempty
+columns it follows the reduced schedule with empty panels and publishes
+zero moments. The final unused even order is skipped. The callback report
+counts recurrence-state degrees, while the moment and completed report
+indicate the requested moment degree. All results are staged until success.
+Cancellation and recurrence error can differ from the direct native
+binary64 moments, so accuracy should be checked for the intended operator,
+interval and order range.

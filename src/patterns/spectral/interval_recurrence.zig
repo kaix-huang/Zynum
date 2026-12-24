@@ -710,15 +710,33 @@ fn singleOrderMoments(comptime native_f64: bool, comptime A: type, x: anytype, m
 /// W=0 skips callbacks; N=0,W>0 retains callbacks and writes zero raw moments.
 pub fn rawMoments(comptime A: type, callback: anytype, x: anytype, moments: anytype, work: anytype, stage: anytype, rows: u64, columns: u64, count: u64, lower: f64, upper: f64, progress: *Progress) Result {
     if (initialOrderOnly(count)) return singleOrderMoments(false, A, x, moments, work, stage, rows, columns, progress);
-    return rawMomentsImpl(false, A, callback, x, moments, work, stage, rows, columns, count, lower, upper, progress);
+    return rawMomentsImpl(false, false, A, callback, x, moments, work, stage, rows, columns, count, lower, upper, progress);
 }
 
 pub fn rawMomentsNativeF64(comptime A: type, callback: anytype, x: anytype, moments: anytype, work: anytype, stage: anytype, rows: u64, columns: u64, count: u64, lower: f64, upper: f64, progress: *Progress) Result {
     if (initialOrderOnly(count)) return singleOrderMoments(true, A, x, moments, work, stage, rows, columns, progress);
-    return rawMomentsImpl(true, A, callback, x, moments, work, stage, rows, columns, count, lower, upper, progress);
+    return rawMomentsImpl(true, false, A, callback, x, moments, work, stage, rows, columns, count, lower, upper, progress);
 }
 
-fn rawMomentsImpl(comptime native_f64: bool, comptime A: type, callback: anytype, x: anytype, moments: anytype, work: anytype, stage: anytype, rows: u64, columns: u64, count: u64, lower: f64, upper: f64, progress: *Progress) Result {
+pub fn rawMomentsSelfAdjointNativeF64(comptime A: type, callback: anytype, x: anytype, moments: anytype, work: anytype, stage: anytype, rows: u64, columns: u64, count: u64, lower: f64, upper: f64, progress: *Progress) Result {
+    if (initialOrderOnly(count)) return singleOrderMoments(true, A, x, moments, work, stage, rows, columns, progress);
+    return rawMomentsImpl(true, true, A, callback, x, moments, work, stage, rows, columns, count, lower, upper, progress);
+}
+
+fn selfAdjointMomentOrder(previous: anytype, current: anytype, stage: anytype, rows: u64, columns: u64, order: u64, reference: ?u64) bool {
+    @setFloatMode(.strict);
+    for (0..@intCast(columns)) |j| {
+        const dot = nativeMoment(previous, current, @intCast(rows), j);
+        if (!std.math.isFinite(dot)) return false;
+        // A representable difference need not have a representable 2*dot.
+        const value = if (reference) |degree| @mulAdd(f64, 2, dot, -stage.cell(degree, j).*) else dot;
+        if (!std.math.isFinite(value)) return false;
+        stage.cell(order, j).* = value;
+    }
+    return true;
+}
+
+fn rawMomentsImpl(comptime native_f64: bool, comptime self_adjoint: bool, comptime A: type, callback: anytype, x: anytype, moments: anytype, work: anytype, stage: anytype, rows: u64, columns: u64, count: u64, lower: f64, upper: f64, progress: *Progress) Result {
     progress.* = .{};
     if (columns == 0) {
         progress.phase = .complete;
@@ -726,19 +744,20 @@ fn rawMomentsImpl(comptime native_f64: bool, comptime A: type, callback: anytype
     }
     progress.at(.initialize, 0);
     const active = rows != 0 and columns != 0;
-    const interval = RecurrenceInterval.init(lower, upper, active, count);
+    const recurrence_count = if (self_adjoint) count / 2 + 1 else count;
+    const interval = RecurrenceInterval.init(lower, upper, active, recurrence_count);
     const center = interval.center;
     const zero_center = isZeroCenter(center);
     const normal_center = if (zero_center) null else normalBinary64Center(center);
     const negative_center = if (normal_center) |value| CoefficientFactor.init(-value) else null;
-    const native_scale = if (native_f64) NativeScale.init(center, interval.first, interval.later, active, count) orelse
+    const native_scale = if (native_f64) NativeScale.init(center, interval.first, interval.later, active, recurrence_count) orelse
         return .numerical_failure else {};
     var previous = work.panel(0, columns);
     var current = work.panel(columns, columns);
     var next = work.panel(2 * columns, columns);
     if (!seedMoments(native_f64, A, x, previous, stage, rows, columns, progress))
         return .numerical_failure;
-    for (1..@intCast(count)) |order| {
+    for (1..@intCast(recurrence_count)) |order| {
         const source = if (order == 1) previous else current;
         progress.at(.apply, order);
         const status = callback.apply(source, next);
@@ -762,9 +781,22 @@ fn rawMomentsImpl(comptime native_f64: bool, comptime A: type, callback: anytype
             next.cell(i, j).* = nativeState(shift, product, current_value, previous_value) orelse
                 (shiftedCell(A, product, current_value, previous_value, scale, center, zero_center, normal_center, negative_center, permit_wide) catch return .numerical_failure);
         };
-        progress.at(.moment, order);
-        if (!(if (native_f64) nativeMomentOrder(x, next, stage, rows, columns, order) else momentOrder(A, x, next, stage, rows, columns, order, permit_wide)))
-            return .numerical_failure;
+        if (self_adjoint) {
+            const odd = 2 * order - 1;
+            const even = 2 * order;
+            progress.at(.moment, odd);
+            if (!selfAdjointMomentOrder(source, next, stage, rows, columns, odd, if (order == 1) null else 1))
+                return .numerical_failure;
+            if (even < count) {
+                progress.at(.moment, even);
+                if (!selfAdjointMomentOrder(next, next, stage, rows, columns, even, 0))
+                    return .numerical_failure;
+            }
+        } else {
+            progress.at(.moment, order);
+            if (!(if (native_f64) nativeMomentOrder(x, next, stage, rows, columns, order) else momentOrder(A, x, next, stage, rows, columns, order, permit_wide)))
+                return .numerical_failure;
+        }
         if (order > 1) std.mem.swap(@TypeOf(work), &previous, &current);
         std.mem.swap(@TypeOf(work), &current, &next);
     }
