@@ -53,9 +53,9 @@ static heteris_status alias_scratch_release(heteris_rp_token lease) {
 }
 enum death_fault { DEATH_NONE, DEATH_MALFORMED, DEATH_NONQUIESCENT, DEATH_RELEASE };
 static enum death_fault death_fault;
-enum death_operation { DEATH_TN, DEATH_LAPLACIAN, DEATH_PERIODIC_SOLVE, DEATH_C128, DEATH_ROW_TN, DEATH_GENERALIZED_EIGEN, DEATH_C128_TN, DEATH_HERMITIAN_EIGEN, DEATH_ORDERED_ROW_TN };
+enum death_operation { DEATH_TN, DEATH_LAPLACIAN, DEATH_PERIODIC_SOLVE, DEATH_C128, DEATH_ROW_TN, DEATH_GENERALIZED_EIGEN, DEATH_C128_TN, DEATH_HERMITIAN_EIGEN, DEATH_ORDERED_ROW_TN, DEATH_SMALL_TN };
 static enum death_operation death_operation;
-static const char *const death_labels[] = { "TN", "LAPLACIAN", "PERIODIC_SOLVE", "C128_CN", "F64_ROW_TN", "GENERALIZED_EIGEN", "C128_TN", "HERMITIAN_EIGEN", "F64_ORDERED_ROW_TN" };
+static const char *const death_labels[] = { "TN", "LAPLACIAN", "PERIODIC_SOLVE", "C128_CN", "F64_ROW_TN", "GENERALIZED_EIGEN", "C128_TN", "HERMITIAN_EIGEN", "F64_ORDERED_ROW_TN", "F64_SMALL_TN" };
 static unsigned death_phase, death_allocations, death_release_site;
 static heteris_rp_token death_leases[6];
 static heteris_status death_allocate(heteris_rp_token p,uint64_t bytes,uint64_t alignment,heteris_rp_scratch_v1 *out) {
@@ -65,8 +65,11 @@ static heteris_status death_allocate(heteris_rp_token p,uint64_t bytes,uint64_t 
 static heteris_status death_release(heteris_rp_token lease) {
  if(death_fault==DEATH_RELEASE&&death_allocations>=death_release_site&&lease.serial==death_leases[death_release_site-1].serial){
   if(death_operation==DEATH_GENERALIZED_EIGEN||death_operation==DEATH_HERMITIAN_EIGEN||
-     death_operation==DEATH_TN||death_operation==DEATH_ROW_TN||death_operation==DEATH_ORDERED_ROW_TN)assert(death_allocations==1);
+     death_operation==DEATH_TN||death_operation==DEATH_ROW_TN||death_operation==DEATH_ORDERED_ROW_TN||
+     death_operation==DEATH_SMALL_TN||death_operation==DEATH_LAPLACIAN)assert(death_allocations==1);
   if(death_operation==DEATH_TN||death_operation==DEATH_ROW_TN)assert(atomic_load(&bulk_calls)==2);
+  if(death_operation==DEATH_SMALL_TN||death_operation==DEATH_LAPLACIAN)assert(atomic_load(&bulk_calls)==1);
+  if(death_operation==DEATH_PERIODIC_SOLVE)assert(death_allocations==death_release_site&&atomic_load(&bulk_calls)==death_release_site);
   fprintf(stderr,"%s_DEATH release_site=%u\n",death_labels[death_operation],death_release_site);
   return -1942;
  }
@@ -193,6 +196,11 @@ static void tn_death_case(enum death_fault fault,unsigned phase,unsigned release
  else if(death_operation==DEATH_ROW_TN)(void)zynum_native_gemm_f64_row_major_tn_v1(context.data,2,2,2,1,a,4,2,a,4,2,1,output,4,2,&report);
  else if(death_operation==DEATH_C128)(void)zynum_native_gemm_c128_row_major_cn_v1(context.data,1,2,1,1,0,a,1,1,a,2,2,0,0,output,2,2,&report);
  else if(death_operation==DEATH_LAPLACIAN)(void)zynum_native_laplacian_periodic_3d_f64_v1(context.data,1,2,2,a,4,output,4,2,3,4,&report);
+ else if(death_operation==DEATH_TN){
+  /* Logical A has 258 elements, keeping the two submission boundaries. */
+  const double long_a[258]={1,2,[129]=3,[130]=4};
+  (void)zynum_native_gemm_f64_tn_v1(context.data,2,2,129,1,long_a,258,129,long_a,258,129,1,output,4,2,&report);
+ }
  else (void)zynum_native_gemm_f64_tn_v1(context.data,2,2,2,1,a,4,2,a,4,2,1,output,4,2,&report);
  _exit(99); /* A returning API is never accepted as fail-stop evidence. */
 }
@@ -217,17 +225,24 @@ static void tn_death_cases(void) {
   /* The packing and compute descriptors share one lease until both bulks drain. */
   expect_tn_death(DEATH_RELEASE,0,1,limit);
  }
- printf("native TN fail-stop cases passed: 10 real-Runtime child processes\n");
+ death_operation=DEATH_SMALL_TN;
+ for(uint32_t limit=1;limit<=2;++limit){
+  expect_tn_death(DEATH_MALFORMED,1,0,limit);
+  expect_tn_death(DEATH_NONQUIESCENT,1,0,limit);
+  expect_tn_death(DEATH_RELEASE,0,1,limit);
+ }
+ death_operation=DEATH_TN;
+ printf("native TN fail-stop cases passed: 16 real-Runtime child processes\n");
 }
 static void laplacian_death_cases(void) {
  death_operation=DEATH_LAPLACIAN;
  for(uint32_t limit=1;limit<=2;++limit){
   expect_tn_death(DEATH_MALFORMED,1,0,limit);
   expect_tn_death(DEATH_NONQUIESCENT,1,0,limit);
-  for(unsigned site=1;site<=2;++site)expect_tn_death(DEATH_RELEASE,0,site,limit);
+  expect_tn_death(DEATH_RELEASE,0,1,limit);
  }
  death_operation=DEATH_TN;
- printf("native periodic Laplacian fail-stop cases passed: 8 real-Runtime child processes\n");
+ printf("native periodic Laplacian fail-stop cases passed: 6 real-Runtime child processes\n");
 }
 
 static void periodic_solve_death_cases(void) {
@@ -236,11 +251,10 @@ static void periodic_solve_death_cases(void) {
   /* One eigenmode has two solver applications, then final verification. */
   expect_tn_death(DEATH_MALFORMED,2,0,limit);
   expect_tn_death(DEATH_NONQUIESCENT,3,0,limit);
-  expect_tn_death(DEATH_RELEASE,0,5,limit);
-  expect_tn_death(DEATH_RELEASE,0,6,limit);
+  for(unsigned site=1;site<=3;++site)expect_tn_death(DEATH_RELEASE,0,site,limit);
  }
  death_operation=DEATH_TN;
- printf("native projected periodic solve fail-stop cases passed: 8 real-Runtime child processes\n");
+ printf("native projected periodic solve fail-stop cases passed: 10 real-Runtime child processes\n");
 }
 
 static void complex_gemm_cases(void *context);
@@ -425,7 +439,7 @@ int main(int argc,char **argv) {
  for(int i=0;i<3;++i)used+=matrices[i].accounted_bytes;
  column_tn_boundary_cases(provider.provider,contexts[1].data,desc.host_bytes_limit,used);
  const unsigned column_tn_boundary_submissions=atomic_load(&bulk_calls)-boundary_before;
- assert(column_tn_boundary_submissions==14);
+ assert(column_tn_boundary_submissions==22);
  assert(real_api.provider_release(provider.provider)==HETERIS_OK);memset(&provider,0,sizeof provider);memset(&traced,0,sizeof traced);
  assert(heteris_cpu_runtime_destroy_v1(runtime)==HETERIS_BUSY);
  assert(call_gemm(contexts[0].data,2,2,2,1,a,4,2,b,4,2,0.5,c,4,2,&report)==ZYNUM_NATIVE_OK);equals(c,expected,4);
@@ -481,14 +495,14 @@ int main(int argc,char **argv) {
  assert(zynum_native_gemm_f64_tn_v1(contexts[1].data,2,2,3,1,a,8,5,b,7,4,0.5,c,6,3,&report)==ZYNUM_NATIVE_OK);
  const double tn_expected[6]={50.5,122.5,77,68.5,167.5,77};equals(c,tn_expected,6);
  assert(report.output_state==1&&report.submission_state==2&&report.callbacks_completed==2&&report.callbacks_started==2);
- assert(report.reserved[0]==0&&report.reserved[1]==0&&atomic_load(&bulk_calls)==submitted+2);
+ assert(report.reserved[0]==0&&report.reserved[1]==0&&atomic_load(&bulk_calls)==submitted+1);
  assert(zynum_native_context_request_close_v1(contexts[1].data,&report)==ZYNUM_NATIVE_OK);
  assert(zynum_native_gemm_f64_tn_v1(contexts[1].data,0,2,0,1,NULL,0,0,NULL,0,0,0,NULL,0,0,&report)==ZYNUM_NATIVE_CONTEXT_CLOSING);
  assert(zynum_native_gemm_f64_tn_v1(contexts[1].data,2,2,3,1,a,7,5,b,7,4,0,c,6,3,&report)==ZYNUM_NATIVE_VIEW_INVALID);
  hermitian_eigen_closed_case(contexts[1].data);
  assert(zynum_native_context_progress_close_v1(contexts[1].data,&report)==ZYNUM_NATIVE_OK);
  /* New product paths and their independent submission counts are above. */
- const unsigned expected_bulk=10+row_tn_submissions+ordered_row_tn_submissions+c128_tn_submissions+column_tn_boundary_submissions;
+ const unsigned expected_bulk=9+row_tn_submissions+ordered_row_tn_submissions+c128_tn_submissions+column_tn_boundary_submissions;
  assert(atomic_load(&bulk_calls)==expected_bulk&&atomic_load(&callback_calls)>=expected_bulk&&atomic_load(&caller_callbacks)==0);
  for(int i=0;i<3;++i)assert(real_api.scratch_release(matrices[i].lease)==HETERIS_OK);
  for(int i=0;i<2;++i)assert(real_api.scratch_release(contexts[i].lease)==HETERIS_OK);
@@ -504,15 +518,76 @@ int main(int argc,char **argv) {
 
 /* Defensive numeric range cases below do not attest live double objects at
    fabricated/control addresses. No such address is dereferenced by the API. */
+/* Substitute an address while retaining the original real-Runtime lease.
+   The entire returned region must be checked before task/control writes. */
+static void grid_scratch_alias_cases(void *context,uint64_t context_capacity) {
+ _Alignas(64) double x[128],y[128],w[128];
+ _Alignas(64) struct {zynum_native_report_v1 value;unsigned char tail[512];} stencil_report;
+ _Alignas(64) struct {zynum_native_periodic_neg_laplacian_report_v1 value;unsigned char tail[512];} solve_report;
+ _Alignas(64) struct {zynum_native_periodic_neg_laplacian_problem_v1 value;unsigned char tail[512];} problem={
+  .value={1,sizeof(zynum_native_periodic_neg_laplacian_problem_v1),{1,2,2},{2,3,4},4,0,1e-12,0,{0,0}}
+ };
+ for(unsigned i=0;i<128;++i){x[i]=i<2?12:-12;y[i]=7;w[i]=991;}
+ double saved_x[128],saved_y[128];memcpy(saved_x,x,sizeof x);memcpy(saved_y,y,sizeof y);
+ const struct {void *address;uint64_t capacity;} aliases[]={
+  {x,sizeof x},{y,sizeof y},{x+16,sizeof x-16*sizeof(double)},
+  {y+16,sizeof y-16*sizeof(double)},{context,context_capacity},
+  {&stencil_report,sizeof stencil_report},
+ };
+ const unsigned begin=atomic_load(&bulk_calls),allocations=aliased_scratch.allocations,releases=aliased_scratch.releases;
+ for(unsigned i=0;i<sizeof aliases/sizeof aliases[0];++i){
+  memset(stencil_report.tail,0x5a,sizeof stencil_report.tail);
+  aliased_scratch.address=aliases[i].address;aliased_scratch.capacity=aliases[i].capacity;
+  const zynum_native_status status=zynum_native_laplacian_periodic_3d_f64_v1(
+   context,1,2,2,x,128,y,128,2,3,4,&stencil_report.value);
+  aliased_scratch.address=NULL;
+  assert(status==ZYNUM_NATIVE_PROVIDER_CONTRACT_FAILURE);
+  assert(stencil_report.value.resource_stage==ZYNUM_NATIVE_RESOURCE_STAGE_SCRATCH_ALLOCATE);
+  assert(stencil_report.value.output_state==ZYNUM_NATIVE_OUTPUT_UNCHANGED);
+  assert(stencil_report.value.submission_state==ZYNUM_NATIVE_SUBMISSION_NOT_SUBMITTED);
+  assert(memcmp(x,saved_x,sizeof x)==0&&memcmp(y,saved_y,sizeof y)==0);
+  for(unsigned k=0;k<sizeof stencil_report.tail;++k)assert(stencil_report.tail[k]==0x5a);
+  assert(aliased_scratch.allocations==allocations+i+1&&aliased_scratch.releases==releases+i+1);
+  assert(atomic_load(&bulk_calls)==begin);
+ }
+ const unsigned solve_alloc=aliased_scratch.allocations,solve_release=aliased_scratch.releases;
+ const struct {void *address;uint64_t capacity;} solve_aliases[]={
+  {x+16,sizeof x-16*sizeof(double)},{y+16,sizeof y-16*sizeof(double)},
+  {w,sizeof w},{w+64,sizeof w-64*sizeof(double)},
+  {context,context_capacity},{&problem,sizeof problem},{&solve_report,sizeof solve_report},
+ };
+ const zynum_native_periodic_neg_laplacian_problem_v1 saved_problem=problem.value;
+ for(unsigned i=0;i<sizeof solve_aliases/sizeof solve_aliases[0];++i){
+  memset(solve_report.tail,0x5a,sizeof solve_report.tail);
+  aliased_scratch.address=solve_aliases[i].address;aliased_scratch.capacity=solve_aliases[i].capacity;
+  const zynum_native_status status=zynum_native_periodic_neg_laplacian_solve_f64_v1(
+   context,&problem.value,x,128,y,128,w,128,&solve_report.value);
+  aliased_scratch.address=NULL;
+  assert(status==ZYNUM_NATIVE_PROVIDER_CONTRACT_FAILURE);
+  assert(solve_report.value.native.resource_stage==ZYNUM_NATIVE_RESOURCE_STAGE_SCRATCH_ALLOCATE);
+  assert(solve_report.value.native.output_state==ZYNUM_NATIVE_OUTPUT_UNCHANGED);
+  assert(solve_report.value.native.submission_state==ZYNUM_NATIVE_SUBMISSION_NOT_SUBMITTED);
+  assert(memcmp(x,saved_x,sizeof x)==0&&memcmp(y,saved_y,sizeof y)==0);
+  assert(memcmp(&problem.value,&saved_problem,sizeof saved_problem)==0);
+  for(unsigned k=0;k<sizeof solve_report.tail;++k)assert(solve_report.tail[k]==0x5a);
+  for(unsigned k=48;k<128;++k)assert(w[k]==991);
+  assert(aliased_scratch.allocations==solve_alloc+i+1&&aliased_scratch.releases==solve_release+i+1);
+  assert(atomic_load(&bulk_calls)==begin);
+ }
+ assert(zynum_native_laplacian_periodic_3d_f64_v1(context,1,2,2,x,128,y,128,2,3,4,&stencil_report.value)==ZYNUM_NATIVE_OK);
+ assert(atomic_load(&bulk_calls)==begin+1);
+ printf("native Laplacian and Poisson scratch overlap rejection passed\n");
+}
+
 static void laplacian_runtime_cases(void) {
  caller=pthread_self();
  heteris_rp_cpu_create_desc_v1 desc={0};desc.abi_version=1;desc.struct_size=sizeof desc;
  desc.compute_workers=2;desc.managed_thread_limit=3;desc.max_tasks=8;desc.max_dependencies=8;desc.host_bytes_limit=1u<<20;
  heteris_rp_token runtime;assert(heteris_cpu_runtime_create_v1(&desc,&runtime)==HETERIS_OK);
  heteris_runtime_provider_v1 provider;assert(heteris_cpu_runtime_export_provider_v1(runtime,&provider)==HETERIS_OK);
- real_api=*provider.api;heteris_runtime_provider_api_v1 proxy=real_api;proxy.cpu_bulk_sync=traced_bulk;provider.api=&proxy;
+ real_api=*provider.api;heteris_runtime_provider_api_v1 proxy=real_api;proxy.cpu_bulk_sync=traced_bulk;proxy.scratch_allocate=alias_scratch_allocate;proxy.scratch_release=alias_scratch_release;provider.api=&proxy;
  zynum_native_context_requirements_v1 req;assert(zynum_native_context_query_v1(&req)==ZYNUM_NATIVE_OK);
- heteris_rp_scratch_v1 context,data[3];allocate(provider.provider,req.bytes,req.alignment,&context);
+ heteris_rp_scratch_v1 context,data[3];allocate(provider.provider,req.bytes+512,req.alignment,&context);
  for(unsigned i=0;i<2;++i)allocate(provider.provider,64,8,&data[i]);
  allocate(provider.provider,73*sizeof(double),_Alignof(double),&data[2]);
  double *x=data[0].data,*y=data[1].data;
@@ -520,6 +595,7 @@ static void laplacian_runtime_cases(void) {
  zynum_native_policy_v1 policy={1,sizeof policy,1,2,{0,0}};zynum_native_report_v1 report,sentinel;
  assert(zynum_native_context_init_v1(context.data,req.bytes,&provider,&policy,&report)==ZYNUM_NATIVE_OK);
  assert(real_api.provider_release(provider.provider)==HETERIS_OK);memset(&provider,0,sizeof provider);
+ grid_scratch_alias_cases(context.data,req.bytes+512);
  periodic_solve_cases(context.data,x,y,data[2].data);
  for(unsigned i=0;i<8;++i){x[i]=i<6?(double)i:991;y[i]=773;}
  unsigned before=atomic_load(&bulk_calls);
@@ -1154,7 +1230,7 @@ static void f64_gemm_lease_cases(heteris_rp_token provider,heteris_rp_scratch_v1
  };
  const struct {const char *name; gemm_fn call; unsigned bulks; int row_major;} plans[]={
   {"NN",zynum_native_gemm_f64_nn_v1,1,0},
-  {"column TN",zynum_native_gemm_f64_tn_v1,2,0},
+  {"column TN",zynum_native_gemm_f64_tn_v1,1,0},
   {"row TN",zynum_native_gemm_f64_row_major_tn_v1,2,1},
   {"ordered row TN",zynum_native_gemm_f64_row_major_tn_ordered_v1,1,1},
  };
@@ -1324,6 +1400,7 @@ static void small_column_tn_cases(heteris_rp_token provider,heteris_rp_scratch_v
 static void column_tn_boundary_cases(heteris_rp_token provider,void *context,uint64_t budget,uint64_t used) {
  static const struct {unsigned m,n,k,bulks;} shapes[]={
   {64,1024,64,1},{65,1024,64,2},{64,1023,64,2},{64,1024,65,2},
+  {15,3,17,1},{16,5,16,1},{1,3,257,2},
  };
  enum { MAX_A=65*68, MAX_B=1024*68, MAX_C=1024*68 };
  double *a=malloc(MAX_A*sizeof *a),*b=malloc(MAX_B*sizeof *b),*c=malloc(MAX_C*sizeof *c);

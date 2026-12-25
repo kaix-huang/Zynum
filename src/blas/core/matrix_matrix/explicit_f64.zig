@@ -144,10 +144,10 @@ pub fn multiply(
     if (pack and !scale_only) {
         const operand = if (method == .tn) &data.left else &data.right;
         const prep: Pack = .{ .input = operand.*, .output = batch.workspace };
-        // Short rotations reuse up to 32 KiB of coefficients across many
-        // columns. The submitter only copies bits. Workers perform all
-        // arithmetic, including any scaling of the output.
-        if (short_rotation) {
+        // Short rotations and left operands of up to 256 doubles do
+        // not need a separate worker submission for packing. The submitter
+        // only copies bits. Workers perform all output arithmetic.
+        if (method == .tn and (length <= 256 or short_rotation)) {
             prep.left();
         } else {
             batch.prepare(prep, if (method == .tn) Pack.left else Pack.right, report) catch |err| {

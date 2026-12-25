@@ -21,12 +21,14 @@ var allocation_status: i32 = 0;
 var fail_submission: usize = 0;
 var bulk_failure: BulkFailure = .none;
 var live_scratch: usize = 0;
+var scratch_alias: ?[]u8 = null;
 var bulk_results: [2]c.heteris_rp_bulk_result_v1 = undefined;
 var bulk_statuses: [2]i32 = undefined;
 var close_after_packing: ?*execution.Context = null;
 var close_was_busy: bool = false;
 var second_phase_admitted: bool = false;
 var grid_close_during: ?*execution.Context = null;
+var close_during_expected_leases: usize = 0;
 var grid_close_during_busy: std.atomic.Value(bool) = .init(false);
 fn allocate(token: c.heteris_rp_token, bytes: u64, alignment: u64, out: [*c]c.heteris_rp_scratch_v1) callconv(.c) i32 {
     allocations += 1;
@@ -34,7 +36,19 @@ fn allocate(token: c.heteris_rp_token, bytes: u64, alignment: u64, out: [*c]c.he
     if (mode == .oom_second and allocations == 2) return c.HETERIS_OUT_OF_MEMORY;
     if (allocations == fail_allocation) return allocation_status;
     const status = original.scratch_allocate.?(token, bytes, alignment, out);
-    if (status == 0) live_scratch += 1;
+    if (status == 0) {
+        live_scratch += 1;
+        // Simulate reuse before substituting any caller-owned alias. All-ones
+        // is a quiet NaN in both binary32 and binary64.
+        if (bytes != 0) {
+            const scratch: [*]u8 = @ptrCast(out[0].data.?);
+            @memset(scratch[0..@intCast(bytes)], 0xff);
+        }
+        if (scratch_alias) |alias| {
+            if (bytes > alias.len or @intFromPtr(alias.ptr) % alignment != 0) @panic("invalid alias fixture");
+            out[0].data = alias.ptr;
+        }
+    }
     return status;
 }
 fn releaseScratch(token: c.heteris_rp_token) callconv(.c) i32 {
@@ -60,8 +74,8 @@ fn submit(token: c.heteris_rp_token, begin: u64, end: u64, grain: u64, limit: u3
     submissions += 1;
     if (grid_close_during) |context| {
         const snapshot = context.snapshot();
-        if (snapshot.active_operations != 1 or snapshot.resource_pins != 2 or live_scratch != 2)
-            @panic("expected one grid admission and exactly two live stencil leases");
+        if (snapshot.active_operations != 1 or snapshot.resource_pins != close_during_expected_leases or live_scratch != close_during_expected_leases)
+            @panic("expected one admission and the operation-specific live leases");
     }
     if (mode == .reject or (submissions == fail_submission and bulk_failure == .reject)) {
         out[0] = .{ .abi_version = 1, .struct_size = @sizeOf(c.heteris_rp_bulk_result_v1), .state = c.HETERIS_RP_REJECTED, .reserved = 0, .execution_status = -778, .callback_status = 0, .callbacks_started = 0, .callbacks_completed = 0 };
@@ -112,10 +126,12 @@ const Fixture = struct {
         fail_submission = 0;
         bulk_failure = .none;
         live_scratch = 0;
+        scratch_alias = null;
         close_after_packing = null;
         close_was_busy = false;
         second_phase_admitted = false;
         grid_close_during = null;
+        close_during_expected_leases = 0;
         grid_close_during_busy.store(false, .monotonic);
         const desc: c.heteris_rp_cpu_create_desc_v1 = .{ .abi_version = 1, .struct_size = @sizeOf(c.heteris_rp_cpu_create_desc_v1), .compute_workers = 2, .managed_thread_limit = 3, .max_tasks = 16, .max_dependencies = 8, .host_bytes_limit = 4 * 1024 * 1024, .task_scratch_bytes_limit = 0, .reserved = .{ 0, 0 } };
         try std.testing.expectEqual(@as(i32, 0), c.heteris_cpu_runtime_create_v1(&desc, &self.root));
@@ -342,7 +358,7 @@ fn expectTNCase(fixture: *Fixture, m: usize, n: usize, k: usize, lda: usize, ldb
     tn_reference(f64, false, m, n, k, alpha, a, @intCast(lda), b, @intCast(ldb), beta, expected, @intCast(ldc));
     const before = submissions;
     try native.matrixMultiplyF64TN(&fixture.context, tnArgs(a, b, output, @intCast(m), @intCast(n), @intCast(k), @intCast(lda), @intCast(ldb), @intCast(ldc), alpha, beta), &fixture.report);
-    try std.testing.expectEqual(@as(usize, if (k == 0 or alpha == 0) 1 else 2), submissions - before);
+    try std.testing.expectEqual(@as(usize, if (k == 0 or alpha == 0 or m * k <= 256) 1 else 2), submissions - before);
     try std.testing.expectEqual(execution.OutputState.complete, fixture.report.output);
     for (0..n) |j| for (0..ldc) |i| {
         const index = i + j * ldc;
@@ -357,6 +373,9 @@ test "native TN reuses original Fortran oracle across padded tails large K and t
         .{ 1, 9, 19, 23, 25, 5 },
         .{ 9, 1, 19, 23, 25, 13 },
         .{ 5, 7, 3, 5, 5, 11 },
+        .{ 15, 5, 17, 20, 21, 19 },
+        .{ 16, 5, 16, 19, 20, 19 },
+        .{ 1, 5, 257, 260, 261, 5 },
         .{ 35, 37, 67, 71, 73, 43 },
         .{ 37, 35, 71, 73, 79, 43 },
         .{ 127, 129, 65, 69, 71, 137 },
@@ -373,17 +392,21 @@ test "native TN reuses original Fortran oracle across padded tails large K and t
             submissions = 0;
             try expectTNCase(&fixture, shape[0], shape[1], shape[2], shape[3], shape[4], shape[5], 0.75, -0.25);
             try std.testing.expectEqual(@as(usize, 1), allocations);
-            try expectBulkDiagnostic(fixture.report, 2);
+            try expectBulkDiagnostic(fixture.report, if (shape[0] * shape[2] <= 256) 1 else 2);
             try std.testing.expectEqual(@as(u64, @min(limit, shape[0] * shape[1])), fixture.report.provider.callbacks_completed);
         }
     }
 }
 
 test "native small TN shares one lease and batch across padded arithmetic faults and close" {
+    try expectSmallTNBatch(9, 1025, 8);
+    try expectSmallTNBatch(2, 3, 2);
+    try expectSmallTNBatch(16, 5, 16);
+    try expectSmallTNBatch(2, 3, 128);
+}
+
+fn expectSmallTNBatch(m: usize, n: usize, k: usize) !void {
     const allocator = std.testing.allocator;
-    const m = 9;
-    const n = 1025;
-    const k = 8;
     const lda = k + 3;
     const ldb = k + 2;
     const ldc = m + 2;
@@ -419,7 +442,7 @@ test "native small TN shares one lease and batch across padded arithmetic faults
         var fixture: Fixture = .{};
         try fixture.init(limit);
         defer fixture.deinit();
-        const product = tnArgs(a, b, output, m, n, k, lda, ldb, ldc, 0.75, -0.25);
+        const product = tnArgs(a, b, output, @intCast(m), @intCast(n), @intCast(k), @intCast(lda), @intCast(ldb), @intCast(ldc), 0.75, -0.25);
         for ([_]BulkFailure{ .reject, .callback, .execution, .none }) |failure| {
             @memcpy(output, initial);
             allocations = 0;
@@ -457,6 +480,24 @@ test "native small TN shares one lease and batch across padded arithmetic faults
             try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().resource_pins);
         }
         try std.testing.expectError(error.ContextClosing, native.matrixMultiplyF64TN(&fixture.context, product, &fixture.report));
+    }
+}
+
+test "small TN respects a strided subview ending at the last logical row" {
+    const nan = std.math.nan(f64);
+    const a = [_]f64{ 1, 0, 0, nan, 0, 1, 0, nan, 0, 0, 1 };
+    const b = [_]f64{ 1, 2, 3, nan, 4, 5, 6 };
+    const expected = [_]f64{ -77, 1, 2, 3, -88, 4, 5, 6 };
+    for ([_]u32{ 1, 2 }) |limit| {
+        var fixture: Fixture = .{};
+        try fixture.init(limit);
+        defer fixture.deinit();
+        var output = [_]f64{ -77, nan, nan, nan, -88, nan, nan, nan };
+        const product = tnArgs(&a, &b, output[1..], 3, 2, 3, 4, 4, 4, 1, 0);
+        try native.matrixMultiplyF64TN(&fixture.context, product, &fixture.report);
+        try std.testing.expectEqualSlices(f64, &expected, &output);
+        try std.testing.expectEqual(@as(usize, 1), submissions);
+        try std.testing.expectEqual(@as(usize, 0), live_scratch);
     }
 }
 
@@ -517,6 +558,15 @@ test "native TN rejected unified lease preserves C and terminal allocation diagn
     };
 }
 
+fn longTNInput() [258]f64 {
+    var input: [258]f64 = @splat(0);
+    input[0] = 1;
+    input[1] = 2;
+    input[129] = 3;
+    input[130] = 4;
+    return input;
+}
+
 test "native TN both bulks preserve exact rejection execution and callback diagnostics without replay" {
     for ([_]u32{ 1, 2 }) |limit| for ([_]BulkFailure{ .reject, .execution, .callback }) |failure| {
         for (1..3) |phase| {
@@ -526,14 +576,14 @@ test "native TN both bulks preserve exact rejection execution and callback diagn
             fail_submission = phase;
             bulk_failure = failure;
             var output = [_]f64{ 7, 7, 7, 7 };
-            const input = [_]f64{ 1, 2, 3, 4 };
+            const input = longTNInput();
             const expected: native.NativeError = switch (failure) {
                 .reject => error.ProviderRejected,
                 .execution => error.ProviderExecutionFailed,
                 .callback => error.ProviderCallbackFailed,
                 .none => unreachable,
             };
-            try std.testing.expectError(expected, native.matrixMultiplyF64TN(&fixture.context, tnArgs(&input, &input, &output, 2, 2, 2, 2, 2, 2, 1, 1), &fixture.report));
+            try std.testing.expectError(expected, native.matrixMultiplyF64TN(&fixture.context, tnArgs(&input, &input, &output, 2, 2, 129, 129, 129, 2, 1, 1), &fixture.report));
             try std.testing.expectEqual(phase, submissions);
             try expectBulkDiagnostic(fixture.report, phase);
             if (phase == 1 or failure == .reject) {
@@ -557,8 +607,8 @@ test "native TN close after quiescent packing keeps one admission and packed lea
     defer fixture.deinit();
     close_after_packing = &fixture.context;
     var output = [_]f64{ 7, 7, 7, 7 };
-    const input = [_]f64{ 1, 2, 3, 4 };
-    try native.matrixMultiplyF64TN(&fixture.context, tnArgs(&input, &input, &output, 2, 2, 2, 2, 2, 2, 1, 1), &fixture.report);
+    const input = longTNInput();
+    try native.matrixMultiplyF64TN(&fixture.context, tnArgs(&input, &input, &output, 2, 2, 129, 129, 129, 2, 1, 1), &fixture.report);
     try std.testing.expect(close_was_busy);
     try std.testing.expect(second_phase_admitted);
     try std.testing.expectEqualSlices(f64, &.{ 12, 18, 18, 32 }, &output);
@@ -567,11 +617,12 @@ test "native TN close after quiescent packing keeps one admission and packed lea
     try std.testing.expectEqual(@as(usize, 1), allocations);
     try std.testing.expectEqual(@as(usize, 0), live_scratch);
     try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().active_operations);
-    try std.testing.expectError(error.ContextClosing, native.matrixMultiplyF64TN(&fixture.context, tnArgs(&input, &input, &output, 2, 2, 2, 2, 2, 2, 1, 1), &fixture.report));
+    try std.testing.expectError(error.ContextClosing, native.matrixMultiplyF64TN(&fixture.context, tnArgs(&input, &input, &output, 2, 2, 129, 129, 129, 2, 1, 1), &fixture.report));
     // Closing one mathematical Context must leave the shared Runtime usable.
     var other_binding = try resource_adapter.Binding.init(&fixture.source, .{}, &fixture.report);
     var other = execution.Context.initResources(other_binding.port());
-    try native.matrixMultiplyF64TN(&other, tnArgs(&input, &input, &output, 2, 2, 2, 2, 2, 2, 1, 0), &fixture.report);
+    try native.matrixMultiplyF64TN(&other, tnArgs(&input, &input, &output, 2, 2, 129, 129, 129, 2, 1, 0), &fixture.report);
+    try std.testing.expectEqualSlices(f64, &.{ 5, 11, 11, 25 }, &output);
     _ = other.requestClose();
     try std.testing.expect(other.tryProgressClose(&fixture.report) == .closed);
 }
@@ -620,6 +671,7 @@ fn gridArgs(shape: [3]usize, input: []const f64, output: []f64) grid.PeriodicLap
     return .{ .shape = shape, .input = input, .output = output, .inv_h2 = .{ 2, 3, 4 } };
 }
 fn expectGridCase(fixture: *Fixture, shape: [3]usize, permutation: [3]usize) !void {
+    @setFloatMode(.strict);
     const n = shape[0] * shape[1] * shape[2];
     const input = try std.testing.allocator.alloc(f64, n + 3);
     defer std.testing.allocator.free(input);
@@ -637,14 +689,29 @@ fn expectGridCase(fixture: *Fixture, shape: [3]usize, permutation: [3]usize) !vo
     const before_allocations = allocations;
     const before_submissions = submissions;
     try grid.periodicLaplacianF64(&fixture.context, gridArgs(shape, input, output), &fixture.report);
-    try std.testing.expectEqual(@as(usize, 2), allocations - before_allocations);
+    try std.testing.expectEqual(@as(usize, 1), allocations - before_allocations);
     try std.testing.expectEqual(@as(usize, 1), submissions - before_submissions);
     try std.testing.expectEqual(execution.OutputState.complete, fixture.report.output);
     try std.testing.expectEqual(execution.SubmissionState.quiescent, fixture.report.provider.state);
     for (0..shape[0]) |i| for (0..shape[1]) |j| for (0..shape[2]) |k| {
         const index: [3]usize = .{ i, j, k };
         const expected = periodic_reference.fourierExpected(index[permutation[0]], index[permutation[2]], shape[permutation[0]], shape[permutation[2]], .{ h[permutation[0]], h[permutation[1]], h[permutation[2]] });
-        try std.testing.expectApproxEqAbs(expected, output[(i * shape[1] + j) * shape[2] + k], 2e-13);
+        const center = input[(i * shape[1] + j) * shape[2] + k];
+        const actual = output[(i * shape[1] + j) * shape[2] + k];
+        try std.testing.expectApproxEqAbs(expected, actual, 2e-13);
+        // Independent scalar stencil. Match the ordered IEEE arithmetic,
+        // including zero encodings, across task and SIMD boundaries.
+        var stencil: f64 = 0;
+        for (0..3) |axis| {
+            var left = index;
+            var right = index;
+            left[axis] = (index[axis] + shape[axis] - 1) % shape[axis];
+            right[axis] = (index[axis] + 1) % shape[axis];
+            const lv = input[(left[0] * shape[1] + left[1]) * shape[2] + left[2]];
+            const rv = input[(right[0] * shape[1] + right[1]) * shape[2] + right[2]];
+            stencil += h[axis] * (lv - 2 * center + rv);
+        }
+        try std.testing.expectEqual(@as(u64, @bitCast(stencil)), @as(u64, @bitCast(actual)));
     };
     try std.testing.expectEqualSlices(f64, saved, input);
     for (output[n..]) |value| try std.testing.expectEqual(@as(f64, 773), value);
@@ -689,7 +756,7 @@ test "native periodic Laplacian zero axes and extreme geometry preserve validati
             allocations = 0;
             submissions = 0;
             try grid.periodicLaplacianF64(&fixture.context, gridArgs(shape, &x, &y), &fixture.report);
-            try std.testing.expectEqual(@as(usize, if (bits == 7) 2 else 0), allocations);
+            try std.testing.expectEqual(@as(usize, if (bits == 7) 1 else 0), allocations);
             try std.testing.expectEqual(@as(usize, if (bits == 7) 1 else 0), submissions);
             try std.testing.expectEqual(if (bits == 7) execution.OutputState.complete else execution.OutputState.unchanged, fixture.report.output);
             try std.testing.expectEqual(@as(f64, if (bits == 7) 0 else 9), y[0]);
@@ -732,27 +799,102 @@ test "native periodic Laplacian bounded controls views aliases and coefficients 
     // exercised by the independent C consumer, not by invalid Zig slices.
 }
 
+test "native periodic Laplacian rejects lease overlap with logical views and declared tails" {
+    var fixture: Fixture = .{};
+    try fixture.init(2);
+    defer fixture.deinit();
+    var x: [128]f64 align(64) = @splat(1);
+    var y: [128]f64 align(64) = @splat(7);
+    const saved_x = x;
+    const saved_y = y;
+    for ([_][]f64{ &x, &y, x[16..], y[16..] }, 1..) |alias, trial| {
+        scratch_alias = std.mem.sliceAsBytes(alias);
+        try std.testing.expectError(error.InvalidProvider, grid.periodicLaplacianF64(&fixture.context, gridArgs(.{ 1, 2, 2 }, &x, &y), &fixture.report));
+        try std.testing.expectEqualSlices(f64, &saved_x, &x);
+        try std.testing.expectEqualSlices(f64, &saved_y, &y);
+        try std.testing.expectEqual(trial, allocations);
+        try std.testing.expectEqual(@as(usize, 0), submissions);
+        try std.testing.expectEqual(@as(usize, 0), live_scratch);
+        try std.testing.expectEqual(.unchanged, fixture.report.output);
+    }
+    {
+        var operation = try fixture.context.begin();
+        defer operation.end();
+        scratch_alias = std.mem.sliceAsBytes(y[16..]);
+        try std.testing.expectError(error.InvalidProvider, grid.negativePeriodicLaplacianBorrowedAdmittedF64(&operation, gridArgs(.{ 1, 2, 2 }, &x, &y), &fixture.report));
+        try std.testing.expectEqualSlices(f64, &saved_y, &y);
+        try std.testing.expectEqual(@as(usize, 5), allocations);
+        try std.testing.expectEqual(@as(usize, 0), submissions);
+        try std.testing.expectEqual(@as(usize, 0), live_scratch);
+    }
+    scratch_alias = null;
+    try grid.periodicLaplacianF64(&fixture.context, gridArgs(.{ 1, 2, 2 }, &x, &y), &fixture.report);
+    try std.testing.expectEqual(@as(usize, 1), submissions);
+}
+
+test "native scratch acquisition keeps provider binding storage reserved" {
+    var fixture: Fixture = .{};
+    try fixture.init(2);
+    defer fixture.deinit();
+    var operation = try fixture.context.begin();
+    defer operation.end();
+    const resources = execution.admittedResources(&operation);
+
+    scratch_alias = std.mem.asBytes(&fixture.binding);
+    try std.testing.expectError(error.InvalidProvider, resources.acquireScratch(u8, 1, &fixture.report));
+    try std.testing.expectEqual(@as(usize, 1), allocations);
+    try std.testing.expectEqual(@as(usize, 0), live_scratch);
+    try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().resource_pins);
+    try std.testing.expectEqual(@as(usize, 0), submissions);
+
+    scratch_alias = null;
+    var scratch = try resources.acquireScratch(f64, 8, &fixture.report);
+    try std.testing.expectEqual(@as(usize, 8), scratch.values.len);
+    scratch.release(&fixture.report);
+    try std.testing.expectEqual(@as(usize, 2), allocations);
+    try std.testing.expectEqual(@as(usize, 0), live_scratch);
+    try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().resource_pins);
+}
+
+test "native borrowed periodic Laplacian preserves the caller admission" {
+    var fixture: Fixture = .{};
+    try fixture.init(2);
+    defer fixture.deinit();
+    var operation = try fixture.context.begin();
+    defer operation.end();
+    const input = [_]f64{ 1, 2, 3, 4 };
+    var output: [4]f64 = undefined;
+    var negative: [4]f64 = undefined;
+    try grid.periodicLaplacianF64(&fixture.context, gridArgs(.{ 1, 2, 2 }, &input, &output), &fixture.report);
+    try grid.negativePeriodicLaplacianBorrowedAdmittedF64(&operation, gridArgs(.{ 1, 2, 2 }, &input, &negative), &fixture.report);
+    for (output, negative) |positive, value| try std.testing.expectEqual(-positive, value);
+    try std.testing.expectEqual(@as(usize, 1), fixture.context.snapshot().active_operations);
+    try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().resource_pins);
+    try std.testing.expectEqual(@as(usize, 2), submissions);
+    try std.testing.expectEqual(@as(usize, 0), live_scratch);
+}
+
 test "native periodic Laplacian allocation rejection and quiescent failures preserve raw diagnostics" {
     for ([_]u32{ 1, 2 }) |limit| {
-        for ([_]i32{ c.HETERIS_BUDGET_EXCEEDED, c.HETERIS_OUT_OF_MEMORY }) |status| for (1..3) |site| {
+        for ([_]i32{ c.HETERIS_BUDGET_EXCEEDED, c.HETERIS_OUT_OF_MEMORY }) |status| {
             var fixture: Fixture = .{};
             try fixture.init(limit);
             defer fixture.deinit();
             const x = [_]f64{ 1, 2, 3, 4 };
             var y = [_]f64{ 7, 7, 7, 7 };
-            fail_allocation = site;
+            fail_allocation = 1;
             allocation_status = status;
             const expected: grid.Error = if (status == c.HETERIS_BUDGET_EXCEEDED) error.ResourceBudgetExceeded else error.OutOfMemory;
             try std.testing.expectError(expected, grid.periodicLaplacianF64(&fixture.context, gridArgs(.{ 1, 2, 2 }, &x, &y), &fixture.report));
             try std.testing.expectEqualSlices(f64, &.{ 7, 7, 7, 7 }, &y);
             try std.testing.expectEqualDeep(execution.CallReport{ .provider = .{ .stage = .scratch_allocate, .returned_status = status } }, fixture.report);
-            try std.testing.expectEqual(site, allocations);
+            try std.testing.expectEqual(@as(usize, 1), allocations);
             try std.testing.expectEqual(@as(usize, 0), submissions);
             try std.testing.expectEqual(@as(usize, 0), live_scratch);
             fail_allocation = 0;
             try grid.periodicLaplacianF64(&fixture.context, gridArgs(.{ 1, 2, 2 }, &x, &y), &fixture.report);
             try std.testing.expectEqual(@as(usize, 1), submissions);
-        };
+        }
         for ([_]BulkFailure{ .reject, .execution, .callback }) |failure| {
             var fixture: Fixture = .{};
             try fixture.init(limit);
@@ -800,6 +942,7 @@ test "native periodic Laplacian admitted close and managed worker paths preserve
         try fixture.init(2);
         defer fixture.deinit();
         grid_close_during = &fixture.context;
+        close_during_expected_leases = 1;
         const x = [_]f64{ 1, 2, 3, 4 };
         var y = [_]f64{ 7, 7, 7, 7 };
         try grid.periodicLaplacianF64(&fixture.context, gridArgs(.{ 1, 2, 2 }, &x, &y), &fixture.report);
@@ -1383,6 +1526,7 @@ test "projected periodic solve matches an independent anisotropic matrix through
     try fixture.init(2);
     defer fixture.deinit();
     grid_close_during = &fixture.context;
+    close_during_expected_leases = 1;
     defer grid_close_during = null;
     const problem: grid_solve.Problem = .{
         .shape = .{ 1, 2, 3 },
@@ -1407,7 +1551,7 @@ test "projected periodic solve matches an independent anisotropic matrix through
     try std.testing.expectApproxEqAbs(@as(f64, 0), report.final.?.solution_mean, 1e-15);
     try std.testing.expect(report.solver.?.iterations > 1);
     try std.testing.expectEqual(report.solver.?.action_count + 1, submissions);
-    try std.testing.expectEqual(submissions * 2, allocations);
+    try std.testing.expectEqual(submissions, allocations);
     try std.testing.expectEqual(@as(u64, 2), report.native.provider.callbacks_completed);
     try std.testing.expect(grid_close_during_busy.load(.acquire));
     try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().active_operations);
@@ -1424,6 +1568,36 @@ test "projected periodic solve matches an independent anisotropic matrix through
     try std.testing.expectEqualSlices(f64, &original_rhs, &rhs);
     try std.testing.expectEqual(@as(f64, 777), out[6]);
     try std.testing.expectEqual(@as(f64, 999), work[72]);
+}
+
+test "projected periodic solve protects unused warm-start capacity before submission" {
+    var fixture: Fixture = .{};
+    try fixture.init(2);
+    defer fixture.deinit();
+    const problem: grid_solve.Problem = .{
+        .shape = .{ 1, 2, 2 },
+        .inv_h2 = .{ 1, 2, 3 },
+        .max_iterations = 4,
+        .absolute_tolerance_l2 = 1e-12,
+        .relative_tolerance = 0,
+    };
+    const rhs = [4]f64{ 5, -5, 5, -5 };
+    var guess: [128]f64 align(64) = @splat(13);
+    @memcpy(guess[0..4], &[_]f64{ 1, -1, 0, 0 });
+    const saved_guess = guess;
+    var work: [48]f64 = undefined;
+    var out = [_]f64{ 700, 701, 702, 703 };
+    const saved_out = out;
+    var report: grid_solve.Report = .{};
+
+    scratch_alias = std.mem.sliceAsBytes(guess[16..]);
+    try std.testing.expectError(error.InvalidProvider, grid_solve.solveWithInitial(&fixture.context, problem, &rhs, &guess, &out, &work, &report));
+    try std.testing.expectEqualSlices(f64, &saved_guess, &guess);
+    try std.testing.expectEqualSlices(f64, &saved_out, &out);
+    try std.testing.expectEqual(.unchanged, report.native.output);
+    try std.testing.expectEqual(@as(usize, 1), allocations);
+    try std.testing.expectEqual(@as(usize, 0), submissions);
+    try std.testing.expectEqual(@as(usize, 0), live_scratch);
 }
 
 test "projected periodic solve preserves solution after a later rejection and a failed final callback" {
@@ -1456,7 +1630,7 @@ test "projected periodic solve preserves solution after a later rejection and a 
         try std.testing.expectEqual(@as(i32, if (failing == 2) -778 else 0), report.native.provider.execution_status);
         try std.testing.expectEqual(@as(i32, if (failing == 2) 0 else -1903), report.native.provider.callback_status);
         try std.testing.expectEqual(failing, submissions);
-        try std.testing.expectEqual(failing * 2, allocations);
+        try std.testing.expectEqual(failing, allocations);
         try std.testing.expectEqual(@as(usize, 0), live_scratch);
         try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().active_operations);
         try std.testing.expectEqualSlices(u8, std.mem.asBytes(&saved), std.mem.asBytes(&out));
@@ -1485,7 +1659,7 @@ test "projected periodic solve reports produced nonfinite stencil arithmetic wit
     try std.testing.expectEqual(.unchanged, report.native.output);
     try std.testing.expectEqual(.quiescent, report.native.provider.state);
     try std.testing.expectEqual(@as(usize, 1), submissions);
-    try std.testing.expectEqual(@as(usize, 2), allocations);
+    try std.testing.expectEqual(@as(usize, 1), allocations);
     try std.testing.expectEqualSlices(u8, std.mem.asBytes(&saved), std.mem.asBytes(&out));
 }
 
@@ -1658,6 +1832,7 @@ test "native complex admitted close stays busy until provider callbacks and scra
     try fixture.init(2);
     defer fixture.deinit();
     grid_close_during = &fixture.context;
+    close_during_expected_leases = 2;
     const input: [8]C128 = @splat(.{ .re = 2, .im = 1 });
     var output: [8]C128 = undefined;
     try native.matrixMultiplyC128NC(&fixture.context, complexArgs(&input, &input, &output, 2, 3, 2, 2, 3, 2, .{ .re = 1, .im = 0 }, .{ .re = 0, .im = 0 }), &fixture.report);
@@ -1726,6 +1901,7 @@ test "native complex TN keeps the admitted Context live through callback and lea
     try fixture.init(2);
     defer fixture.deinit();
     grid_close_during = &fixture.context;
+    close_during_expected_leases = 2;
     const input: [2]C128 = .{ .{ .re = 2, .im = 3 }, .{ .re = 4, .im = -1 } };
     var output: [2]C128 = undefined;
     const product: native.MatrixProductC128 = .{

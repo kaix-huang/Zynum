@@ -273,8 +273,8 @@ fn periodicSolve(rhs: abi.ConstBufferView, initial: ?abi.ConstBufferView, soluti
     const solver_workspace = std.mem.bytesAsSlice(f64, solver_bytes);
     const arena = aligned[layout.arena_offset..][0..core.native_grid.serial_scratch_bytes];
 
-    // Each serial stencil borrows the arena and returns its two leases before
-    // the next action. The solver vectors occupy the separate typed prefix.
+    // Each serial stencil borrows the arena and returns its single lease
+    // before the next action. Solver vectors occupy the separate typed prefix.
     var allocator = std.heap.FixedBufferAllocator.init(arena);
     var resources = explicit.SerialResources.init(allocator.allocator(), arena.len);
     var context = resources.initContext();

@@ -145,46 +145,66 @@ const Task = struct {
         }.run;
     }
 };
-// One serial task and its synchronous submission control are the only
-// simultaneous leases. Both are returned before another stencil is called.
+// The serial stencil's single lease contains its submission control and task.
+// The caller-owned serial arena must cover the same aligned partitions.
 const TaskBatch = execution.resource_port.TaskBatch;
 pub const serial_scratch_alignment = @max(@alignOf(Task), @alignOf(TaskBatch));
-pub const serial_scratch_bytes = @sizeOf(Task) + @sizeOf(TaskBatch);
-comptime {
-    // FixedBufferAllocator shrinks by the freed bytes. The reverse lease
-    // order reclaims the complete arena only when there is no intervening pad.
-    if (@sizeOf(Task) % @alignOf(TaskBatch) != 0)
-        @compileError("serial stencil leases must use contiguous scratch");
-}
+pub const serial_scratch_bytes = std.mem.alignForward(usize, @sizeOf(TaskBatch), serial_scratch_alignment) +
+    std.mem.alignForward(usize, @sizeOf(Task), serial_scratch_alignment);
 
 /// Borrow the one outer admission. Geometry and views have passed check().
-fn applyAdmitted(comptime operator: Operator, operation: *const execution.Operation, args: PeriodicLaplacianF64, count: usize, report: *execution.CallReport) Error!void {
+fn applyAdmitted(comptime operator: Operator, operation: *const execution.Operation, args: PeriodicLaplacianF64, count: usize, protected: []const []const u8, report: *execution.CallReport) Error!void {
     const resources = execution.admittedResources(operation);
     const limit = @min(resources.maxThreads(), execution.max_tasks);
     if (limit == 0) return error.Unsupported;
     if (count == 0) return;
     const task_count = @min(count, limit);
-    var tasks = try resources.acquireScratch(Task, task_count, report);
-    defer tasks.release(report);
+    var batch = try resources.acquireBatch(Task, task_count, u8, 0, report);
+    defer batch.release(report);
+    const backing = batch.backing();
+    const lease = storage.byteRange(@intFromPtr(backing.ptr), backing.len) catch return error.InvalidProvider;
+    const reserved = [_][]const u8{
+        std.mem.sliceAsBytes(args.input),
+        std.mem.sliceAsBytes(args.output),
+        std.mem.asBytes(operation),
+        std.mem.asBytes(operation.borrowedContext()),
+        std.mem.asBytes(report),
+    };
+    for (reserved) |bytes| try checkScratchRange(lease, bytes);
+    for (protected) |bytes| try checkScratchRange(lease, bytes);
     const quotient = count / task_count;
     const remainder = count % task_count;
     var begin: usize = 0;
-    for (tasks.values, 0..) |*task, index| {
+    for (batch.values, 0..) |*task, index| {
         const length = quotient + @intFromBool(index < remainder);
         const end = begin + length;
         task.* = .{ .args = args, .begin = begin, .end = end };
         begin = end;
     }
-    try resources.runChecked(Task.callback(operator), @ptrCast(tasks.values.ptr), tasks.values.len, report);
+    try batch.submit(Task.callback(operator), report);
 }
+fn checkScratchRange(lease: storage.ByteRange, bytes: []const u8) Error!void {
+    const reserved = storage.byteRange(@intFromPtr(bytes.ptr), bytes.len) catch return error.InvalidProvider;
+    if (storage.overlaps(lease, reserved)) return error.InvalidProvider;
+}
+
 /// Negate the original stencil result as it is stored under an existing admission.
 pub fn negativePeriodicLaplacianBorrowedAdmittedF64(operation: *const execution.Operation, args: PeriodicLaplacianF64, report: *execution.CallReport) Error!void {
+    return negativePeriodicLaplacianProtected(operation, args, &.{}, report);
+}
+
+pub fn negativePeriodicLaplacianProtected(operation: *const execution.Operation, args: PeriodicLaplacianF64, protected: []const []const u8, report: *execution.CallReport) Error!void {
     report.* = .{};
-    try applyAdmitted(.negative_laplacian, operation, args, try check(args), report);
+    try applyAdmitted(.negative_laplacian, operation, args, try check(args), protected, report);
 }
 /// No finite-output promise: success means completed original IEEE arithmetic.
 /// Caller buffers, Context, report and implementation remain live through return.
 pub fn periodicLaplacianF64(context: *execution.Context, args: PeriodicLaplacianF64, report: *execution.CallReport) Error!void {
+    return periodicLaplacianProtected(context, args, &.{}, report);
+}
+
+/// Adapter-owned enclosing storage is borrowed for the synchronous call.
+pub fn periodicLaplacianProtected(context: *execution.Context, args: PeriodicLaplacianF64, protected: []const []const u8, report: *execution.CallReport) Error!void {
     report.* = .{};
     const count = try check(args);
     var operation = context.begin() catch |err| return switch (err) {
@@ -192,5 +212,5 @@ pub fn periodicLaplacianF64(context: *execution.Context, args: PeriodicLaplacian
         error.CounterOverflow => error.CounterOverflow,
     };
     defer operation.end();
-    try applyAdmitted(.laplacian, &operation, args, count, report);
+    try applyAdmitted(.laplacian, &operation, args, count, protected, report);
 }

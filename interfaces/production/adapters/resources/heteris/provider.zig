@@ -96,9 +96,17 @@ pub const Binding = struct {
         if (scratch.abi_version != 1 or scratch.struct_size < @sizeOf(@TypeOf(scratch)) or !tokenValid(scratch.lease, self.api.authority, c.HETERIS_RP_SCRATCH) or !sameIdentity(scratch.memory_domain, self.caps.memory_domain) or scratch.data == null or scratch.logical_bytes != bytes64 or scratch.alignment != alignment or scratch.accounted_bytes != charged) failStop(report, "malformed scratch ownership descriptor");
         const address = @intFromPtr(scratch.data);
         if (address % alignment != 0) failStop(report, "misaligned scratch backing");
-        _ = std.math.add(usize, address, bytes) catch failStop(report, "scratch address extent overflow");
+        const end = std.math.add(usize, address, bytes) catch failStop(report, "scratch address extent overflow");
         const pointer: [*]u8 = @ptrCast(scratch.data.?);
-        return .{ .values = pointer[0..bytes], .alignment = alignment, .ownership = ports.Ownership.init(LeaseHandle, .{ .token = scratch.lease, .release_fn = self.api.scratch_release.? }), .release_fn = releaseScratch };
+        var lease: ports.ByteLease = .{ .values = pointer[0..bytes], .alignment = alignment, .ownership = ports.Ownership.init(LeaseHandle, .{ .token = scratch.lease, .release_fn = self.api.scratch_release.? }), .release_fn = releaseScratch };
+        // Binding storage remains live throughout every admitted call.
+        const binding_start = @intFromPtr(self);
+        const binding_end = binding_start + @sizeOf(Binding);
+        if (bytes != 0 and address < binding_end and binding_start < end) {
+            lease.release(report);
+            return error.InvalidProvider;
+        }
+        return lease;
     }
     fn runSync(self: *const Binding, batch: *const ports.TaskBatch, report: *CallReport) ExecutionError!void {
         const count64 = std.math.cast(u64, batch.count) orelse return error.ExtentOverflow;

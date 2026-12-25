@@ -530,7 +530,7 @@ export fn zynum_native_laplacian_periodic_3d_f64_v1(storage: ?*anyopaque, n0: u6
     const y: BufferRange = .{ .address = y_address, .backing = @intCast(y_backing), .backing_bytes = y_bytes, .required_bytes = required_bytes };
     const ctx: *Context = @ptrCast(@alignCast(storage.?));
     var result: execution.CallReport = .{};
-    native.periodicLaplacianF64(ctx.core(), .{ .shape = shape, .input = constSlice(x), .output = mutableSlice(y), .inv_h2 = h }, &result) catch |err| {
+    @import("zynum-core").native_grid.periodicLaplacianProtected(ctx.core(), .{ .shape = shape, .input = constSlice(x), .output = mutableSlice(y), .inv_h2 = h }, &.{ std.mem.asBytes(ctx), std.mem.asBytes(report) }, &result) catch |err| {
         reportResult(report, result);
         return gridErrorStatus(err);
     };
@@ -695,7 +695,7 @@ export fn zynum_native_periodic_neg_laplacian_solve_f64_v1(
     const x: [*]f64 = @ptrFromInt(solution.address);
     const w: [*]f64 = @ptrFromInt(workspace.address);
     const ctx: *Context = @alignCast(ctx_raw);
-    solve.solve(ctx.core(), problem, b[0..@intCast(rhs_count)], x[0..@intCast(solution_count)], w[0..@intCast(workspace_count)], &result) catch |err| return solveErrorStatus(err);
+    solve.solveProtected(ctx.core(), problem, b[0..@intCast(rhs_count)], x[0..@intCast(solution_count)], w[0..@intCast(workspace_count)], .{ std.mem.asBytes(ctx), std.mem.asBytes(input), std.mem.asBytes(report) }, &result) catch |err| return solveErrorStatus(err);
     return c.ZYNUM_NATIVE_OK;
 }
 

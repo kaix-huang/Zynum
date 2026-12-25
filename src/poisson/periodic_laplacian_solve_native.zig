@@ -204,14 +204,15 @@ fn normL2(values: []const f64) f128 {
 const Action = struct {
     problem: Problem,
     native: *execution.CallReport,
+    protected: []const []const u8,
 
     fn negativeLaplacian(self: Action, op: *const execution.Operation, input: []const f64, output: []f64) Error!void {
-        return grid.negativePeriodicLaplacianBorrowedAdmittedF64(op, .{
+        return grid.negativePeriodicLaplacianProtected(op, .{
             .shape = self.problem.shape,
             .input = input,
             .output = output,
             .inv_h2 = self.problem.inv_h2,
-        }, self.native);
+        }, self.protected, self.native);
     }
 
     fn apply(raw: *const anyopaque, op: *const execution.Operation, input: []const f64, output: []f64, work: []f64) anyerror!void {
@@ -222,13 +223,13 @@ const Action = struct {
     }
 };
 
-fn solveAdmitted(op: *const execution.Operation, problem: Problem, rhs: []const f64, initial: ?[]const f64, solution: []f64, workspace: []f64, report: *Report) (Error || NumericalError)!void {
+fn solveAdmitted(op: *const execution.Operation, problem: Problem, rhs: []const f64, initial: ?[]const f64, solution: []f64, workspace: []f64, protected: []const []const u8, report: *Report) (Error || NumericalError)!void {
     const n = rhs.len;
     const projected_rhs = workspace[0..n];
     const candidate = workspace[n..][0..n];
     const solver_work = workspace[2 * n ..];
     const action_work = solver_work[solver_work.len - n ..];
-    const action: Action = .{ .problem = problem, .native = &report.native };
+    const action: Action = .{ .problem = problem, .native = &report.native, .protected = protected };
 
     report.phase = .rhs_projection;
     const rhs_mean = try mean(rhs);
@@ -307,17 +308,22 @@ fn solveAdmitted(op: *const execution.Operation, problem: Problem, rhs: []const 
 /// Caller keeps control objects and backing storage live, disjoint, and
 /// borrowed exclusively as appropriate for the entire synchronous call.
 pub fn solve(context: *execution.Context, problem: Problem, rhs: []const f64, solution: []f64, workspace: []f64, report: *Report) Error!void {
-    return solveWithOptionalInitial(context, problem, rhs, null, solution, workspace, report);
+    return solveWithOptionalInitial(context, problem, rhs, null, solution, workspace, @splat(&.{}), report);
 }
 
 /// Solve from a caller-provided iterate after projecting it to zero mean.
 /// The initial view may overlap the RHS or exactly match the solution view.
 /// Each view may include padding beyond the required grid elements.
 pub fn solveWithInitial(context: *execution.Context, problem: Problem, rhs: []const f64, initial: []const f64, solution: []f64, workspace: []f64, report: *Report) Error!void {
-    return solveWithOptionalInitial(context, problem, rhs, initial, solution, workspace, report);
+    return solveWithOptionalInitial(context, problem, rhs, initial, solution, workspace, @splat(&.{}), report);
 }
 
-fn solveWithOptionalInitial(context: *execution.Context, problem: Problem, rhs: []const f64, initial: ?[]const f64, solution: []f64, workspace: []f64, report: *Report) Error!void {
+/// Protect the enclosing C context, problem descriptor and report.
+pub fn solveProtected(context: *execution.Context, problem: Problem, rhs: []const f64, solution: []f64, workspace: []f64, controls: [3][]const u8, report: *Report) Error!void {
+    return solveWithOptionalInitial(context, problem, rhs, null, solution, workspace, controls, report);
+}
+
+fn solveWithOptionalInitial(context: *execution.Context, problem: Problem, rhs: []const f64, initial: ?[]const f64, solution: []f64, workspace: []f64, controls: [3][]const u8, report: *Report) Error!void {
     report.* = .{};
     const sizes = try query(problem);
     try checkViews(rhs, initial, solution, workspace, sizes);
@@ -337,7 +343,19 @@ fn solveWithOptionalInitial(context: *execution.Context, problem: Problem, rhs: 
     // The last stencil diagnostics survive all exits; the output state always
     // describes the caller's solution, never any staged stencil destination.
     defer report.native.output = if (report.phase == .published) .complete else .unchanged;
-    solveAdmitted(&operation, problem, input, guess, solution[0..sizes.points], workspace[0..sizes.workspace_elements], report) catch |err| switch (err) {
+    // Each stencil sees only two solver vectors. Protect the other vectors
+    // and the complete caller backing, including unused capacity.
+    const reserved = [_][]const u8{
+        std.mem.sliceAsBytes(rhs),
+        std.mem.sliceAsBytes(initial orelse &.{}),
+        std.mem.sliceAsBytes(solution),
+        std.mem.sliceAsBytes(workspace),
+        std.mem.asBytes(report),
+        controls[0],
+        controls[1],
+        controls[2],
+    };
+    solveAdmitted(&operation, problem, input, guess, solution[0..sizes.points], workspace[0..sizes.workspace_elements], &reserved, report) catch |err| switch (err) {
         error.NonFiniteResult => report.stop_reason = .numerical_failure,
         else => |code| return code,
     };

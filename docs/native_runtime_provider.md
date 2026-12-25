@@ -97,10 +97,15 @@ for each call. [Native C header](../include/zynum_native.h)
 
 Each nonempty FP64 product uses one provider lease for tasks, control
 records and any packed operand. Column-major TN packs A. For short
-rotations the submitting thread copies the coefficients into the lease
-and submits one batch. Other packed products finish a packing batch
-before submitting the output batch. Only workers perform arithmetic.
-Failure before the output batch leaves C unchanged.
+rotations or A with up to 256 logical elements, the submitting thread
+copies the coefficients into the lease and submits one batch. Other
+packed products finish a packing batch before submitting the output
+batch. Only workers perform arithmetic. Failure before the output batch
+leaves C unchanged. Each nonempty periodic Laplacian application uses
+one lease for its task records and submission control, including the
+stencil applications inside a Poisson solve. A returned stencil lease must be
+disjoint from the caller backing and controls, including unused capacity,
+the active admission, the provider binding and the Poisson workspace.
 
 For row-major TN, physical A is `k × m`, B is `k × n`, and C is `m × n`.
 A nonempty backing must cover `(k-1)*lda+m`, `(k-1)*ldb+n`, or
