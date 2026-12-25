@@ -22590,6 +22590,30 @@
           "name": "complex generalized eigen preserves outputs across budget and sweep exhaustion",
           "ordinal": 8,
           "kind": "named"
+        },
+        {
+          "id": "zig-decl:test/resource_port_core.zig:9",
+          "name": "self-adjoint native moments agree with real spectral decomposition and direct recurrence",
+          "ordinal": 9,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:test/resource_port_core.zig:10",
+          "name": "self-adjoint native moments preserve publication, alias and empty-panel rules",
+          "ordinal": 10,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:test/resource_port_core.zig:11",
+          "name": "self-adjoint native moments avoid intermediate doubled-dot overflow",
+          "ordinal": 11,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:test/resource_port_core.zig:12",
+          "name": "self-adjoint native moments compare same-precision operator schedules",
+          "ordinal": 12,
+          "kind": "named"
         }
       ],
       "reaching_root_ids": [
@@ -68463,7 +68487,7 @@
     },
     "zig_test_files": {
       "count": 227,
-      "digest": "7f1bbb7f2ff58791fc05969c4fae13e6d2bfc5e20e0a54dcdfbf866f1d41173a"
+      "digest": "a68b27ca3e8b214f4626cb949a8c222af868835e23df0e1a05ada2b76d597ae8"
     },
     "python_test_modules": {
       "count": 43,

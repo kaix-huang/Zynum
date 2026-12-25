@@ -8,7 +8,7 @@ const builtin = @import("builtin");
 const Io = std.Io;
 const runner_io: Io = Io.Threaded.global_single_threaded.io();
 const maximum_inventory_bytes = 5 * 1024 * 1024;
-const CURRENT_TEST_INVENTORY_SHA256: []const u8 = "4f222a0a993865cc86dbef95b92d508534678ceafa5fc463a0ac2bda9eae84a4";
+const CURRENT_TEST_INVENTORY_SHA256: []const u8 = "79cd6deae8aa18b83f939c31155a7f811758cfa1040a8fc1518343a81ebd6c10";
 const NEXT_TEST_INVENTORY_SHA256: ?[]const u8 = null;
 
 const Inventory = struct {

@@ -12,6 +12,12 @@ cmake --build /external/build/zynum
 cmake --install /external/build/zynum
 ```
 
+With CMake 4.5 or newer, Makefiles and Ninja also support
+`cmake --build /external/build/zynum --target install_prep/all` in place of the
+full build above. This prepares the selected Zig archives for `cmake --install`.
+The package checks exercise this path in an empty Makefiles build directory
+when Make is available.
+
 The producer requires the selected global Zig 0.17.1 and the canonical Heteris
 Data/resource C headers. A flat SDK contains `heteris.h`, `heteris_data.h`
 and `heteris_runtime_provider.h`, without source-relative forwarding includes.

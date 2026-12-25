@@ -870,7 +870,7 @@ MAX_JSON_DEPTH = 128
 MAX_JSON_NODES = 262_144
 NATIVE_PROJECTION_SCHEMA_ID = "zynum-reviewed-native-test-projection-v1"
 NATIVE_PROJECTION_SCHEMA_VERSION = 1
-CURRENT_TEST_INVENTORY_SHA256 = '4f222a0a993865cc86dbef95b92d508534678ceafa5fc463a0ac2bda9eae84a4'
+CURRENT_TEST_INVENTORY_SHA256 = '79cd6deae8aa18b83f939c31155a7f811758cfa1040a8fc1518343a81ebd6c10'
 NEXT_TEST_INVENTORY_SHA256 = None
 CURRENT_NATIVE_PROJECTION_SHA256 = '20968da06237aae88f5509a4efb5224e1fe102b22e4eb79732d4e2fa7ac79d1c'
 NEXT_NATIVE_PROJECTION_SHA256: str | None = None
@@ -5714,6 +5714,11 @@ def _reviewed_architecture_source_refresh(
 # inventory and the independent discovery. Only the listed source facts can
 # differ when validating the old snapshot. Native evidence is checked separately.
 SOURCE_REFRESH_FIELDS = {
+    # Paired Chebyshev moments add four correctness-only declarations.
+    (
+        "4f222a0a993865cc86dbef95b92d508534678ceafa5fc463a0ac2bda9eae84a4",
+        "008faebcd928cfd5e3ab976a9e74d6f4301d57dc39b3f8db5c5ea1126b963fef",
+    ): ("zig_test_files",),
     # Check finite interface inputs against the frozen build snapshot.
     (
         "bcb52b14432e25f29d0c9d0299477a6bdfef04fd2c2d5c673d17b8caff4cce51",

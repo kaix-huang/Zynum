@@ -9,6 +9,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 
 SOURCE = Path(__file__).resolve().parents[4]
 DEVICE_HEADER = "heteris_device_kernel.h"
@@ -22,6 +23,26 @@ HEADERS = {
     "heteris_runtime_provider.h": "resources/include/heteris_runtime_provider.h",
     "heteris_data.h": "data/include/heteris_data.h",
 }
+
+def check_install_preparation(run, cache, sdk, guard):
+    # A previous full build hides a missing dependency on the Zig archives.
+    version = re.match(r"cmake version (\d+)\.(\d+)", run(["cmake", "--version"]))
+    if not version or tuple(map(int, version.groups())) < (4, 5):
+        return
+    if not (shutil.which("make") or shutil.which("gmake")):
+        return
+    with tempfile.TemporaryDirectory(dir=cache, prefix="install-prep-") as work:
+        build, prefix = Path(work) / "build", Path(work) / "prefix"
+        run(["cmake", "-S", SOURCE, "-B", build, "-G", "Unix Makefiles",
+             "-DCMAKE_BUILD_TYPE=Debug", "-DBUILD_TESTING=OFF",
+             "-DHETERIS_ABI_INCLUDE_DIR=" + str(sdk), "-DZYNUM_BUILD_STANDALONE=ON",
+             "-DCMAKE_INSTALL_PREFIX=" + str(prefix), "-DCMAKE_INSTALL_LIBDIR=lib64",
+             "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + str(guard)])
+        run(["cmake", "--build", build, "--target", "install_prep/all", "--parallel", "2"])
+        run(["cmake", "--install", build])
+        for archive in ("libzynum.a", "libzynum-standalone.a"):
+            if not (prefix / "lib64" / archive).stat().st_size:
+                raise RuntimeError("empty installed archive: " + archive)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -59,6 +80,7 @@ def main():
         "contract_sha256": hashes,
         "cases": [{"configuration": config, "standalone": enabled} for config, enabled in cases],
         "commands": [
+            "CMake 4.5+ with Make: prepare a clean install via install_prep/all and verify both archives",
             "cmake -S SOURCE -B CACHE/CONFIG-on|off/producer -G Ninja -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=CONFIG -DHETERIS_ABI_INCLUDE_DIR=CACHE/sdk/include -DZYNUM_BUILD_STANDALONE=ON|OFF -DCMAKE_INSTALL_PREFIX=CASE/original -DCMAKE_INSTALL_LIBDIR=lib64",
             "cmake --build CACHE/CONFIG-on|off/producer --parallel 2; cmake --install CACHE/CONFIG-on|off/producer",
             "cmake -S tests/installed -B CASE/consumer -G Ninja -DCMAKE_PREFIX_PATH=PREFIX -DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
@@ -182,6 +204,7 @@ endmacro()
             suffix = "-on" if standalone else "-off"
             return config + suffix + ("-device" if device_enabled(config, standalone) else "")
 
+        check_install_preparation(run, cache, sdk, guard)
         for config, enabled in cases:
             name = case_name(config, enabled)
             device = device_enabled(config, enabled)

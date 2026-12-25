@@ -18099,7 +18099,7 @@
         "ordinal": 1
       },
       "call": "subprocess.check_output",
-      "call_semantics_digest": "9bcdc5822d268d878f53e98532578b92ab6f16390c7e4d364ad1cf5514fe789c"
+      "call_semantics_digest": "7c969e3bedd14ad9447f1bd094ed2450c9a387981c34135a7dc25d82eec726c4"
     },
     {
       "owner": "test-infrastructure",
@@ -18124,7 +18124,7 @@
         "ordinal": 2
       },
       "call": "subprocess.check_output",
-      "call_semantics_digest": "0eab1fae16638a488bbca550f51c4dc0b1aa8b77e1c52bce6c4b93b7baa65eb3"
+      "call_semantics_digest": "6ecb2a431f4cc7dadabd108505d1834f590f73d35690d2870653216d50342bbd"
     },
     {
       "owner": "test-infrastructure",
