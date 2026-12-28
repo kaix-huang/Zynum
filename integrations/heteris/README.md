@@ -8,7 +8,9 @@ for admission, ordered Gram products, error states and close semantics.
 
 ## Build and test
 
-Use **Zig 0.17.1** and the flat Heteris SDK headers. From this directory run
+Use **Zig 0.17.1** and the flat Heteris SDK headers. Static arm64 macOS targets
+also need [Apple Command Line Tools](../../docs/native_runtime_provider.md)
+on the build host. From this directory run
 
 ```sh
 zig build -Doptimize=safe -Dheteris-include=/absolute/path/to/heteris/include
@@ -162,8 +164,102 @@ resource lifetime, explicit provider error propagation, invalid scalar parameter
 unchanged outputs on validation failures, and a descriptor stored inside output
 memory (metadata is snapshotted before writes).
 
-The GPU direction is capability-driven: Heteris owns device enumeration,
-architecture metadata, precision support, memory budget and provider lifetime.
-A future Zig backend must explicitly match those capabilities and the requested
-memory space. This bridge implements CPU execution only; no GPU architecture or
-model name is presumed and no GPU capability is advertised by Zynum.
+## Device execution
+
+The host provider above serves CPU calls. For GPU work use the separate
+[device target](../../docs/cmake-package.md) and an execution service such
+as `heteris::cuda_execution`. Choose an explicit ordinal and a kernel image
+built from the matching Zynum sources for that target. Verify the actual
+device capabilities before submitting a program. Planning never selects
+an allocator, a device or a fallback.
+
+1. Validate the global CSR offsets and indices on the host. Keep the exact
+   validated arrays in their corresponding read-only device views. Sparse
+   values retain storage order, including any repeated indices.
+2. Plan operations over numbered bindings. Map them to physical slots in
+   each command. Upload constant inputs once and reuse the slots for panels
+   of the same shape. Rotate the previous and current vectors by changing
+   bindings between recurrence steps. Use a separate plan for a short tail.
+3. For column reductions submit both stages in order. The temporary needs
+   `parts * fields * width` doubles. Choose a fixed partition count when
+   comparing repeated runs. The striped reduction has a defined order that
+   can differ from a serial CPU dot product. Validate observables as well
+   as individual kernel outputs.
+4. Download the required results and check the final execution status
+   before consuming them. A successful plan alone establishes neither
+   device compatibility nor completion.
+
+The [public headers](../../include/zynum_device.h) specify binding numbers,
+aliasing, exact byte ranges, arithmetic and error handling for each family.
+
+### Choosing a sparse panel layout
+
+Use the original [CSR operations](../../include/zynum_device_csr.h) for
+arbitrary ordered indices. Products and row scaling can share indices
+across eight adjacent rows when their index streams match exactly.
+
+For addition or a Chebyshev update, use `ZYNUM_DEVICE_CSR_ADD_BLOCK8` or
+`ZYNUM_DEVICE_CSR_CHEBYSHEV_BLOCK8` if every row consists entirely of
+aligned runs of eight consecutive scalar columns. For example, runs
+16–23, 0–7, 16–23 become indices `[2, 0, 2]`. Keep the 24 weights in
+their original order. The offsets for that row and an empty row are
+`[0, 3, 3]`. Set `entries=3` and `group_rows=1` and retain the original
+scalar dimensions. The planner rejects an index whose final column
+falls outside the input.
+
+These operations require a width of 1, 2, 4, 8, 16 or 32 and 16-byte
+aligned FP64 device views. Provide 4 bytes per block index and 64 bytes
+per block of weights. Budget the selected layout before allocating.
+If a row includes a partial run, keep scalar CSR for that matrix. Use
+the matching device image whenever requesting a block operation.
+
+### Mixing packed real panels
+
+Use `zynum_device_mix_f64_v1` in
+[the panel header](../../include/zynum_device_panel.h) when eight full
+input panels contribute to one to four output panels. All panels have the
+same row-major shape (positive row count, width 1 to 32). The planner
+chooses a specialized kernel for the number of outputs and for assignment
+or accumulation. A lane loads each input element once and updates every
+output using its own coefficients.
+
+Bind the eight inputs first, then a separate immutable coefficient buffer
+containing `outputs * 8` doubles, and finally the distinct output panels.
+The coefficient table is output-major and may start at an eight-byte-aligned
+byte offset. The output is a whole-allocation overwrite for assignment
+and read-write for accumulation. In either case, bind each panel to its
+own full allocation at offset zero. The planner declares exact accessed
+spans, and the caller must establish the matching allocation extents
+before submitting them. Heteris checks binding lifetimes, permissions,
+bounds and overwrite coverage.
+
+Assignment begins each sum at positive zero, and accumulation begins at
+the existing output. In both forms, the eight coefficient products are
+added in input order with separately rounded FP64 operations, even for zero
+coefficients. The immutable table is not inspected by the host planner.
+Choose padding terms explicitly when fewer than eight inputs contribute;
+a zero coefficient still reads its corresponding panel and propagates
+IEEE non-finite values.
+
+The same entry point plans a square (`Y = X * X`, bindings X then Y)
+and a weighted norm-square update
+(`Y = Y + weight * (X * X + Z * Z)`, bindings X, Z, Y).
+The latter requires finite weight and initialized output. The operations
+use whole overwrite and read-write grants respectively.
+
+### Interleaved complex columns
+
+For `X = [re, im, ...]` use `AXPY` with both weights equal to `a`,
+then `SWAP_AXPY` with weights `(-b, b)` to accumulate `(a + ib) X`.
+A purely imaginary coefficient only needs the second update. The swap
+requires an even width. Both updates round each multiply and add separately.
+
+For two groups of complex columns put the first group in the left half
+of each row and the second in the right half. `PAIRED` uses two fields.
+The first matches components across halves and the second exchanges
+the real and imaginary components in the opposite half. If `j` is even,
+combine `F0[j] + F0[j+1]` and `F1[j] - F1[j+1]` as the real and imaginary
+parts of the inner product with the first operand conjugated. Read the
+second half to obtain the reverse pairing. The width must be a multiple
+of four. Keep the weight, partition count and input order fixed when
+checking reproducibility.

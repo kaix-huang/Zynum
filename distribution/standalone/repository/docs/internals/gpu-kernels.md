@@ -160,6 +160,88 @@ The compiler specializes the tile and both entry point names together.
 Changing the partition count changes the reduction order, so callers
 select it explicitly.
 
+## Reuse sparse rows across columns
+
+The [CSR panel kernels](../../src/gpu/kernels/sparse/csr.zig) preserve
+the order of the nonzeros, including repeated columns. Eight rows can
+share column indices while keeping their own weights.
+
+For grouped products with 1, 2 or 4 right-hand sides, the planner assigns
+one thread to each row and column of the output. A thread peels a single
+weight if necessary, then loads aligned pairs and accumulates in order.
+An exact legacy grid with one thread per group and column remains valid.
+When the grid is too small for individual rows, each thread computes the
+eight rows together and reuses the input. Other widths keep this group
+mapping. Widths 8, 16 and 32 use fixed strides.
+
+For addition and Chebyshev recurrence at those three widths, a thread
+updates two adjacent columns if the input, output, bias and any previous
+state all start on 16-byte boundaries. Remaining threads exit before
+reading the row. Each pair looks ahead four entries and keeps an
+independent FP64 FMA chain per column. An 8-byte offset on any one
+operand selects the scalar path. Both paths use the same launch ABI.
+
+The separate `add_block8` and `chebyshev_block8` entries take 1×8 block
+CSR. Each stored column `q` covers scalar columns `8*q` through `8*q+7`.
+Row offsets count blocks. Eight weights stay in encounter order for
+each block. Use 16-byte aligned FP64 buffers. At width one, a thread
+loads the input in four pairs. At widths 2, 4, 8, 16 and 32, a thread
+owns two adjacent right-hand sides and reads eight input pairs. The
+grid has `ceil(rows * max(1, width / 2) / 128)` blocks. Each output
+retains one serial FMA chain, including repeated blocks.
+
+The raw [launch checks](../../src/gpu/signature.zig) validate the grid,
+known byte ranges and alignment without reading device addresses.
+Validate offsets, index bounds and complete disjoint allocation ranges
+before upload. Raw addresses cannot certify these properties.
+
+A [panel update](../../src/gpu/plan/panel.zig) can exchange adjacent
+components before multiplication. Use an even width so no pair crosses
+a row boundary. For two equally sized groups of interleaved real and
+imaginary components, [column products](../../src/gpu/plan/column_products.zig)
+support forward and reverse cross terms with two fields. Preserve the
+width, number of partitions and number of fields across both launches.
+The second grid has one block per output scalar. The fixed sum tree
+avoids atomics and keeps tails independent of scheduling order.
+The contiguous policy for one or three fields requires an integral number
+of rows per part and accumulates each part over consecutive physical rows.
+It uses the same scratch layout and finish tree as striped accumulation.
+Choose the partition policy explicitly and hold it fixed when comparing
+rounded results across devices.
+
+### Update vectors with device-resident scalars
+
+The [vector plan](../../src/gpu/plan/device_vector.zig) supplies packed
+FP64 vector updates with an already resident scalar. Scaled subtraction
+computes `fma(-s, x[i], y[i])`, and division uses nearest-even FP64
+division. Each thread updates one element. The destination is both read
+and written, and all bound regions must be distinct. The caller keeps
+the scalar initialized and finite and checks that a divisor is nonzero.
+This is useful when iterative algorithms produce one or more scalar
+coefficients with a device reduction before updating their vector state.
+
+### Mix reusable real panels
+
+The [panel plan](../../src/gpu/plan/panel.zig) includes fixed four- and
+eight-input FP64 mixes for one to four independent output panels. The
+[device implementation](../../src/gpu/kernels/blas/panel.zig) assigns
+one thread per packed element. The thread loads each input once and
+retains the selected number of output accumulators. Each operand's
+coefficient table entry belongs to that output, in increasing input
+order. Assignment initializes each accumulator to positive zero;
+accumulation loads the existing output. The separate policy rounds each
+multiplication and addition independently. The explicit fused policy
+rounds a single FP64 fused multiply-add per term. It also supports single
+term scale/AXPY, with a positive-zero or existing accumulator respectively.
+Do not elide zero coefficients or reassociate the additions. Adjacent-component
+swap and squared-norm operations retain the separate policy.
+
+Square and weighted add-norm-square use the same packed geometry and
+separate rounding. Raw launches validate effective spans for each input,
+coefficient table and output, including pairwise overlap. As with other
+raw kernels, the resource owner must verify the allocation identities,
+exact panel extents and coefficient lifetime.
+
 ## Map a periodic grid
 
 The [stencil plan](../../src/gpu/plan/periodic_stencil.zig) selects a
@@ -171,6 +253,15 @@ each offset once. Other shapes use a flat 64-bit grid-stride loop and
 allow multiple wraps. Both paths keep the requested arithmetic and
 neighbor order. Test unequal axes, widths crossing a warp, singleton
 axes and the index-width boundary when changing the mapping.
+
+For panels of 8 to 32 lanes, consecutive blocks visit a 16-row y strip
+across z when the xy plane holds at least 327,680 doubles and y has at
+least 32 rows. A block mapped to an even z plane computes that plane
+and its next neighbor. The odd block exits. Each new pair of z inputs
+feeds both sums in their original order. The last plane of an odd
+depth uses the single-output path. A short final y strip visits each
+remaining row once. Measure both the kernel and the full recurrence
+before changing the threshold for another device.
 
 ## Choose an FFT launch
 

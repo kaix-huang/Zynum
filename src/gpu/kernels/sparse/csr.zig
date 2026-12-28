@@ -126,3 +126,251 @@ comptime {
         @export(&module.entry, .{ .name = v.name(T) });
     };
 }
+
+inline fn panelInput(comptime kind: policy.PanelKernel, x: [*]const f64, column: u32, width: u32, lane: u64) f64 {
+    if (kind != .product and kind != .scaled) return x[@as(u64, column) * width + lane];
+    // For the single-row product kernels, expose the uniform byte stride
+    // to NVPTX so each gather can use a wide multiply-add. Both launch
+    // paths bound width to 32. The offset stays 64-bit and f64-aligned.
+    const byte_width = width * @sizeOf(f64);
+    const bytes: [*]const u8 = @ptrCast(x);
+    const input: *const f64 = @ptrCast(@alignCast(bytes + @as(u64, column) * byte_width + lane * @sizeOf(f64)));
+    return input.*;
+}
+
+/// Keep the nonzero order, including repeated columns. Each accumulator
+/// uses an independent FMA chain. Narrow shared-index products split rows
+/// across threads, while aligned scatter can pair adjacent columns.
+fn Panel(comptime kind: policy.PanelKernel) type {
+    const group = kind.group();
+    const op = kind.operation();
+    const depth = if (group == 8) 2 else 8;
+    return struct {
+        fn product(offsets: [*]const u32, indices: [*]const u32, values: [*]const f64, x: [*]const f64, y: [*]f64, rows: u32, width: u32) callconv(.nvptx_kernel) void {
+            run(offsets, indices, values, x, y, null, null, rows, width);
+        }
+
+        fn withAux(offsets: [*]const u32, indices: [*]const u32, values: [*]const f64, x: [*]const f64, y: [*]f64, aux: [*]const f64, rows: u32, width: u32) callconv(.nvptx_kernel) void {
+            run(offsets, indices, values, x, y, aux, null, rows, width);
+        }
+
+        fn recurrence(offsets: [*]const u32, indices: [*]const u32, values: [*]const f64, x: [*]const f64, y: [*]f64, bias: [*]const f64, previous: [*]const f64, rows: u32, width: u32) callconv(.nvptx_kernel) void {
+            run(offsets, indices, values, x, y, bias, previous, rows, width);
+        }
+
+        const Pair = @Vector(2, f64);
+
+        inline fn loadPair(source: [*]const f64, offset: u64) Pair {
+            const pair: *const Pair = @ptrCast(@alignCast(source + offset));
+            return pair.*;
+        }
+
+        // One index describes eight consecutive columns. Width one pairs
+        // input columns, wider panels pair RHS. The FMA order on each RHS
+        // is always that of the original eight scalar entries.
+        inline fn scatterBlocks(comptime width: u32, offsets: [*]const u32, indices: [*]const u32, values: [*]const f64, x: [*]const f64, y: [*]f64, bias: [*]const f64, previous: ?[*]const f64, rows: u32, thread: u64) void {
+            @setFloatMode(.strict);
+            const paired = width > 1;
+            const at = if (paired) thread * 2 else thread;
+            if (at >= @as(u64, rows) * width) return;
+            const row = at / width;
+            const lane = at % width;
+            var sum = if (paired) loadPair(bias, at) else bias[at];
+            var block = offsets[row];
+            const end = offsets[row + 1];
+            while (block < end) : (block += 1) {
+                const first = @as(u64, block) * 8;
+                const base = @as(u64, indices[block]) * 8 * width + lane;
+                var weights: [4]Pair = undefined;
+                inline for (0..4) |j| weights[j] = loadPair(values, first + 2 * j);
+                if (paired) {
+                    var inputs: [8]Pair = undefined;
+                    inline for (0..8) |j| inputs[j] = loadPair(x, base + j * width);
+                    inline for (0..8) |j| {
+                        inline for (0..2) |r| sum[r] = @mulAdd(f64, weights[j / 2][j % 2], inputs[j][r], sum[r]);
+                    }
+                } else {
+                    var inputs: [4]Pair = undefined;
+                    inline for (0..4) |j| inputs[j] = loadPair(x, base + 2 * j);
+                    inline for (0..8) |j| sum = @mulAdd(f64, weights[j / 2][j % 2], inputs[j / 2][j % 2], sum);
+                }
+            }
+            if (paired) {
+                if (comptime op == .chebyshev) {
+                    const prev = loadPair(previous.?, at);
+                    inline for (0..2) |r| sum[r] = 2.0 * sum[r] - prev[r];
+                }
+                const output: *Pair = @ptrCast(@alignCast(y + at));
+                output.* = sum;
+            } else {
+                y[at] = if (comptime op == .chebyshev) 2.0 * sum - previous.?[at] else sum;
+            }
+        }
+
+        // For aligned widths 8, 16 and 32, each thread owns two adjacent
+        // columns. The original launch geometry is deliberately retained;
+        // the excess threads return before accessing the operator.
+        inline fn scatterPairs(comptime width: u32, offsets: [*]const u32, indices: [*]const u32, values: [*]const f64, x: [*]const f64, y: [*]f64, bias: [*]const f64, previous: ?[*]const f64, rows: u32, thread: u64) void {
+            @setFloatMode(.strict);
+            const at = 2 * thread;
+            if (at >= @as(u64, rows) * width) return;
+            const row: u32 = @intCast(at / width);
+            const lane = at % width;
+            const first: u64 = offsets[row];
+            const end: u64 = offsets[row + 1];
+            var sums = loadPair(bias, at);
+            var k = first;
+            const lookahead = 4;
+            while (k + lookahead <= end) : (k += lookahead) {
+                var inputs: [lookahead]Pair = undefined;
+                inline for (0..lookahead) |d| inputs[d] = loadPair(x, @as(u64, indices[k + d]) * width + lane);
+                inline for (0..lookahead) |d| {
+                    const weight = values[k + d];
+                    inline for (0..2) |j| sums[j] = @mulAdd(f64, weight, inputs[d][j], sums[j]);
+                }
+            }
+            while (k < end) : (k += 1) {
+                const input = loadPair(x, @as(u64, indices[k]) * width + lane);
+                const weight = values[k];
+                inline for (0..2) |j| sums[j] = @mulAdd(f64, weight, input[j], sums[j]);
+            }
+            if (comptime op == .chebyshev) {
+                const prev = loadPair(previous.?, at);
+                inline for (0..2) |j| sums[j] = 2.0 * sums[j] - prev[j];
+            }
+            const output: *Pair = @ptrCast(@alignCast(y + at));
+            output.* = sums;
+        }
+
+        // An expanded grid assigns each thread one output row and RHS.
+        // Keep the shared CSR offsets/indices and the existing packed weights.
+        // This spends more input loads to expose eight independent rows,
+        // which is useful when the probe count is too small to fill the GPU.
+        inline fn narrowRow(comptime width: u32, offsets: [*]const u32, indices: [*]const u32, values: [*]const f64, x: [*]const f64, y: [*]f64, aux: ?[*]const f64, rows: u32, at: u64) void {
+            @setFloatMode(.strict);
+            if (at >= @as(u64, rows) * width) return;
+            const row: u32 = @intCast(at / width);
+            const lane = at % width;
+            const shared_row = row / group;
+            const row_in_group = row % group;
+            const first = offsets[shared_row];
+            const count = offsets[shared_row + 1] - first;
+            const cols = indices + first;
+            const weights = values + @as(u64, first) * group + @as(u64, row_in_group) * count;
+            var sum: f64 = 0;
+            var k: u32 = 0;
+            // The ABI permits 8-byte alignment. Peel exactly one term if
+            // this row starts on the second half of a 16-byte transaction.
+            if (count != 0 and @intFromPtr(weights) % @alignOf(Pair) != 0) {
+                sum = @mulAdd(f64, weights[0], x[@as(u64, cols[0]) * width + lane], sum);
+                k = 1;
+            }
+            const lookahead = 8;
+            const full = k + ((count - k) & ~@as(u32, lookahead - 1));
+            while (k < full) : (k += lookahead) {
+                var weight_batch: [lookahead / 2]Pair = undefined;
+                var inputs: [lookahead]f64 = undefined;
+                inline for (0..lookahead / 2) |d| weight_batch[d] = loadPair(weights, @as(u64, k) + 2 * d);
+                inline for (0..lookahead) |d| inputs[d] = x[@as(u64, cols[k + d]) * width + lane];
+                inline for (0..lookahead) |d| sum = @mulAdd(f64, weight_batch[d / 2][d % 2], inputs[d], sum);
+            }
+            while (k < count) : (k += 1)
+                sum = @mulAdd(f64, weights[k], x[@as(u64, cols[k]) * width + lane], sum);
+            y[at] = if (op == .scaled) (0.0 + sum) * aux.?[row] else sum;
+        }
+
+        inline fn run(offsets: [*]const u32, indices: [*]const u32, values: [*]const f64, x: [*]const f64, y: [*]f64, aux: ?[*]const f64, previous: ?[*]const f64, rows: u32, width: u32) void {
+            @setFloatMode(.strict);
+            const tid = nvvm.@"llvm.nvvm.read.ptx.sreg.tid.x"();
+            const bid = nvvm.@"llvm.nvvm.read.ptx.sreg.ctaid.x"();
+            const at = @as(u64, bid) * block_threads + tid;
+            if (comptime kind.blockColumns() == 8) {
+                switch (width) {
+                    inline 1, 2, 4, 8, 16, 32 => |w| return scatterBlocks(w, offsets, indices, values, x, y, aux.?, previous, rows, at),
+                    else => return,
+                }
+            }
+            if (comptime op == .add or op == .chebyshev) {
+                const bases = @intFromPtr(x) | @intFromPtr(y) | @intFromPtr(aux.?) |
+                    (if (comptime op == .chebyshev) @intFromPtr(previous.?) else 0);
+                // The raw launch ABI accepts 8-byte alignment. The vector
+                // path requires every operand base to be 16-byte aligned.
+                if (bases % @alignOf(Pair) == 0) {
+                    switch (width) {
+                        inline 8, 16, 32 => |w| return scatterPairs(w, offsets, indices, values, x, y, aux.?, previous, rows, at),
+                        else => {},
+                    }
+                }
+            }
+            if (comptime group == 8) {
+                // Older plans launch one lane per group/RHS. Use the row
+                // path only when the grid covers every row, including the
+                // case where both geometries round up to one block.
+                const expanded_blocks = (@as(u64, rows) * width + block_threads - 1) / block_threads;
+                if (nvvm.@"llvm.nvvm.read.ptx.sreg.nctaid.x"() >= expanded_blocks) {
+                    switch (width) {
+                        inline 1, 2, 4 => |w| return narrowRow(w, offsets, indices, values, x, y, aux, rows, at),
+                        else => {},
+                    }
+                }
+                switch (width) {
+                    inline 8, 16, 32 => |w| return scalarPanel(w, offsets, indices, values, x, y, aux, previous, rows, width, at),
+                    else => {},
+                }
+            }
+            return scalarPanel(null, offsets, indices, values, x, y, aux, previous, rows, width, at);
+        }
+
+        // Constant widths use a smaller counter for the shared-index
+        // panel. Both paths execute the same ordered multiply-add loop.
+        inline fn scalarPanel(comptime fixed_width: ?u32, offsets: [*]const u32, indices: [*]const u32, values: [*]const f64, x: [*]const f64, y: [*]f64, aux: ?[*]const f64, previous: ?[*]const f64, rows: u32, runtime_width: u32, at: u64) void {
+            @setFloatMode(.strict);
+            const width = fixed_width orelse runtime_width;
+            const Index = if (fixed_width != null) u32 else u64;
+            if (at >= @as(u64, rows / group) * width) return;
+            const r: u32 = @intCast(at / width);
+            const lane: Index = if (comptime fixed_width != null) @intCast(at % width) else at - @as(u64, r) * width;
+            const first: Index = offsets[r];
+            const count: Index = offsets[r + 1] - first;
+            const cols = indices + first;
+            const weights = values + @as(u64, first) * group;
+            var sums: [group]f64 = @splat(0);
+            if (comptime op == .add or op == .chebyshev) sums[0] = aux.?[at];
+            var k: Index = 0;
+            // Round down before comparing so the fixed u32 counter cannot
+            // wrap near UINT32_MAX.
+            const full = if (fixed_width != null) count & ~@as(Index, depth - 1) else count;
+            while (if (comptime fixed_width != null) k < full else k + depth <= count) : (k += depth) {
+                var inputs: [depth]f64 = undefined;
+                inline for (0..depth) |d| inputs[d] = panelInput(kind, x, cols[k + d], width, lane);
+                inline for (0..depth) |d| {
+                    inline for (0..group) |j| sums[j] = @mulAdd(f64, weights[@as(u64, j) * count + k + d], inputs[d], sums[j]);
+                }
+            }
+            while (k < count) : (k += 1) {
+                const input = panelInput(kind, x, cols[k], width, lane);
+                inline for (0..group) |j| sums[j] = @mulAdd(f64, weights[@as(u64, j) * count + k], input, sums[j]);
+            }
+            inline for (0..group) |j| {
+                const row = @as(u64, r) * group + j;
+                const dst = row * width + lane;
+                y[dst] = switch (op) {
+                    .product, .add => sums[j],
+                    .scaled => (0.0 + sums[j]) * aux.?[row],
+                    .chebyshev => 2.0 * sums[j] - previous.?[dst],
+                };
+            }
+        }
+    };
+}
+
+comptime {
+    for (std.enums.values(policy.PanelKernel)) |k| {
+        const M = Panel(k);
+        switch (k.operation()) {
+            .product => @export(&M.product, .{ .name = k.name() }),
+            .scaled, .add => @export(&M.withAux, .{ .name = k.name() }),
+            .chebyshev => @export(&M.recurrence, .{ .name = k.name() }),
+        }
+    }
+}

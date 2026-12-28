@@ -935,15 +935,40 @@ _GEMM_SPLIT_SOURCE = "src/gpu/kernels/blas/gemm_nt_split.zig"
 _DEVICE_PLANNER_DIR = "interfaces/production/adapters/numerics/cuda"
 _DEVICE_PLANNER_ROOT = f"{_DEVICE_PLANNER_DIR}/root.zig"
 _DEVICE_PLANNER_ABI = f"{_DEVICE_PLANNER_DIR}/abi.zig"
+_CSR_PLANNER_SOURCE = f"{_DEVICE_PLANNER_DIR}/csr.zig"
 _GEMM_PLANNER_SOURCE = f"{_DEVICE_PLANNER_DIR}/gemm.zig"
+_PANEL_PLANNER_SOURCE = f"{_DEVICE_PLANNER_DIR}/panel.zig"
+_PRODUCTS_PLANNER_SOURCE = f"{_DEVICE_PLANNER_DIR}/products.zig"
+_VECTOR_PLANNER_SOURCE = f"{_DEVICE_PLANNER_DIR}/vector.zig"
 _STENCIL_PLANNER_SOURCE = f"{_DEVICE_PLANNER_DIR}/stencil.zig"
 _DEVICE_PLANNER_HEADER = "include/zynum_device.h"
+_CSR_PLANNER_HEADER = "include/zynum_device_csr.h"
 _GEMM_PLANNER_HEADER = "include/zynum_device_gemm.h"
+_PANEL_PLANNER_HEADER = "include/zynum_device_panel.h"
+_PRODUCTS_PLANNER_HEADER = "include/zynum_device_products.h"
+_VECTOR_PLANNER_HEADER = "include/zynum_device_vector.h"
 _STENCIL_PLANNER_HEADER = "include/zynum_device_stencil.h"
 _DEVICE_PLANNER_SOURCES = (
-    _DEVICE_PLANNER_ROOT, _DEVICE_PLANNER_ABI, _GEMM_PLANNER_SOURCE, _STENCIL_PLANNER_SOURCE,
+    _DEVICE_PLANNER_ROOT, _DEVICE_PLANNER_ABI, _CSR_PLANNER_SOURCE,
+    _GEMM_PLANNER_SOURCE, _PANEL_PLANNER_SOURCE, _PRODUCTS_PLANNER_SOURCE, _VECTOR_PLANNER_SOURCE, _STENCIL_PLANNER_SOURCE,
 )
-_DEVICE_PLANNER_HEADERS = (_DEVICE_PLANNER_HEADER, _GEMM_PLANNER_HEADER, _STENCIL_PLANNER_HEADER)
+_DEVICE_PLANNER_HEADERS = (
+    _DEVICE_PLANNER_HEADER, _CSR_PLANNER_HEADER, _GEMM_PLANNER_HEADER,
+    _PANEL_PLANNER_HEADER, _PRODUCTS_PLANNER_HEADER, _VECTOR_PLANNER_HEADER, _STENCIL_PLANNER_HEADER,
+)
+_CSR_SOURCE = "src/gpu/kernels/sparse/csr.zig"
+_CSR_PLAN_SOURCE = "src/gpu/plan/csr.zig"
+_CSR_PLANNER_SYMBOL = "zynum_device_csr_f64_v1"
+_PANEL_SOURCE = "src/gpu/kernels/blas/panel.zig"
+_PANEL_PLAN_SOURCE = "src/gpu/plan/panel.zig"
+_PANEL_PLANNER_SYMBOL = "zynum_device_panel_f64_v1"
+_MIX_PLANNER_SYMBOL = "zynum_device_mix_f64_v1"
+_PRODUCTS_SOURCE = "src/gpu/kernels/blas/column_products.zig"
+_PRODUCTS_PLAN_SOURCE = "src/gpu/plan/column_products.zig"
+_PRODUCTS_PLANNER_SYMBOL = "zynum_device_products_f64_v1"
+_VECTOR_SOURCE = "src/gpu/kernels/device_vector.zig"
+_VECTOR_PLAN_SOURCE = "src/gpu/plan/device_vector.zig"
+_VECTOR_PLANNER_SYMBOL = "zynum_device_vector_f64_v1"
 _STENCIL_SOURCE = "src/gpu/kernels/periodic_stencil.zig"
 _STENCIL_PLAN_SOURCE = "src/gpu/plan/periodic_stencil.zig"
 _STENCIL_PLANNER_SYMBOL = "zynum_device_stencil_f64_v1"
@@ -970,8 +995,11 @@ DEVICE_EXPORT_SITES = {
     "src/gpu/kernels/lapack/cholesky_solve.zig": {
         ("&Kernel(T, tile).entry", "tile.name(T)"),
     },
-    "src/gpu/kernels/sparse/csr.zig": {
+    _CSR_SOURCE: {
         ("&module.entry", "v.name(T)"),
+        ("&M.product", "k.name()"),
+        ("&M.withAux", "k.name()"),
+        ("&M.recurrence", "k.name()"),
     },
     "src/gpu/kernels/fft/fft.zig": {
         ("&Module(T, n).entry", "fft.kernel(T, n, .base).name"),
@@ -1023,6 +1051,24 @@ DEVICE_EXPORT_SITES = {
         ('&Small.entry', '"zynum_gemm_nn_f64_mma_32_16"'),
         ('&Medium.entry', '"zynum_gemm_nn_f64_mma_32_32"'),
         ('&Large.entry', '"zynum_gemm_nn_f64_mma_64_64"'),
+    },
+    _PANEL_SOURCE: {
+        ("&M.entry", "operation.name()"),
+        *{(f"&K.entry{count}", "variant.name()") for count in range(1, 5)},
+        *{(f"&K.entry4x{count}", "variant.name()") for count in range(1, 5)},
+        ("&mixSquare", "variant.name()"),
+        ("&mixAddNormsq", "variant.name()"),
+        ("&M.fusedEntry", "operation.fusedName()"),
+        *{(f"&K.entry{count}", "variant.fusedName()") for count in range(1, 5)},
+        *{(f"&K.entry4x{count}", "variant.fusedName()") for count in range(1, 5)},
+    },
+    _PRODUCTS_SOURCE: {
+        ("&partial", "policy.partial"), ("&finish", "policy.finish"),
+        ("&contiguous", "policy.contiguous"),
+    },
+    _VECTOR_SOURCE: {
+        ("&subtractScaled", "policy.Operation.subtract_scaled.name()"),
+        ("&divide", "policy.Operation.divide.name()"),
     },
     _STENCIL_SOURCE: {("&Stencil(k).entry", "k.name()")},
     "src/gpu/kernels/elementwise.zig": {
@@ -1341,10 +1387,860 @@ def _verify_split_exports(text: str, split_plan: Optional[str]) -> None:
     )
 
 
+
+def _verify_csr_panel_exports(text: str, plan_text: str) -> None:
+    # The optional C planner submits the packed FP64 row-panel kernels.
+    # Verify their distinct entry layouts and operation-to-entry mapping,
+    # not merely the generic @export expressions shared with other CSR paths.
+    parameters = (
+        "offsets: [*]const u32, indices: [*]const u32, values: [*]const f64, "
+        "x: [*]const f64, y: [*]f64, "
+    )
+    tail = "rows: u32, width: u32"
+    _verify_device_entry(text, _CSR_SOURCE, "product", parameters + tail)
+    _verify_device_entry(text, _CSR_SOURCE, "withAux", parameters + "aux: [*]const f64, " + tail)
+    _verify_device_entry(
+        text, _CSR_SOURCE, "recurrence",
+        parameters + "bias: [*]const f64, previous: [*]const f64, " + tail,
+    )
+    _require_device_forms(
+        text, _CSR_SOURCE,
+        'const policy = @import("../../plan/csr.zig");',
+        "const block_threads = policy.threads;",
+        "fn Panel(comptime kind: policy.PanelKernel) type {",
+        "const group = kind.group();",
+        "const op = kind.operation();",
+        "run(offsets, indices, values, x, y, null, null, rows, width);",
+        "run(offsets, indices, values, x, y, aux, null, rows, width);",
+        "run(offsets, indices, values, x, y, bias, previous, rows, width);",
+        """
+        comptime {
+            for (std.enums.values(policy.PanelKernel)) |k| {
+                const M = Panel(k);
+                switch (k.operation()) {
+                    .product => @export(&M.product, .{ .name = k.name() }),
+                    .scaled, .add => @export(&M.withAux, .{ .name = k.name() }),
+                    .chebyshev => @export(&M.recurrence, .{ .name = k.name() }),
+                }
+            }
+        }
+        """,
+    )
+    _require_device_forms(
+        plan_text, _CSR_PLAN_SOURCE,
+        "pub const threads = 128;",
+        """
+        pub const PanelOperation = enum(u32) {
+            product = 1, scaled = 2, add = 3, chebyshev = 4,
+            pub fn buffers(self: PanelOperation) usize {
+                return switch (self) {
+                    .product => 5,
+                    .scaled, .add => 6,
+                    .chebyshev => 7,
+                };
+            }
+        };
+        """,
+        """
+        pub const PanelKernel = enum {
+            product,
+            scaled,
+            add,
+            chebyshev,
+            product8,
+            scaled8,
+            add_block8,
+            chebyshev_block8,
+            pub fn group(self: PanelKernel) u32 {
+                return switch (self) {
+                    .product8, .scaled8 => 8,
+                    else => 1,
+                };
+            }
+            pub fn operation(self: PanelKernel) PanelOperation {
+                return switch (self) {
+                    .product, .product8 => .product,
+                    .scaled, .scaled8 => .scaled,
+                    .add, .add_block8 => .add,
+                    .chebyshev, .chebyshev_block8 => .chebyshev,
+                };
+            }
+            pub fn blockColumns(self: PanelKernel) u32 {
+                return switch (self) {
+                    .add_block8, .chebyshev_block8 => 8,
+                    else => 1,
+                };
+            }
+            pub fn alignment(self: PanelKernel, slot: usize) u32 {
+                if (slot < 2) return 4;
+                return if (self.blockColumns() == 8) 16 else 8;
+            }
+            fn usesRowGrid(self: PanelKernel, width: u32) bool {
+                return self.group() == 8 and (width == 1 or width == 2 or width == 4);
+            }
+            fn blockCount(rows: u32, width: u32) u32 {
+                const work = @as(u64, rows) * width;
+                return @intCast(1 + (work - 1) / threads);
+            }
+            pub fn blocks(self: PanelKernel, rows: u32, width: u32) ?u32 {
+                if (rows == 0 or width == 0 or width > 32 or rows % self.group() != 0) return null;
+                if (self.blockColumns() == 8) {
+                    if (!std.math.isPowerOfTwo(width)) return null;
+                    return blockCount(rows, @max(1, width / 2));
+                }
+                return blockCount(if (self.usesRowGrid(width)) rows else rows / self.group(), width);
+            }
+            fn validGrid(self: PanelKernel, rows: u32, width: u32, grid: [3]u32) bool {
+                const preferred = self.blocks(rows, width) orelse return false;
+                if (grid[1] != 1 or grid[2] != 1) return false;
+                return grid[0] == preferred or
+                    (self.usesRowGrid(width) and grid[0] == blockCount(rows / self.group(), width));
+            }
+            pub fn name(self: PanelKernel) [:0]const u8 {
+                return switch (self) {
+                    inline else => |k| "zynum_csr_panel_f64_" ++ @tagName(k),
+                };
+            }
+        };
+        """,
+        """
+        pub const PanelShape = struct {
+            rows: u32, columns: u32, entries: u32, width: u32,
+            group_rows: u32, operation: PanelOperation, block_columns: u32 = 1,
+        """,
+        "self.operation == k.operation() and self.block_columns == k.blockColumns()",
+        "const groups = self.rows / k.group();",
+        "const complete_columns = self.columns / k.blockColumns();",
+        "if (column >= complete_columns) return error.InvalidCsr;",
+        "const elements = @as(u64, self.rows) * self.width;",
+        "const blocks = k.blocks(self.rows, self.width) orelse return error.InvalidShape;",
+        "if (!kind.validGrid(rows, width, grid)) return false;",
+        """
+        return .{
+            .kernel = k, .blocks = blocks,
+            .bytes = .{
+                (@as(u64, groups) + 1) * 4,
+                @as(u64, self.entries) * 4,
+                @as(u64, self.entries) * k.group() * k.blockColumns() * 8,
+                @as(u64, self.columns) * self.width * 8,
+                elements * 8,
+                switch (self.operation) {
+                    .product => 0,
+                    .scaled => @as(u64, self.rows) * 8,
+                    .add, .chebyshev => elements * 8,
+                },
+                if (self.operation == .chebyshev) elements * 8 else 0,
+            },
+        };
+        """,
+        """
+        pub const PanelLaunch = struct {
+            kernel: PanelKernel, blocks: u32, bytes: [7]u64,
+        };
+        """,
+    )
+
+
+
+def _verify_products_exports(text: str, plan_text: str) -> None:
+    # The public striped and contiguous policies use separate rounded products and a
+    # deterministic partial/finish pair. Its device argument order and
+    # workspaces must agree with the C planner and signature catalog.
+    _verify_device_entry(
+        text, _PRODUCTS_SOURCE, "partial",
+        "a: [*]const f64, b: [*]const f64, c: [*]const f64, sums: [*]f64, "
+        "rows: u32, width: u32, fields: u32, parts: u32, weight: f64",
+    )
+    _verify_device_entry(
+        text, _PRODUCTS_SOURCE, "finish",
+        "sums: [*]const f64, result: [*]f64, width: u32, parts: u32",
+    )
+    _verify_device_entry(
+        text, _PRODUCTS_SOURCE, "contiguous",
+        "a: [*]const f64, b: [*]const f64, c: [*]const f64, sums: [*]f64, "
+        "rows: u32, width: u32, fields: u32, parts: u32, weight: f64",
+    )
+    _require_device_forms(
+        text, _PRODUCTS_SOURCE,
+        'const policy = @import("../../plan/column_products.zig");',
+        "const threads = policy.threads;",
+        """
+        comptime {
+            @export(&partial, .{ .name = policy.partial });
+            @export(&finish, .{ .name = policy.finish });
+            @export(&contiguous, .{ .name = policy.contiguous });
+        }
+        """,
+        """
+        const stride = parts * width;
+        if (at >= stride) return;
+        const end = @as(u64, rows) * width;
+        """,
+        """
+        if (fields == 2) {
+            const column = at % width;
+            const half = width / 2;
+            const opposite = if (column < half) column + half else column - half;
+            var j: u64 = at - column + opposite;
+            while (i < end) : ({
+                i += stride;
+                j += stride;
+            }) {
+                const scaled = weight * a[i];
+                direct += scaled * b[j];
+                cross += scaled * b[j ^ 1];
+            }
+            sums[at] = direct;
+            sums[stride + at] = cross;
+            return;
+        }
+        """,
+        """
+        while (i < end) : (i += stride) {
+            const x = b[i];
+            direct += (weight * a[i]) * x;
+            if (fields == 3) {
+                const scaled = weight * x;
+                cross += scaled * c[i];
+                square += scaled * x;
+            }
+        }
+        sums[at] = direct;
+        if (fields == 3) {
+            sums[stride + at] = cross;
+            sums[2 * stride + at] = square;
+        }
+        """,
+        """
+        fn contiguous(a: [*]const f64, b: [*]const f64, c: [*]const f64, sums: [*]f64,
+        rows: u32, width: u32, fields: u32, parts: u32, weight: f64) callconv(.nvptx_kernel) void {
+            @setFloatMode(.strict);
+            const tid = nvvm.@"llvm.nvvm.read.ptx.sreg.tid.x"();
+            const block = nvvm.@"llvm.nvvm.read.ptx.sreg.ctaid.x"();
+            const at = block * threads + tid;
+            const stride = parts * width;
+            if (at >= stride) return;
+            const part = at / width;
+            const column = at % width;
+            const length = rows / parts;
+            var i = @as(u64, part) * length * width + column;
+            const end = i + @as(u64, length) * width;
+            var direct: f64 = 0;
+            var cross: f64 = 0;
+            var square: f64 = 0;
+            while (i < end) : (i += width) {
+                const x = b[i];
+                direct += (weight * a[i]) * x;
+                if (fields == 3) {
+                    const scaled = weight * x;
+                    cross += scaled * c[i];
+                    square += scaled * x;
+                }
+            }
+            sums[at] = direct;
+            if (fields == 3) {
+                sums[stride + at] = cross;
+                sums[2 * stride + at] = square;
+            }
+        }
+        """,
+        "const start = (scalar / width) * (parts * width) + scalar % width;",
+        """
+        while (p < parts) : (p += threads) sum += sums[start + p * width];
+        inline for (.{ 16, 8, 4, 2, 1 }) |distance| sum += warp.readXor(f64, sum, distance);
+        if (tid % warp.width == 0) warp_sums[tid / warp.width] = sum;
+        nvvm.@"llvm.nvvm.barrier0"();
+        if (tid == 0) {
+            var total = warp_sums[0];
+            inline for (1..threads / warp.width) |i| total += warp_sums[i];
+            result[scalar] = total;
+        }
+        """,
+    )
+    for entry in ("partial", "finish", "contiguous"):
+        code = _device_code(text)
+        matches = list(re.finditer(rf"\bfn\s+{entry}\s*\(", code))
+        if len(matches) != 1:
+            raise ObservationError(f"unknown_is_not_pass: {_PRODUCTS_SOURCE}: missing or ambiguous {entry}")
+        end = _balanced(code, matches[0].end()-1)
+        if not re.match(r"\s*callconv\s*\(\s*\.nvptx_kernel\s*\)\s*void\s*\{", code[end+1:]):
+            raise ObservationError(f"unknown_is_not_pass: {_PRODUCTS_SOURCE}: changed {entry} kernel convention")
+        after = code.index("{", end+1)
+        # Read the original text (the code representation masks strings).
+        if _device_tokens(text[after+1:_balanced(code, after, "{", "}")])[:len(_device_tokens("@setFloatMode(.strict);"))] != _device_tokens("@setFloatMode(.strict);"):
+            raise ObservationError(f"unknown_is_not_pass: {_PRODUCTS_SOURCE}: changed {entry} floating policy")
+    _require_device_forms(
+        plan_text, _PRODUCTS_PLAN_SOURCE,
+        'pub const partial = "zynum_column_products_f64";',
+        'pub const contiguous = "zynum_column_products_contiguous_f64";',
+        'pub const finish = "zynum_column_products_reduce_f64";',
+        "pub const threads = 256;", "pub const max_parts = 65536;",
+        """
+        pub const Plan = struct {
+            partial_blocks: u32, result_blocks: u32,
+            panel_bytes: u64, scratch_bytes: u64, output_bytes: u64,
+        };
+        """,
+        """
+        pub fn plan(rows: u32, width: u32, fields: u32, parts: u32, weight: f64)
+        error{ InvalidShape, Unsupported }!Plan {
+            if (rows == 0 or width == 0 or parts == 0 or parts > rows or !std.math.isFinite(weight))
+                return error.InvalidShape;
+            if (fields == 2 and width % 4 != 0) return error.InvalidShape;
+            if (width > 32 or parts > max_parts or (fields != 1 and fields != 2 and fields != 3))
+                return error.Unsupported;
+            return .{
+                .partial_blocks = (parts * width + threads - 1) / threads,
+                .result_blocks = fields * width,
+                .panel_bytes = @as(u64, rows) * width * 8,
+                .scratch_bytes = @as(u64, parts) * width * fields * 8,
+                .output_bytes = width * fields * 8,
+            };
+        }
+        """,
+        """
+        pub fn planContiguous(rows: u32, width: u32, fields: u32, parts: u32, weight: f64)
+        error{ InvalidShape, Unsupported }!Plan {
+            if (fields == 2) return error.Unsupported;
+            const p = try plan(rows, width, fields, parts, weight);
+            if (rows % parts != 0) return error.InvalidShape;
+            return p;
+        }
+        """,
+        """
+        pub fn validPartialLaunch(grid: [3]u32, args: anytype) bool {
+            const p = plan(args[4], args[5], args[6], args[7], args[8]) catch return false;
+            return validPartialSpans(p, grid, args);
+        }
+        pub fn validContiguousLaunch(grid: [3]u32, args: anytype) bool {
+            const p = planContiguous(args[4], args[5], args[6], args[7], args[8]) catch return false;
+            return validPartialSpans(p, grid, args);
+        }
+        """,
+        """
+        fn validPartialSpans(p: Plan, grid: [3]u32, args: anytype) bool {
+            if (!std.mem.eql(u32, &grid, &.{ p.partial_blocks, 1, 1 })) return false;
+            const scratch: u64 = args[3];
+            if (!validSpan(scratch, p.scratch_bytes)) return false;
+            inline for (0..3) |i| {
+                const base: u64 = args[i];
+                if (i == 2 and args[6] != 3) {
+                    if (!validSpan(base, @sizeOf(f64))) return false;
+                } else if (!validSpan(base, p.panel_bytes) or
+                    !disjoint(base, p.panel_bytes, scratch, p.scratch_bytes)) return false;
+            }
+            return true;
+        }
+        """,
+    )
+
+
+def _verify_panel_exports(text: str, plan_text: str) -> None:
+    # Verify packed-row parity, separate rounded arithmetic, and the scale
+    # specialization that never reads the overwrite-only output allocation.
+    _verify_device_entry(
+        text, _PANEL_SOURCE, "entry",
+        "x: [*]const f64, y: [*]f64, rows: u32, width: u32, even: f64, odd: f64",
+    )
+    _verify_device_entry(
+        text, _PANEL_SOURCE, "fusedEntry",
+        "x: [*]const f64, y: [*]f64, rows: u32, width: u32, even: f64, odd: f64",
+    )
+    _require_device_forms(
+        text, _PANEL_SOURCE,
+        'const policy = @import("../../plan/panel.zig");',
+        """
+        fn Kernel(comptime operation: policy.Operation) type {
+            return struct {
+                fn entry(x: [*]const f64, y: [*]f64, rows: u32, width: u32, even: f64, odd: f64) callconv(.nvptx_kernel) void {
+                    @setFloatMode(.strict);
+                    const tid = nvvm.@"llvm.nvvm.read.ptx.sreg.tid.x"();
+                    const block = nvvm.@"llvm.nvvm.read.ptx.sreg.ctaid.x"();
+                    const at = @as(u64, block) * policy.threads + tid;
+                    if (at >= @as(u64, rows) * width) return;
+                    const weight = policy.columnWeight(at, width, even, odd);
+                    // The whole-overwrite operation never reads the output.
+                    const previous = if (operation == .scale) 0.0 else y[at];
+                    const input = if (operation == .swap_axpy) at ^ 1 else at;
+                    y[at] = policy.update(operation, x[input], previous, weight);
+                }
+            };
+        }
+
+        comptime {
+            for (std.enums.values(policy.Operation)) |operation| {
+                const M = Kernel(operation);
+                @export(&M.entry, .{ .name = operation.name() });
+            }
+        }
+        """,
+        """
+        fn FusedKernel(comptime operation: policy.Operation) type {
+            return struct {
+                fn fusedEntry(x: [*]const f64, y: [*]f64, rows: u32, width: u32, even: f64, odd: f64) callconv(.nvptx_kernel) void {
+                    @setFloatMode(.strict);
+                    const at = panelIndex();
+                    if (at >= @as(u64, rows) * width) return;
+                    const weight = policy.columnWeight(at, width, even, odd);
+                    const previous = if (operation == .scale) 0.0 else y[at];
+                    y[at] = policy.fusedUpdate(operation, x[at], previous, weight);
+                }
+            };
+        }
+        comptime {
+            for (std.enums.values(policy.Operation)) |operation| {
+                if (operation.supportsFused()) {
+                    const M = FusedKernel(operation);
+                    @export(&M.fusedEntry, .{ .name = operation.fusedName() });
+                }
+            }
+        }
+        """,
+    )
+    _require_device_forms(
+        plan_text, _PANEL_PLAN_SOURCE,
+        """
+        pub const threads = 256;
+        pub const max_width = 32;
+
+        pub const Operation = enum {
+            scale,
+            axpy,
+            swap_axpy,
+
+            pub fn name(self: Operation) [:0]const u8 {
+                return switch (self) {
+                    inline else => |operation| "zynum_panel_f64_" ++ @tagName(operation),
+                };
+            }
+            pub fn supportsFused(self: Operation) bool {
+                return self == .scale or self == .axpy;
+            }
+            pub fn fusedName(self: Operation) [:0]const u8 {
+                return switch (self) {
+                    inline else => |operation| "zynum_panel_f64_" ++ @tagName(operation) ++ "_fused",
+                };
+            }
+        };
+
+        pub const Plan = struct {
+            blocks: u32,
+            bytes: u64,
+        };
+
+        pub fn plan(rows: u32, width: u32, even: f64, odd: f64) error{ InvalidShape, Unsupported, SizeOverflow }!Plan {
+            if (rows == 0 or width == 0 or !std.math.isFinite(even) or !std.math.isFinite(odd))
+                return error.InvalidShape;
+            if (width > max_width) return error.Unsupported;
+            const elements = std.math.mul(u64, rows, width) catch return error.SizeOverflow;
+            const bytes = std.math.mul(u64, elements, @sizeOf(f64)) catch return error.SizeOverflow;
+            return .{
+                // The maximum panel has fewer than 2^37 elements, so the grid fits
+                // the CUDA x-dimension limit after dividing by the block size.
+                .blocks = @intCast(1 + (elements - 1) / threads),
+                .bytes = bytes,
+            };
+        }
+
+        pub inline fn columnWeight(index: u64, width: u32, even: f64, odd: f64) f64 {
+            // Alternation in the linear panel already matches each row for even
+            // widths. Odd widths need the actual column index to reset parity.
+            const parity = if (width % 2 == 0) index % 2 else (index % width) % 2;
+            return if (parity == 0) even else odd;
+        }
+
+        pub inline fn update(comptime operation: Operation, x: f64, y: f64, weight: f64) f64 {
+            @setFloatMode(.strict);
+            const product = weight * x;
+            return switch (operation) {
+                .scale => product,
+                .axpy, .swap_axpy => y + product,
+            };
+        }
+        pub inline fn fusedUpdate(comptime operation: Operation, x: f64, y: f64, weight: f64) f64 {
+            @setFloatMode(.strict);
+            return switch (operation) {
+                .scale => @mulAdd(f64, weight, x, 0.0),
+                .axpy => @mulAdd(f64, weight, x, y),
+                .swap_axpy => unreachable,
+            };
+        }
+
+        /// Standalone CUDA launches have no allocation metadata. Validate
+        /// exact geometry, scalar policy, address arithmetic and disjoint byte spans.
+        pub fn validLaunch(comptime operation: Operation, grid: [3]u32, args: anytype) bool {
+            if (operation == .swap_axpy and args[3] % 2 != 0) return false;
+            const p = plan(args[2], args[3], args[4], args[5]) catch return false;
+            if (!std.mem.eql(u32, &grid, &.{ p.blocks, 1, 1 })) return false;
+            const x = args[0];
+            const y = args[1];
+            for ([_]u64{ x, y }) |base| {
+                if (base == 0 or base % @alignOf(f64) != 0 or base > std.math.maxInt(u64) - p.bytes) return false;
+            }
+            return (if (x < y) y - x else x - y) >= p.bytes;
+        }
+        """,
+    )
+    _verify_mix_exports(text, plan_text)
+
+
+def _verify_mix_exports(text: str, plan_text: str) -> None:
+    _require_device_forms(
+        text, _PANEL_SOURCE,
+        """
+        inline fn panelIndex() u64 {
+            const tid = nvvm.@"llvm.nvvm.read.ptx.sreg.tid.x"();
+            const block = nvvm.@"llvm.nvvm.read.ptx.sreg.ctaid.x"();
+            return @as(u64, block) * policy.threads + tid;
+        }
+
+        """,
+        """
+        fn MixKernel(comptime variant: policy.MixVariant, comptime fused: bool) type {
+            const outputs = variant.outputs();
+            const inputs = variant.mixInputs();
+            return struct {
+                inline fn run(xs: [inputs][*]const f64, coefficients: [*]const f64, ys: [outputs][*]f64, rows: u32, width: u32) void {
+                    @setFloatMode(.strict);
+                    const at = panelIndex();
+                    if (at >= @as(u64, rows) * width) return;
+                    var sums: [outputs]f64 = undefined;
+                    inline for (0..outputs) |y| {
+                        sums[y] = if (comptime variant.overwrites()) 0.0 else ys[y][at];
+                    }
+                    inline for (0..inputs) |i| {
+                        // Load each input exactly once per lane, keeping all the
+                        // independent output accumulators live across the ordered terms.
+                        const x = xs[i][at];
+                        inline for (0..outputs) |y| {
+                            sums[y] = if (fused)
+                                policy.fusedMixTerm(sums[y], coefficients[inputs * y + i], x)
+                            else
+                                policy.mixTerm(sums[y], coefficients[inputs * y + i], x);
+                        }
+                    }
+                    inline for (0..outputs) |y| ys[y][at] = sums[y];
+                }
+        """,
+        """
+        fn mixSquare(noalias x: [*]const f64, noalias y: [*]f64, rows: u32, width: u32) callconv(.nvptx_kernel) void {
+            const at = panelIndex();
+            if (at < @as(u64, rows) * width) y[at] = policy.square(x[at]);
+        }
+
+        fn mixAddNormsq(noalias x: [*]const f64, noalias z: [*]const f64, noalias y: [*]f64, rows: u32, width: u32, weight: f64) callconv(.nvptx_kernel) void {
+            const at = panelIndex();
+            if (at < @as(u64, rows) * width) y[at] = policy.addNormsq(x[at], z[at], y[at], weight);
+        }
+
+        comptime {
+            for (std.enums.values(policy.MixVariant)) |variant| {
+                switch (variant.operation()) {
+                    .assign, .add => {
+                        const K = MixKernel(variant, false);
+                        switch (variant.outputs()) {
+                            1 => @export(&K.entry1, .{ .name = variant.name() }),
+                            2 => @export(&K.entry2, .{ .name = variant.name() }),
+                            3 => @export(&K.entry3, .{ .name = variant.name() }),
+                            4 => @export(&K.entry4, .{ .name = variant.name() }),
+                            else => unreachable,
+                        }
+                    },
+                    .assign4, .add4 => {
+                        const K = MixKernel(variant, false);
+                        switch (variant.outputs()) {
+                            1 => @export(&K.entry4x1, .{ .name = variant.name() }),
+                            2 => @export(&K.entry4x2, .{ .name = variant.name() }),
+                            3 => @export(&K.entry4x3, .{ .name = variant.name() }),
+                            4 => @export(&K.entry4x4, .{ .name = variant.name() }),
+                            else => unreachable,
+                        }
+                    },
+                    .square => @export(&mixSquare, .{ .name = variant.name() }),
+                    .add_normsq => @export(&mixAddNormsq, .{ .name = variant.name() }),
+                }
+            }
+        }
+        """,
+        """
+        comptime {
+            for (std.enums.values(policy.MixVariant)) |variant| {
+                if (!variant.supportsFused()) continue;
+                const K = MixKernel(variant, true);
+                if (variant.mixInputs() == policy.mix_inputs) {
+                    switch (variant.outputs()) {
+                        1 => @export(&K.entry1, .{ .name = variant.fusedName() }),
+                        2 => @export(&K.entry2, .{ .name = variant.fusedName() }),
+                        3 => @export(&K.entry3, .{ .name = variant.fusedName() }),
+                        4 => @export(&K.entry4, .{ .name = variant.fusedName() }),
+                        else => unreachable,
+                    }
+                } else {
+                    switch (variant.outputs()) {
+                        1 => @export(&K.entry4x1, .{ .name = variant.fusedName() }),
+                        2 => @export(&K.entry4x2, .{ .name = variant.fusedName() }),
+                        3 => @export(&K.entry4x3, .{ .name = variant.fusedName() }),
+                        4 => @export(&K.entry4x4, .{ .name = variant.fusedName() }),
+                        else => unreachable,
+                    }
+                }
+            }
+        }
+        """,
+    )
+    # All pointer parameters are disjoint by contract, including the
+    # coefficient table. Check argument order as well as pointer types.
+    for inputs in (4, 8):
+        for outputs in range(1, 5):
+            entry = f"entry4x{outputs}" if inputs == 4 else f"entry{outputs}"
+            x = [f"x{i}" for i in range(inputs)]
+            y = [f"y{i}" for i in range(outputs)]
+            parameters = ", ".join([
+                *(f"noalias {name}: [*]const f64" for name in x),
+                "noalias coefficients: [*]const f64",
+                *(f"noalias {name}: [*]f64" for name in y),
+                "rows: u32", "width: u32",
+            ])
+            _require_device_forms(
+                text, _PANEL_SOURCE,
+                f"fn {entry}({parameters}) callconv(.nvptx_kernel) void {{"
+                f"run(.{{{', '.join(x)}}}, coefficients, .{{{', '.join(y)}}}, rows, width);"
+                "}",
+            )
+    _require_device_forms(
+        plan_text, _PANEL_PLAN_SOURCE,
+        """
+        pub const MixOperation = enum { assign, add, square, add_normsq, assign4, add4 };
+        pub const mix_inputs = 8;
+        pub const mix_max_outputs = 4;
+
+        pub const MixVariant = enum {
+            assign1,
+            assign2,
+            assign3,
+            assign4,
+            add1,
+            add2,
+            add3,
+            add4,
+            square,
+            add_normsq,
+            assign4x1,
+            assign4x2,
+            assign4x3,
+            assign4x4,
+            add4x1,
+            add4x2,
+            add4x3,
+            add4x4,
+
+            pub fn name(self: MixVariant) [:0]const u8 {
+                return switch (self) {
+                    inline else => |variant| "zynum_mix_f64_" ++ @tagName(variant),
+                };
+            }
+
+            pub fn supportsFused(self: MixVariant) bool {
+                return self.mixInputs() != 0;
+            }
+            pub fn fusedName(self: MixVariant) [:0]const u8 {
+                return switch (self) {
+                    inline else => |variant| "zynum_mix_f64_" ++ @tagName(variant) ++ "_fused",
+                };
+            }
+            pub fn operation(self: MixVariant) MixOperation {
+                return switch (self) {
+                    .assign1, .assign2, .assign3, .assign4 => .assign,
+                    .add1, .add2, .add3, .add4 => .add,
+                    .assign4x1, .assign4x2, .assign4x3, .assign4x4 => .assign4,
+                    .add4x1, .add4x2, .add4x3, .add4x4 => .add4,
+                    .square => .square,
+                    .add_normsq => .add_normsq,
+                };
+            }
+
+            pub fn outputs(self: MixVariant) u32 {
+                return switch (self) {
+                    .assign1, .add1, .assign4x1, .add4x1, .square, .add_normsq => 1,
+                    .assign2, .add2, .assign4x2, .add4x2 => 2,
+                    .assign3, .add3, .assign4x3, .add4x3 => 3,
+                    .assign4, .add4, .assign4x4, .add4x4 => 4,
+                };
+            }
+
+            pub fn mixInputs(self: MixVariant) u32 {
+                return switch (self.operation()) {
+                    .assign, .add => mix_inputs,
+                    .assign4, .add4 => 4,
+                    .square, .add_normsq => 0,
+                };
+            }
+
+            pub fn coefficientBinding(self: MixVariant) ?u32 {
+                const inputs = self.mixInputs();
+                return if (inputs == 0) null else inputs;
+            }
+
+            pub fn overwrites(self: MixVariant) bool {
+                return switch (self.operation()) {
+                    .assign, .assign4, .square => true,
+                    else => false,
+                };
+            }
+
+            pub fn readBuffers(self: MixVariant) u32 {
+                return switch (self.operation()) {
+                    .assign, .add, .assign4, .add4 => self.mixInputs() + 1,
+                    .square => 1,
+                    .add_normsq => 2,
+                };
+            }
+
+            pub fn buffers(self: MixVariant) u32 {
+                return self.readBuffers() + self.outputs();
+            }
+
+            pub fn parameters(comptime self: MixVariant) []const type {
+                const count = comptime self.buffers();
+                const weighted = comptime self.operation() == .add_normsq;
+                const types = comptime blk: {
+                    var result: [count + 2 + @intFromBool(weighted)]type = undefined;
+                    for (0..count) |i| result[i] = u64;
+                    result[count] = u32;
+                    result[count + 1] = u32;
+                    if (weighted) result[count + 2] = f64;
+                    break :blk result;
+                };
+                return &types;
+            }
+        };
+
+        pub fn mixVariant(operation: MixOperation, outputs: u32) ?MixVariant {
+            for (std.enums.values(MixVariant)) |variant| {
+                if (variant.operation() == operation and variant.outputs() == outputs) return variant;
+            }
+            return null;
+        }
+
+        pub fn mixPlan(variant: MixVariant, rows: u32, width: u32, weight: f64) error{ InvalidShape, Unsupported, SizeOverflow }!Plan {
+            if (variant.operation() != .add_normsq and weight != 0.0) return error.InvalidShape;
+            return plan(rows, width, weight, 0.0);
+        }
+
+        pub inline fn mixTerm(sum: f64, coefficient: f64, value: f64) f64 {
+            @setFloatMode(.strict);
+            const product = coefficient * value;
+            return sum + product;
+        }
+
+        pub inline fn fusedMixTerm(sum: f64, coefficient: f64, value: f64) f64 {
+            @setFloatMode(.strict);
+            return @mulAdd(f64, coefficient, value, sum);
+        }
+        pub inline fn square(value: f64) f64 {
+            @setFloatMode(.strict);
+            return value * value;
+        }
+
+        pub inline fn addNormsq(x: f64, z: f64, prior: f64, weight: f64) f64 {
+            @setFloatMode(.strict);
+            const norm_sq = square(x) + square(z);
+            const scaled = weight * norm_sq;
+            return prior + scaled;
+        }
+
+        /// All buffers have full panel extents except the compact coefficient table.
+        /// Return the byte size of the effective span, including the table when used.
+        pub fn mixBufferBytes(variant: MixVariant, panel_bytes: u64, binding: u32) u64 {
+            return if (variant.coefficientBinding() == binding)
+                @as(u64, variant.outputs()) * variant.mixInputs() * @sizeOf(f64)
+            else
+                panel_bytes;
+        }
+
+        /// Raw launches supply effective device addresses, not allocation metadata.
+        /// Check every span, including the coefficient table, for overlap, overflow
+        /// and alignment before submission. The resource owner separately validates ownership.
+        pub fn validMixLaunch(comptime variant: MixVariant, grid: [3]u32, args: anytype) bool {
+            const count = comptime variant.buffers();
+            const weight = if (comptime variant.operation() == .add_normsq) args[count + 2] else 0.0;
+            const p = mixPlan(variant, args[count], args[count + 1], weight) catch return false;
+            if (!std.mem.eql(u32, &grid, &.{ p.blocks, 1, 1 })) return false;
+            var spans: [count]struct { begin: u64, end: u64 } = undefined;
+            inline for (0..count) |i| {
+                const begin = args[i];
+                const bytes = mixBufferBytes(variant, p.bytes, i);
+                if (begin == 0 or begin % @alignOf(f64) != 0 or begin > std.math.maxInt(u64) - bytes) return false;
+                spans[i] = .{ .begin = begin, .end = begin + bytes };
+                for (spans[0..i]) |previous| {
+                    if (begin < previous.end and previous.begin < spans[i].end) return false;
+                }
+            }
+            return true;
+        }
+        """,
+    )
+
+
 def _verify_gpu_catalog(root: Path) -> None:
     signature = "src/gpu/signature.zig"
     _require_device_forms(
         _reviewed_text(root, signature), signature, 'pub const gemm = @import("plan/gemm.zig");',
+        'pub const csr = @import("plan/csr.zig");',
+        'pub const panel = @import("plan/panel.zig");',
+        """
+        for (std.enums.values(panel.Operation)) |operation| {
+            self.add(operation.name(), panel.threads, &.{ u64, u64, u32, u32, f64, f64 });
+            if (operation.supportsFused())
+                self.add(operation.fusedName(), panel.threads, &.{ u64, u64, u32, u32, f64, f64 });
+        }
+        for (std.enums.values(panel.MixVariant)) |variant| {
+            self.add(variant.name(), panel.threads, variant.parameters());
+            if (variant.supportsFused())
+                self.add(variant.fusedName(), panel.threads, variant.parameters());
+        }
+        """,
+        """
+        inline for (comptime std.enums.values(panel.Operation)) |operation| {
+            if (comptime std.mem.eql(u8, name, operation.name())) return panel.validLaunch(operation, grid, args);
+            if (comptime operation.supportsFused() and std.mem.eql(u8, name, operation.fusedName())) return panel.validLaunch(operation, grid, args);
+        }
+        inline for (comptime std.enums.values(panel.MixVariant)) |variant| {
+            if (comptime std.mem.eql(u8, name, variant.name())) return panel.validMixLaunch(variant, grid, args);
+            if (comptime variant.supportsFused() and std.mem.eql(u8, name, variant.fusedName())) return panel.validMixLaunch(variant, grid, args);
+        }
+        """,
+        """
+        if (comptime std.mem.eql(u8, name, products.contiguous)) return products.validContiguousLaunch(grid, args);
+        if (comptime std.mem.eql(u8, name, products.partial)) return products.validPartialLaunch(grid, args);
+        if (comptime std.mem.eql(u8, name, products.finish)) return products.validFinishLaunch(grid, args);
+        inline for (comptime std.enums.values(csr.PanelKernel)) |kernel| {
+            if (comptime std.mem.eql(u8, name, kernel.name())) return csr.validPanelLaunch(kernel, grid, args);
+        }
+        """,
+        'pub const products = @import("plan/column_products.zig");',
+        'pub const vector = @import("plan/device_vector.zig");',
+        'for (std.enums.values(vector.Operation)) |operation| self.add(operation.name(), vector.threads, operation.parameters());',
+        """
+        inline for (comptime std.enums.values(vector.Operation)) |operation| {
+            if (comptime std.mem.eql(u8, name, operation.name())) return vector.validLaunch(operation, grid, args);
+        }
+        """,
+        """
+        self.add(products.partial, products.threads, &.{ u64, u64, u64, u64, u32, u32, u32, u32, f64 });
+        self.add(products.finish, products.threads, &.{ u64, u64, u32, u32 });
+        self.add(products.contiguous, products.threads, &.{ u64, u64, u64, u64, u32, u32, u32, u32, f64 });
+        """,
+        """
+        for (std.enums.values(csr.PanelKernel)) |k| {
+            switch (k.operation().buffers()) {
+                5 => self.add(k.name(), csr.threads, &.{ u64, u64, u64, u64, u64, u32, u32 }),
+                6 => self.add(k.name(), csr.threads, &.{ u64, u64, u64, u64, u64, u64, u32, u32 }),
+                7 => self.add(k.name(), csr.threads, &.{ u64, u64, u64, u64, u64, u64, u64, u32, u32 }),
+                else => unreachable,
+            }
+        }
+        """,
         'pub const stencil = @import("plan/periodic_stencil.zig");',
         """
         for (std.enums.values(stencil.Kernel)) |kernel|
@@ -1369,8 +2265,51 @@ def _verify_gpu_catalog(root: Path) -> None:
     image = "src/gpu/image.zig"
     _require_device_forms(_reviewed_text(root, image), image, *(
         f'_ = @import("{Path(source).relative_to("src/gpu").as_posix()}");'
-        for source in (_GEMM_TN_SOURCE, _GEMM_NT_SOURCE, _GEMM_SPLIT_SOURCE, _STENCIL_SOURCE)
+        for source in (_GEMM_TN_SOURCE, _GEMM_NT_SOURCE, _GEMM_SPLIT_SOURCE,
+                       _CSR_SOURCE, _PANEL_SOURCE, _PRODUCTS_SOURCE, _VECTOR_SOURCE, _STENCIL_SOURCE)
     ))
+    _verify_csr_panel_exports(
+        _reviewed_text(root, _CSR_SOURCE), _reviewed_text(root, _CSR_PLAN_SOURCE),
+    )
+    _verify_panel_exports(
+        _reviewed_text(root, _PANEL_SOURCE), _reviewed_text(root, _PANEL_PLAN_SOURCE),
+    )
+    _verify_products_exports(
+        _reviewed_text(root, _PRODUCTS_SOURCE), _reviewed_text(root, _PRODUCTS_PLAN_SOURCE),
+    )
+    vector = _reviewed_text(root, _VECTOR_SOURCE)
+    _require_device_forms(
+        vector, _VECTOR_SOURCE, 'const policy = @import("../plan/device_vector.zig");',
+        'if (i < count) y[i] = @mulAdd(f64, -scalar.*, x[i], y[i]);',
+        'if (i < count) y[i] /= scalar.*;',
+    )
+    _verify_device_entry(vector, _VECTOR_SOURCE, "subtractScaled",
+                         "y: [*]f64, x: [*]const f64, scalar: *const f64, count: u64")
+    _verify_device_entry(vector, _VECTOR_SOURCE, "divide",
+                         "y: [*]f64, scalar: *const f64, count: u64")
+    vector_plan = _reviewed_text(root, _VECTOR_PLAN_SOURCE)
+    _require_device_forms(
+        vector_plan, _VECTOR_PLAN_SOURCE, 'pub const threads = 256;',
+        'subtract_scaled = 1, divide = 2,',
+        '.subtract_scaled => "zynum_device_vector_subtract_scaled_f64",',
+        '.divide => "zynum_device_vector_divide_f64",',
+        """
+        pub fn parameters(self: Operation) []const type {
+            return switch (self) {
+                .subtract_scaled => &.{ u64, u64, u64, u64 },
+                .divide => &.{ u64, u64, u64 },
+            };
+        }
+        """,
+        """
+        pub fn buffers(self: Operation) u32 {
+            return switch (self) {
+                .subtract_scaled => 3,
+                .divide => 2,
+            };
+        }
+        """,
+    )
     stencil = _reviewed_text(root, _STENCIL_SOURCE)
     _require_device_forms(
         stencil, _STENCIL_SOURCE, 'const plan = @import("../plan/periodic_stencil.zig");',
@@ -1431,17 +2370,23 @@ def _verify_device_header(header: str, source: str, expected: str) -> None:
         raise ObservationError(f"unknown_is_not_pass: {source}: changed planner header")
 
 
-def _verify_planner_header(header: str, source: str, guard: str, provider: str, *body: str) -> None:
+def _verify_planner_header(
+    header: str, source: str, guard: str, provider: str, *body: str,
+    system_headers: tuple[str, ...] = ("stdint.h",),
+) -> None:
     expected = "\n".join((
         f"#ifndef {guard}", f"#define {guard}",
-        "#include <stdint.h>", f"#include <{provider}_device_kernel.h>",
+        *(f"#include <{name}>" for name in system_headers),
+        f"#include <{provider}_device_kernel.h>",
         '#ifdef __cplusplus\nextern "C" {\n#endif',
         *body, "#ifdef __cplusplus\n}\n#endif\n#endif",
     ))
     _verify_device_header(header, source, expected)
 
 
-def _require_planner_bindings(text: str, source: str, family: str, provider: str) -> None:
+def _require_planner_bindings(
+    text: str, source: str, family: str, provider: str, *, plan_alias: str = "plan",
+) -> None:
     code = _device_code(text)
     first_function = re.search(r"\bfn\b", code)
     preamble = text[:first_function.start()] if first_function else text
@@ -1449,14 +2394,25 @@ def _require_planner_bindings(text: str, source: str, family: str, provider: str
         preamble, source,
         'const std = @import("std");',
         'const abi = @import("abi.zig");',
-        f'const plan = @import("zynum-device-plan").{family};',
+        f'const {plan_alias} = @import("zynum-device-plan").{family};',
         'const c = @import("zynum-device-c");',
         f"const Desc = c.zynum_device_{family}_desc_v1;",
         f"const Status = c.zynum_device_{family}_status;",
         f"const Manifest = c.{provider}_kernel_manifest_v1;",
         f"const Invocation = c.{provider}_kernel_invocation_v1;",
     )
-    if len(re.findall(r"@import\s*\(", code)) != 4 or re.search(r"@cImport\s*\(", code):
+    imports = 4
+    if family == "panel":
+        # The mix planner's test independently compares manifests against
+        # the complete signature catalog. Only this test-local import is allowed.
+        _require_device_forms(text, source, """
+            test "mix C planner emits exact manifest for every specialized variant" {
+                const expect = std.testing.expect;
+                const expectEqual = std.testing.expectEqual;
+                const signature = @import("zynum-device-plan");
+        """)
+        imports += 1
+    if len(re.findall(r"@import\s*\(", code)) != imports or re.search(r"@cImport\s*\(", code):
         raise ObservationError(f"unknown_is_not_pass: {source}: unreviewed planner import")
 
 
@@ -1476,6 +2432,10 @@ def _scan_repository_planners(root: Path) -> list[dict[str, Any]]:
         const std = @import("std");
         pub const panic = std.debug.no_panic;
         comptime {
+            _ = @import("csr.zig");
+            _ = @import("panel.zig");
+            _ = @import("products.zig");
+            _ = @import("vector.zig");
             _ = @import("gemm.zig");
             _ = @import("stencil.zig");
         }
@@ -1484,14 +2444,34 @@ def _scan_repository_planners(root: Path) -> list[dict[str, Any]]:
     _verify_device_header(_reviewed_text(root, _DEVICE_PLANNER_HEADER), _DEVICE_PLANNER_HEADER, """
         #ifndef ZYNUM_DEVICE_H
         #define ZYNUM_DEVICE_H
+        #include "zynum_device_csr.h"
         #include "zynum_device_gemm.h"
+        #include "zynum_device_panel.h"
+        #include "zynum_device_products.h"
+        #include "zynum_device_vector.h"
         #include "zynum_device_stencil.h"
         #endif
     """)
     gemm_header = _reviewed_text(root, _GEMM_PLANNER_HEADER)
+    csr_header = _reviewed_text(root, _CSR_PLANNER_HEADER)
+    panel_header = _reviewed_text(root, _PANEL_PLANNER_HEADER)
+    products_header = _reviewed_text(root, _PRODUCTS_PLANNER_HEADER)
+    vector_header = _reviewed_text(root, _VECTOR_PLANNER_HEADER)
     stencil_header = _reviewed_text(root, _STENCIL_PLANNER_HEADER)
     provider = _planner_header_provider(gemm_header, _GEMM_PLANNER_HEADER)
-    declarations = _scan_gemm_planner(_reviewed_text(root, _GEMM_PLANNER_SOURCE), gemm_header, provider)
+    declarations = _scan_csr_planner(_reviewed_text(root, _CSR_PLANNER_SOURCE), csr_header, provider)
+    declarations.extend(
+        _scan_gemm_planner(_reviewed_text(root, _GEMM_PLANNER_SOURCE), gemm_header, provider)
+    )
+    declarations.extend(
+        _scan_panel_planner(_reviewed_text(root, _PANEL_PLANNER_SOURCE), panel_header, provider)
+    )
+    declarations.extend(
+        _scan_products_planner(_reviewed_text(root, _PRODUCTS_PLANNER_SOURCE), products_header, provider)
+    )
+    declarations.extend(
+        _scan_vector_planner(_reviewed_text(root, _VECTOR_PLANNER_SOURCE), vector_header, provider)
+    )
     declarations.extend(
         _scan_stencil_planner(_reviewed_text(root, _STENCIL_PLANNER_SOURCE), stencil_header, provider)
     )
@@ -1715,6 +2695,495 @@ def _scan_stencil_planner(text: str, header: str, provider: str) -> list[dict[st
         """,
     )
     return _observe_planner_exports(text, source, {_STENCIL_PLANNER_SYMBOL})
+
+
+
+def _scan_csr_planner(text: str, header: str, provider: str) -> list[dict[str, Any]]:
+    source = _CSR_PLANNER_SOURCE
+    constants = f"{provider.upper()}_KERNEL"
+    _require_planner_bindings(text, source, "csr", provider, plan_alias="csr")
+    _require_device_forms(
+        text, source,
+        f"""
+        export fn {_CSR_PLANNER_SYMBOL}(
+            desc: ?*align(1) const Desc,
+            row_offsets: ?[*]align(1) const u32, offset_count: usize,
+            indices: ?[*]align(1) const u32, index_count: usize,
+            manifest: ?*align(1) Manifest, invocation: ?*align(1) Invocation,
+        ) Status {{
+        """,
+        f"""
+        fn bindingsValid(d: Desc, n: usize) bool {{
+            var used: u32 = 0;
+            for (d.bindings, 0..) |binding, i| {{
+                if (i >= n) {{
+                    if (binding != c.{constants}_NO_BINDING or d.offsets[i] != 0) return false;
+                    continue;
+                }}
+                if (binding >= n or (i != 4 and binding == d.bindings[4])) return false;
+                used |= @as(u32, 1) << @intCast(binding);
+            }}
+            return used & (used + 1) == 0;
+        }}
+        """,
+        """
+        const ranges = [_]abi.Range{
+            abi.Range.init(@intFromPtr(desc), Desc, 1) orelse return invalid,
+            abi.Range.init(@intFromPtr(row_offsets), u32, offset_count) orelse return invalid,
+            abi.Range.init(@intFromPtr(indices), u32, index_count) orelse return invalid,
+            abi.Range.init(@intFromPtr(manifest), Manifest, 1) orelse return invalid,
+            abi.Range.init(@intFromPtr(invocation), Invocation, 1) orelse return invalid,
+        };
+        for (ranges, 0..) |a, i| {
+            for (ranges[0..i]) |other| if (a.overlaps(other)) return invalid;
+        }
+        """,
+        """
+        const op: csr.PanelOperation = switch (d.operation) {
+            c.ZYNUM_DEVICE_CSR_PRODUCT => .product,
+            c.ZYNUM_DEVICE_CSR_SCALED => .scaled,
+            c.ZYNUM_DEVICE_CSR_ADD, c.ZYNUM_DEVICE_CSR_ADD_BLOCK8 => .add,
+            c.ZYNUM_DEVICE_CSR_CHEBYSHEV, c.ZYNUM_DEVICE_CSR_CHEBYSHEV_BLOCK8 => .chebyshev,
+            else => return unsupported,
+        };
+        const n = op.buffers();
+        if (!bindingsValid(d, n)) return invalid;
+        const shape = csr.PanelShape{
+            .rows = d.rows, .columns = d.columns, .entries = d.entries,
+            .width = d.width, .group_rows = d.group_rows, .operation = op,
+            .block_columns = switch (d.operation) {
+                c.ZYNUM_DEVICE_CSR_ADD_BLOCK8, c.ZYNUM_DEVICE_CSR_CHEBYSHEV_BLOCK8 => 8,
+                else => 1,
+            },
+        };
+        """,
+        """
+        const p = shape.plan(@alignCast(row_offsets.?[0..offset_count]),
+            @alignCast(indices.?[0..index_count])) catch |err| return switch (err) {
+            error.InvalidCsr, error.InvalidShape => invalid, error.Unsupported => unsupported,
+        };
+        """,
+        """
+        for (d.offsets[0..n], p.bytes[0..n], 0..) |start, bytes, i| {
+            const alignment = p.kernel.alignment(i);
+            if (start % alignment != 0) return view;
+            if (start > std.math.maxInt(u64) - bytes) return overflow;
+        }
+        if (d.offsets[4] + p.bytes[4] > d.output_bytes) return view;
+        """,
+        f"""
+        switch (p.kernel) {{
+            inline else => |k| abi.initManifest(m, k.name(), csr.threads, d.operation, @intCast(n + 2)),
+        }}
+        abi.initInvocation(call, .{{ p.blocks, 1, 1 }});
+        const grant: u32 = if (p.bytes[4] == d.output_bytes)
+            c.{constants}_OVERWRITE else c.{constants}_READ_WRITE;
+        for (0..n) |i| {{
+            m.params[i] = abi.param(if (i == 4) grant else c.{constants}_READ, p.kernel.alignment(i));
+            call.args[i] = abi.buffer(d.bindings[i], d.offsets[i], p.bytes[i]);
+        }}
+        m.params[n] = abi.param(c.{constants}_U32, 4);
+        m.params[n + 1] = m.params[n];
+        call.args[n] = abi.value(d.rows);
+        call.args[n + 1] = abi.value(d.width);
+        """,
+    )
+    _verify_planner_header(
+        header, _CSR_PLANNER_HEADER, "ZYNUM_DEVICE_CSR_H", provider,
+        "#define ZYNUM_DEVICE_CSR_ABI_VERSION 1u",
+        "#define ZYNUM_DEVICE_CSR_PRODUCT 1u",
+        "#define ZYNUM_DEVICE_CSR_SCALED 2u",
+        "#define ZYNUM_DEVICE_CSR_ADD 3u",
+        "#define ZYNUM_DEVICE_CSR_CHEBYSHEV 4u",
+        "#define ZYNUM_DEVICE_CSR_ADD_BLOCK8 5u",
+        "#define ZYNUM_DEVICE_CSR_CHEBYSHEV_BLOCK8 6u",
+        "typedef int32_t zynum_device_csr_status;",
+        """
+        enum {
+            ZYNUM_DEVICE_CSR_OK = 0, ZYNUM_DEVICE_CSR_INVALID_ARGUMENT = 1,
+            ZYNUM_DEVICE_CSR_UNSUPPORTED = 2, ZYNUM_DEVICE_CSR_VIEW_INVALID = 3,
+            ZYNUM_DEVICE_CSR_OVERFLOW = 13
+        };
+        typedef struct zynum_device_csr_desc_v1 {
+            uint32_t abi_version, struct_size, rows, columns, entries, width, group_rows, operation;
+            uint32_t bindings[7], reserved;
+            uint64_t offsets[7], output_bytes;
+        } zynum_device_csr_desc_v1;
+        """,
+        f"""
+        zynum_device_csr_status {_CSR_PLANNER_SYMBOL}(
+            const zynum_device_csr_desc_v1 *,
+            const uint32_t *row_offsets, size_t offset_count,
+            const uint32_t *indices, size_t index_count,
+            {provider}_kernel_manifest_v1 *, {provider}_kernel_invocation_v1 *);
+        """,
+        system_headers=("stddef.h", "stdint.h"),
+    )
+    return _observe_planner_exports(text, source, {_CSR_PLANNER_SYMBOL})
+
+
+
+def _scan_vector_planner(text: str, header: str, provider: str) -> list[dict[str, Any]]:
+    source = _VECTOR_PLANNER_SOURCE
+    _require_planner_bindings(text, source, "vector", provider, plan_alias="vector")
+    _require_device_forms(
+        text, source,
+        f"""
+        export fn {_VECTOR_PLANNER_SYMBOL}(
+            desc: ?*align(1) const Desc, manifest: ?*align(1) Manifest,
+            invocation: ?*align(1) Invocation,
+        ) Status {{
+        """,
+        "const a = abi.Range.init(@intFromPtr(desc), Desc, 1) orelse return invalid;",
+        "const b = abi.Range.init(@intFromPtr(manifest), Manifest, 1) orelse return invalid;",
+        "const v = abi.Range.init(@intFromPtr(invocation), Invocation, 1) orelse return invalid;",
+        "if (a.overlaps(b) or a.overlaps(v) or b.overlaps(v)) return invalid;",
+        "const p = vector.plan(d.count) catch |err| return switch (err) {",
+        "abi.initManifest(m, operation.name(), vector.threads, @backingInt(operation), n + 1);",
+        "abi.initInvocation(call, .{ p.blocks, 1, 1 });",
+        f"""
+        for (0..n) |i| {{
+            m.params[i] = abi.param(if (i == 0) c.{provider.upper()}_KERNEL_READ_WRITE else c.{provider.upper()}_KERNEL_READ, 8);
+            call.args[i] = abi.buffer(@intCast(i), 0, if (i == n - 1) @sizeOf(f64) else p.bytes);
+        }}
+        """,
+        f"m.params[n] = abi.param(c.{provider.upper()}_KERNEL_U64, 8);",
+        "call.args[n] = abi.value(d.count);",
+    )
+    _verify_planner_header(
+        header, _VECTOR_PLANNER_HEADER, "ZYNUM_DEVICE_VECTOR_H", provider,
+        "#define ZYNUM_DEVICE_VECTOR_ABI_VERSION 1u",
+        "#define ZYNUM_DEVICE_VECTOR_SUBTRACT_SCALED 1u",
+        "#define ZYNUM_DEVICE_VECTOR_DIVIDE 2u",
+        "typedef int32_t zynum_device_vector_status;",
+        """
+        enum {
+            ZYNUM_DEVICE_VECTOR_OK = 0,
+            ZYNUM_DEVICE_VECTOR_INVALID_ARGUMENT = 1,
+            ZYNUM_DEVICE_VECTOR_UNSUPPORTED = 2,
+            ZYNUM_DEVICE_VECTOR_OVERFLOW = 13
+        };
+        typedef struct zynum_device_vector_desc_v1 {
+            uint32_t abi_version, struct_size, operation, reserved;
+            uint64_t count;
+        } zynum_device_vector_desc_v1;
+        """,
+        f"""
+        zynum_device_vector_status {_VECTOR_PLANNER_SYMBOL}(
+            const zynum_device_vector_desc_v1 *,
+            {provider}_kernel_manifest_v1 *, {provider}_kernel_invocation_v1 *);
+        """,
+    )
+    return _observe_planner_exports(text, source, {_VECTOR_PLANNER_SYMBOL})
+
+
+def _scan_products_planner(text: str, header: str, provider: str) -> list[dict[str, Any]]:
+    source = _PRODUCTS_PLANNER_SOURCE
+    constants = f"{provider.upper()}_KERNEL"
+    _require_planner_bindings(text, source, "products", provider, plan_alias="products")
+    _require_device_forms(
+        text, source,
+        f"""
+        export fn {_PRODUCTS_PLANNER_SYMBOL}(
+            desc: ?*align(1) const Desc, manifests: ?[*]align(1) Manifest,
+            calls: ?[*]align(1) Invocation,
+        ) Status {{
+        """,
+        """
+        fn bindingsValid(d: Desc) bool {
+            if ((d.fields == c.ZYNUM_DEVICE_PRODUCTS_DIRECT or d.fields == c.ZYNUM_DEVICE_PRODUCTS_PAIRED) and d.bindings[2] != d.bindings[0]) return false;
+            var used: u32 = 0;
+            for (d.bindings, 0..) |binding, i| {
+                if (binding >= d.bindings.len) return false;
+                if (i < 4 and binding == d.bindings[4]) return false;
+                if (i < 3 and binding == d.bindings[3]) return false;
+                used |= @as(u32, 1) << @intCast(binding);
+            }
+            return used & (used + 1) == 0;
+        }
+        """,
+        """
+        const a = abi.Range.init(@intFromPtr(desc), Desc, 1) orelse return invalid;
+        const b = abi.Range.init(@intFromPtr(manifests), Manifest, 2) orelse return invalid;
+        const v = abi.Range.init(@intFromPtr(calls), Invocation, 2) orelse return invalid;
+        if (a.overlaps(b) or a.overlaps(v) or b.overlaps(v)) return invalid;
+        const d = desc.?.*;
+        if (d.abi_version != c.ZYNUM_DEVICE_PRODUCTS_ABI_VERSION or d.struct_size != @sizeOf(Desc) or
+            d.reserved != 0 or d.reserved_tail != 0 or !bindingsValid(d)) return invalid;
+        const planned = switch (d.policy) {
+            c.ZYNUM_DEVICE_PRODUCTS_STRIPED => products.plan(d.rows, d.width, d.fields, d.parts, d.weight),
+            c.ZYNUM_DEVICE_PRODUCTS_CONTIGUOUS => products.planContiguous(d.rows, d.width, d.fields, d.parts, d.weight),
+            else => return unsupported,
+        };
+        const plan = planned catch |err| return switch (err) {
+            error.InvalidShape => invalid, error.Unsupported => unsupported,
+        };
+        if (d.output_offset % 8 != 0) return view;
+        if (d.output_offset > std.math.maxInt(u64) - plan.output_bytes) return overflow;
+        if (d.output_offset + plan.output_bytes > d.output_bytes) return view;
+        """,
+        f"""
+        const grant: u32 = if (plan.output_bytes == d.output_bytes)
+            c.{constants}_OVERWRITE else c.{constants}_READ_WRITE;
+        const m: [*]Manifest = @alignCast(manifests.?);
+        const call: [*]Invocation = @alignCast(calls.?);
+        if (d.policy == c.ZYNUM_DEVICE_PRODUCTS_STRIPED)
+            abi.initManifest(&m[0], products.partial, products.threads, d.policy, 9)
+        else
+            abi.initManifest(&m[0], products.contiguous, products.threads, d.policy, 9);
+        abi.initInvocation(&call[0], .{{ plan.partial_blocks, 1, 1 }});
+        for (0..3) |i| {{
+            m[0].params[i] = abi.param(c.{constants}_READ, 8);
+            call[0].args[i] = abi.buffer(d.bindings[i], 0, plan.panel_bytes);
+        }}
+        m[0].params[3] = abi.param(c.{constants}_OVERWRITE, 8);
+        call[0].args[3] = abi.buffer(d.bindings[3], 0, plan.scratch_bytes);
+        for ([_]u32{{ d.rows, d.width, d.fields, d.parts }}, 4..) |value, i| {{
+            m[0].params[i] = abi.param(c.{constants}_U32, 4);
+            call[0].args[i] = abi.value(value);
+        }}
+        m[0].params[8] = abi.param(c.{constants}_F64, 8);
+        call[0].args[8] = abi.value(@bitCast(d.weight));
+        abi.initManifest(&m[1], products.finish, products.threads, d.policy, 4);
+        abi.initInvocation(&call[1], .{{ plan.result_blocks, 1, 1 }});
+        m[1].params[0] = abi.param(c.{constants}_READ, 8);
+        m[1].params[1] = abi.param(grant, 8);
+        m[1].params[2] = abi.param(c.{constants}_U32, 4);
+        m[1].params[3] = m[1].params[2];
+        call[1].args[0] = call[0].args[3];
+        call[1].args[1] = abi.buffer(d.bindings[4], d.output_offset, plan.output_bytes);
+        call[1].args[2] = abi.value(d.width);
+        call[1].args[3] = abi.value(d.parts);
+        return c.ZYNUM_DEVICE_PRODUCTS_OK;
+        """,
+    )
+    _verify_planner_header(
+        header, _PRODUCTS_PLANNER_HEADER, "ZYNUM_DEVICE_PRODUCTS_H", provider,
+        "#define ZYNUM_DEVICE_PRODUCTS_ABI_VERSION 1u",
+        "#define ZYNUM_DEVICE_PRODUCTS_DIRECT 1u",
+        "#define ZYNUM_DEVICE_PRODUCTS_PAIRED 2u",
+        "#define ZYNUM_DEVICE_PRODUCTS_TRIPLE 3u",
+        "#define ZYNUM_DEVICE_PRODUCTS_STRIPED 1u",
+        "#define ZYNUM_DEVICE_PRODUCTS_CONTIGUOUS 2u",
+        "typedef int32_t zynum_device_products_status;",
+        """
+        enum {
+            ZYNUM_DEVICE_PRODUCTS_OK = 0, ZYNUM_DEVICE_PRODUCTS_INVALID_ARGUMENT = 1,
+            ZYNUM_DEVICE_PRODUCTS_UNSUPPORTED = 2, ZYNUM_DEVICE_PRODUCTS_VIEW_INVALID = 3,
+            ZYNUM_DEVICE_PRODUCTS_OVERFLOW = 13
+        };
+        typedef struct zynum_device_products_desc_v1 {
+            uint32_t abi_version, struct_size, rows, width, fields, parts, policy, reserved;
+            uint32_t bindings[5], reserved_tail;
+            double weight;
+            uint64_t output_offset, output_bytes;
+        } zynum_device_products_desc_v1;
+        """,
+        f"""
+        zynum_device_products_status {_PRODUCTS_PLANNER_SYMBOL}(
+            const zynum_device_products_desc_v1 *,
+            {provider}_kernel_manifest_v1 *, {provider}_kernel_invocation_v1 *);
+        """,
+    )
+    return _observe_planner_exports(text, source, {_PRODUCTS_PLANNER_SYMBOL})
+
+
+def _scan_panel_planner(text: str, header: str, provider: str) -> list[dict[str, Any]]:
+    source = _PANEL_PLANNER_SOURCE
+    constants = f"{provider.upper()}_KERNEL"
+    _require_planner_bindings(text, source, "panel", provider, plan_alias="panel")
+    _require_device_forms(
+        text, source,
+        "const invalid = c.ZYNUM_DEVICE_PANEL_INVALID_ARGUMENT;",
+        "const unsupported = c.ZYNUM_DEVICE_PANEL_UNSUPPORTED;",
+        "const view = c.ZYNUM_DEVICE_PANEL_VIEW_INVALID;",
+        "const overflow = c.ZYNUM_DEVICE_PANEL_OVERFLOW;",
+        """
+        export fn zynum_device_panel_f64_v1(
+            desc: ?*align(1) const Desc,
+            manifest: ?*align(1) Manifest,
+            invocation: ?*align(1) Invocation,
+        ) Status {
+            const ranges = [_]abi.Range{
+                abi.Range.init(@intFromPtr(desc), Desc, 1) orelse return invalid,
+                abi.Range.init(@intFromPtr(manifest), Manifest, 1) orelse return invalid,
+                abi.Range.init(@intFromPtr(invocation), Invocation, 1) orelse return invalid,
+            };
+            for (ranges, 0..) |a, i| {
+                for (ranges[0..i]) |other| if (a.overlaps(other)) return invalid;
+            }
+            const d = desc.?.*;
+            if (d.abi_version != c.ZYNUM_DEVICE_PANEL_ABI_VERSION or d.struct_size != @sizeOf(Desc)) return invalid;
+            if (d.bindings[0] > 1 or d.bindings[1] > 1 or d.bindings[0] == d.bindings[1]) return invalid;
+            if (d.policy != c.ZYNUM_DEVICE_PANEL_SEPARATE and d.policy != c.ZYNUM_DEVICE_PANEL_FUSED) return unsupported;
+            const fused = d.policy == c.ZYNUM_DEVICE_PANEL_FUSED;
+            const operation: panel.Operation = switch (d.operation) {
+                c.ZYNUM_DEVICE_PANEL_SCALE => .scale,
+                c.ZYNUM_DEVICE_PANEL_AXPY => .axpy,
+                c.ZYNUM_DEVICE_PANEL_SWAP_AXPY => .swap_axpy,
+                else => return unsupported,
+            };
+            if (fused and !operation.supportsFused()) return unsupported;
+            if (operation == .swap_axpy and d.width % 2 != 0) return invalid;
+            const p = panel.plan(d.rows, d.width, d.even, d.odd) catch |err| return switch (err) {
+                error.InvalidShape => invalid,
+                error.Unsupported => unsupported,
+                error.SizeOverflow => overflow,
+            };
+            for (d.offsets) |offset| {
+                if (offset % 8 != 0) return view;
+                if (offset > std.math.maxInt(u64) - p.bytes) return overflow;
+            }
+            if (d.offsets[1] + p.bytes > d.output_bytes) return view;
+            if (operation == .scale and (d.offsets[1] != 0 or p.bytes != d.output_bytes)) return view;
+
+            const m: *Manifest = @alignCast(manifest.?);
+            const call: *Invocation = @alignCast(invocation.?);
+            switch (operation) {
+                inline else => |op| {
+                    if (fused) abi.initManifest(m, op.fusedName(), panel.threads, d.policy, 6) else abi.initManifest(m, op.name(), panel.threads, d.policy, 6);
+                },
+            }
+            abi.initInvocation(call, .{ p.blocks, 1, 1 });
+            m.params[0] = abi.param(c.@PROVIDER_KERNEL@_READ, 8);
+            m.params[1] = abi.param(if (operation == .scale) c.@PROVIDER_KERNEL@_OVERWRITE else c.@PROVIDER_KERNEL@_READ_WRITE, 8);
+            for (0..2) |i| call.args[i] = abi.buffer(d.bindings[i], d.offsets[i], p.bytes);
+            m.params[2] = abi.param(c.@PROVIDER_KERNEL@_U32, 4);
+            m.params[3] = m.params[2];
+            call.args[2] = abi.value(d.rows);
+            call.args[3] = abi.value(d.width);
+            m.params[4] = abi.param(c.@PROVIDER_KERNEL@_F64, 8);
+            m.params[5] = m.params[4];
+            call.args[4] = abi.value(@bitCast(d.even));
+            call.args[5] = abi.value(@bitCast(d.odd));
+            return c.ZYNUM_DEVICE_PANEL_OK;
+        }
+        """.replace("@PROVIDER_KERNEL@", constants),
+    )
+    _require_device_forms(
+        text, source,
+        """
+        const MixDesc = c.zynum_device_mix_desc_v1;
+
+        export fn zynum_device_mix_f64_v1(
+            desc: ?*align(1) const MixDesc,
+            manifest: ?*align(1) Manifest,
+            invocation: ?*align(1) Invocation,
+        ) Status {
+            const ranges = [_]abi.Range{
+                abi.Range.init(@intFromPtr(desc), MixDesc, 1) orelse return invalid,
+                abi.Range.init(@intFromPtr(manifest), Manifest, 1) orelse return invalid,
+                abi.Range.init(@intFromPtr(invocation), Invocation, 1) orelse return invalid,
+            };
+            for (ranges, 0..) |a, i| {
+                for (ranges[0..i]) |other| if (a.overlaps(other)) return invalid;
+            }
+            const d = desc.?.*;
+            if (d.abi_version != c.ZYNUM_DEVICE_MIX_ABI_VERSION or d.struct_size != @sizeOf(MixDesc) or d.reserved != 0) return invalid;
+            if (d.policy != c.ZYNUM_DEVICE_PANEL_SEPARATE and d.policy != c.ZYNUM_DEVICE_PANEL_FUSED) return unsupported;
+            const fused = d.policy == c.ZYNUM_DEVICE_PANEL_FUSED;
+            const operation: panel.MixOperation = switch (d.operation) {
+                c.ZYNUM_DEVICE_MIX_ASSIGN => .assign,
+                c.ZYNUM_DEVICE_MIX_ADD => .add,
+                c.ZYNUM_DEVICE_MIX_SQUARE => .square,
+                c.ZYNUM_DEVICE_MIX_ADD_NORMSQ => .add_normsq,
+                c.ZYNUM_DEVICE_MIX_ASSIGN4 => .assign4,
+                c.ZYNUM_DEVICE_MIX_ADD4 => .add4,
+                else => return unsupported,
+            };
+            const variant = panel.mixVariant(operation, d.outputs) orelse return invalid;
+            if (fused and !variant.supportsFused()) return unsupported;
+            const p = panel.mixPlan(variant, d.rows, d.width, d.weight) catch |err| return switch (err) {
+                error.InvalidShape => invalid,
+                error.Unsupported => unsupported,
+                error.SizeOverflow => overflow,
+            };
+            const reads = variant.readBuffers();
+            const buffers = variant.buffers();
+            if (variant.coefficientBinding()) |binding| {
+                if (d.coefficient_offset % @sizeOf(f64) != 0) return view;
+                const bytes = panel.mixBufferBytes(variant, p.bytes, binding);
+                if (d.coefficient_offset > std.math.maxInt(u64) - bytes) return overflow;
+            } else if (d.coefficient_offset != 0) {
+                return invalid;
+            }
+
+            const m: *Manifest = @alignCast(manifest.?);
+            const call: *Invocation = @alignCast(invocation.?);
+            switch (variant) {
+                inline else => |v| {
+                    if (fused) abi.initManifest(m, v.fusedName(), panel.threads, d.policy, @intCast(v.parameters().len)) else abi.initManifest(m, v.name(), panel.threads, d.policy, @intCast(v.parameters().len));
+                },
+            }
+            abi.initInvocation(call, .{ p.blocks, 1, 1 });
+            const output_mode = if (variant.overwrites())
+                c.@PROVIDER_KERNEL@_OVERWRITE
+            else
+                c.@PROVIDER_KERNEL@_READ_WRITE;
+            for (0..buffers) |i| {
+                m.params[i] = abi.param(if (i < reads) c.@PROVIDER_KERNEL@_READ else output_mode, @alignOf(f64));
+                const offset = if (variant.coefficientBinding() == @as(u32, @intCast(i))) d.coefficient_offset else 0;
+                call.args[i] = abi.buffer(@intCast(i), offset, panel.mixBufferBytes(variant, p.bytes, @intCast(i)));
+            }
+            m.params[buffers] = abi.param(c.@PROVIDER_KERNEL@_U32, 4);
+            m.params[buffers + 1] = m.params[buffers];
+            call.args[buffers] = abi.value(d.rows);
+            call.args[buffers + 1] = abi.value(d.width);
+            if (operation == .add_normsq) {
+                m.params[buffers + 2] = abi.param(c.@PROVIDER_KERNEL@_F64, 8);
+                call.args[buffers + 2] = abi.value(@bitCast(d.weight));
+            }
+            return c.ZYNUM_DEVICE_PANEL_OK;
+        }
+        """.replace("@PROVIDER_KERNEL@", constants),
+    )
+    _verify_planner_header(
+        header, _PANEL_PLANNER_HEADER, "ZYNUM_DEVICE_PANEL_H", provider,
+        "#define ZYNUM_DEVICE_PANEL_ABI_VERSION 1u",
+        "#define ZYNUM_DEVICE_PANEL_SCALE 1u",
+        "#define ZYNUM_DEVICE_PANEL_AXPY 2u",
+        "#define ZYNUM_DEVICE_PANEL_SWAP_AXPY 3u",
+        "#define ZYNUM_DEVICE_PANEL_SEPARATE 1u",
+        "#define ZYNUM_DEVICE_PANEL_FUSED 2u",
+        "typedef int32_t zynum_device_panel_status;",
+        """
+        enum {
+            ZYNUM_DEVICE_PANEL_OK = 0, ZYNUM_DEVICE_PANEL_INVALID_ARGUMENT = 1,
+            ZYNUM_DEVICE_PANEL_UNSUPPORTED = 2, ZYNUM_DEVICE_PANEL_VIEW_INVALID = 3,
+            ZYNUM_DEVICE_PANEL_OVERFLOW = 13
+        };
+        typedef struct zynum_device_panel_desc_v1 {
+            uint32_t abi_version, struct_size, rows, width, operation, policy, bindings[2];
+            double even, odd;
+            uint64_t offsets[2], output_bytes;
+        } zynum_device_panel_desc_v1;
+        """,
+        f"""
+        zynum_device_panel_status {_PANEL_PLANNER_SYMBOL}(
+            const zynum_device_panel_desc_v1 *,
+            {provider}_kernel_manifest_v1 *, {provider}_kernel_invocation_v1 *);
+        """,
+        """
+        #define ZYNUM_DEVICE_MIX_ABI_VERSION 1u
+        #define ZYNUM_DEVICE_MIX_ASSIGN 1u
+        #define ZYNUM_DEVICE_MIX_ADD 2u
+        #define ZYNUM_DEVICE_MIX_SQUARE 3u
+        #define ZYNUM_DEVICE_MIX_ADD_NORMSQ 4u
+        #define ZYNUM_DEVICE_MIX_ASSIGN4 5u
+        #define ZYNUM_DEVICE_MIX_ADD4 6u
+        typedef struct zynum_device_mix_desc_v1 {
+            uint32_t abi_version, struct_size, rows, width, operation, outputs, policy, reserved;
+            uint64_t coefficient_offset;
+            double weight;
+        } zynum_device_mix_desc_v1;
+        """,
+        f"""
+        zynum_device_panel_status {_MIX_PLANNER_SYMBOL}(
+            const zynum_device_mix_desc_v1 *,
+            {provider}_kernel_manifest_v1 *, {provider}_kernel_invocation_v1 *);
+        """,
+    )
+    return _observe_planner_exports(text, source, {_PANEL_PLANNER_SYMBOL, _MIX_PLANNER_SYMBOL})
 
 
 def _observe_planner_exports(text: str, source: str, names: set[str]) -> list[dict[str, Any]]:

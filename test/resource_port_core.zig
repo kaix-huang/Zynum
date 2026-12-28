@@ -376,6 +376,87 @@ fn checkOrderedBudget() !void {
     try std.testing.expectEqual(@as(usize, 1), fixture.releases);
 }
 
+test "scaled gather and mapped stencil share row owners in a single batch each" {
+    const panels = core.explicit.real_panels;
+    var fixture: Fixture = .{ .allocator = std.testing.allocator, .reverse_tasks = true };
+    var port = fixture.port();
+    port.parallel_limit = 3;
+    var ctx = E.Context.initResources(port);
+    fixture.context = &ctx;
+    var report: E.CallReport = .{};
+    const rows = [_]panels.IndexedRow{
+        .{ .indices = &.{ 1, 3 }, .weights = &.{ 2, -1 }, .count = 2 },
+        .{ .indices = null, .weights = null, .count = 0 },
+    };
+    const gather = try panels.prepareGather(&ctx, 4, &rows, &report);
+    const scatter = try panels.prepareRows(&ctx, 2, .{
+        .offsets = &.{ 0, 0, 1, 2, 3 },
+        .entries = &.{
+            .{ .index = 0, .weight = 3 },
+            .{ .index = 0, .weight = -1 },
+            .{ .index = 1, .weight = 2 },
+        },
+    }, &report);
+    const x = [_]f64{ 1, 2, 3, 4, 5, 6, 7, 8 };
+    var coeff: [4]f64 = @splat(-1);
+    const project: panels.Panel = .{ .input = &x, .output = &coeff, .width = 2, .arithmetic = .fused };
+    try std.testing.expectError(error.InvalidArgument, panels.gatherScaledPrepared(&ctx, project, gather, &.{1}, &report));
+    try std.testing.expectError(error.Aliasing, panels.gatherScaledPrepared(&ctx, project, gather, coeff[0..2], &report));
+    try std.testing.expectEqual(@as(usize, 0), fixture.runs);
+    try panels.gatherScaledPrepared(&ctx, project, gather, &.{ 0.5, -1 }, &report);
+    try std.testing.expectEqualSlices(f64, &.{ -0.5, 0, 0, 0 }, &coeff);
+    try std.testing.expect(std.math.signbit(coeff[2]));
+    const spec: panels.Stencil = .{
+        .shape = .{ 2, 2, 1 },
+        .order = 1,
+        .offsets = .{ &.{ 1, 1, -1, -1 }, &.{ 2, 2, -2, -2 }, &.{ 0, 0 } },
+        .coefficients = &.{ 0, 1, 0, -0.5, 0, 0.25 },
+        .diagonal = &.{ 4, 4, 4, 4 },
+        .correction = &.{ 2, 2, 2, 2 },
+        .divisor = 2,
+    };
+    var output: [8]f64 = @splat(1);
+    var series: [8]f64 = @splat(2);
+    const p: panels.Panel = .{ .input = &x, .output = &output, .width = 2, .arithmetic = .fused_neighbors };
+    var step: panels.Step = .{ .previous = &x, .series = &series, .weight = 0.25 };
+    step.previous = &output;
+    try std.testing.expectError(error.Aliasing, panels.stencilAccumulatePrepared(&ctx, p, spec, scatter, &coeff, step, &report));
+    step.previous = &x;
+    try std.testing.expectEqual(@as(usize, 1), fixture.runs);
+    try panels.stencilAccumulatePrepared(&ctx, p, spec, scatter, &coeff, step, &report);
+    const additions = [_]f64{ 0, 0, -1.5, 0, 0.5, 0, 0, 0 };
+    for (output, 0..) |y, i| {
+        const want = 2 * (5.5 * x[i] + 2 * x[i ^ 2] - x[i ^ 4] + additions[i]) - x[i];
+        try std.testing.expectEqual(want, y);
+        try std.testing.expectEqual(2 + 0.25 * want, series[i]);
+    }
+    var rotated: [8]f64 = @splat(0);
+    var terms = [_]panels.SeriesTerm{
+        .{ .output = &series, .weight = -0.25, .imaginary = false },
+        .{ .output = &series, .weight = 0.5, .imaginary = true },
+    };
+    const old_output = output;
+    const old_series = series;
+    try std.testing.expectError(error.InvalidArgument, panels.stencilAccumulateSeriesPrepared(&ctx, p, spec, scatter, &coeff, &x, &.{}, &report));
+    try std.testing.expectError(error.Aliasing, panels.stencilAccumulateSeriesPrepared(&ctx, p, spec, scatter, &coeff, &x, &terms, &report));
+    try std.testing.expectEqualSlices(f64, &old_output, &output);
+    try std.testing.expectEqualSlices(f64, &old_series, &series);
+    try std.testing.expectEqual(@as(usize, 2), fixture.runs);
+    terms[1].output = &rotated;
+    try panels.stencilAccumulateSeriesPrepared(&ctx, p, spec, scatter, &coeff, &x, &terms, &report);
+    try std.testing.expectEqualSlices(f64, &old_output, &output);
+    for (rotated, 0..) |value, i| {
+        try std.testing.expectEqual(@as(f64, 2), series[i]);
+        try std.testing.expectEqual((if (i & 1 == 0) @as(f64, -0.5) else 0.5) * output[i ^ 1], value);
+    }
+    try std.testing.expectEqual(@as(usize, 3), fixture.runs);
+    try panels.releaseRows(&ctx, scatter, &report);
+    try panels.releaseRows(&ctx, gather, &report);
+    _ = ctx.requestClose();
+    try std.testing.expectEqual(E.CloseResult.closed, ctx.tryProgressClose(&report));
+    try std.testing.expectEqual(@as(usize, 0), fixture.live);
+}
+
 test "prepared panel retains one lease across widths, partitions, failures and close" {
     const panels = core.explicit.real_panels;
     const expect = std.testing.expect;

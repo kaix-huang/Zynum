@@ -193,50 +193,110 @@ fn select(comptime guard: Guard, comptime rows: usize, comptime cols: usize, com
 /// bound all integer partial sums on the product grid by 53 bits. Recompute
 /// in the ordinary ordered kernel if any block fails either proof.
 pub fn tryContract(tile: Tile, incoming: u64) bool {
-    if (comptime !enabled) return false;
-    if (tile.depth < 128 or tile.depth > 1 << 32 or tile.m < 8 or tile.n < 4) return false;
-    const max_stride = std.math.maxInt(usize) / @sizeOf(f64);
-    if (tile.lda > max_stride or tile.ldb > max_stride or tile.ldc > max_stride) return false;
-    if ((streaming.availableWidth() orelse return false) != 8) return false;
-    const proof = check.prefixProof(tile.a, tile.lda, tile.b, tile.ldb, tile.depth, incoming);
-    if (proof == .invalid) return false;
-    var screen: Screen = .{ .grids = @splat(.{}) };
-
-    const rows = 4;
-    const cols = 2;
-    const unroll = 2;
-    const chunk = 2048;
-
-    var saved: SaveWords align(16) = undefined;
-    var p: usize = 0;
-    while (p < tile.depth) {
-        const count = @min(tile.depth - p, chunk);
-        const strides: Strides = .{ .a = tile.lda * 8, .b = tile.ldb * 8, .c = tile.ldc * 8, .k = count, .first = @intFromBool(p == 0) };
-        var j: usize = 0;
-        while (j < tile.n) {
-            const width = @min(tile.n - j, cols * 8);
-            var i: usize = 0;
-            while (i < tile.m) {
-                const height = @min(tile.m - i, rows * 8);
-                // A panel observes all active A rows and B columns. Check A
-                // only in the first column strip, and B in the first row strip.
-                const sides = @as(u2, @intFromBool(j == 0)) | (@as(u2, @intFromBool(i == 0)) << 1);
-                const f = switch (sides) {
-                    0 => select(.{ .sides = 0, .exact = false }, rows, cols, unroll, height, width),
-                    inline 1...3 => |g| if (proof == .need_grid)
-                        select(.{ .sides = g, .exact = true }, rows, cols, unroll, height, width)
-                    else
-                        select(.{ .sides = g, .exact = false }, rows, cols, unroll, height, width),
-                };
-                f(tile.a + i + p * tile.lda, tile.b + j + p * tile.ldb, tile.c + i + j * tile.ldc, height, width, &strides, &screen, &saved);
-                if (proof == .inexact_set and sides != 0 and screen.invalid != 0) return false;
-                i += height;
-            }
-            j += width;
-        }
-        p += count;
-        if (proof == .need_grid and !check.provesExact(&screen.grids, p)) return false;
-    }
-    if (proof == .inexact_set and (incoming & check.inexact) == 0) check.writeFpsr(incoming | check.inexact);
-    return true;
+    var session = Session.begin(tile, tile.depth, incoming) orelse return false;
+    if (!session.append(tile)) return false;
+    return session.finish();
 }
+
+/// One proof and one ascending-K prefix across successive packed slabs.
+/// The caller owns disjoint workspace and must restart from physical inputs
+/// if any append fails. On success, finish commits the proven FP status.
+pub const Session = struct {
+    proof: check.Proof,
+    incoming: u64,
+    total: usize,
+    processed: usize = 0,
+    screen: Screen = .{ .grids = @splat(.{}) },
+
+    // Keep all slab writes directed to the same validated C rectangle.
+    m: usize,
+    n: usize,
+    c: [*]f64,
+    ldc: usize,
+
+    pub fn begin(first: Tile, total: usize, incoming: u64) ?Session {
+        if (comptime !enabled) return null;
+        if (!first.first or total < 128 or total > 1 << 32 or
+            first.depth < 8 or first.depth > total or first.m < 8 or first.n < 4 or
+            !validStrides(first)) return null;
+        if ((streaming.availableWidth() orelse return null) != 8) return null;
+        const proof = check.prefixProof(first.a, first.lda, first.b, first.ldb, first.depth, incoming);
+        if (proof == .invalid) return null;
+        return .{
+            .proof = proof,
+            .incoming = incoming,
+            .total = total,
+            .m = first.m,
+            .n = first.n,
+            .c = first.c,
+            .ldc = first.ldc,
+        };
+    }
+
+    fn validStrides(tile: Tile) bool {
+        const max_stride = std.math.maxInt(usize) / @sizeOf(f64);
+        return tile.lda <= max_stride and tile.ldb <= max_stride and tile.ldc <= max_stride;
+    }
+
+    pub fn append(self: *Session, tile: Tile) bool {
+        if (comptime !enabled) return false;
+        if (tile.first != (self.processed == 0) or
+            tile.m != self.m or tile.n != self.n or tile.c != self.c or tile.ldc != self.ldc or
+            tile.depth == 0 or tile.depth > self.total - self.processed or
+            !validStrides(tile)) return false;
+
+        const proof = self.proof;
+        const prefix = self.processed;
+        const rows = 4;
+        const cols = 2;
+        const unroll = 2;
+        const chunk = 2048;
+
+        var saved: SaveWords align(16) = undefined;
+        var p: usize = 0;
+        while (p < tile.depth) {
+            const count = @min(tile.depth - p, chunk);
+            const strides: Strides = .{
+                .a = tile.lda * 8,
+                .b = tile.ldb * 8,
+                .c = tile.ldc * 8,
+                .k = count,
+                .first = @intFromBool(prefix == 0 and p == 0),
+            };
+            var j: usize = 0;
+            while (j < tile.n) {
+                const width = @min(tile.n - j, cols * 8);
+                var i: usize = 0;
+                while (i < tile.m) {
+                    const height = @min(tile.m - i, rows * 8);
+                    // A panel observes all active A rows and B columns. Check A
+                    // only in the first column strip, and B in the first row strip.
+                    const sides = @as(u2, @intFromBool(j == 0)) | (@as(u2, @intFromBool(i == 0)) << 1);
+                    const f = switch (sides) {
+                        0 => select(.{ .sides = 0, .exact = false }, rows, cols, unroll, height, width),
+                        inline 1...3 => |g| if (proof == .need_grid)
+                            select(.{ .sides = g, .exact = true }, rows, cols, unroll, height, width)
+                        else
+                            select(.{ .sides = g, .exact = false }, rows, cols, unroll, height, width),
+                    };
+                    f(tile.a + i + p * tile.lda, tile.b + j + p * tile.ldb, tile.c + i + j * tile.ldc, height, width, &strides, &self.screen, &saved);
+                    if (proof == .inexact_set and sides != 0 and self.screen.invalid != 0) return false;
+                    i += height;
+                }
+                j += width;
+            }
+            p += count;
+            if (proof == .need_grid and !check.provesExact(&self.screen.grids, prefix + p)) return false;
+        }
+        self.processed += tile.depth;
+        return true;
+    }
+
+    pub fn finish(self: *const Session) bool {
+        if (comptime !enabled) return false;
+        if (self.processed != self.total) return false;
+        if (self.proof == .inexact_set and (self.incoming & check.inexact) == 0)
+            check.writeFpsr(self.incoming | check.inexact);
+        return true;
+    }
+};

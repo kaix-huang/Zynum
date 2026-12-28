@@ -182,6 +182,10 @@ if(ZYNUM_BUILD_DEVICE)
     set(ZYNUM_DEVICE_HEADERS
         "${ZYNUM_PREFIX}/include/zynum_device.h"
         "${ZYNUM_PREFIX}/include/zynum_device_gemm.h"
+        "${ZYNUM_PREFIX}/include/zynum_device_csr.h"
+        "${ZYNUM_PREFIX}/include/zynum_device_panel.h"
+        "${ZYNUM_PREFIX}/include/zynum_device_products.h"
+        "${ZYNUM_PREFIX}/include/zynum_device_vector.h"
         "${ZYNUM_PREFIX}/include/zynum_device_stencil.h"
         "${ZYNUM_PREFIX}/include/heteris_device_kernel.h")
     set(ZYNUM_DEVICE_BUILD_ARGS device-gemm -Ddevice-gemm=true)
@@ -189,9 +193,13 @@ if(ZYNUM_BUILD_DEVICE)
     set(ZYNUM_DEVICE_SOURCE_HEADERS
         "${CMAKE_CURRENT_SOURCE_DIR}/../../include/zynum_device.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/../../include/zynum_device_gemm.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../include/zynum_device_csr.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../include/zynum_device_panel.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../include/zynum_device_products.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../include/zynum_device_vector.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/../../include/zynum_device_stencil.h")
 else()
-    _zynum_remove_optional_artifacts("${ZYNUM_DEVICE_FILENAME}" zynum_device.h zynum_device_gemm.h zynum_device_stencil.h heteris_device_kernel.h)
+    _zynum_remove_optional_artifacts("${ZYNUM_DEVICE_FILENAME}" zynum_device.h zynum_device_gemm.h zynum_device_csr.h zynum_device_panel.h zynum_device_products.h zynum_device_vector.h zynum_device_stencil.h heteris_device_kernel.h)
 endif()
 set(ZYNUM_OPTIMIZE "$<IF:$<CONFIG:Debug>,debug,$<IF:$<CONFIG:Release>,${ZYNUM_RELEASE_OPTIMIZE},safe>>")
 file(GLOB_RECURSE ZYNUM_ZIG_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.zig" "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c" "${CMAKE_CURRENT_SOURCE_DIR}/src/*.S" "${CMAKE_CURRENT_SOURCE_DIR}/../../src/*.zig"
@@ -235,10 +243,18 @@ endfunction()
 
 _zynum_import_archive(zynum "${ZYNUM_CORE_FILENAME}")
 target_include_directories(zynum INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/../../include")
-target_link_libraries(zynum INTERFACE ${ZYNUM_HETERIS_RESOURCE_TARGET})
+# Keep build-tree and installed static consumers equivalent. Zig's hosted
+# standard library references pthread even when the caller runs serially.
+# Older Linux C libraries resolve those symbols only with an explicit link.
+set(ZYNUM_PACKAGE_SYSTEM_LIBRARIES "")
 if(UNIX)
-    target_link_libraries(zynum INTERFACE m)
+    list(APPEND ZYNUM_PACKAGE_SYSTEM_LIBRARIES m)
 endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    list(APPEND ZYNUM_PACKAGE_SYSTEM_LIBRARIES pthread)
+endif()
+target_link_libraries(zynum INTERFACE
+    ${ZYNUM_HETERIS_RESOURCE_TARGET} ${ZYNUM_PACKAGE_SYSTEM_LIBRARIES})
 if(ZYNUM_BUILD_STANDALONE)
     _zynum_import_archive(zynum_standalone_provider "${ZYNUM_STANDALONE_FILENAME}")
     target_link_libraries(zynum_standalone_provider INTERFACE zynum)
@@ -333,6 +349,10 @@ if(BUILD_TESTING)
             ${ZYNUM_ZIG_HETERIS_INCLUDE_ARGS}
             --cache-dir "${CMAKE_CURRENT_BINARY_DIR}/zig-test-cache/$<CONFIG>")
     set_tests_properties(zynum_zig_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../.." TIMEOUT 180)
+    if(APPLE)
+        # A cold compiler-rt build shares no Zig test cache with the platform archive.
+        set_tests_properties(zynum_zig_tests PROPERTIES TIMEOUT 600)
+    endif()
 endif()
 # Makefile generators cannot infer which target owns the Zig outputs.
 set(_zynum_install_dependencies)
@@ -385,10 +405,6 @@ install(FILES ../../LICENSE ../../COPYING UPSTREAM.md ZIG-MIT DESTINATION "${CMA
 # Export a relocatable, Runtime-free package independently of the superproject.
 # Source targets are imported Zig artifacts, so their installed counterparts are
 # declared in the config rather than exporting a source/build-tree target graph.
-set(ZYNUM_PACKAGE_SYSTEM_LIBRARIES "")
-if(UNIX)
-    set(ZYNUM_PACKAGE_SYSTEM_LIBRARIES m)
-endif()
 set(ZYNUM_PACKAGE_CMAKE_DIR "${CMAKE_INSTALL_DATADIR}/cmake/Zynum")
 set(ZYNUM_PACKAGE_TEMPLATE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../interfaces/production/build/cmake")
 configure_package_config_file(

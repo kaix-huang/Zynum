@@ -5,6 +5,7 @@
 #include <zynum_native_spectral.h>
 #include <assert.h>
 #include <stddef.h>
+#include "../native_system_math.inc"
 #ifdef __cplusplus
 #define ABI_ASSERT static_assert
 #define ZERO_INIT {}
@@ -18,6 +19,7 @@ ABI_ASSERT(offsetof(zynum_complex128, imag) == 8, "complex128 layout");
 ABI_ASSERT(sizeof(zynum_native_context_requirements_v1) == 40, "requirements layout");
 ABI_ASSERT(sizeof(zynum_native_report_v1) == 72, "report layout");
 int main(void) {
+    check_system_math();
 #if defined(__linux__) && defined(__x86_64__) && defined(__GNUC__) && !defined(__clang__)
     /* A bundled compiler runtime must never shadow the host CPU detector. */
     assert(__builtin_cpu_supports("sse2") != 0);

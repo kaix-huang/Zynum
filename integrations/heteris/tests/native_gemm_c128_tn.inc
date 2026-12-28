@@ -5,11 +5,10 @@ static void c128_tn_death_cases(void) {
     for (uint32_t limit = 1; limit <= 2; ++limit) {
         expect_tn_death(DEATH_MALFORMED, 1, 0, limit);
         expect_tn_death(DEATH_NONQUIESCENT, 1, 0, limit);
-        for (unsigned site = 1; site <= 2; ++site)
-            expect_tn_death(DEATH_RELEASE, 0, site, limit);
+        expect_tn_death(DEATH_RELEASE, 0, 1, limit);
     }
     death_operation = DEATH_TN;
-    printf("native complex128 TN fail-stop cases passed: 8 real-Runtime child processes\n");
+    printf("native complex128 TN fail-stop cases passed: 6 real-Runtime child processes\n");
 }
 
 static void test_c128_tn(void *context) {

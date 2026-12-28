@@ -10,8 +10,7 @@ const ports = @import("resource_port.zig");
 // For a private batch the provider may not lend any caller-owned storage.
 // A caller may append a typed, shared workspace. All partitions start at
 // the strictest alignment and leave the provider under the same resource pin.
-fn OwnedBatch(comptime Task: type, comptime Element: type) type {
-    const Control = ports.TaskBatch;
+fn OwnedBatch(comptime Task: type, comptime Element: type, comptime Control: type) type {
     const alignment = @max(@alignOf(Task), @alignOf(Control), @alignOf(Element));
     const Word = struct { byte: u8 align(alignment) };
     const control_words = std.mem.alignForward(usize, @sizeOf(Control), alignment) / alignment;
@@ -78,7 +77,9 @@ fn OwnedBatch(comptime Task: type, comptime Element: type) type {
 
         fn submitCount(self: *@This(), task_fn: contracts.TaskFn, count: usize, report: *results.CallReport) results.ExecutionError!void {
             report.* = .{};
-            self.control.* = .{ .task_fn = task_fn, .tasks = self.values.ptr, .count = count };
+            const batch: ports.TaskBatch = .{ .task_fn = task_fn, .tasks = self.values.ptr, .count = count };
+            if (Control == ports.CheckedBatch) return self.control.run(self.port, batch, report);
+            self.control.* = batch;
             try self.port.runSync(self.control, report);
         }
 
@@ -103,8 +104,13 @@ pub const AdmittedCallResources = struct {
     pub fn acquireScratch(self: @This(), comptime T: type, count: usize, report: *results.CallReport) results.ExecutionError!common.OperationScratch(T) {
         return common.acquireOperationScratch(self.operation, T, count, report);
     }
-    pub fn acquireBatch(self: @This(), comptime Task: type, count: usize, comptime Element: type, elements: usize, report: *results.CallReport) results.ExecutionError!OwnedBatch(Task, Element) {
-        return OwnedBatch(Task, Element).acquire(self, count, elements, report);
+    pub fn acquireBatch(self: @This(), comptime Task: type, count: usize, comptime Element: type, elements: usize, report: *results.CallReport) results.ExecutionError!OwnedBatch(Task, Element, ports.CheckedBatch) {
+        return OwnedBatch(Task, Element, ports.CheckedBatch).acquire(self, count, elements, report);
+    }
+    /// For kernels with their own per-task claim and post-quiescence
+    /// validation. Do not take two atomic claims in the same hot loop.
+    pub fn acquireSelfCheckedBatch(self: @This(), comptime Task: type, count: usize, comptime Element: type, elements: usize, report: *results.CallReport) results.ExecutionError!OwnedBatch(Task, Element, ports.TaskBatch) {
+        return OwnedBatch(Task, Element, ports.TaskBatch).acquire(self, count, elements, report);
     }
     pub fn runChecked(self: @This(), task_fn: contracts.TaskFn, tasks: *const anyopaque, count: usize, report: *results.CallReport) results.ExecutionError!void {
         report.* = .{};
@@ -112,10 +118,9 @@ pub const AdmittedCallResources = struct {
         _ = std.math.cast(u64, count) orelse return error.ExtentOverflow;
         if (count > contracts.max_tasks) return error.Unsupported;
         if (count == 0) return;
-        var control = try self.acquireScratch(ports.TaskBatch, 1, report);
+        var control = try self.acquireScratch(ports.CheckedBatch, 1, report);
         defer control.release(report);
-        control.values[0] = .{ .task_fn = task_fn, .tasks = tasks, .count = count };
-        try port.runSync(&control.values[0], report);
+        try control.values[0].run(port, .{ .task_fn = task_fn, .tasks = tasks, .count = count }, report);
     }
 
     pub fn runTypedChecked(self: @This(), comptime Task: type, comptime task_fn: fn (Task) void, tasks: []const Task, report: *results.CallReport) results.ExecutionError!void {

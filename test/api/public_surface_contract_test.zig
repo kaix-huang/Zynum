@@ -1653,7 +1653,24 @@ fn expectTopLevelFlatAliases() !void {
     expectType(fn (*surface.explicit.Context, panels.Panel, panels.Action, *surface.explicit.CallReport) panels.Error!void, @TypeOf(panels.apply));
     try std.testing.expect(@typeInfo(panels.PreparedRows) == .@"opaque");
     expectType(fn (*surface.explicit.Context, usize, panels.Compressed, *surface.explicit.CallReport) panels.Error!*panels.PreparedRows, @TypeOf(panels.prepareRows));
+    expectType(fn (*surface.explicit.Context, usize, []const panels.IndexedRow, *surface.explicit.CallReport) panels.Error!*panels.PreparedRows, @TypeOf(panels.prepareGather));
+    expectType(fn (*surface.explicit.Context, panels.Panel, *const panels.PreparedRows, *surface.explicit.CallReport) panels.Error!void, @TypeOf(panels.gatherPrepared));
+    expectType(fn (*surface.explicit.Context, panels.Panel, *const panels.PreparedRows, []const f64, *surface.explicit.CallReport) panels.Error!void, @TypeOf(panels.gatherScaledPrepared));
     expectType(fn (*surface.explicit.Context, panels.Panel, *const panels.PreparedRows, *surface.explicit.CallReport) panels.Error!void, @TypeOf(panels.accumulatePrepared));
+    expectType(fn (*surface.explicit.Context, panels.Panel, panels.Stencil, *const panels.PreparedRows, []const f64, ?panels.Step, *surface.explicit.CallReport) panels.Error!void, @TypeOf(panels.stencilAccumulatePrepared));
+    expectType(fn (*surface.explicit.Context, panels.Panel, panels.Stencil, *const panels.PreparedRows, []const f64, []const f64, []const panels.SeriesTerm, *surface.explicit.CallReport) panels.Error!void, @TypeOf(panels.stencilAccumulateSeriesPrepared));
+    expectType(fn (*surface.explicit.Context, panels.Panel, panels.Stencil, *const panels.PreparedRows, []const f64, []const f64, []const f64, f64, []f64, *surface.explicit.CallReport) panels.Error!void, @TypeOf(panels.stencilAccumulateProductsPrepared));
+    expectType(fn (*surface.explicit.Context, panels.Panel, panels.Stencil, *const panels.PreparedRows, []const f64, []const f64, []const f64, f64, []f64, *surface.explicit.CallReport) panels.Error!void, @TypeOf(panels.stencilAccumulateLineProductsPrepared));
+    const term = panels.SeriesTerm{ .output = &.{}, .weight = 1, .imaginary = true };
+    expectType([]f64, @TypeOf(term.output));
+    expectType(f64, @TypeOf(term.weight));
+    expectType(bool, @TypeOf(term.imaginary));
+    const step = panels.Step{ .previous = &.{1} };
+    expectType([]const f64, @TypeOf(step.previous));
+    expectType([]f64, @TypeOf(step.series));
+    expectType(?f64, @TypeOf(step.weight));
+    try std.testing.expectEqual(@as(usize, 0), step.series.len);
+    try std.testing.expectEqual(@as(?f64, null), step.weight);
     expectType(fn (*surface.explicit.Context, *panels.PreparedRows, *surface.explicit.CallReport) panels.Error!void, @TypeOf(panels.releaseRows));
     try std.testing.expect(!@hasDecl(panels, "adapter"));
     try std.testing.expect(!@hasDecl(panels, "applyBorrowed"));
@@ -2206,7 +2223,7 @@ test "inventory is a complete three-surface partition with numerical modules" {
     @setEvalBranchQuota(1_000_000);
     try std.testing.expectEqual(@as(usize, 34), inventory.namespaces.len);
     try std.testing.expectEqual(@as(usize, 15), inventory.signature_closure.len);
-    try std.testing.expectEqual(@as(usize, 158), inventory.owner_declarations.len);
+    try std.testing.expectEqual(@as(usize, 163), inventory.owner_declarations.len);
     try std.testing.expectEqual(@as(usize, 222), inventory.facade_forwarding.len);
     inline for (inventory.namespaces, 0..) |entry, index| {
         try std.testing.expect(entry.namespace_path.len != 0);

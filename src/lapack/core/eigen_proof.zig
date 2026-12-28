@@ -46,12 +46,19 @@ inline fn combine(comptime lanes: usize, input: anytype) f64 {
     return @reduce(.Add, (x[0] + x[1]) + (x[2] + x[3]));
 }
 
-inline fn dots(comptime gram: bool, comptime lanes: usize, comptime packed_streams: usize, comptime rows: usize, first: []const f64, pitch: usize, second: []const f64, magnitudes: []const f64) [rows]Estimate {
+inline fn dots(comptime gram: bool, comptime lanes: usize, comptime packed_streams: usize, comptime rows: usize, first: anytype, pitch: usize, second: []const f64, magnitudes: []const f64) [rows]Estimate {
     @setFloatMode(.strict);
     const width = streams * lanes;
     const operations = streams / packed_streams;
     const batch = lanes * packed_streams;
     const Vector = @Vector(batch, f64);
+    var sources: [rows][]const f64 = undefined;
+    inline for (0..rows) |r| {
+        sources[r] = if (comptime @TypeOf(first) == []const f64)
+            first[r * pitch ..][0..second.len]
+        else
+            first[r];
+    }
     var values: [rows][operations]Vector = @splat(@splat(@splat(0)));
     var absolute: [rows][operations]Vector = @splat(@splat(@splat(0)));
     var start: usize = 0;
@@ -61,7 +68,7 @@ inline fn dots(comptime gram: bool, comptime lanes: usize, comptime packed_strea
             const b: Vector = second[pos..][0..batch].*;
             const m: Vector = if (gram) magnitudes[pos..][0..batch].* else undefined;
             inline for (0..rows) |r| {
-                const a: Vector = first[r * pitch + pos ..][0..batch].*;
+                const a: Vector = sources[r][pos..][0..batch].*;
                 const p = a * b;
                 values[r][block] += p;
                 absolute[r][block] += if (gram) @abs(a) * m else @abs(p);
@@ -73,7 +80,7 @@ inline fn dots(comptime gram: bool, comptime lanes: usize, comptime packed_strea
         var tail: f64 = 0;
         var tail_abs: f64 = 0;
         for (start..second.len) |i| {
-            const a = first[r * pitch + i];
+            const a = sources[r][i];
             const p = a * second[i];
             tail += p;
             tail_abs += if (gram) @abs(a) * magnitudes[i] else @abs(p);
@@ -91,6 +98,26 @@ inline fn residualRows(comptime lanes: usize, comptime group: usize, comptime ro
         p.sy[i + r] = s[r].value;
         p.sy_abs[i + r] = s[r].absolute_sum;
         squared.* += residualBoundSquared(h[r], s[r], p.lambda, p.residual_error);
+    }
+}
+
+// Interleave independent H/S row dots to reuse every eigenvector load.
+// Each logical dot retains its original four streams, tail and final
+// reduction tree. Publish residual bounds in their original row order.
+inline fn residualPairs(comptime lanes: usize, comptime group: usize, comptime rows: usize, p: *const Column, i: usize, vector: []const f64, squared: *f64) void {
+    @setFloatMode(.strict);
+    var sources: [2 * rows][]const f64 = undefined;
+    inline for (0..rows) |r| {
+        sources[2 * r] = p.h[(i + r) * p.ldh ..][0..vector.len];
+        sources[2 * r + 1] = p.s[(i + r) * p.lds ..][0..vector.len];
+    }
+    const estimates = dots(false, lanes, group, 2 * rows, sources, 0, vector, &.{});
+    inline for (0..rows) |r| {
+        const h = estimates[2 * r];
+        const s = estimates[2 * r + 1];
+        p.sy[i + r] = s.value;
+        p.sy_abs[i + r] = s.absolute_sum;
+        squared.* += residualBoundSquared(h, s, p.lambda, p.residual_error);
     }
 }
 
@@ -122,4 +149,21 @@ pub fn check(comptime lanes: usize, comptime group: usize, comptime rows: usize,
     i = 0;
     while (i + rows <= n) : (i += rows) gramRows(lanes, group, rows, p, i);
     if (rows > 1) while (i < n) : (i += 1) gramRows(lanes, group, 1, p, i);
+}
+
+// Residual and Gram scheduling are independent. Keep the number of
+// resident accumulators below the target's register budget.
+pub fn checkPaired(comptime lanes: usize, comptime group: usize, comptime residual_rows: usize, comptime gram_rows: usize, p: *Column) void {
+    @setFloatMode(.strict);
+    const n = p.sy.len;
+    const vector = p.vectors[p.index * n ..][0..n];
+    var residual_squared: f64 = 0;
+    var i: usize = 0;
+    while (i + residual_rows <= n) : (i += residual_rows) residualPairs(lanes, group, residual_rows, p, i, vector, &residual_squared);
+    if (residual_rows > 1) while (i < n) : (i += 1) residualPairs(lanes, group, 1, p, i, vector, &residual_squared);
+    p.residual_passed = @sqrt(residual_squared) <= p.residual_limit;
+    if (!p.residual_passed) return;
+    i = 0;
+    while (i + gram_rows <= n) : (i += gram_rows) gramRows(lanes, group, gram_rows, p, i);
+    if (gram_rows > 1) while (i < n) : (i += 1) gramRows(lanes, group, 1, p, i);
 }

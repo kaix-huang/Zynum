@@ -870,7 +870,7 @@ MAX_JSON_DEPTH = 128
 MAX_JSON_NODES = 262_144
 NATIVE_PROJECTION_SCHEMA_ID = "zynum-reviewed-native-test-projection-v1"
 NATIVE_PROJECTION_SCHEMA_VERSION = 1
-CURRENT_TEST_INVENTORY_SHA256 = '79cd6deae8aa18b83f939c31155a7f811758cfa1040a8fc1518343a81ebd6c10'
+CURRENT_TEST_INVENTORY_SHA256 = 'e7f9183d19ee742cc8c7c0f33585e7f8603ff64b2d3175ad2b191c7034fe01c6'
 NEXT_TEST_INVENTORY_SHA256 = None
 CURRENT_NATIVE_PROJECTION_SHA256 = '20968da06237aae88f5509a4efb5224e1fe102b22e4eb79732d4e2fa7ac79d1c'
 NEXT_NATIVE_PROJECTION_SHA256: str | None = None
@@ -5714,6 +5714,71 @@ def _reviewed_architecture_source_refresh(
 # inventory and the independent discovery. Only the listed source facts can
 # differ when validating the old snapshot. Native evidence is checked separately.
 SOURCE_REFRESH_FIELDS = {
+    # Device-scalar vector planner and raw launch tests; preserve historical native namesets.
+    ("ef395e4b8207bc7363cc67b4a5fbca57dd3f62aebfa23406e9913139d2866860", "ec5354fde51b55919c3e1eff7355d36c5ec34b4a4dbab8addd45cbf6bd7b0f66"): ("correctness_only_roots", "zig_test_files"),
+    # Reviewed 1-by-8 CSR device planner input and validation declaration.
+    ("f4a59292b5e87278222e8207697449410ffce2dff7643a745a7f77562cbbf696", "9e85c13602894395357d968fff74421e3a05c313e98bd93298ce04d9a424e5d2"): ('correctness_only_roots', 'zig_test_files'),
+    # Exact reviewed merged source facts; historical native rows retained.
+    (
+        "0aa51b6b6c031788784d29292710191bc81b828e03162f11543b4908a52d5696",
+        "9179637f8535c8d2ac1381e1357c8690e02b17b13ec485ff6bf73f2702c3a269",
+    ): ("correctness_only_roots", "zig_test_files",),
+    # Exact reviewed merged source facts; historical native rows retained.
+    (
+        "9f9288335d80a7002a7f77259202b10eedef049f3aa7c346ab4f7087991680ee",
+        "43845ce91e0167a591ff88e0c461526a0437ada16573f61be94207dbe924aeb5",
+    ): ("correctness_only_roots", "zig_test_files",),
+    # Exact reviewed merged source facts; historical native rows retained.
+    (
+        "fed9027f36b432fd328049e6a3c09b6ab4b62209e9e7a9a5aa5a52bb2e4b53ea",
+        "851414c201d567a1044a44850bdde1780716642c8e7b0008dcba69ff73ea12be",
+    ): ("correctness_only_roots",),
+    # Exact FP64 eight-input panel mix declarations and device planner receipts.
+    (
+        "9f0172248de69ef1d2e59eeb25255d12459f78545852f1cb726ca3913405535d",
+        "25f56024d4c35941e4e9d5176a4ab6460f5f41ef84594fc3c85f4c3e0dbee5e1",
+    ): ("correctness_only_roots", "zig_test_files"),
+    # Reviewed paired FP64 panel operations and raw sparse launch validation.
+    ("7bab304109f7f51078b75335a35c3fdc660a69c14ec2cd9000a8f0f7122f71f9", "71a410e850e18c6ff4f630ed79c128c81371976d2b1b60a169de7f9f0f4972d8"): ('correctness_only_roots', 'zig_test_files'),
+    # Reviewed CUDA FP64 mixed-lane panel tests and ABI source checks.
+    ("089ae05b99ac857f3089fe8be040847a26efaf46e848966ee2ebd6eaa64abeb3", "9a30ef93b6f80086c2806d3d4219a27b5671baf801c5204069c8f16fedad6192"): ('correctness_only_roots', 'zig_test_files', 'python_test_modules', 'expected_test_sets', 'test_mode_rows'),
+    # Reviewed CUDA CSR and weighted column-product tests and ABI source checks.
+    ("553a67c009257ce222dee212c5c5c676d89a42f99f4f310bbf610d3167595342", "0c5745f44cb64933ff74617226011e632adf115e50db36dc03eff3632d9db09b"): ('correctness_only_roots', 'zig_test_files', 'python_test_modules', 'expected_test_sets', 'test_mode_rows'),
+    # Reviewed panel source declarations and exact provider receipts; retain native namesets.
+    ("983d0c0185f724c469506bc65ecef2380d2a8f7ec907d57fc41af3f5da92f99b", "863e448c6fae4e87af1c3ee727a6e9df7ddd65f8e172ce377b5f52a20a82aa93"): ('zig_test_files',),
+    # Reviewed panel source declarations and exact provider receipts; retain native namesets.
+    ("4d6074a3c40dd61f2e088270d6d470932e65455ad3caeb11d6a6564a1c759059", "6fff476427081bc638b4bcd0dc342c84ad4178b780ec6e8c833cd34dde96763c"): ('correctness_only_roots',),
+    # Reviewed panel source declarations and exact provider receipts; retain native namesets.
+    ("8f9bf1d6b6fcbe52cba0b997ce405ac27c00af534fc4dcb5b6b64c5f34481a91", "6136bc985413b84c011d9af354fc781bea3859c2c5027f57d8c2c5c6f145ec59"): ('correctness_only_roots', 'zig_test_files'),
+    # Reviewed panel source declarations and exact provider receipts; retain native namesets.
+    ("0996e99c016eefed962a518fea9bd3652c0f6abb5964e6fbcfe5c4b2dc6ba979", "7fa9cc13d0b075729c4c41f1dc6eb589f60500c9e110f8bf19b9eabb6f8981e4"): ('zig_test_files',),
+    # Reviewed panel source declarations and exact provider receipts; retain native namesets.
+    ("4c4e5595fbf73b07b1fe3953af9da8e33b99848dd5e59db20e448d79a5e67c85", "e66e720832662e45a9a29425c8acf34bd94b07a9fa53dd5f00ba2f532603a9cd"): ('correctness_only_roots', 'test_roots', 'zig_test_files'),
+    # Reviewed panel source declarations and exact provider receipts; retain native namesets.
+    ("ea2ba8d0eb9446519e1797f485f49f1a2107bd7c1c64fa57c5994108aee6b9c5", "d1e36de77a91468720297956170cdac85c391277a683df3a87960e08e3f12f0e"): ('correctness_only_roots',),
+    # Reviewed panel source declarations and exact provider receipts; retain native namesets.
+    ("315ed9ba24a2115a9ab628006ae5cbb870e8fe43a8da43be754d35bacd3c3e4a", "b2199472ee346f5776164a5a5748624a84e0bc8e186c9b998b299d5d0dce7462"): ('zig_test_files',),
+    # Reviewed panel source declarations and exact provider receipts; retain native namesets.
+    ("4cf68eb9ffdd97d3e8f13556125c5d85988c524f3dc4646264bf9c3e88d0e0f3", "c30b7df2013346a28109c209cf1fe1e04bdb0a470979ca7659bd384f053fd743"): ('zig_test_files',),
+    # Reviewed panel source declarations and exact provider receipts; retain native namesets.
+    ("5edfb75a5a4da6232354eebd26a2e37a8d3c677d4a50f02244a82090f26f1cf0", "c3c566785d2bb7d39c1658fb47482c6746f81b62f022bc263152ffeca92d6b90"): ('correctness_only_roots', 'zig_test_files'),
+    # Reviewed panel source declarations and exact provider receipts; retain native namesets.
+    ("7fdb96c752417bd7871260acb1ebab11dd0f444a505ca1693b04573fa1a55983", "b5be9b42cf6200016e81cd4be6a5fe138a5ee3c369aabe7c2897985f97739ef3"): ('zig_test_files',),
+    # Reviewed panel source declarations and exact provider receipts; retain native namesets.
+    ("badacb80a9e29f2c4166453f4e8893eb8f6903fa52a62a939a4f479cae405412", "7658942aba87dfa1a7a5a16c503f8c4a3a0f78b919d6d8ec4230155175af5a47"): ('correctness_only_roots',),
+    # Reviewed panel source declarations and exact provider receipts; retain native namesets.
+    ("93d978deb9329399d0c772790e1a1fe70307e4e23460825175a1fa491155e544", "eb87ac4cc0f3f7745fb5dc199634f625f08c46bf1099b261f2c3cd4642a97753"): ('zig_test_files',),
+    # Combined panel actions, scaled gather, recurrence tests and provider receipts.
+    (
+        "5af9285e0370056d17e1671ef9b0c4f83b401db6ad3a5b0d918c11b4a1e41887",
+        "e607a3517357e6d66b94f37c9ace1bd555851acc04548439f2d8c779bf8476db",
+    ): ("correctness_only_roots", "zig_test_files"),
+    # Ordered gather snapshots, panel kernels and the checked native provider
+    # source receipts. Keep all historical compiler-enumerated namesets.
+    (
+        "79cd6deae8aa18b83f939c31155a7f811758cfa1040a8fc1518343a81ebd6c10",
+        "15940abe04834cad6c8e0601a4954fdc18d37d2ab2a8785871cad022a3b9170b",
+    ): ("test_roots", "correctness_only_roots", "zig_test_files"),
     # Paired Chebyshev moments add four correctness-only declarations.
     (
         "4f222a0a993865cc86dbef95b92d508534678ceafa5fc463a0ac2bda9eae84a4",

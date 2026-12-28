@@ -3,6 +3,8 @@
 
 //! One launch contract for preparation, host dispatch and device exports.
 //! An explicit serial reduction preserves increasing column order per row.
+const std = @import("std");
+
 pub const threads = 128;
 pub const Variant = enum {
     scalar,
@@ -74,4 +76,208 @@ pub fn select(comptime T: type, average: u32, irregular: bool, rhs: u32) Variant
     const eight = rhs % 8 == 0;
     if (narrow) return if (eight) .subwarp4_tile8 else .subwarp4_tile9;
     return if (eight) .subwarp8_tile8 else .subwarp8_tile9;
+}
+
+pub const PanelOperation = enum(u32) {
+    product = 1,
+    scaled = 2,
+    add = 3,
+    chebyshev = 4,
+
+    pub fn buffers(self: PanelOperation) usize {
+        return switch (self) {
+            .product => 5,
+            .scaled, .add => 6,
+            .chebyshev => 7,
+        };
+    }
+};
+
+/// A shared index stream is legal only for adjacent rows with identical
+/// indices in the same order. Weights stay in uncompressed CSR row order.
+pub const PanelKernel = enum {
+    product,
+    scaled,
+    add,
+    chebyshev,
+    product8,
+    scaled8,
+    add_block8,
+    chebyshev_block8,
+
+    pub fn group(self: PanelKernel) u32 {
+        return switch (self) {
+            .product8, .scaled8 => 8,
+            else => 1,
+        };
+    }
+
+    pub fn operation(self: PanelKernel) PanelOperation {
+        return switch (self) {
+            .product, .product8 => .product,
+            .scaled, .scaled8 => .scaled,
+            .add, .add_block8 => .add,
+            .chebyshev, .chebyshev_block8 => .chebyshev,
+        };
+    }
+
+    /// A column block compresses indices only. The payload still contains
+    /// one coefficient for each scalar column in the block.
+    pub fn blockColumns(self: PanelKernel) u32 {
+        return switch (self) {
+            .add_block8, .chebyshev_block8 => 8,
+            else => 1,
+        };
+    }
+
+    pub fn alignment(self: PanelKernel, slot: usize) u32 {
+        if (slot < 2) return 4;
+        return if (self.blockColumns() == 8) 16 else 8;
+    }
+
+    fn usesRowGrid(self: PanelKernel, width: u32) bool {
+        return self.group() == 8 and (width == 1 or width == 2 or width == 4);
+    }
+
+    fn blockCount(rows: u32, width: u32) u32 {
+        const work = @as(u64, rows) * width;
+        // Valid extents are nonzero, rows fit u32 and width <= 32.
+        return @intCast(1 + (work - 1) / threads);
+    }
+
+    /// Narrow shared-index products provision a lane per output row/RHS.
+    /// Block CSR uses one thread per pair of RHS when possible.
+    /// Other panels retain a lane per group/RHS.
+    pub fn blocks(self: PanelKernel, rows: u32, width: u32) ?u32 {
+        if (rows == 0 or width == 0 or width > 32 or rows % self.group() != 0) return null;
+        if (self.blockColumns() == 8) {
+            if (!std.math.isPowerOfTwo(width)) return null;
+            return blockCount(rows, @max(1, width / 2));
+        }
+        return blockCount(if (self.usesRowGrid(width)) rows else rows / self.group(), width);
+    }
+
+    /// Accept the original exact group grid as well as the preferred row
+    /// grid for narrow shared-index launches. No arbitrary padding is valid.
+    fn validGrid(self: PanelKernel, rows: u32, width: u32, grid: [3]u32) bool {
+        const preferred = self.blocks(rows, width) orelse return false;
+        if (grid[1] != 1 or grid[2] != 1) return false;
+        return grid[0] == preferred or
+            (self.usesRowGrid(width) and grid[0] == blockCount(rows / self.group(), width));
+    }
+
+    pub fn name(self: PanelKernel) [:0]const u8 {
+        return switch (self) {
+            inline else => |k| "zynum_csr_panel_f64_" ++ @tagName(k),
+        };
+    }
+};
+
+pub const PanelShape = struct {
+    rows: u32,
+    columns: u32,
+    entries: u32,
+    width: u32,
+    group_rows: u32,
+    operation: PanelOperation,
+    block_columns: u32 = 1,
+
+    pub fn kernel(self: PanelShape) error{ InvalidShape, Unsupported }!PanelKernel {
+        if (self.rows == 0 or self.columns == 0 or self.entries == 0 or self.width == 0)
+            return error.InvalidShape;
+        if (self.width > 32) return error.Unsupported;
+        inline for (@import("std").enums.values(PanelKernel)) |k| {
+            if (self.group_rows == k.group() and self.operation == k.operation() and self.block_columns == k.blockColumns()) {
+                if (self.rows % k.group() != 0) return error.InvalidShape;
+                if (k.blocks(self.rows, self.width) == null) return error.Unsupported;
+                return k;
+            }
+        }
+        return error.Unsupported;
+    }
+
+    /// Validate the host snapshot once, outside the recurrence. Empty
+    /// rows are valid. Do not reorder entries or merge duplicate columns.
+    pub fn plan(self: PanelShape, offsets: []const u32, columns: []const u32) error{ InvalidShape, InvalidCsr, Unsupported }!PanelLaunch {
+        const k = try self.kernel();
+        const groups = self.rows / k.group();
+        if (offsets.len != @as(u64, groups) + 1 or columns.len != self.entries or
+            offsets[0] != 0 or offsets[groups] != self.entries) return error.InvalidCsr;
+        for (offsets[1..], offsets[0..groups]) |end, start| {
+            if (end < start) return error.InvalidCsr;
+        }
+        // Divide the bound so even UINT32_MAX as a block ID cannot wrap.
+        const complete_columns = self.columns / k.blockColumns();
+        for (columns) |column| {
+            if (column >= complete_columns) return error.InvalidCsr;
+        }
+        const elements = @as(u64, self.rows) * self.width;
+        const blocks = k.blocks(self.rows, self.width) orelse return error.InvalidShape;
+        // Each dimension is bounded by u32. Width <= 32 and group <= 8
+        // keep all byte counts within u64 and the grid below INT32_MAX.
+        return .{
+            .kernel = k,
+            .blocks = blocks,
+            .bytes = .{
+                (@as(u64, groups) + 1) * 4,
+                @as(u64, self.entries) * 4,
+                @as(u64, self.entries) * k.group() * k.blockColumns() * 8,
+                @as(u64, self.columns) * self.width * 8,
+                elements * 8,
+                switch (self.operation) {
+                    .product => 0,
+                    .scaled => @as(u64, self.rows) * 8,
+                    .add, .chebyshev => elements * 8,
+                },
+                if (self.operation == .chebyshev) elements * 8 else 0,
+            },
+        };
+    }
+};
+
+pub const PanelLaunch = struct {
+    kernel: PanelKernel,
+    blocks: u32,
+    bytes: [7]u64,
+};
+
+/// Raw device addresses carry no allocation or CSR metadata. The caller must
+/// supply a validated immutable CSR stream and its backing allocation extents
+/// (including columns, entries, and any disjoint ranges we cannot infer).
+/// Reject invalid geometry, known spans, alignment and detectable Y aliases
+/// without ever inspecting device addresses on the host.
+pub fn validPanelLaunch(comptime kind: PanelKernel, grid: [3]u32, args: anytype) bool {
+    const n = comptime kind.operation().buffers();
+    const rows: u32 = args[n];
+    const width: u32 = args[n + 1];
+    if (!kind.validGrid(rows, width, grid)) return false;
+
+    const panel_bytes = @as(u64, rows) * width * @sizeOf(f64);
+    const offset_bytes = (@as(u64, rows / kind.group()) + 1) * @sizeOf(u32);
+    const out: u64 = args[4];
+    if (!validSpan(out, panel_bytes, kind.alignment(4))) return false;
+    inline for (0..n) |i| {
+        if (i != 4) {
+            // Indices, values and X have only lower-bound spans here: their
+            // complete extents depend on caller-owned, device-resident data.
+            const alignment = kind.alignment(i);
+            const bytes: u64 = switch (i) {
+                0 => offset_bytes,
+                1 => @sizeOf(u32),
+                2 => kind.blockColumns() * @sizeOf(f64),
+                3 => @as(u64, kind.blockColumns()) * width * @sizeOf(f64),
+                5 => if (kind.operation() == .scaled) @as(u64, rows) * @sizeOf(f64) else panel_bytes,
+                6 => panel_bytes,
+                else => unreachable,
+            };
+            const base: u64 = args[i];
+            if (!validSpan(base, bytes, alignment)) return false;
+            if (if (base <= out) out - base < bytes else base - out < panel_bytes) return false;
+        }
+    }
+    return true;
+}
+
+fn validSpan(base: u64, bytes: u64, alignment: u64) bool {
+    return base != 0 and base % alignment == 0 and base <= std.math.maxInt(u64) - bytes;
 }

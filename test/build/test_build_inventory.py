@@ -12566,7 +12566,7 @@ class BuildInventoryTests(unittest.TestCase):
             static["install_destinations_by_target"]["windows"]["primary"],
         )
         objects = [item for item in inventory["build_observations"] if item.get("artifact_kind") == "object"]
-        self.assertEqual(14, len(objects))
+        self.assertEqual(15, len(objects))
         panel = next(row for row in objects if row["id"] == "compile:build.zig:configureIntegrated:object")
         self.assertEqual(["src/panel_object_root.zig"], panel["root_source"])
         self.assertEqual([], panel["install_destinations"])
@@ -12576,9 +12576,21 @@ class BuildInventoryTests(unittest.TestCase):
              "windows": {"primary": "zynum-panels-{tier}.obj"}},
             panel["produced_outputs_by_target"],
         )
+        builtins = next(
+            row for row in objects
+            if row["id"] == "compile:build.zig:addDarwinBuiltins:runtime"
+        )
+        self.assertEqual(["<Zig lib>/compiler_rt.zig"], builtins["root_source"])
+        self.assertFalse(builtins["bundle_compiler_rt"])
+        self.assertEqual([], builtins["install_destinations"])
+        self.assertEqual(
+            {"elf": {}, "macho": {"primary": "zynum-compiler-rt.o"}, "windows": {}},
+            builtins["produced_outputs_by_target"],
+        )
         self.assertEqual(8, sum(bool(item.get("isolated_library")) for item in objects))
         self.assertEqual(
-            {"compile:build.zig:build:task_runtime_host_test_library", "compile:build.zig:buildKernelTiers:libraries",
+            {"compile:build.zig:addDarwinBuiltins:runtime",
+             "compile:build.zig:build:task_runtime_host_test_library", "compile:build.zig:buildKernelTiers:libraries",
              "compile:build.zig:build:lapacke_lp64_defaults", "compile:build.zig:build:lapacke_ilp64_defaults",
              "compile:build.zig:build:abplas_lp64_defaults", "compile:build.zig:configureIntegrated:object"},
             {item["id"] for item in objects if not item.get("isolated_library")},
@@ -18769,7 +18781,7 @@ class DevelopmentManifestTests(unittest.TestCase):
                 self.assertEqual((REPOSITORY_ROOT / path).read_bytes(), reference.encode())
                 digest.update(path.encode() + b"\0" + hashlib.sha256(text.encode()).digest())
         # The v1 digest covers the selected plans and their reviewed source files.
-        self.assertEqual(digest.hexdigest(), "ad177e69eb6a68f823277731d851b63dff8987cdee3faa8f59bdd46b19b89065")
+        self.assertEqual(digest.hexdigest(), "7dcb3aa33b446a16cfd4c130b92fda2a7692040902bf0129143551c44d677b38")
 
     def test_package_manifests_have_live_producers_and_install_edges(self):
         inventory = json.loads((REPOSITORY_ROOT / "tools/build_inventory.json").read_bytes())

@@ -16,7 +16,7 @@ DEVICE_HEADER = "heteris_device_kernel.h"
 DEVICE_ARCHIVE = "lib64/libzynum-device.a"
 DEVICE_ARTIFACTS = (
     DEVICE_ARCHIVE, "include/zynum_device.h", "include/zynum_device_gemm.h",
-    "include/zynum_device_stencil.h", "include/" + DEVICE_HEADER,
+    "include/zynum_device_csr.h", "include/zynum_device_panel.h", "include/zynum_device_products.h", "include/zynum_device_vector.h", "include/zynum_device_stencil.h", "include/" + DEVICE_HEADER,
 )
 HEADERS = {
     "heteris.h": "resources/include/heteris.h",
@@ -102,7 +102,7 @@ def main():
         plan["commands"] += [
             "set -DZYNUM_BUILD_DEVICE=ON for Debug with standalone and Release without standalone using CACHE/sdk-device/include",
             "required device discovery before and after relocation, optional discovery after relocation; C11/C++20 link only Zynum::device",
-            "required missing device archive or either header fails; OPTIONAL device leaves core usable",
+            "required missing device archive or any device header fails; OPTIONAL device leaves core usable",
         ]
     print(json.dumps(plan, indent=2))
     if not args.run:
@@ -238,8 +238,12 @@ endmacro()
             for header, digest in selected.items():
                 if hashlib.sha256((prefix / "include" / header).read_bytes()).hexdigest() != digest:
                     raise RuntimeError(f"installed Heteris header differs from the selected input: {header}")
-            if not device and any((prefix / relative).exists() for relative in DEVICE_ARTIFACTS):
-                raise RuntimeError("device-disabled installation contains device artifacts")
+            for relative in DEVICE_ARTIFACTS:
+                artifact = prefix / relative
+                if device and not artifact.is_file():
+                    raise RuntimeError(f"missing device artifact: {relative}")
+                if not device and artifact.exists():
+                    raise RuntimeError(f"device-disabled installation contains artifact: {relative}")
             consumer(case, "consumer-default", prefix)
             consumer(case, "consumer-core", prefix, "core")
             consumer(case, "unknown-required", prefix, "not_a_component", expected=1)
@@ -271,6 +275,8 @@ endmacro()
             "standalone": ("lib64/libzynum-standalone.a", "include/zynum_standalone.h"),
         }
         if args.device:
+            # Include every header in the device umbrella (CSR, panel,
+            # products, GEMM, stencil) and the Heteris device contract.
             optional_artifacts["device"] = DEVICE_ARTIFACTS
         for component, paths in optional_artifacts.items():
             for relative in paths:
@@ -315,17 +321,26 @@ endmacro()
                       '" INTERFACE_INCLUDE_DIRECTORIES "' + str(selected / "include") +
                       '" INTERFACE_LINK_LIBRARIES Zynum::core)\n')
         probe("foreign-standalone", standalone + find(other, "core standalone"), 1, conflict)
+        # Model the complete platform link interface. Each negative probe
+        # must differ in the one property it is intended to exercise.
+        core_links = "m;pthread" if sys.platform.startswith("linux") else "m"
         for label, target_type, include, location_override, links in (
-                ("wrong-core-type", "INTERFACE", other / "include", "", "m"),
-                ("wrong-core-include", "STATIC", selected / "include", "", "m"),
+                ("wrong-core-type", "INTERFACE", other / "include", "", core_links),
+                ("wrong-core-include", "STATIC", selected / "include", "", core_links),
                 ("wrong-core-configuration", "STATIC", other / "include",
-                 ' IMPORTED_LOCATION_RELEASE "' + str(selected / "lib64/libzynum.a") + '"', "m"),
-                ("wrong-core-link-interface", "STATIC", other / "include", "", "m;foreign")):
+                 ' IMPORTED_LOCATION_RELEASE "' + str(selected / "lib64/libzynum.a") + '"', core_links),
+                ("wrong-core-link-interface", "STATIC", other / "include", "", core_links + ";foreign")):
             body = ('add_library(Zynum::core ' + target_type + ' IMPORTED)\n'
                     'set_target_properties(Zynum::core PROPERTIES IMPORTED_LOCATION "' +
                     str(other / "lib64/libzynum.a") + '" INTERFACE_INCLUDE_DIRECTORIES "' +
                     str(include) + '" INTERFACE_LINK_LIBRARIES "' + links + '"' + location_override + ')\n')
             probe(label, body + find(other), 1, conflict)
+        if sys.platform.startswith("linux"):
+            body = ('add_library(Zynum::core STATIC IMPORTED)\n'
+                    'set_target_properties(Zynum::core PROPERTIES IMPORTED_LOCATION "' +
+                    str(other / "lib64/libzynum.a") + '" INTERFACE_INCLUDE_DIRECTORIES "' +
+                    str(other / "include") + '" INTERFACE_LINK_LIBRARIES m)\n')
+            probe("missing-core-pthread", body + find(other), 1, conflict)
         for property_name in ("location", "include"):
             label = "relative-core-" + property_name
             source = install_root / "discovery-probes" / (label + "-source")
@@ -338,7 +353,7 @@ endmacro()
             body = ('add_library(Zynum::core STATIC IMPORTED)\n'
                     'set_target_properties(Zynum::core PROPERTIES IMPORTED_LOCATION "' +
                     library + '" INTERFACE_INCLUDE_DIRECTORIES "' + include +
-                    '" INTERFACE_LINK_LIBRARIES m)\n')
+                    '" INTERFACE_LINK_LIBRARIES "' + core_links + '")\n')
             probe(label, body + find(other), 1, conflict)
         # Required core artifacts remain mandatory.
         for relative in ("lib64/libzynum.a", "include/heteris_data.h"):
@@ -373,7 +388,7 @@ endmacro()
                 body += ('add_library(Zynum::core STATIC IMPORTED)\n'
                          'set_target_properties(Zynum::core PROPERTIES IMPORTED_LOCATION "' +
                          str(other / "lib64/libzynum.a") + '" INTERFACE_INCLUDE_DIRECTORIES "' +
-                         str(other / "include") + '" INTERFACE_LINK_LIBRARIES m)\n')
+                         str(other / "include") + '" INTERFACE_LINK_LIBRARIES "' + core_links + '")\n')
                 if kind == "standalone":
                     body += ('add_library(Zynum::standalone STATIC IMPORTED)\n'
                              'set_target_properties(Zynum::standalone PROPERTIES IMPORTED_LOCATION "' +

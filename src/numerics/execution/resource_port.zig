@@ -45,6 +45,59 @@ pub const ByteLease = struct {
 /// The call-owned control block survives until run_sync proves rejected-without-
 /// access or fully quiescent return. Async execution/cancellation is unsupported.
 pub const TaskBatch = struct { task_fn: contracts.TaskFn, tasks: *const anyopaque, count: usize };
+/// The provider's callback count cannot prove which partitions ran. Keep
+/// the claim table and both descriptors in the same pinned lease as the
+/// tasks. A repeated index must never enter a kernel a second time.
+pub const CheckedBatch = struct {
+    const Claim = enum(u8) { pending, active, repeated };
+    target: TaskBatch,
+    dispatch: TaskBatch,
+    claims: [contracts.max_tasks]Claim,
+    invalid_index: bool,
+
+    fn invoke(raw: *const anyopaque, index: usize) void {
+        // Only the public descriptor is read-only. The owner lends the
+        // private claims exclusively for this synchronous dispatch.
+        const self: *CheckedBatch = @ptrCast(@alignCast(@constCast(raw)));
+        if (index >= self.target.count) {
+            @atomicStore(bool, &self.invalid_index, true, .monotonic);
+            return;
+        }
+        const claim = &self.claims[index];
+        if (@cmpxchgStrong(Claim, claim, .pending, .active, .monotonic, .monotonic) != null) {
+            @atomicStore(Claim, claim, .repeated, .monotonic);
+            return;
+        }
+        self.target.task_fn(self.target.tasks, index);
+    }
+
+    pub fn run(self: *CheckedBatch, port: ResourcePort, batch: TaskBatch, report: *results.CallReport) results.ExecutionError!void {
+        if (batch.count > contracts.max_tasks) return error.Unsupported;
+        self.target = batch;
+        self.dispatch = .{ .task_fn = invoke, .tasks = self, .count = batch.count };
+        const claims = self.claims[0..batch.count];
+        @memset(claims, .pending);
+        self.invalid_index = false;
+        port.runSync(&self.dispatch, report) catch |err| {
+            if (report.provider.state != .quiescent) {
+                if (@atomicLoad(bool, &self.invalid_index, .acquire))
+                    @panic("provider denied access after an invalid task index");
+                for (claims) |*claim| {
+                    if (@atomicLoad(Claim, claim, .acquire) != .pending)
+                        @panic("provider denied access after a task ran");
+                }
+            }
+            return err;
+        };
+        // Successful synchronous return establishes quiescence. The counts
+        // reported by the provider remain available even on a mismatch.
+        if (self.invalid_index or !std.mem.allEqual(Claim, claims, .active)) {
+            report.output = .partial_or_invalid;
+            return error.InvalidProvider;
+        }
+    }
+};
+
 pub const VTable = struct {
     acquire_bytes: *const fn (*anyopaque, usize, usize, *results.CallReport) results.ExecutionError!ByteLease,
     run_sync: *const fn (*anyopaque, *const TaskBatch, *results.CallReport) results.ExecutionError!void,

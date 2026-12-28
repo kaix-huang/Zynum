@@ -191,6 +191,48 @@ inline fn orderedDotPanel(columns: [panel_columns][]const f64, multipliers: []co
     return dots;
 }
 
+// NEON has two FP64 lanes. Two contiguous rows from each column can
+// be transposed with two lane shuffles instead of scalar gathers. Two
+// independent pairs also expose two ordered accumulation chains.
+const neon_columns = 4;
+const NeonPair = @Vector(2, f64);
+const use_neon_dot_panel = @import("builtin").target.cpu.arch == .aarch64 and
+    @import("builtin").target.os.tag == .macos and row_lanes == 2;
+const default_controls = @import("../../numerics/floating_point.zig").defaultControls;
+
+inline fn orderedDotNeon(columns: [neon_columns][]const f64, multipliers: []const f64, seeds: [2]NeonPair) [2]NeonPair {
+    @setFloatMode(.strict);
+    var sources: [neon_columns][*]const f64 = undefined;
+    inline for (columns, 0..) |column, j| {
+        // Callers bound each complete span before entering the dot loop.
+        std.debug.assert(column.len == multipliers.len);
+        sources[j] = column.ptr;
+    }
+    var dots = seeds;
+    var i: usize = 0;
+    while (multipliers.len - i >= 2) : (i += 2) {
+        const weights: NeonPair = multipliers[i..][0..2].*;
+        const even_weight: NeonPair = @splat(weights[0]);
+        const odd_weight: NeonPair = @splat(weights[1]);
+        inline for (0..2) |group| {
+            const left: NeonPair = sources[group * 2][i..][0..2].*;
+            const right: NeonPair = sources[group * 2 + 1][i..][0..2].*;
+            const even = @shuffle(f64, left, right, @Vector(2, i32){ 0, -1 });
+            const odd = @shuffle(f64, left, right, @Vector(2, i32){ 1, -2 });
+            dots[group] += even * even_weight;
+            dots[group] += odd * odd_weight;
+        }
+    }
+    if (i < multipliers.len) {
+        const weight: NeonPair = @splat(multipliers[i]);
+        inline for (0..2) |group| {
+            const values: NeonPair = .{ sources[group * 2][i], sources[group * 2 + 1][i] };
+            dots[group] += values * weight;
+        }
+    }
+    return dots;
+}
+
 fn addScaled(dst: []f64, src: []const f64, scalar: f64) void {
     @setFloatMode(.strict);
     const weight: Rows = @splat(scalar);
@@ -214,6 +256,27 @@ fn project(matrix: []f64, stride: usize, first: usize, u: []const f64, p: []f64)
     // The remaining contributions are the strictly upper triangle.
     // Independent output dots run in lanes and each accumulates in row order.
     var j: usize = 0;
+    if (comptime use_neon_dot_panel) {
+        if (default_controls()) {
+            while (u.len - j >= 2 * neon_columns) : (j += neon_columns) {
+                const start = j + neon_columns;
+                var columns: [neon_columns][]const f64 = undefined;
+                var seeds: [2]NeonPair = undefined;
+                inline for (0..neon_columns) |lane| {
+                    const col = j + lane;
+                    const lower = matrix[(first + col) * stride + first ..][0..u.len];
+                    var sum = p[col];
+                    for (col + 1..start) |i| sum += lower[i] * u[i];
+                    seeds[lane / 2][lane % 2] = sum;
+                    columns[lane] = lower[start..];
+                }
+                const dots = orderedDotNeon(columns, u[start..], seeds);
+                inline for (0..neon_columns) |lane| {
+                    p[j + lane] = dots[lane / 2][lane % 2];
+                }
+            }
+        }
+    }
     if (comptime use_dot_panel) {
         while (u.len - j >= 2 * panel_columns) : (j += panel_columns) {
             const start = j + panel_columns;
@@ -288,6 +351,22 @@ fn replayReflector(vectors: dense.Matrix(f64), first: usize, reflector: []const 
     @setFloatMode(.strict);
     const ld = vectors.leading_dimension;
     var j: usize = 0;
+    if (comptime use_neon_dot_panel) {
+        if (default_controls()) {
+            while (vectors.column_count - j >= neon_columns) : (j += neon_columns) {
+                var columns: [neon_columns][]f64 = undefined;
+                var inputs: [neon_columns][]const f64 = undefined;
+                inline for (0..neon_columns) |lane| {
+                    columns[lane] = vectors.values[(j + lane) * ld + first ..][0..reflector.len];
+                    inputs[lane] = columns[lane];
+                }
+                const dots = orderedDotNeon(inputs, reflector, @splat(@splat(0)));
+                inline for (0..neon_columns) |lane| {
+                    subtractReflector(columns[lane], reflector, 2 * dots[lane / 2][lane % 2]);
+                }
+            }
+        }
+    }
     if (comptime use_dot_panel) {
         while (j + panel_columns <= vectors.column_count) : (j += panel_columns) {
             var columns: [panel_columns][]f64 = undefined;

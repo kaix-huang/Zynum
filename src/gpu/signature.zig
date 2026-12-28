@@ -7,7 +7,10 @@ const std = @import("std");
 pub const gemm = @import("plan/gemm.zig");
 const gemv = @import("plan/gemv.zig");
 const fft = @import("plan/fft.zig");
-const csr = @import("plan/csr.zig");
+pub const panel = @import("plan/panel.zig");
+pub const products = @import("plan/column_products.zig");
+pub const vector = @import("plan/device_vector.zig");
+pub const csr = @import("plan/csr.zig");
 pub const stencil = @import("plan/periodic_stencil.zig");
 const batch = @import("plan/batch.zig");
 const solve = @import("plan/solve.zig");
@@ -81,6 +84,28 @@ const Catalog = struct {
     }
 
     fn populate(self: *Catalog) void {
+        for (std.enums.values(panel.Operation)) |operation| {
+            self.add(operation.name(), panel.threads, &.{ u64, u64, u32, u32, f64, f64 });
+            if (operation.supportsFused())
+                self.add(operation.fusedName(), panel.threads, &.{ u64, u64, u32, u32, f64, f64 });
+        }
+        for (std.enums.values(panel.MixVariant)) |variant| {
+            self.add(variant.name(), panel.threads, variant.parameters());
+            if (variant.supportsFused())
+                self.add(variant.fusedName(), panel.threads, variant.parameters());
+        }
+        for (std.enums.values(vector.Operation)) |operation| self.add(operation.name(), vector.threads, operation.parameters());
+        self.add(products.partial, products.threads, &.{ u64, u64, u64, u64, u32, u32, u32, u32, f64 });
+        self.add(products.finish, products.threads, &.{ u64, u64, u32, u32 });
+        self.add(products.contiguous, products.threads, &.{ u64, u64, u64, u64, u32, u32, u32, u32, f64 });
+        for (std.enums.values(csr.PanelKernel)) |k| {
+            switch (k.operation().buffers()) {
+                5 => self.add(k.name(), csr.threads, &.{ u64, u64, u64, u64, u64, u32, u32 }),
+                6 => self.add(k.name(), csr.threads, &.{ u64, u64, u64, u64, u64, u64, u32, u32 }),
+                7 => self.add(k.name(), csr.threads, &.{ u64, u64, u64, u64, u64, u64, u64, u32, u32 }),
+                else => unreachable,
+            }
+        }
         for (.{ f32, f64 }) |T| self.precision(T);
         for (std.enums.values(stencil.Kernel)) |kernel|
             self.add(kernel.name(), stencil.threads, &.{ u64, u64, u64, u64, u64, u32, u32, u32, u32, u32, f64 });
@@ -145,6 +170,23 @@ pub fn validateThreads(comptime name: [:0]const u8, threads: u32) bool {
 
 /// Validate launch geometry and scalar-dependent buffer access.
 pub fn validShape(comptime name: [:0]const u8, grid: [3]u32, args: anytype) bool {
+    inline for (comptime std.enums.values(panel.Operation)) |operation| {
+        if (comptime std.mem.eql(u8, name, operation.name())) return panel.validLaunch(operation, grid, args);
+        if (comptime operation.supportsFused() and std.mem.eql(u8, name, operation.fusedName())) return panel.validLaunch(operation, grid, args);
+    }
+    inline for (comptime std.enums.values(panel.MixVariant)) |variant| {
+        if (comptime std.mem.eql(u8, name, variant.name())) return panel.validMixLaunch(variant, grid, args);
+        if (comptime variant.supportsFused() and std.mem.eql(u8, name, variant.fusedName())) return panel.validMixLaunch(variant, grid, args);
+    }
+    inline for (comptime std.enums.values(vector.Operation)) |operation| {
+        if (comptime std.mem.eql(u8, name, operation.name())) return vector.validLaunch(operation, grid, args);
+    }
+    if (comptime std.mem.eql(u8, name, products.contiguous)) return products.validContiguousLaunch(grid, args);
+    if (comptime std.mem.eql(u8, name, products.partial)) return products.validPartialLaunch(grid, args);
+    if (comptime std.mem.eql(u8, name, products.finish)) return products.validFinishLaunch(grid, args);
+    inline for (comptime std.enums.values(csr.PanelKernel)) |kernel| {
+        if (comptime std.mem.eql(u8, name, kernel.name())) return csr.validPanelLaunch(kernel, grid, args);
+    }
     inline for (comptime std.enums.values(stencil.Kernel)) |kernel| {
         if (comptime std.mem.eql(u8, name, kernel.name())) return stencil.validLaunch(kernel, grid, args);
     }
@@ -504,4 +546,330 @@ test "stencil launch checks arithmetic, geometry and every f64 range" {
         args[9] = 10;
         try expect(!validShape(general, .{ 35, 1, 1 }, args));
     }
+}
+
+test "raw CSR panel launches check each kernel shape and known spans" {
+    const expect = std.testing.expect;
+    inline for (comptime std.enums.values(csr.PanelKernel)) |kind| {
+        const name = comptime kind.name();
+        const rows: u32 = 17 * kind.group();
+        const width: u32 = 32;
+        const blocks = kind.blocks(rows, width).?;
+        const geometry = .{ blocks, 1, 1 };
+        // Read intervals may share addresses; Y must be disjoint from them.
+        const args = switch (comptime kind.operation().buffers()) {
+            5 => @as(struct { u64, u64, u64, u64, u64, u32, u32 }, .{ 8, 8, 16, 16, 0x10000, rows, width }),
+            6 => @as(struct { u64, u64, u64, u64, u64, u64, u32, u32 }, .{ 8, 8, 16, 16, 0x10000, 16, rows, width }),
+            7 => @as(struct { u64, u64, u64, u64, u64, u64, u64, u32, u32 }, .{ 8, 8, 16, 16, 0x10000, 16, 16, rows, width }),
+            else => unreachable,
+        };
+        const n = comptime kind.operation().buffers();
+        try expect(validShape(name, geometry, args));
+        try expect(!validShape(name, .{ blocks - 1, 1, 1 }, args));
+        try expect(!validShape(name, .{ blocks, 1, 2 }, args));
+        var bad = args;
+        bad[n] = 0;
+        try expect(!validShape(name, geometry, bad));
+        bad = args;
+        bad[n + 1] = 33;
+        try expect(!validShape(name, geometry, bad));
+        if (kind.group() > 1) {
+            bad = args;
+            bad[n] -= 1;
+            try expect(!validShape(name, geometry, bad));
+        }
+        inline for (0..n) |i| {
+            bad = args;
+            bad[i] = 0;
+            try expect(!validShape(name, geometry, bad));
+            bad = args;
+            if (kind.blockColumns() == 8 and i >= 2) {
+                bad[i] += 8;
+                try expect(!validShape(name, geometry, bad));
+                bad = args;
+            }
+            bad[i] += 1;
+            try expect(!validShape(name, geometry, bad));
+            bad = args;
+            if (i != 4) {
+                bad[i] = bad[4];
+                try expect(!validShape(name, geometry, bad));
+            }
+        }
+        bad = args;
+        bad[0] = bad[4] - 4;
+        try expect(!validShape(name, geometry, bad));
+        bad = args;
+        bad[4] = std.math.maxInt(u64) - 7;
+        try expect(!validShape(name, geometry, bad));
+        if (n >= 6) {
+            bad = args;
+            bad[5] = bad[4] - 8;
+            try expect(!validShape(name, geometry, bad));
+        }
+        if (n == 7) {
+            bad = args;
+            bad[6] = bad[4] - 8;
+            try expect(!validShape(name, geometry, bad));
+        }
+    }
+    // A maximal legal shape must not wrap geometry or the output extent.
+    const max = std.math.maxInt(u32);
+    const huge: struct { u64, u64, u64, u64, u64, u32, u32 } = .{ 8, 8, 8, 8, 1 << 40, max, 32 };
+    try expect(validShape("zynum_csr_panel_f64_product", .{ csr.PanelKernel.product.blocks(max, 32).?, 1, 1 }, huge));
+}
+
+test "raw CSR narrow row grids accept exactly the preferred and original dimensions" {
+    const expect = std.testing.expect;
+    const max_grouped = std.math.maxInt(u32) - 7;
+    inline for (comptime std.enums.values(csr.PanelKernel)) |kind| {
+        const name = comptime kind.name();
+        const n = comptime kind.operation().buffers();
+        for ([_]u32{ 8, 128, 136, 520, max_grouped }) |rows| {
+            for (1..33) |width_value| {
+                const width: u32 = @intCast(width_value);
+                const args = switch (n) {
+                    5 => @as(struct { u64, u64, u64, u64, u64, u32, u32 }, .{ 8, 8, 16, 16, 1 << 44, rows, width }),
+                    6 => @as(struct { u64, u64, u64, u64, u64, u64, u32, u32 }, .{ 8, 8, 16, 16, 1 << 44, 16, rows, width }),
+                    7 => @as(struct { u64, u64, u64, u64, u64, u64, u64, u32, u32 }, .{ 8, 8, 16, 16, 1 << 44, 16, 16, rows, width }),
+                    else => unreachable,
+                };
+                const old: u32 = @intCast((@as(u64, rows / kind.group()) * width + 127) / 128);
+                const expanded: u32 = @intCast((@as(u64, rows) * width + 127) / 128);
+                if (kind.blockColumns() == 8) {
+                    const allowed = switch (width) {
+                        1, 2, 4, 8, 16, 32 => true,
+                        else => false,
+                    };
+                    const pairs: u32 = @intCast((@as(u64, rows) * ((width + 1) / 2) + 127) / 128);
+                    try std.testing.expectEqual(if (allowed) @as(?u32, pairs) else null, kind.blocks(rows, width));
+                    for ([_]u32{ 0, pairs - 1, pairs, pairs + 1, old }) |x| {
+                        try expect(validShape(name, .{ x, 1, 1 }, args) == (allowed and x == pairs));
+                    }
+                    continue;
+                }
+                const narrow = kind.group() == 8 and (width == 1 or width == 2 or width == 4);
+                const preferred = if (narrow) expanded else old;
+                try std.testing.expectEqual(preferred, kind.blocks(rows, width).?);
+                try expect(validShape(name, .{ old, 1, 1 }, args));
+                try expect(validShape(name, .{ preferred, 1, 1 }, args));
+                try expect(validShape(name, .{ expanded, 1, 1 }, args) == (narrow or expanded == old));
+                for ([_]u32{ 0, old - 1, old + 1, preferred - 1, preferred + 1, expanded + 1 }) |x| {
+                    try expect(validShape(name, .{ x, 1, 1 }, args) == (x == old or x == preferred));
+                }
+                try expect(!validShape(name, .{ preferred, 2, 1 }, args));
+                try expect(!validShape(name, .{ preferred, 1, 2 }, args));
+                var bad = args;
+                bad[n] = 0;
+                try expect(!validShape(name, .{ preferred, 1, 1 }, bad));
+                bad = args;
+                bad[n + 1] = 0;
+                try expect(!validShape(name, .{ preferred, 1, 1 }, bad));
+                bad[n + 1] = 33;
+                try expect(!validShape(name, .{ preferred, 1, 1 }, bad));
+                if (kind.group() == 8) {
+                    bad = args;
+                    bad[n] = rows - 1;
+                    try expect(!validShape(name, .{ preferred, 1, 1 }, bad));
+                }
+                // Both exact geometries still enforce known span and device-address guards.
+                bad = args;
+                bad[4] = std.math.maxInt(u64) - 7;
+                try expect(!validShape(name, .{ old, 1, 1 }, bad));
+                try expect(!validShape(name, .{ preferred, 1, 1 }, bad));
+            }
+        }
+    }
+}
+
+test "raw products validate partial and finish spans, preserving read aliases" {
+    const expect = std.testing.expect;
+    const Partial = struct { u64, u64, u64, u64, u32, u32, u32, u32, f64 };
+    const Finish = struct { u64, u64, u32, u32 };
+    const part: Partial = .{ 8, 8, 8, 0x10000, 257, 3, 3, 129, -0.75 };
+    const p = try products.plan(part[4], part[5], part[6], part[7], part[8]);
+    const partial_grid = .{ p.partial_blocks, 1, 1 };
+    try expect(validShape(products.partial, partial_grid, part));
+    try expect(!validShape(products.partial, .{ p.partial_blocks + 1, 1, 1 }, part));
+    try expect(!validShape(products.partial, .{ p.partial_blocks, 2, 1 }, part));
+    for (0..12) |index| {
+        var bad = part;
+        switch (index) {
+            0 => bad[4] = 0,
+            1 => bad[5] = 0,
+            2 => bad[5] = 33,
+            3 => bad[6] = 2,
+            4 => bad[7] = 0,
+            5 => bad[7] = bad[4] + 1,
+            6 => bad[8] = std.math.inf(f64),
+            7 => bad[0] = 0,
+            8 => bad[2] += 1,
+            9 => bad[3] = 16,
+            10 => bad[3] = bad[0] + p.panel_bytes - 8,
+            else => bad[3] = std.math.maxInt(u64) - 7,
+        }
+        try expect(!validShape(products.partial, partial_grid, bad));
+    }
+    var direct = part;
+    direct[6] = 1;
+    direct[2] = 0; // C is inactive but its typed pointer cannot be null.
+    try expect(!validShape(products.partial, partial_grid, direct));
+    direct[2] = direct[0];
+    try expect(validShape(products.partial, partial_grid, direct));
+    direct[2] = direct[3]; // The inactive C may even alias scratch.
+    try expect(validShape(products.partial, partial_grid, direct));
+
+    const finish: Finish = .{ 8, 8 + p.scratch_bytes, 3, 129 };
+    try expect(validShape(products.finish, .{ 9, 1, 1 }, finish));
+    for ([_][3]u32{ .{ 0, 1, 1 }, .{ 1, 1, 1 }, .{ 6, 1, 1 }, .{ 9, 2, 1 }, .{ 9, 1, 2 } }) |grid| {
+        try expect(!validShape(products.finish, grid, finish));
+    }
+    var bad_finish = finish;
+    bad_finish[2] = 0;
+    try expect(!validShape(products.finish, .{ 9, 1, 1 }, bad_finish));
+    bad_finish = finish;
+    bad_finish[3] = products.max_parts + 1;
+    try expect(!validShape(products.finish, .{ 9, 1, 1 }, bad_finish));
+    bad_finish = finish;
+    bad_finish[1] -= 8;
+    try expect(!validShape(products.finish, .{ 9, 1, 1 }, bad_finish));
+    bad_finish = finish;
+    bad_finish[0] = std.math.maxInt(u64) - 7;
+    try expect(!validShape(products.finish, .{ 9, 1, 1 }, bad_finish));
+}
+
+test "raw contiguous products require equal intervals and one or three fields" {
+    const expect = std.testing.expect;
+    const Partial = struct { u64, u64, u64, u64, u32, u32, u32, u32, f64 };
+    const part: Partial = .{ 8, 8, 8, 0x10000, 260, 4, 3, 130, -0.75 };
+    const p = try products.planContiguous(part[4], part[5], part[6], part[7], part[8]);
+    const grid = .{ p.partial_blocks, @as(u32, 1), @as(u32, 1) };
+    try expect(validShape(products.contiguous, grid, part));
+    try expect(!validShape(products.contiguous, .{ p.partial_blocks + 1, 1, 1 }, part));
+    try expect(!validShape(products.contiguous, .{ p.partial_blocks, 1, 2 }, part));
+    for (0..14) |index| {
+        var bad = part;
+        switch (index) {
+            0 => bad[4] = 0,
+            1 => bad[5] = 0,
+            2 => bad[5] = 33,
+            3 => bad[6] = 2,
+            4 => bad[7] = 0,
+            5 => bad[7] = bad[4] + 1,
+            6 => bad[8] = std.math.inf(f64),
+            7 => bad[0] = 0,
+            8 => bad[2] += 1,
+            9 => bad[3] = 16,
+            10 => bad[3] = bad[0] + p.panel_bytes - 8,
+            11 => bad[3] = std.math.maxInt(u64) - 7,
+            12 => bad[4] += 1,
+            else => bad[7] -= 1,
+        }
+        try expect(!validShape(products.contiguous, grid, bad));
+    }
+    var direct = part;
+    direct[6] = 1;
+    try expect(validShape(products.contiguous, grid, direct));
+    direct[2] = 0;
+    try expect(!validShape(products.contiguous, grid, direct));
+    direct[2] = direct[3];
+    try expect(validShape(products.contiguous, grid, direct));
+
+    // Only one part, maximal legal part count, and a row count larger
+    // than INT32_MAX must retain full-width address arithmetic.
+    const max = std.math.maxInt(u32);
+    const large: Partial = .{ 8, 8, 8, 1 << 44, max - 65535, 32, 3, 65536, 1.0 };
+    const geometry = try products.planContiguous(large[4], large[5], large[6], large[7], large[8]);
+    try expect(validShape(products.contiguous, .{ geometry.partial_blocks, 1, 1 }, large));
+    var single = large;
+    single[7] = 1;
+    try expect(validShape(products.contiguous, .{ 1, 1, 1 }, single));
+    var too_many = large;
+    too_many[4] = 65537;
+    too_many[7] = 65537;
+    try expect(!validShape(products.contiguous, .{ 8193, 1, 1 }, too_many));
+}
+
+test "explicit fused panel and mix entries retain the checked launch geometry" {
+    const expect = std.testing.expect;
+    inline for (comptime std.enums.values(panel.Operation)) |operation| {
+        const name = comptime operation.fusedName();
+        if (comptime operation.supportsFused()) {
+            const entry = comptime lookup(name).?;
+            const separate = comptime lookup(operation.name()).?;
+            try std.testing.expectEqual(separate.parameters.len, entry.parameters.len);
+            inline for (separate.parameters, entry.parameters) |a, b| try expect(a == b);
+            const good: struct { u64, u64, u32, u32, f64, f64 } = .{ 8, 0x10000, 257, 3, -1.0, 0.25 };
+            try expect(validShape(name, .{ 4, 1, 1 }, good));
+            try expect(!validShape(name, .{ 5, 1, 1 }, good));
+            var bad = good;
+            bad[1] = bad[0] + 257 * 3 * 8 - 8;
+            try expect(!validShape(name, .{ 4, 1, 1 }, bad));
+            bad = good;
+            bad[4] = std.math.inf(f64);
+            try expect(!validShape(name, .{ 4, 1, 1 }, bad));
+        } else {
+            try expect(lookup(name) == null);
+        }
+    }
+    inline for (comptime std.enums.values(panel.MixVariant)) |variant| {
+        const name = comptime variant.fusedName();
+        if (comptime variant.supportsFused()) {
+            const entry = comptime lookup(name).?;
+            const count = comptime variant.buffers();
+            const separate = comptime lookup(variant.name()).?;
+            try std.testing.expectEqual(separate.parameters.len, entry.parameters.len);
+            inline for (separate.parameters, entry.parameters) |a, b| try expect(a == b);
+            // Every span is at a different aligned address.
+            var args: @Tuple(entry.parameters) = undefined;
+            inline for (0..count) |i| args[i] = 8 + 0x10000 * i;
+            args[count] = 257;
+            args[count + 1] = 3;
+            try expect(validShape(name, .{ 4, 1, 1 }, args));
+            try expect(!validShape(name, .{ 4, 2, 1 }, args));
+            var bad = args;
+            bad[0] = bad[count - 1];
+            try expect(!validShape(name, .{ 4, 1, 1 }, bad));
+            bad = args;
+            bad[comptime variant.coefficientBinding().?] = std.math.maxInt(u64) - 7;
+            try expect(!validShape(name, .{ 4, 1, 1 }, bad));
+        } else {
+            try expect(lookup(name) == null);
+        }
+    }
+}
+
+test "resident scalar vector raw launches reject invalid grids and overlapping buffers" {
+    const t = std.testing;
+    const subtract = comptime vector.Operation.subtract_scaled.name();
+    const divide = comptime vector.Operation.divide.name();
+    const args: struct { u64, u64, u64, u64 } = .{ 8, 8 + 257 * 8, 8 + 2 * 257 * 8, 257 };
+    try t.expect(validateThreads(subtract, 256));
+    try t.expect(validateThreads(divide, 256));
+    try t.expect(validShape(subtract, .{ 2, 1, 1 }, args));
+    try t.expect(!validShape(subtract, .{ 1, 1, 1 }, args));
+    try t.expect(!validShape(subtract, .{ 2, 1, 2 }, args));
+    var bad = args;
+    bad[1] -= 8;
+    try t.expect(!validShape(subtract, .{ 2, 1, 1 }, bad));
+    bad = args;
+    bad[2] -= 8;
+    try t.expect(!validShape(subtract, .{ 2, 1, 1 }, bad));
+    bad = args;
+    bad[1] += 1;
+    try t.expect(!validShape(subtract, .{ 2, 1, 1 }, bad));
+    bad = args;
+    bad[2] = 0;
+    try t.expect(!validShape(subtract, .{ 2, 1, 1 }, bad));
+    bad = args;
+    bad[1] = std.math.maxInt(u64) - 7;
+    try t.expect(!validShape(subtract, .{ 2, 1, 1 }, bad));
+    const d: struct { u64, u64, u64 } = .{ 8, 8 + 257 * 8, 257 };
+    try t.expect(validShape(divide, .{ 2, 1, 1 }, d));
+    var wrong = d;
+    wrong[1] -= 8;
+    try t.expect(!validShape(divide, .{ 2, 1, 1 }, wrong));
+    wrong = d;
+    wrong[2] = std.math.maxInt(u64);
+    try t.expect(!validShape(divide, .{ 2, 1, 1 }, wrong));
 }

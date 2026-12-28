@@ -228,6 +228,10 @@ fn checkColumn(packet: *proof.Column) void {
             if (client.callX86Fma(.transform_checkEigenColumn, void, .{packet})) return;
         }
     }
+    if (comptime @import("builtin").target.cpu.arch == .aarch64 and proof_lanes == 2) {
+        proof.checkPaired(2, 1, 1, 2, packet);
+        return;
+    }
     proof.check(proof_lanes, 1, 1, packet);
 }
 

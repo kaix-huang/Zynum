@@ -89,15 +89,42 @@ provides no independent cross-device vector or tensor storage model.
 [Real panels](../src/numerics/real_panels.zig) batch independent right-hand
 sides. The outer call validates borrowed spans and submits a single batch.
 Each [task](../src/numerics/panel_task.zig) owns disjoint rows.
-Repeated accumulation can use a [prepared panel](../src/numerics/prepared_panel.zig).
-The context pins one provider lease for the immutable
-[sparse snapshot](../src/sparse/prepared_rows.zig). The sparse code owns
-the packing format. The panel adapter owns admission, lifetime and bounds.
+Repeated gathers and accumulations can use a [prepared panel](../src/numerics/prepared_panel.zig).
+The context pins one provider lease for an immutable
+[gather](../src/sparse/prepared_gather.zig) or
+[CSR accumulation](../src/sparse/prepared_rows.zig) snapshot.
+The gather layout shares identical index spans among adjacent groups of
+four or eight output rows and stores their weights together per input index.
+Independent rows use singleton groups. The scatter snapshot compresses
+consecutive runs of eight source rows and reuses bit-identical weight
+blocks. Adjacent outputs can share input loads without reordering either
+sum. The sparse code owns these layouts. The panel adapter owns admission,
+lifetime and bounds.
+A scaled gather keeps each output row with its owner through the final
+row multiplication. A combined stencil and prepared scatter keeps
+each partition with the same worker through the optional Chebyshev state
+update. The numerical adapter validates every borrowed region before
+admission, and series accumulation retains separate product and sum
+rounding independently of the stencil arithmetic mode. On AArch64 and
+AVX-512, long spans advance the recurrence with the first one or two
+series updates. Later pairs reuse the rounded state. All destinations
+are disjoint, so each worker can finish its own rows in one submission.
+
+A real state update can instead return one or three weighted lane products.
+Each worker writes a private partial in the existing batch lease. The
+caller merges these partials in task order after all claims complete.
+The partition and floating-point controls are part of reproducibility.
+A rejected submission must leave every claim untouched. A claim contradicting
+a rejection is a provider contract failure. In this case the adapter stops
+before releasing borrowed storage.
+
 [Gather](../src/sparse/indexed_rows.zig) moves whole sums between tasks
 only when this reduces the maximum term count. The
 [stencil](../src/poisson/periodic_stencil.zig) traverses nearby y and z
-lines within the worker's y range. Sparse sums
-and periodic stencils share [row fragments](../src/numerics/row_block.zig)
+lines within the worker's y range. For radius six, the AVX-512 path
+also packs adjacent x positions when the panel has one, two or four
+columns. It handles wraparound separately. Sparse sums and periodic
+stencils share [row fragments](../src/numerics/row_block.zig)
 that vectorize across columns and preserve term order. BLAS and panel calls
 share [CPU admission](../src/blas/cpu/dispatch.zig). ISA objects contain
 arithmetic only. The provider owns the worker budget and lifetime.
@@ -124,13 +151,32 @@ caller-supplied context, stream and module. A standalone [device session](../src
 can instead own those objects and bounded device allocations. The caller
 selects the device and keeps borrowed resources alive until completion.
 
-The optional [C planners](../include/zynum_device.h) use the same Zig plans
-for GEMM and the real periodic stencil. They describe launches, byte ranges
-and access modes. An explicit split NT product also needs caller-supplied
-scratch. Heteris owns storage, ordering and completion. A stencil can feed
-a matrix product through a shared device binding. Applications provide a
-matching trusted kernel image. Neither a device driver nor the host
-RuntimeProvider is needed for planning.
+The optional [C planners](../include/zynum_device.h) use the same Zig plans.
+They emit manifests and invocations for a trusted matching kernel image.
+Planning needs the Heteris kernel contract and runs without a GPU, driver
+or host RuntimeProvider. Heteris owns device storage, ordering and completion.
+
+| FP64 operation | Use | Caller provides |
+| --- | --- | --- |
+| GEMM | Dense products, including split NT | A scratch binding when the plan splits the reduction |
+| Periodic stencil | Apply the local operator to a panel | Grid, coefficients and device views |
+| [CSR](../include/zynum_device_csr.h) | Sparse panel product, row scaling, addition or a Chebyshev update | Validated, immutable index streams and optional extra operands |
+| [Panel](../include/zynum_device_panel.h) | Scale, accumulate, exchange adjacent components, mix four or eight inputs into up to four outputs, or accumulate squared norms | Distinct packed panels, immutable coefficients, and explicit separate or fused term rounding for scale/AXPY and mixes |
+| [Device vector](../include/zynum_device_vector.h) | Fused scaled subtraction or correctly rounded division | A packed FP64 vector and a device-resident scalar in distinct bindings |
+| [Column products](../include/zynum_device_products.h) | Reduce a dot, paired cross products or three weighted products | Explicit partition count, storage and output. Contiguous policy for dot and triple products |
+
+For many right-hand sides, store one row of 1 to 32 consecutive real
+values per grid point. A CSR traversal can then reuse an index and weight
+across columns. Grouped products store one index stream for eight rows
+only when their ordered indices agree exactly. Addition and recurrence
+can store one index per eight consecutive columns using
+[1×8 block CSR](../integrations/heteris/README.md#choosing-a-sparse-panel-layout).
+Tail panels use their actual width. Compare widths with the same inputs, recurrence length, reduction
+policy and resource budget. Include packing, staging and the last partial
+panel when measuring end-to-end cost.
+
+See [device execution with Heteris](../integrations/heteris/README.md#device-execution)
+for the sequence and numerical contracts.
 
 ## Changes and evidence
 

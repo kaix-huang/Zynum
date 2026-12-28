@@ -29,6 +29,10 @@ set(Zynum_device_FOUND FALSE)
 if(@ZYNUM_BUILD_DEVICE@ AND EXISTS "${Zynum_DEVICE_LIBRARY}" AND
    EXISTS "${Zynum_INCLUDE_DIR}/zynum_device.h" AND
    EXISTS "${Zynum_INCLUDE_DIR}/zynum_device_gemm.h" AND
+   EXISTS "${Zynum_INCLUDE_DIR}/zynum_device_csr.h" AND
+   EXISTS "${Zynum_INCLUDE_DIR}/zynum_device_panel.h" AND
+   EXISTS "${Zynum_INCLUDE_DIR}/zynum_device_products.h" AND
+   EXISTS "${Zynum_INCLUDE_DIR}/zynum_device_vector.h" AND
    EXISTS "${Zynum_INCLUDE_DIR}/zynum_device_stencil.h" AND
    EXISTS "${Zynum_INCLUDE_DIR}/heteris_device_kernel.h")
     set(Zynum_device_FOUND TRUE)
@@ -43,7 +47,7 @@ foreach(_zynum_component IN LISTS Zynum_FIND_COMPONENTS)
     elseif(_zynum_component STREQUAL "standalone" AND NOT Zynum_standalone_FOUND)
         set(Zynum_NOT_FOUND_MESSAGE "Zynum standalone is unavailable: it must be built with ZYNUM_BUILD_STANDALONE=ON and its archive/header must be installed.")
     elseif(_zynum_component STREQUAL "device" AND NOT Zynum_device_FOUND)
-        set(Zynum_NOT_FOUND_MESSAGE "Zynum device is unavailable: it must be built with ZYNUM_BUILD_DEVICE=ON and its archive and both headers must be installed.")
+        set(Zynum_NOT_FOUND_MESSAGE "Zynum device is unavailable: it must be built with ZYNUM_BUILD_DEVICE=ON and its archive and complete device header set must be installed.")
     endif()
 endforeach()
 check_required_components(Zynum)

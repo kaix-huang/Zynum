@@ -8,7 +8,7 @@ const execution = @import("zynum-execution");
 const c = @import("heteris-provider-c");
 const resource_adapter = @import("zynum-resource-heteris");
 const tn_reference = @import("gemm-test-reference").referenceGemmTransposedA;
-const Mode = enum { normal, budget, oom_second, reject, callback_error };
+const Mode = enum { normal, budget, oom, reject, callback_error };
 var mode: Mode = .normal;
 var original: c.heteris_runtime_provider_api_v1 = undefined;
 var allocations: usize = 0;
@@ -33,7 +33,7 @@ var grid_close_during_busy: std.atomic.Value(bool) = .init(false);
 fn allocate(token: c.heteris_rp_token, bytes: u64, alignment: u64, out: [*c]c.heteris_rp_scratch_v1) callconv(.c) i32 {
     allocations += 1;
     if (mode == .budget) return c.HETERIS_BUDGET_EXCEEDED;
-    if (mode == .oom_second and allocations == 2) return c.HETERIS_OUT_OF_MEMORY;
+    if (mode == .oom) return c.HETERIS_OUT_OF_MEMORY;
     if (allocations == fail_allocation) return allocation_status;
     const status = original.scratch_allocate.?(token, bytes, alignment, out);
     if (status == 0) {
@@ -625,6 +625,143 @@ test "native TN close after quiescent packing keeps one admission and packed lea
     try std.testing.expectEqualSlices(f64, &.{ 5, 11, 11, 25 }, &output);
     _ = other.requestClose();
     try std.testing.expect(other.tryProgressClose(&fixture.report) == .closed);
+}
+
+test "native long TN streams bounded overlapping slabs with ordered F64 results" {
+    @setFloatMode(.strict);
+    const builtin = @import("builtin");
+    if (comptime !(builtin.target.cpu.arch == .aarch64 and
+        builtin.zig_backend == .stage2_llvm and
+        builtin.target.cpu.hasAll(.aarch64, &.{ .neon, .fp_armv8 }))) return error.SkipZigTest;
+
+    const m = 63;
+    const n = 64;
+    const k = 8705;
+    const ld = k + 3;
+    const ldc = m + 5;
+    // A full K*M transpose does not fit the 4 MiB Fixture. The odd final
+    // slab has one K row and the output has an odd row tail.
+    comptime std.debug.assert(k * m * @sizeOf(f64) > 4 * 1024 * 1024);
+    const input = try std.testing.allocator.alloc(f64, ld * (n + 1));
+    defer std.testing.allocator.free(input);
+    const saved = try std.testing.allocator.alloc(f64, input.len);
+    defer std.testing.allocator.free(saved);
+    var output: [ldc * n]f64 = undefined;
+    var fixture: Fixture = .{};
+    try fixture.init(2);
+    defer fixture.deinit();
+
+    // Same start, whole-column overlap, and an offset within a column.
+    // The aligned overlap permits compact A reuse for one worker.
+    for ([_]usize{ 0, ld, 1 }, 0..) |right_offset, trial| {
+        @memset(input, std.math.nan(f64));
+        for (0..n + 1) |i| for (0..k + 1) |q| {
+            // Include row k for the third trial's shifted B view.
+            input[i * ld + q] = if (i == 2) -0.0 else @floatFromInt(@as(i32, @intCast((q + i * 3) % 7)) - 3);
+        };
+        if (trial != 0) {
+            // A range proof can first fail only after K=512. The large
+            // opposite terms also expose reordering of the partial sum.
+            input[512] = 0x1p300;
+            input[513] = -0x1p300;
+            input[ld + 512] = 1;
+            input[ld + 513] = 1;
+        }
+        if (trial == 2) {
+            input[3 * ld + 1024] = @bitCast(@as(u64, 0x7ff8000000000123));
+            input[4 * ld + 1025] = @bitCast(@as(u64, 0x7ff0000000000234));
+            input[5 * ld + 1536] = std.math.inf(f64);
+            input[6 * ld + 2048] = 0x0.0000000000001p-1022;
+        }
+        @memcpy(saved, input);
+        @memset(&output, 617);
+        for (0..n) |j| @memset(output[j * ldc ..][0..m], std.math.nan(f64));
+        try native.matrixMultiplyF64TN(&fixture.context, tnArgs(input, input[right_offset..], &output, m, n, k, ld, ld, ldc, 1, -0.0), &fixture.report);
+        try std.testing.expectEqual(trial + 1, allocations);
+        try std.testing.expectEqual(trial + 1, submissions);
+        try std.testing.expectEqual(execution.OutputState.complete, fixture.report.output);
+        try std.testing.expectEqual(execution.SubmissionState.quiescent, fixture.report.provider.state);
+        try std.testing.expect(callbacks.load(.monotonic) > 0);
+        try std.testing.expectEqual(@as(usize, 0), live_scratch);
+        try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().resource_pins);
+        try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().active_operations);
+        for (0..n) |j| {
+            for (0..m) |i| {
+                var sum: f64 = 0;
+                for (0..k) |q| sum = @mulAdd(f64, saved[i * ld + q], saved[right_offset + j * ld + q], sum);
+                const actual = output[j * ldc + i];
+                if (std.math.isNan(sum)) {
+                    // NaN payload precedence is target-specific. FMA
+                    // arithmetic must quiet even a signalling operand.
+                    try std.testing.expect(std.math.isNan(actual));
+                    try std.testing.expect(@as(u64, @bitCast(actual)) & 0x0008000000000000 != 0);
+                } else {
+                    try std.testing.expectEqual(@as(u64, @bitCast(sum)), @as(u64, @bitCast(actual)));
+                }
+            }
+            for (m..ldc) |i| try std.testing.expectEqual(@as(f64, 617), output[j * ldc + i]);
+        }
+        // Bit comparison also verifies poisoned NaN padding and sNaN
+        // inputs, which floating equality cannot check.
+        try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(saved), std.mem.sliceAsBytes(input));
+    }
+}
+
+test "native long TN rejects before publication and reports failed computation bulk" {
+    const builtin = @import("builtin");
+    if (comptime !(builtin.target.cpu.arch == .aarch64 and
+        builtin.zig_backend == .stage2_llvm and
+        builtin.target.cpu.hasAll(.aarch64, &.{ .neon, .fp_armv8 }))) return error.SkipZigTest;
+
+    const m = 17;
+    const n = 19;
+    const k = 4096;
+    const ldc = m + 1;
+    const input = try std.testing.allocator.alloc(f64, k * n);
+    defer std.testing.allocator.free(input);
+    @memset(input, 1);
+    var output: [ldc * n]f64 = @splat(617);
+    var fixture: Fixture = .{};
+    try fixture.init(2);
+    defer fixture.deinit();
+    const request = tnArgs(input, input, &output, m, n, k, k, k, ldc, 1, 0);
+    var invalid = request;
+    invalid.left_matrix.leading_dimension = std.math.maxInt(i32);
+    try std.testing.expectError(error.BufferTooSmall, native.matrixMultiplyF64TN(&fixture.context, invalid, &fixture.report));
+    try std.testing.expectEqual(@as(usize, 0), allocations);
+
+    mode = .budget;
+    try std.testing.expectError(error.ResourceBudgetExceeded, native.matrixMultiplyF64TN(&fixture.context, request, &fixture.report));
+    try std.testing.expectEqual(execution.OutputState.unchanged, fixture.report.output);
+    mode = .normal;
+    scratch_alias = std.mem.sliceAsBytes(input);
+    try std.testing.expectError(error.InvalidProvider, native.matrixMultiplyF64TN(&fixture.context, request, &fixture.report));
+    scratch_alias = null;
+    try std.testing.expectEqual(@as(usize, 2), allocations);
+    try std.testing.expectEqual(@as(usize, 0), submissions);
+    for (input) |value| try std.testing.expectEqual(@as(f64, 1), value);
+    for (output) |value| try std.testing.expectEqual(@as(f64, 617), value);
+    try std.testing.expectEqual(@as(usize, 0), live_scratch);
+
+    mode = .reject;
+    try std.testing.expectError(error.ProviderRejected, native.matrixMultiplyF64TN(&fixture.context, request, &fixture.report));
+    try std.testing.expectEqual(execution.OutputState.unchanged, fixture.report.output);
+    try expectBulkDiagnostic(fixture.report, 1);
+    for (output) |value| try std.testing.expectEqual(@as(f64, 617), value);
+
+    mode = .callback_error;
+    try std.testing.expectError(error.ProviderCallbackFailed, native.matrixMultiplyF64TN(&fixture.context, request, &fixture.report));
+    try std.testing.expectEqual(execution.OutputState.partial_or_invalid, fixture.report.output);
+    try expectBulkDiagnostic(fixture.report, 2);
+    for (0..n) |j| {
+        for (0..m) |i| try std.testing.expect(output[j * ldc + i] == k or output[j * ldc + i] == 617);
+        try std.testing.expectEqual(@as(f64, 617), output[j * ldc + m]);
+    }
+    try std.testing.expectEqual(@as(usize, 4), allocations);
+    try std.testing.expectEqual(@as(usize, 2), submissions);
+    try std.testing.expectEqual(@as(usize, 0), live_scratch);
+    try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().resource_pins);
+    try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().active_operations);
 }
 
 test "native TN physical validation aliases transforms and closing precedence precede resources" {
@@ -1753,7 +1890,7 @@ test "native complex NC portable leaf matches scalar oracle for padded non-squar
             }
         }
         try std.testing.expectEqual(@as(usize, shapes.len * betas.len), submissions);
-        try std.testing.expectEqual(@as(usize, 2 * shapes.len * betas.len), allocations);
+        try std.testing.expectEqual(@as(usize, shapes.len * betas.len), allocations);
         try std.testing.expectEqual(@as(usize, 0), live_scratch);
     }
 }
@@ -1777,11 +1914,11 @@ test "native complex zero semantics and empty output use one admission without f
     try std.testing.expectEqual(@as(f64, 97), output[2].re);
     try native.matrixMultiplyC128NC(&fixture.context, complexArgs(&.{}, &.{}, &output, 2, 2, 0, 0, 0, 3, one, .{ .re = 2, .im = -1 }), &fixture.report);
     try std.testing.expectEqual(@as(usize, 2), submissions);
-    try std.testing.expectEqual(@as(usize, 4), allocations);
+    try std.testing.expectEqual(@as(usize, 2), allocations);
     try native.matrixMultiplyC128NC(&fixture.context, complexArgs(&.{}, &.{}, &.{}, 0, 2, 0, 0, 0, 0, one, zero), &fixture.report);
     try std.testing.expectEqual(execution.OutputState.unchanged, fixture.report.output);
     try std.testing.expectEqual(@as(usize, 2), submissions);
-    try std.testing.expectEqual(@as(usize, 4), allocations);
+    try std.testing.expectEqual(@as(usize, 2), allocations);
     _ = fixture.context.requestClose();
     try std.testing.expectError(error.ContextClosing, native.matrixMultiplyC128NC(&fixture.context, complexArgs(&.{}, &.{}, &.{}, 0, 2, 0, 0, 0, 0, one, zero), &fixture.report));
 }
@@ -1790,7 +1927,7 @@ test "native complex scratch submit callback execution failures preserve diagnos
     const input: [8]C128 = @splat(.{ .re = 2, .im = 1 });
     const alpha: C128 = .{ .re = 1, .im = -0.5 };
     const beta: C128 = .{ .re = 0, .im = 0 };
-    for ([_]Mode{ .budget, .oom_second, .reject, .callback_error }) |failure| {
+    for ([_]Mode{ .budget, .oom, .reject, .callback_error }) |failure| {
         var fixture: Fixture = .{};
         try fixture.init(2);
         defer fixture.deinit();
@@ -1799,7 +1936,7 @@ test "native complex scratch submit callback execution failures preserve diagnos
         const saved = output;
         const expected = switch (failure) {
             .budget => error.ResourceBudgetExceeded,
-            .oom_second => error.OutOfMemory,
+            .oom => error.OutOfMemory,
             .reject => error.ProviderRejected,
             .callback_error => error.ProviderCallbackFailed,
             else => unreachable,
@@ -1832,7 +1969,7 @@ test "native complex admitted close stays busy until provider callbacks and scra
     try fixture.init(2);
     defer fixture.deinit();
     grid_close_during = &fixture.context;
-    close_during_expected_leases = 2;
+    close_during_expected_leases = 1;
     const input: [8]C128 = @splat(.{ .re = 2, .im = 1 });
     var output: [8]C128 = undefined;
     try native.matrixMultiplyC128NC(&fixture.context, complexArgs(&input, &input, &output, 2, 3, 2, 2, 3, 2, .{ .re = 1, .im = 0 }, .{ .re = 0, .im = 0 }), &fixture.report);
@@ -1853,10 +1990,10 @@ test "native complex TN preserves output before submission and releases every pr
         submission_count: usize,
     }{
         .{ .allocation_mode = .budget, .expected = error.ResourceBudgetExceeded, .output = .unchanged, .allocation_count = 1, .submission_count = 0 },
-        .{ .allocation_mode = .oom_second, .expected = error.OutOfMemory, .output = .unchanged, .allocation_count = 2, .submission_count = 0 },
-        .{ .submit_failure = .reject, .expected = error.ProviderRejected, .output = .unchanged, .allocation_count = 2, .submission_count = 1 },
-        .{ .submit_failure = .callback, .expected = error.ProviderCallbackFailed, .output = .partial_or_invalid, .allocation_count = 2, .submission_count = 1 },
-        .{ .submit_failure = .execution, .expected = error.ProviderExecutionFailed, .output = .partial_or_invalid, .allocation_count = 2, .submission_count = 1 },
+        .{ .allocation_mode = .oom, .expected = error.OutOfMemory, .output = .unchanged, .allocation_count = 1, .submission_count = 0 },
+        .{ .submit_failure = .reject, .expected = error.ProviderRejected, .output = .unchanged, .allocation_count = 1, .submission_count = 1 },
+        .{ .submit_failure = .callback, .expected = error.ProviderCallbackFailed, .output = .partial_or_invalid, .allocation_count = 1, .submission_count = 1 },
+        .{ .submit_failure = .execution, .expected = error.ProviderExecutionFailed, .output = .partial_or_invalid, .allocation_count = 1, .submission_count = 1 },
     };
     for ([_]u32{ 1, 2 }) |limit| {
         for (failures) |failure| {
@@ -1901,7 +2038,7 @@ test "native complex TN keeps the admitted Context live through callback and lea
     try fixture.init(2);
     defer fixture.deinit();
     grid_close_during = &fixture.context;
-    close_during_expected_leases = 2;
+    close_during_expected_leases = 1;
     const input: [2]C128 = .{ .{ .re = 2, .im = 3 }, .{ .re = 4, .im = -1 } };
     var output: [2]C128 = undefined;
     const product: native.MatrixProductC128 = .{
@@ -1975,6 +2112,83 @@ test "native NT rectangular padded independent widened oracle exercises original
             try std.testing.expectEqual(@as(usize, 0), live_scratch);
         }
     }
+}
+
+test "native long NT borrows physical panels within the provider budget on AArch64" {
+    @setFloatMode(.strict);
+    const builtin = @import("builtin");
+    const direct = comptime builtin.target.cpu.arch == .aarch64 and
+        builtin.zig_backend == .stage2_llvm and
+        builtin.target.cpu.hasAll(.aarch64, &.{ .neon, .fp_armv8 });
+    const m = 9;
+    const n = 65;
+    const k = 8193;
+    const ld = n + 4;
+    const ldc = m + 3;
+    // The ordinary transpose alone exceeds the Fixture's 4 MiB provider
+    // budget. The inputs are borrowed, padded and deliberately overlapping.
+    comptime std.debug.assert(k * n * @sizeOf(f64) > 4 * 1024 * 1024);
+    const input = try std.testing.allocator.alloc(f64, ld * k);
+    defer std.testing.allocator.free(input);
+    @memset(input, std.math.nan(f64));
+    for (0..k) |q| for (0..n + 1) |i| {
+        input[q * ld + i] = sampleTN(i, q, 19);
+    };
+    var output: [ldc * n]f64 = undefined;
+    @memset(&output, 617);
+    for (0..n) |j| @memset(output[j * ldc ..][0..m], std.math.nan(f64));
+
+    var fixture: Fixture = .{};
+    try fixture.init(2);
+    defer fixture.deinit();
+    var request = ntArgs(input, input[1..], &output, m, n, k, ld, ld, ldc, 1, -0.0);
+    if (direct) {
+        try native.matrixMultiplyF64NT(&fixture.context, request, &fixture.report);
+        try std.testing.expectEqual(@as(usize, 1), allocations);
+    } else {
+        // Other targets still use the packed ordinary NT planner. The
+        // explicitly requested ordered method provides the same oracle case.
+        try std.testing.expectError(error.ResourceBudgetExceeded, native.matrixMultiplyF64NT(&fixture.context, request, &fixture.report));
+        try std.testing.expectEqual(execution.OutputState.unchanged, fixture.report.output);
+        try std.testing.expectEqual(@as(usize, 0), submissions);
+        for (0..n) |j| for (0..m) |i| try std.testing.expect(std.math.isNan(output[j * ldc + i]));
+        try native.matrixMultiplyF64NTOrdered(&fixture.context, request, &fixture.report);
+        try std.testing.expectEqual(@as(usize, 2), allocations);
+    }
+    try std.testing.expectEqual(@as(usize, 1), submissions);
+    try std.testing.expectEqual(execution.OutputState.complete, fixture.report.output);
+    try std.testing.expectEqual(execution.SubmissionState.quiescent, fixture.report.provider.state);
+    try std.testing.expect(callbacks.load(.monotonic) > 0);
+    try std.testing.expectEqual(@as(usize, 0), live_scratch);
+    for (0..n) |j| {
+        for (0..m) |i| {
+            var sum: f64 = 0;
+            for (0..k) |q| sum = @mulAdd(f64, input[q * ld + i], input[q * ld + j + 1], sum);
+            try std.testing.expectEqual(@as(u64, @bitCast(sum)), @as(u64, @bitCast(output[j * ldc + i])));
+        }
+        for (m..ldc) |i| try std.testing.expectEqual(@as(f64, 617), output[j * ldc + i]);
+    }
+    for (0..k) |q| {
+        for (0..n + 1) |i| try std.testing.expectEqual(sampleTN(i, q, 19), input[q * ld + i]);
+        for (n + 1..ld) |i| try std.testing.expect(std.math.isNan(input[q * ld + i]));
+    }
+
+    // Changes in either scaling coefficient retain the packed planner.
+    // Allocation rejection must happen before a worker observes the output.
+    for ([_][2]f64{ .{ 0.75, 0 }, .{ 1, 0.25 } }) |scale| {
+        @memset(&output, 617);
+        request.product_scale = scale[0];
+        request.result_scale = scale[1];
+        const before = allocations;
+        try std.testing.expectError(error.ResourceBudgetExceeded, native.matrixMultiplyF64NT(&fixture.context, request, &fixture.report));
+        try std.testing.expectEqual(before + 1, allocations);
+        try std.testing.expectEqual(@as(usize, 1), submissions);
+        try std.testing.expectEqualDeep(execution.CallReport{ .provider = .{ .stage = .scratch_allocate, .returned_status = c.HETERIS_BUDGET_EXCEEDED } }, fixture.report);
+        for (output) |value| try std.testing.expectEqual(@as(f64, 617), value);
+        try std.testing.expectEqual(@as(usize, 0), live_scratch);
+        try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().resource_pins);
+    }
+    try std.testing.expectEqual(@as(usize, 0), fixture.context.snapshot().active_operations);
 }
 
 test "native NT zero scaling empty output and IEEE data retain explicit provider semantics" {
@@ -2122,4 +2336,84 @@ test "native NT close after quiescent packing keeps one admission and packed lea
     try native.matrixMultiplyF64NT(&other, ntArgs(&input, &input, &output, 2, 2, 2, 2, 2, 2, 1, 0), &fixture.report);
     _ = other.requestClose();
     try std.testing.expect(other.tryProgressClose(&fixture.report) == .closed);
+}
+
+test "native tall shallow NN reuses disjoint row tasks with padded tails and strict FMA order" {
+    @setFloatMode(.strict);
+    const allocator = std.testing.allocator;
+    const shapes = [_]struct { m: usize, n: usize, k: usize }{
+        .{ .m = 4095, .n = 15, .k = 4 }, // immediately before row-tile threshold
+        .{ .m = 4097, .n = 15, .k = 4 },
+        .{ .m = 4097, .n = 3, .k = 2 }, // one complete coefficient pair
+        .{ .m = 4101, .n = 7, .k = 3 }, // pair plus scalar K tail
+        .{ .m = 4103, .n = 15, .k = 16 },
+        .{ .m = 4111, .n = 11, .k = 9 },
+        .{ .m = 4099, .n = 16, .k = 32 },
+        .{ .m = 4098, .n = 1, .k = 1 },
+        .{ .m = 4097, .n = 17, .k = 4 }, // first partial column tile
+        .{ .m = 4099, .n = 33, .k = 9 },
+        .{ .m = 17, .n = 65, .k = 4 },
+        .{ .m = 4097, .n = 95, .k = 4 },
+        .{ .m = 4098, .n = 97, .k = 4 }, // beyond column limit
+        .{ .m = 4097, .n = 15, .k = 33 }, // beyond shallow-depth threshold
+    };
+    for ([_]u32{ 1, 2 }) |limit| {
+        var fixture: Fixture = .{};
+        try fixture.init(limit);
+        defer fixture.deinit();
+        var calls: usize = 0;
+        for (shapes) |shape| {
+            const m = shape.m;
+            const n = shape.n;
+            const k = shape.k;
+            const lda = m + 3;
+            const ldb = k + 2;
+            const ldc = m + 5;
+            const a = try allocator.alloc(f64, lda * k);
+            defer allocator.free(a);
+            const b = try allocator.alloc(f64, ldb * n);
+            defer allocator.free(b);
+            const out = try allocator.alloc(f64, ldc * n);
+            defer allocator.free(out);
+            @memset(a, 913);
+            @memset(b, -731);
+            for (0..k) |d| for (0..m) |i| {
+                a[d * lda + i] = (@as(f64, @floatFromInt((d * 31 + i * 17 + 7) % 113)) - 56) / 37;
+            };
+            for (0..n) |j| for (0..k) |d| {
+                b[j * ldb + d] = (@as(f64, @floatFromInt((j * 29 + d * 13 + 5) % 103)) - 51) / 41;
+            };
+            // General alpha/beta, direct beta-zero (including poison),
+            // and the AB density-contraction accumulate case.
+            const params = [_][2]f64{ .{ -1.125, -0.375 }, .{ 1, 0 }, .{ 1, 1 }, .{ 0.875, -0.0 } };
+            for (params) |param| {
+                const alpha = param[0];
+                const beta = param[1];
+                @memset(out, 617);
+                for (0..n) |j| for (0..m) |i| {
+                    out[j * ldc + i] = if (beta == 0) std.math.nan(f64) else (@as(f64, @floatFromInt((j * 11 + i * 19) % 67)) - 33) / 23;
+                };
+                try native.matrixMultiplyF64NN(&fixture.context, args(a, b, out, @intCast(m), @intCast(n), @intCast(k), @intCast(lda), @intCast(ldb), @intCast(ldc), alpha, beta), &fixture.report);
+                calls += 1;
+                try std.testing.expectEqual(execution.OutputState.complete, fixture.report.output);
+                try std.testing.expectEqual(fixture.report.provider.callbacks_started, fixture.report.provider.callbacks_completed);
+                try std.testing.expectEqual(@as(usize, limit), @as(usize, @intCast(fixture.report.provider.callbacks_started)));
+                for (0..n) |j| {
+                    for (0..m) |i| {
+                        var sum: f64 = 0;
+                        for (0..k) |d| sum = @mulAdd(f64, a[d * lda + i], b[j * ldb + d], sum);
+                        const old = if (beta == 0) @as(f64, 0) else (@as(f64, @floatFromInt((j * 11 + i * 19) % 67)) - 33) / 23;
+                        const expected = if (alpha == 1 and beta == 0) sum else @mulAdd(f64, alpha, sum, if (beta == 1) old else beta * old);
+                        try std.testing.expectEqual(@as(u64, @bitCast(expected)), @as(u64, @bitCast(out[j * ldc + i])));
+                    }
+                    for (m..ldc) |i| try std.testing.expectEqual(@as(f64, 617), out[j * ldc + i]);
+                }
+            }
+            for (0..k) |d| for (m..lda) |i| try std.testing.expectEqual(@as(f64, 913), a[d * lda + i]);
+            for (0..n) |j| for (k..ldb) |d| try std.testing.expectEqual(@as(f64, -731), b[j * ldb + d]);
+        }
+        try std.testing.expectEqual(calls, allocations);
+        try std.testing.expectEqual(calls, submissions);
+        try std.testing.expectEqual(calls * limit, callbacks.load(.monotonic));
+    }
 }

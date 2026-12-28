@@ -497,3 +497,336 @@ test "panel views cannot borrow the report or execution context" {
     try panels.apply(&ctx, p, action, &report);
     try std.testing.expectEqual(@as(f64, 15), result[0]);
 }
+
+test "public prepared stencil and scaled gather use copied rows and optional series" {
+    var owner = explicit.SerialResources.init(std.testing.allocator, 16384);
+    var ctx = owner.initContext();
+    defer close(&ctx) catch unreachable;
+    var report: explicit.CallReport = .{};
+    var indices = [_]i64{ 0, 1 };
+    var weights = [_]f64{ 2, 3 };
+    const row = try panels.IndexedRow.init(&indices, &weights);
+    const gather = try panels.prepareGather(&ctx, 2, &.{row}, &report);
+    defer panels.releaseRows(&ctx, gather, &report) catch unreachable;
+    const scatter = try panels.prepareRows(&ctx, 1, .{
+        .offsets = &.{ 0, 1, 2 },
+        .entries = &.{ .{ .index = 0, .weight = 2 }, .{ .index = 0, .weight = -1 } },
+    }, &report);
+    defer panels.releaseRows(&ctx, scatter, &report) catch unreachable;
+    indices[0] = 1;
+    weights[0] = 17;
+    var coefficients: [2]f64 = undefined;
+    const input: [4]f64 = .{ 1, 2, 4, 5 };
+    const gather_panel: panels.Panel = .{ .width = 2, .input = &input, .output = &coefficients, .arithmetic = .fused };
+    try panels.gatherPrepared(&ctx, gather_panel, gather, &report);
+    try std.testing.expectEqualSlices(f64, &.{ 14, 19 }, &coefficients);
+    try panels.gatherScaledPrepared(&ctx, gather_panel, gather, &.{2}, &report);
+    try std.testing.expectEqualSlices(f64, &.{ 28, 38 }, &coefficients);
+    var output: [4]f64 = undefined;
+    var series: [4]f64 = @splat(1);
+    const spec: panels.Stencil = .{
+        .shape = .{ 1, 2, 1 },
+        .order = 1,
+        .offsets = .{ &.{ 0, 0 }, &.{ 1, 1, -1, -1 }, &.{ 0, 0 } },
+        .diagonal = &.{ 1, 1 },
+        .coefficients = &.{ 0, 0, 0, 0, 0, 0 },
+        .correction = &.{ 0, 0 },
+        .divisor = 1,
+    };
+    const panel: panels.Panel = .{ .width = 2, .input = &input, .output = &output, .arithmetic = .fused_neighbors };
+    try panels.stencilAccumulatePrepared(&ctx, panel, spec, scatter, &coefficients, null, &report);
+    try std.testing.expectEqualSlices(f64, &.{ 57, 78, -24, -33 }, &output);
+    try panels.stencilAccumulatePrepared(&ctx, panel, spec, scatter, &coefficients, .{
+        .previous = &input,
+        .series = &series,
+        .weight = 0.5,
+    }, &report);
+    try std.testing.expectEqualSlices(f64, &.{ 113, 154, -52, -71 }, &output);
+    try std.testing.expectEqualSlices(f64, &.{ 57.5, 78, -25, -34.5 }, &series);
+    var rotated: [4]f64 = @splat(1);
+    const terms = [_]panels.SeriesTerm{
+        .{ .output = &series, .weight = -0.5, .imaginary = false },
+        .{ .output = &rotated, .weight = 2, .imaginary = true },
+    };
+    try panels.stencilAccumulateSeriesPrepared(&ctx, panel, spec, scatter, &coefficients, &input, &terms, &report);
+    try std.testing.expectEqualSlices(f64, &.{ 113, 154, -52, -71 }, &output);
+    try std.testing.expectEqualSlices(f64, &.{ 1, 1, 1, 1 }, &series);
+    try std.testing.expectEqualSlices(f64, &.{ -307, 227, 143, -103 }, &rotated);
+    try std.testing.expectEqual(@as(u64, 1), report.provider.callbacks_completed);
+}
+
+fn checkPreparedProducts(context: *explicit.Context, workers: u64) !void {
+    @setFloatMode(.strict);
+    const shape = [3]usize{ 3, 2, 3 };
+    const rows = shape[0] * shape[1] * shape[2];
+    const strides = [_]usize{ 1, shape[0], shape[0] * shape[1] };
+    const spec: panels.Stencil = .{
+        .shape = shape,
+        .order = 1,
+        .offsets = .{ &.{ 1, 2, 1, -1, -2, -1 }, &.{ 3, 3, -3, -3 }, &.{ 6, 12, 6, -6, -12, -6 } },
+        .diagonal = &@as([rows]f64, @splat(1)),
+        .coefficients = &.{ 0, 0.5, 0, -0.25, 0, 0.125 },
+        .correction = &@as([rows]f64, @splat(0.25)),
+        .divisor = 0.5,
+    };
+    var offsets: [rows + 1]u64 = undefined;
+    var entries: [2 * rows]panels.Entry = undefined;
+    for (0..rows) |r| {
+        offsets[r] = 2 * r;
+        entries[2 * r] = .{ .index = r % 2, .weight = 0.5 };
+        entries[2 * r + 1] = .{ .index = 1 - r % 2, .weight = -0.25 };
+    }
+    offsets[rows] = entries.len;
+    var report: explicit.CallReport = .{};
+    const handle = try panels.prepareRows(context, 2, .{ .offsets = &offsets, .entries = &entries }, &report);
+    defer panels.releaseRows(context, handle, &report) catch unreachable;
+    var current: [rows * 32]f64 = undefined;
+    var previous: [rows * 32]f64 = undefined;
+    var seed: [rows * 32]f64 = undefined;
+    var coefficients: [2 * 32]f64 = undefined;
+    var output: [rows * 32]f64 = undefined;
+    var reference: [rows * 32]f64 = undefined;
+    var products: [3 * 32 + 2]f64 = undefined;
+    var expected: [3 * 32]f64 = undefined;
+    for ([_]usize{ 4, 8, 16, 32 }) |width| {
+        const n = rows * width;
+        for (current[0..n], previous[0..n], seed[0..n], 0..) |*x, *old, *s, i| {
+            x.* = (@as(f64, @floatFromInt(i % 13)) - 6) / 4;
+            old.* = (@as(f64, @floatFromInt(i % 7)) - 3) / 2;
+            s.* = (@as(f64, @floatFromInt(i % 17)) - 8) / 8;
+        }
+        for (coefficients[0 .. 2 * width], 0..) |*v, i|
+            v.* = (@as(f64, @floatFromInt(i % 9)) - 4) / 2;
+
+        // Independent scalar periodic coordinates and the original CSR
+        // entries provide a small exact dyadic oracle for every reduction.
+        for (reference[0..n], 0..) |*value, i| {
+            const row = i / width;
+            const lane = i % width;
+            var action = current[i];
+            for (shape, strides, 0..) |dim, stride, axis| {
+                const coord = row / stride % dim;
+                for ([_]usize{ (coord + 1) % dim, (coord + dim - 1) % dim }) |neighbor| {
+                    const mapped = row - coord * stride + neighbor * stride;
+                    action += spec.coefficients[2 * axis + 1] * current[mapped * width + lane];
+                }
+            }
+            action += 0.5 * current[i];
+            for (entries[2 * row ..][0..2]) |term|
+                action += term.weight * coefficients[@as(usize, @intCast(term.index)) * width + lane];
+            value.* = 2 * action - previous[i];
+        }
+        const panel: panels.Panel = .{
+            .width = width,
+            .input = current[0..n],
+            .output = output[0..n],
+            .arithmetic = .fused_neighbors,
+        };
+        for ([_]usize{ width, 3 * width }, [_]f64{ 0.5, -0.25 }) |length, weight| {
+            @memset(expected[0..length], 0);
+            for (0..rows) |r| {
+                for (0..width) |lane| {
+                    const i = r * width + lane;
+                    const next = reference[i];
+                    expected[lane] += (weight * seed[i]) * next;
+                    if (length == 3 * width) {
+                        expected[width + lane] += (weight * next) * current[i];
+                        expected[2 * width + lane] += (weight * next) * next;
+                    }
+                }
+            }
+            inline for (.{ panels.stencilAccumulateProductsPrepared, panels.stencilAccumulateLineProductsPrepared }) |advance| {
+                @memset(&output, -99);
+                @memset(&products, -99);
+                try advance(context, panel, spec, handle, coefficients[0 .. 2 * width], previous[0..n], seed[0..n], weight, products[1..][0..length], &report);
+                try std.testing.expectEqual(.complete, report.output);
+                try std.testing.expectEqual(.quiescent, report.provider.state);
+                try std.testing.expectEqual(workers, report.provider.callbacks_completed);
+                try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(reference[0..n]), std.mem.sliceAsBytes(output[0..n]));
+                try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(expected[0..length]), std.mem.sliceAsBytes(products[1..][0..length]));
+                try std.testing.expectEqual(@as(f64, -99), products[0]);
+                try std.testing.expectEqual(@as(f64, -99), products[length + 1]);
+            }
+        }
+        if (width == 4) {
+            @memset(&output, -99);
+            @memset(&products, -99);
+            const saved_report = report;
+            const weights = coefficients[0 .. 2 * width];
+            try std.testing.expectError(error.InvalidArgument, panels.stencilAccumulateProductsPrepared(context, panel, spec, handle, weights, previous[0..n], seed[0..n], 1, products[0 .. width - 1], &report));
+            try std.testing.expectError(error.InvalidArgument, panels.stencilAccumulateProductsPrepared(context, panel, spec, handle, weights, previous[0..n], seed[0 .. n - 1], 1, products[0..width], &report));
+            try std.testing.expectError(error.InvalidArgument, panels.stencilAccumulateProductsPrepared(context, panel, spec, handle, weights, previous[0 .. n - 1], seed[0..n], 1, products[0..width], &report));
+            try std.testing.expectError(error.InvalidArgument, panels.stencilAccumulateProductsPrepared(context, panel, spec, handle, weights, previous[0..n], seed[0..n], std.math.inf(f64), products[0..width], &report));
+            try std.testing.expectError(error.Aliasing, panels.stencilAccumulateProductsPrepared(context, panel, spec, handle, weights, previous[0..n], seed[0..n], 1, output[0..width], &report));
+            try std.testing.expectError(error.Aliasing, panels.stencilAccumulateProductsPrepared(context, panel, spec, handle, weights, previous[0..n], output[0..n], 1, products[0..width], &report));
+            try std.testing.expectError(error.Aliasing, panels.stencilAccumulateProductsPrepared(context, panel, spec, handle, weights, previous[0..n], seed[0..n], 1, seed[0..width], &report));
+            try std.testing.expectEqualDeep(saved_report, report);
+            for (output) |v| try std.testing.expectEqual(@as(f64, -99), v);
+            for (products) |v| try std.testing.expectEqual(@as(f64, -99), v);
+        }
+    }
+}
+
+test "public prepared recurrence returns lane products under serial and concurrent resources" {
+    {
+        var owner = explicit.SerialResources.init(std.testing.allocator, 64 * 1024);
+        var context = owner.initContext();
+        defer close(&context) catch unreachable;
+        try checkPreparedProducts(&context, 1);
+    }
+    {
+        var owner = try explicit.ConcurrentResources.init(std.testing.io, std.testing.allocator, 64 * 1024, 2);
+        var context = owner.initContext();
+        defer close(&context) catch unreachable;
+        try checkPreparedProducts(&context, 2);
+    }
+}
+
+test "public order six prepared recurrence overwrites poison and retains nonfinite policy" {
+    @setFloatMode(.strict);
+    const nx = 14;
+    const ny = 9;
+    const nz = 2;
+    const order = 6;
+    const rows = nx * ny * nz;
+    const coeff_rows = 16;
+    var owner = try explicit.ConcurrentResources.init(std.testing.io, std.testing.allocator, 1024 * 1024, 2);
+    var ctx = owner.initContext();
+    defer close(&ctx) catch unreachable;
+    var report: explicit.CallReport = .{};
+
+    var offset_storage: [3][2 * order * nx]i64 = undefined;
+    var offsets: [3][]const i64 = undefined;
+    var stride: usize = 1;
+    for ([_]usize{ nx, ny, nz }, 0..) |dim, axis| {
+        const span = offset_storage[axis][0 .. 2 * order * dim];
+        offsets[axis] = span;
+        for (0..dim) |coordinate| {
+            for (1..order + 1) |distance| {
+                const d = distance % dim;
+                const plus = (coordinate + d) % dim;
+                const minus = (coordinate + dim - d) % dim;
+                const i = coordinate * 2 * order + 2 * (distance - 1);
+                span[i] = (@as(i64, @intCast(plus)) - @as(i64, @intCast(coordinate))) * @as(i64, @intCast(stride));
+                span[i + 1] = (@as(i64, @intCast(minus)) - @as(i64, @intCast(coordinate))) * @as(i64, @intCast(stride));
+            }
+        }
+        stride *= dim;
+    }
+    const diagonal: [rows]f64 = @splat(1);
+    const correction: [rows]f64 = @splat(0);
+    const stencil_weights: [3 * (order + 1)]f64 = @splat(0);
+    const spec: panels.Stencil = .{
+        .shape = .{ nx, ny, nz },
+        .order = order,
+        .offsets = offsets,
+        .diagonal = &diagonal,
+        .coefficients = &stencil_weights,
+        .correction = &correction,
+        .divisor = 1,
+    };
+
+    var ptr: [rows + 1]u64 = undefined;
+    var entries: [rows * 8]panels.Entry = undefined;
+    var cursor: usize = 0;
+    for (0..rows) |r| {
+        ptr[r] = cursor;
+        if (r % 7 == 0) continue;
+        const indices = switch ((r / 3) % 3) {
+            0 => [_]u64{ 0, 1, 2, 3, 4, 5, 6, 7 },
+            1 => [_]u64{ 8, 9, 10, 11, 12, 13, 14, 15 },
+            else => [_]u64{ 5, 1, 5, 0, 7, 2, 7, 15 },
+        };
+        for (indices, 0..) |index, k| {
+            entries[cursor] = .{
+                .index = index,
+                .weight = if (k == 0) 0.0 else (@as(f64, @floatFromInt((r + k) % 13)) - 6) / 8,
+            };
+            cursor += 1;
+        }
+    }
+    ptr[rows] = cursor;
+    const handle = try panels.prepareRows(&ctx, coeff_rows, .{ .offsets = &ptr, .entries = entries[0..cursor] }, &report);
+    defer panels.releaseRows(&ctx, handle, &report) catch unreachable;
+
+    const poison_bits: u64 = 0x7ff8000000000042;
+    const poison: f64 = @bitCast(poison_bits);
+    for ([_]usize{ 8, 16, 32 }) |width| {
+        var input_raw: [rows * 32 + 2]f64 align(16) = undefined;
+        var previous_raw: [rows * 32 + 2]f64 align(16) = undefined;
+        var coeff_raw: [coeff_rows * 32 + 2]f64 align(16) = undefined;
+        var output_raw: [rows * 32 + 2]f64 align(16) = undefined;
+        var series_raw: [rows * 32 + 2]f64 align(16) = undefined;
+        const input = input_raw[1..][0 .. rows * width];
+        const previous = previous_raw[1..][0 .. rows * width];
+        const coeff = coeff_raw[1..][0 .. coeff_rows * width];
+        const output = output_raw[1..][0 .. rows * width];
+        const series = series_raw[1..][0 .. rows * width];
+        for (input, previous, 0..) |*x, *p, i| {
+            // Positive exactly representable input ensures H_local == x
+            // with zero neighbor weights and unit diagonal.
+            x.* = 1.0 + @as(f64, @floatFromInt(i % 7)) / 8;
+            p.* = switch (i % 17) {
+                0 => -0.0,
+                1 => std.math.inf(f64),
+                2 => std.math.nan(f64),
+                else => @as(f64, @floatFromInt(i % 11)) / 8,
+            };
+        }
+        for (coeff, 0..) |*value, i| value.* = switch ((i % width) % 7) {
+            0 => std.math.nan(f64),
+            1 => std.math.inf(f64),
+            2 => -std.math.inf(f64),
+            3 => -0.0,
+            4 => 0x1p-1074,
+            else => @as(f64, @floatFromInt(i % 13)) / 8,
+        };
+        for ([_]panels.Arithmetic{ .separate, .fused_neighbors, .fused }) |arithmetic| {
+            for ([_]?f64{ null, null, -0.0, -0.375 }, 0..) |weight, mode| {
+                @memset(&output_raw, poison);
+                @memset(&series_raw, poison);
+                if (mode >= 2) @memset(series, 2.0);
+                const panel: panels.Panel = .{ .width = width, .input = input, .output = output, .arithmetic = arithmetic };
+                const step: panels.Step = .{ .previous = previous, .series = if (mode == 0) &.{} else series, .weight = weight };
+                try panels.stencilAccumulatePrepared(&ctx, panel, spec, handle, coeff, step, &report);
+                try std.testing.expectEqual(.complete, report.output);
+                try std.testing.expectEqual(@as(u64, 2), report.provider.callbacks_completed);
+                for (0..rows) |r| for (0..width) |j| {
+                    const i = r * width + j;
+                    var h = input[i];
+                    for (entries[ptr[r]..ptr[r + 1]]) |entry|
+                        h = sum(arithmetic == .fused, entry.weight, coeff[entry.index * width + j], h);
+                    const want = 2.0 * h - previous[i];
+                    if (std.math.isNan(want)) {
+                        try std.testing.expect(std.math.isNan(output[i]));
+                    } else {
+                        try std.testing.expectEqual(@as(u64, @bitCast(want)), @as(u64, @bitCast(output[i])));
+                    }
+                    const want_series = switch (mode) {
+                        0 => poison,
+                        1 => want,
+                        else => 2.0 + weight.? * want,
+                    };
+                    if (mode == 0) {
+                        try std.testing.expectEqual(poison_bits, @as(u64, @bitCast(series[i])));
+                    } else if (std.math.isNan(want_series)) {
+                        try std.testing.expect(std.math.isNan(series[i]));
+                    } else {
+                        try std.testing.expectEqual(@as(u64, @bitCast(want_series)), @as(u64, @bitCast(series[i])));
+                    }
+                };
+                for ([_]f64{ output_raw[0], output_raw[output.len + 1], series_raw[0], series_raw[series.len + 1] }) |guard|
+                    try std.testing.expectEqual(poison_bits, @as(u64, @bitCast(guard)));
+            }
+        }
+
+        const panel: panels.Panel = .{ .width = width, .input = input, .output = output, .arithmetic = .fused };
+        @memset(&output_raw, poison);
+        @memset(&series_raw, poison);
+        try std.testing.expectError(error.Aliasing, panels.stencilAccumulatePrepared(&ctx, panel, spec, handle, coeff, .{ .previous = output }, &report));
+        try std.testing.expectError(error.Aliasing, panels.stencilAccumulatePrepared(&ctx, panel, spec, handle, coeff, .{ .previous = previous, .series = output }, &report));
+        try std.testing.expectError(error.InvalidArgument, panels.stencilAccumulatePrepared(&ctx, panel, spec, handle, coeff, .{ .previous = previous, .series = series, .weight = std.math.nan(f64) }, &report));
+        for (output) |value| try std.testing.expectEqual(poison_bits, @as(u64, @bitCast(value)));
+        for (series) |value| try std.testing.expectEqual(poison_bits, @as(u64, @bitCast(value)));
+    }
+}

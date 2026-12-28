@@ -147,7 +147,7 @@ const Task = struct {
 };
 // The serial stencil's single lease contains its submission control and task.
 // The caller-owned serial arena must cover the same aligned partitions.
-const TaskBatch = execution.resource_port.TaskBatch;
+const TaskBatch = execution.resource_port.CheckedBatch;
 pub const serial_scratch_alignment = @max(@alignOf(Task), @alignOf(TaskBatch));
 pub const serial_scratch_bytes = std.mem.alignForward(usize, @sizeOf(TaskBatch), serial_scratch_alignment) +
     std.mem.alignForward(usize, @sizeOf(Task), serial_scratch_alignment);

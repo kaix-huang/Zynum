@@ -24,6 +24,14 @@ and `heteris_runtime_provider.h`, without source-relative forwarding includes.
 The existing embedded build may instead obtain canonical inputs from the
 owning Heteris target. No additional ABI source copies are maintained in Zynum.
 
+For native arm64 macOS builds, check `xcrun --find nmedit` before configuring
+the static library. The CMake integration selects the host architecture.
+`CMAKE_OSX_ARCHITECTURES` alone does not retarget Zig. Direct Zig builds
+with an explicit arm64 macOS target also need the Apple Command Line Tools
+on the build host. The [symbol isolation step](native_runtime_provider.md)
+affects the producer only. Installed C and C++ consumers can use the normal system
+linker without additional flags.
+
 Release uses Zig ReleaseSafe and `ZYNUM_CPU=auto`. The portable x86-64
 core selects AVX2/FMA or AVX-512 for real panels when the CPU and OS
 support them. The same objects execute ordered FP64 Gram and rotation
@@ -61,8 +69,9 @@ prefix does not delete artifacts owned by the earlier installation.
 For GPU launch planning, configure with `-DZYNUM_BUILD_DEVICE=ON` and a
 contract SDK containing `heteris_device_kernel.h`. Request
 `find_package(Zynum CONFIG REQUIRED COMPONENTS device)`, link
-`Zynum::device` and include `<zynum_device.h>`. The individual GEMM and
-stencil headers also work independently. The archive has no CUDA
+`Zynum::device` and include `<zynum_device.h>`. Individual headers are available for
+GEMM, periodic stencils, CSR panel products, panel updates and weighted
+column products. See the [operation table](architecture.md#gpu-execution). The archive has no CUDA
 dependency. For [execution](architecture.md#gpu-execution), supply a
 matching kernel image and a Heteris CUDA backend.
 
@@ -124,8 +133,10 @@ standalone. At discovery, existing targets must match the package's declared
 static-imported type, absolute archive/include paths and checked configuration
 locations. The supported usage-interface consistency checks are:
 
-- `INTERFACE_LINK_LIBRARIES`: the package's Unix `m` dependency for core, or
-  `Zynum::core` for standalone.
+- `INTERFACE_LINK_LIBRARIES` lists `m` on Unix and also `pthread` on Linux for
+  core. Standalone links `Zynum::core`. This resolves references from the Zig
+  standard library on Linux systems with a separate pthread library. It does
+  not create a worker pool or select a runtime provider.
 - `INTERFACE_SYSTEM_INCLUDE_DIRECTORIES`,
   `INTERFACE_LINK_LIBRARIES_DIRECT`, `INTERFACE_LINK_LIBRARIES_DIRECT_EXCLUDE`,
   `INTERFACE_LINK_OPTIONS`, `INTERFACE_LINK_DIRECTORIES`,

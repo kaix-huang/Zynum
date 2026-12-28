@@ -31,7 +31,8 @@ pub fn matrixMultiplyF64TN(context: *execution.Context, args: MatrixProductF64, 
     return adapter.multiplyF64(.tn, context, args, report, .{});
 }
 
-/// Pack the transposed right view B(n,k) before writing C(m,n).
+/// Use the physical B(n,k) view. The planner may stage a transpose or
+/// borrow a long AArch64 panel directly; use NTOrdered to bound scratch.
 pub fn matrixMultiplyF64NT(context: *execution.Context, args: MatrixProductF64, report: *execution.CallReport) NativeError!void {
     return adapter.multiplyF64(.nt, context, args, report, .{});
 }
@@ -41,7 +42,7 @@ pub fn matrixMultiplyF64NTOrdered(context: *execution.Context, args: MatrixProdu
     return adapter.multiplyF64(.ordered_nt, context, args, report, .{});
 }
 
-const AdapterControls = struct { owner: []const u8 = &.{}, result: []const u8 = &.{} };
+pub const AdapterControls = struct { owner: []const u8 = &.{}, result: []const u8 = &.{} };
 
 /// An adapter supplies the enclosing context and report extents it owns.
 /// The typed entry points above already protect all their own storage.
@@ -54,6 +55,11 @@ pub const adapter = struct {
         controls: AdapterControls,
     ) NativeError!void {
         report.* = .{};
+        if (method == .accumulate_nn_fused or method == .accumulate_nn_separate) {
+            const alpha: u64 = @bitCast(args.product_scale);
+            const beta: u64 = @bitCast(args.result_scale);
+            if (alpha != 0x3ff0000000000000 or (beta & 0x7fffffffffffffff != 0 and beta != 0x3ff0000000000000)) return error.Unsupported;
+        }
         const a = args.left_matrix;
         const b = args.right_matrix;
         const c = args.result_matrix;
@@ -72,6 +78,9 @@ pub const adapter = struct {
         try aliasing.ensureNoMatrixOverlap(f64, a, c);
         try aliasing.ensureNoMatrixOverlap(f64, b, c);
         const reserved = try protectedRanges(context, args, controls, report);
+        const ordered_nn = method == .accumulate_nn_fused or method == .accumulate_nn_separate;
+        const fp = @import("../fp_environment.zig");
+        if (ordered_nn and !fp.defaultControls()) return error.Unsupported;
         var operation = context.begin() catch |err| return switch (err) {
             error.Closing => error.ContextClosing,
             error.CounterOverflow => error.CounterOverflow,
@@ -101,6 +110,23 @@ pub const adapter = struct {
             .product_scale = args.product_scale,
             .output_scale = args.result_scale,
         }, ScratchGuard{ .reserved = &reserved }, report);
+        // The provider also runs on the submitting thread while releasing
+        // the checked batch. Only report success after the final callback.
+        if (ordered_nn and !fp.defaultControls()) {
+            report.output = .partial_or_invalid;
+            return error.Unsupported;
+        }
+    }
+
+    pub fn multiplyC128(
+        comptime left_transform: views.MatrixTransform,
+        comptime right_transform: views.MatrixTransform,
+        context: *execution.Context,
+        args: MatrixProductC128,
+        report: *execution.CallReport,
+        controls: AdapterControls,
+    ) NativeError!void {
+        return matrixMultiplyC128(left_transform, right_transform, context, args, report, controls);
     }
 };
 
@@ -122,7 +148,7 @@ fn span(values: anytype) NativeError!storage.ByteRange {
 
 fn protectedRanges(
     context: *execution.Context,
-    args: MatrixProductF64,
+    args: anytype,
     controls: AdapterControls,
     report: *execution.CallReport,
 ) NativeError![7]storage.ByteRange {
@@ -151,16 +177,16 @@ pub const MatrixProductC128 = struct {
 /// follow IEEE arithmetic. The C facade requires finite coefficients and disjoint
 /// full declared spans.
 pub fn matrixMultiplyC128NC(context: *execution.Context, args: MatrixProductC128, report: *execution.CallReport) NativeError!void {
-    return matrixMultiplyC128(.normal, .adjoint, context, args, report);
+    return adapter.multiplyC128(.normal, .adjoint, context, args, report, .{});
 }
 
 /// Column-major TN, physical A(k,m), B(k,n), C(m,n). The left
 /// transform is an ordinary transpose, with no conjugation of A or B.
 pub fn matrixMultiplyC128TN(context: *execution.Context, args: MatrixProductC128, report: *execution.CallReport) NativeError!void {
-    return matrixMultiplyC128(.transposed, .normal, context, args, report);
+    return adapter.multiplyC128(.transposed, .normal, context, args, report, .{});
 }
 
-fn matrixMultiplyC128(comptime left_transform: views.MatrixTransform, comptime right_transform: views.MatrixTransform, context: *execution.Context, args: MatrixProductC128, report: *execution.CallReport) NativeError!void {
+fn matrixMultiplyC128(comptime left_transform: views.MatrixTransform, comptime right_transform: views.MatrixTransform, context: *execution.Context, args: MatrixProductC128, report: *execution.CallReport, controls: AdapterControls) NativeError!void {
     report.* = .{};
     const a = args.left_matrix;
     const b = args.right_matrix;
@@ -172,6 +198,7 @@ fn matrixMultiplyC128(comptime left_transform: views.MatrixTransform, comptime r
     if (a.effectiveColumnCount() != b.effectiveRowCount() or a.effectiveRowCount() != c.row_count or b.effectiveColumnCount() != c.column_count) return error.DimensionMismatch;
     try aliasing.ensureNoMatrixOverlap(ComplexF64, a, c);
     try aliasing.ensureNoMatrixOverlap(ComplexF64, b, c);
+    const reserved = try protectedRanges(context, args, controls, report);
     var operation = context.begin() catch |err| return switch (err) {
         error.Closing => error.ContextClosing,
         error.CounterOverflow => error.CounterOverflow,
@@ -185,5 +212,5 @@ fn matrixMultiplyC128(comptime left_transform: views.MatrixTransform, comptime r
         .output = .{ .values = c.values.ptr, .row_count = c.row_count, .column_count = c.column_count, .leading_dimension = c.leading_dimension },
         .product_scale = args.product_scale,
         .output_scale = args.result_scale,
-    }, report);
+    }, ScratchGuard{ .reserved = &reserved }, report);
 }

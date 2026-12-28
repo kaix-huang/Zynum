@@ -28,7 +28,7 @@ pub noinline fn prepare(task: Task) bool {
     const alpha: u64 = @bitCast(task.alpha);
     const beta: u64 = @bitCast(task.beta);
     if (alpha != 0x3ff0_0000_0000_0000 or beta << 1 != 0) return false;
-    if (task.m < 64 or task.n1 - task.n0 < 48 or task.k < 24 or task.k > max_k) return false;
+    if (task.m < 64 or task.n1 - task.n0 < 16 or task.k < 24 or task.k > max_k) return false;
     const lda = task_types.toUsize(task.lda);
     const ldb = task_types.toUsize(task.ldb);
     for (0..task.k) |k| if (!check.normalRange(task.a + k * lda, task.m)) return false;
@@ -42,7 +42,15 @@ pub noinline fn prepare(task: Task) bool {
     var sum: f64 = 0;
     for (0..task.k) |k| sum = @mulAdd(f64, task.a[k * lda], b[k], sum);
     std.mem.doNotOptimizeAway(sum);
-    return check.readFpsr() & check.inexact != 0;
+    if (check.readFpsr() & check.inexact != 0) return true;
+
+    // A dot that happens to be exact says nothing about other output
+    // elements. Admit exact inputs only if every product and every
+    // partial sum fits the 53-bit significand on the common binary grid.
+    var grids: [2]check.Grid = .{ .{}, .{} };
+    for (0..task.k) |p| grids[0].observe(task.a + p * lda, task.m);
+    for (task.n0..task.n1) |j| grids[1].observe(task.b + j * ldb, task.k);
+    return check.provesExact(&grids, task.k);
 }
 
 const PanelKind = enum { one_by_one, four_by_one, eight_by_one, one_by_two, two_by_two, four_by_two };
@@ -148,4 +156,52 @@ fn writeRowTail(task: Task, row: usize, column: usize, width: usize) void {
     tail.n0 = column;
     tail.n1 = column + width;
     basic.f64x8x4(tail);
+}
+
+test "ordered NN tests the entire exact grid when the first dot leaves IXC clear" {
+    if (comptime builtin.target.cpu.arch != .aarch64) return error.SkipZigTest;
+    if (!@import("../../../../fp_environment.zig").defaultControls()) return error.SkipZigTest;
+    const incoming = check.readFpsr();
+    defer check.writeFpsr(incoming);
+    const m = 65;
+    const k = 32;
+    const n = 17;
+    const lda = m + 1;
+    const ldb = k + 3;
+    const signaling: f64 = @bitCast(@as(u64, 0x7ff0000000000001));
+    var a: [lda * k]f64 = @splat(signaling);
+    var b: [ldb * (n + 1)]f64 = @splat(signaling);
+    for (0..k) |p| @memset(a[p * lda ..][0..m], 1);
+    for (1..n + 1) |j| @memset(b[j * ldb ..][0..k], 1);
+    var task: Task = undefined;
+    task.m = m;
+    task.k = k;
+    task.n0 = 1;
+    task.n1 = n + 1;
+    task.a = &a;
+    task.b = &b;
+    task.lda = lda;
+    task.ldb = ldb;
+    task.alpha = 1;
+    task.beta = -0.0;
+    const sticky: u64 = 1 << 3;
+    check.writeFpsr(sticky);
+    a[m - 1] = -0.0;
+    try std.testing.expect(prepare(task));
+    try std.testing.expectEqual(sticky, check.readFpsr());
+    // K=32 leaves 48 product bits. Only the remote corner varies.
+    a[m - 1] = 1.0 + 0x1p-23;
+    b[n * ldb] = 1.0 + 0x1p-23;
+    try std.testing.expect(prepare(task));
+    a[m - 1] = 1.0 + 0x1p-24;
+    try std.testing.expect(!prepare(task));
+    a[m - 1] = 1.0 + 0x1p-52;
+    b[n * ldb] = 1.0 + 0x1p-52;
+    try std.testing.expect(!prepare(task));
+    try std.testing.expectEqual(sticky, check.readFpsr());
+    check.writeFpsr(sticky | check.inexact);
+    try std.testing.expect(prepare(task));
+    b[n * ldb] = signaling;
+    try std.testing.expect(!prepare(task));
+    try std.testing.expectEqual(sticky | check.inexact, check.readFpsr());
 }

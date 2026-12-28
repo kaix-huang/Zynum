@@ -183,6 +183,6 @@ pub fn multiplyComplexMatricesAdmitted(comptime T: type, operation: *const @impo
 }
 
 /// Portable complex GEMM over structured operands with borrowed admission.
-pub fn multiplyC128Explicit(comptime transa: scalar.TransposeMode, comptime transb: scalar.TransposeMode, operation: *const @import("zynum-execution").Operation, args: operands.MatrixProduct(scalar.ComplexF64), report: *@import("zynum-execution").CallReport) @import("zynum-execution").ExecutionError!void {
-    try @import("../matrix_matrix/gemm.zig").gemmC128Explicit(transa, transb, operation, args, report);
+pub fn multiplyC128Explicit(comptime transa: scalar.TransposeMode, comptime transb: scalar.TransposeMode, operation: *const @import("zynum-execution").Operation, args: operands.MatrixProduct(scalar.ComplexF64), guard: anytype, report: *@import("zynum-execution").CallReport) @import("zynum-execution").ExecutionError!void {
+    try @import("../matrix_matrix/gemm.zig").gemmC128Explicit(transa, transb, operation, args, guard, report);
 }

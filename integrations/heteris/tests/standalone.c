@@ -4,6 +4,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include "native_system_math.inc"
 
 static heteris_view view(heteris_storage s, unsigned flags) {
     heteris_view v;
@@ -14,6 +15,7 @@ static heteris_view view(heteris_storage s, unsigned flags) {
     return v;
 }
 int main(void) {
+    check_system_math();
     zynum_resources r;
     heteris_storage xs,ys,zs;
     void *xp,*yp,*zp;

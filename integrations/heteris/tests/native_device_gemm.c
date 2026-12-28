@@ -168,7 +168,361 @@ static int stencil_plan(void) {
     return 0;
 }
 
+static int csr_plan(void) {
+    const uint32_t offsets[] = {0, 2, 2, 3};
+    const uint32_t columns[] = {3, 3, 1};
+    const heteris_kernel_param_v1 params[] = {
+        {HETERIS_KERNEL_READ, 4}, {HETERIS_KERNEL_READ, 4}, {HETERIS_KERNEL_READ, 8},
+        {HETERIS_KERNEL_READ, 8}, {HETERIS_KERNEL_OVERWRITE, 8}, {HETERIS_KERNEL_READ, 8},
+        {HETERIS_KERNEL_READ, 8}, {HETERIS_KERNEL_U32, 4}, {HETERIS_KERNEL_U32, 4}
+    };
+    zynum_device_csr_desc_v1 d = {
+        ZYNUM_DEVICE_CSR_ABI_VERSION, (uint32_t)sizeof(d),
+        3, 4, 3, 17, 1, ZYNUM_DEVICE_CSR_CHEBYSHEV,
+        {0, 1, 2, 3, 4, 5, 6}, 0, {0}, 3 * 17 * 8
+    };
+    heteris_kernel_manifest_v1 m;
+    heteris_kernel_invocation_v1 call;
+    if (zynum_device_csr_f64_v1(&d, offsets, 4, columns, 3, &m, &call) != ZYNUM_DEVICE_CSR_OK ||
+        !params_are(&m, params, 9) || m.policy != d.operation ||
+        strncmp((const char *)m.symbol, "zynum_csr_panel_f64_chebyshev", sizeof(m.symbol)) != 0 ||
+        m.block[0] != 128 || call.grid[0] != 1 ||
+        !buffer_is(call.args[0], 0, 0, sizeof(offsets)) ||
+        !buffer_is(call.args[1], 1, 0, sizeof(columns)) ||
+        !buffer_is(call.args[2], 2, 0, 3 * 8) ||
+        !buffer_is(call.args[3], 3, 0, 4 * 17 * 8) ||
+        !buffer_is(call.args[4], 4, 0, d.output_bytes) ||
+        !buffer_is(call.args[5], 5, 0, d.output_bytes) ||
+        !buffer_is(call.args[6], 6, 0, d.output_bytes) ||
+        !buffer_is(call.args[7], HETERIS_KERNEL_NO_BINDING, 3, 0) ||
+        !buffer_is(call.args[8], HETERIS_KERNEL_NO_BINDING, 17, 0))
+        return 21;
+    d.operation = ZYNUM_DEVICE_CSR_SCALED;
+    d.group_rows = 8;
+    d.rows *= 8;
+    d.output_bytes *= 8;
+    d.bindings[6] = HETERIS_KERNEL_NO_BINDING;
+    if (zynum_device_csr_f64_v1(&d, offsets, 4, columns, 3, &m, &call) != ZYNUM_DEVICE_CSR_OK ||
+        strncmp((const char *)m.symbol, "zynum_csr_panel_f64_scaled8", sizeof(m.symbol)) != 0 ||
+        !buffer_is(call.args[2], 2, 0, 3 * 8 * 8) ||
+        !buffer_is(call.args[5], 5, 0, d.rows * 8))
+        return 22;
+    unsigned char saved_m[sizeof(m)], saved_call[sizeof(call)];
+    memcpy(saved_m, &m, sizeof(m));
+    memcpy(saved_call, &call, sizeof(call));
+    d.output_bytes--;
+    if (zynum_device_csr_f64_v1(&d, offsets, 4, columns, 3, &m, &call) != ZYNUM_DEVICE_CSR_VIEW_INVALID ||
+        memcmp(&m, saved_m, sizeof(m)) || memcmp(&call, saved_call, sizeof(call)))
+        return 23;
+    d.operation = ZYNUM_DEVICE_CSR_ADD_BLOCK8;
+    d.group_rows = 1;
+    d.rows = 3;
+    d.width = 2;
+    d.columns = 32;
+    d.output_bytes = d.rows * d.width * sizeof(double);
+    if (zynum_device_csr_f64_v1(&d, offsets, 4, columns, 3, &m, &call) != ZYNUM_DEVICE_CSR_OK ||
+        strncmp((const char *)m.symbol, "zynum_csr_panel_f64_add_block8", sizeof(m.symbol)) ||
+        m.param_count != 8 || m.policy != d.operation || m.params[2].alignment != 16 ||
+        !buffer_is(call.args[2], 2, 0, 3 * 8 * 8) ||
+        !buffer_is(call.args[3], 3, 0, 32 * 2 * 8))
+        return 24;
+    d.operation = ZYNUM_DEVICE_CSR_CHEBYSHEV_BLOCK8;
+    d.bindings[6] = 6;
+    if (zynum_device_csr_f64_v1(&d, offsets, 4, columns, 3, &m, &call) != ZYNUM_DEVICE_CSR_OK ||
+        strncmp((const char *)m.symbol, "zynum_csr_panel_f64_chebyshev_block8", sizeof(m.symbol)) ||
+        m.param_count != 9 || m.policy != d.operation || m.params[6].alignment != 16 ||
+        !buffer_is(call.args[6], 6, 0, d.output_bytes))
+        return 25;
+    d.columns = 31;
+    if (zynum_device_csr_f64_v1(&d, offsets, 4, columns, 3, &m, &call) != ZYNUM_DEVICE_CSR_INVALID_ARGUMENT)
+        return 26;
+    return 0;
+}
+
+static int resident_scalar_vector_plan(void) {
+    zynum_device_vector_desc_v1 desc = {
+        ZYNUM_DEVICE_VECTOR_ABI_VERSION, (uint32_t)sizeof(desc),
+        ZYNUM_DEVICE_VECTOR_SUBTRACT_SCALED, 0, 257
+    };
+    heteris_kernel_manifest_v1 manifest;
+    heteris_kernel_invocation_v1 call;
+    if (zynum_device_vector_f64_v1(&desc, &manifest, &call) != ZYNUM_DEVICE_VECTOR_OK ||
+        strcmp((const char *)manifest.symbol, "zynum_device_vector_subtract_scaled_f64") ||
+        manifest.param_count != 4 || call.grid[0] != 2 ||
+        manifest.params[0].kind != HETERIS_KERNEL_READ_WRITE ||
+        manifest.params[1].kind != HETERIS_KERNEL_READ ||
+        manifest.params[2].kind != HETERIS_KERNEL_READ ||
+        manifest.params[3].kind != HETERIS_KERNEL_U64 ||
+        !buffer_is(call.args[0], 0, 0, 257 * 8) ||
+        !buffer_is(call.args[1], 1, 0, 257 * 8) ||
+        !buffer_is(call.args[2], 2, 0, 8) || call.args[3].value != 257)
+        return 61;
+    desc.operation = ZYNUM_DEVICE_VECTOR_DIVIDE;
+    if (zynum_device_vector_f64_v1(&desc, &manifest, &call) != ZYNUM_DEVICE_VECTOR_OK ||
+        strcmp((const char *)manifest.symbol, "zynum_device_vector_divide_f64") ||
+        manifest.param_count != 3 ||
+        !buffer_is(call.args[0], 0, 0, 257 * 8) ||
+        !buffer_is(call.args[1], 1, 0, 8) || call.args[2].value != 257)
+        return 62;
+    heteris_kernel_manifest_v1 saved_manifest = manifest;
+    heteris_kernel_invocation_v1 saved_call = call;
+    desc.count = UINT64_MAX;
+    if (zynum_device_vector_f64_v1(&desc, &manifest, &call) != ZYNUM_DEVICE_VECTOR_OVERFLOW ||
+        memcmp(&manifest, &saved_manifest, sizeof(manifest)) ||
+        memcmp(&call, &saved_call, sizeof(call)))
+        return 63;
+    return 0;
+}
+
+static int product_plan(void) {
+    zynum_device_products_desc_v1 d = {
+        ZYNUM_DEVICE_PRODUCTS_ABI_VERSION, (uint32_t)sizeof(d),
+        32769, 16, ZYNUM_DEVICE_PRODUCTS_TRIPLE, 4096,
+        ZYNUM_DEVICE_PRODUCTS_STRIPED, 0,
+        {0, 1, 2, 3, 4}, 0, 1.25, 0, 3 * 16 * 8
+    };
+    heteris_kernel_manifest_v1 m[2];
+    heteris_kernel_invocation_v1 calls[2];
+    if (zynum_device_products_f64_v1(&d, m, calls) != ZYNUM_DEVICE_PRODUCTS_OK ||
+        strncmp((const char *)m[0].symbol, "zynum_column_products_f64", sizeof(m[0].symbol)) != 0 ||
+        strncmp((const char *)m[1].symbol, "zynum_column_products_reduce_f64", sizeof(m[1].symbol)) != 0 ||
+        calls[0].grid[0] != 256 || calls[1].grid[0] != 48 ||
+        !buffer_is(calls[0].args[3], 3, 0, 4096 * 16 * 3 * 8) ||
+        !buffer_is(calls[1].args[0], 3, 0, 4096 * 16 * 3 * 8) ||
+        !buffer_is(calls[1].args[1], 4, 0, d.output_bytes) ||
+        m[1].params[1].kind != HETERIS_KERNEL_OVERWRITE)
+        return 31;
+    d.output_bytes *= 2;
+    d.output_offset = d.output_bytes / 2;
+    if (zynum_device_products_f64_v1(&d, m, calls) != ZYNUM_DEVICE_PRODUCTS_OK ||
+        m[1].params[1].kind != HETERIS_KERNEL_READ_WRITE ||
+        !buffer_is(calls[1].args[1], 4, d.output_offset, d.output_offset))
+        return 32;
+    d.bindings[3] = 2;
+    if (zynum_device_products_f64_v1(&d, m, calls) != ZYNUM_DEVICE_PRODUCTS_INVALID_ARGUMENT)
+        return 33;
+
+    d.bindings[3] = 3;
+    d.policy = ZYNUM_DEVICE_PRODUCTS_CONTIGUOUS;
+    d.rows = 32768;
+    if (zynum_device_products_f64_v1(&d, m, calls) != ZYNUM_DEVICE_PRODUCTS_OK ||
+        strncmp((const char *)m[0].symbol, "zynum_column_products_contiguous_f64", sizeof(m[0].symbol)) != 0 ||
+        strncmp((const char *)m[1].symbol, "zynum_column_products_reduce_f64", sizeof(m[1].symbol)) != 0 ||
+        m[0].policy != d.policy || m[1].policy != d.policy ||
+        calls[0].grid[0] != 256 || calls[1].grid[0] != 48 ||
+        !buffer_is(calls[0].args[3], 3, 0, 4096 * 16 * 3 * 8) ||
+        !buffer_is(calls[1].args[0], 3, 0, 4096 * 16 * 3 * 8) ||
+        !buffer_is(calls[1].args[1], 4, d.output_offset, d.output_offset) ||
+        m[1].params[1].kind != HETERIS_KERNEL_READ_WRITE)
+        return 34;
+
+    d.fields = ZYNUM_DEVICE_PRODUCTS_DIRECT;
+    d.bindings[2] = 0;
+    d.bindings[3] = 2;
+    d.bindings[4] = 3;
+    d.output_offset = 0;
+    d.output_bytes = 16 * 8;
+    if (zynum_device_products_f64_v1(&d, m, calls) != ZYNUM_DEVICE_PRODUCTS_OK ||
+        calls[1].grid[0] != 16 ||
+        !buffer_is(calls[0].args[3], 2, 0, 4096 * 16 * 8) ||
+        !buffer_is(calls[1].args[1], 3, 0, d.output_bytes) ||
+        m[1].params[1].kind != HETERIS_KERNEL_OVERWRITE)
+        return 35;
+    unsigned char saved_m[sizeof(m)], saved_calls[sizeof(calls)];
+    memcpy(saved_m, m, sizeof(m));
+    memcpy(saved_calls, calls, sizeof(calls));
+    d.rows++;
+    if (zynum_device_products_f64_v1(&d, m, calls) != ZYNUM_DEVICE_PRODUCTS_INVALID_ARGUMENT ||
+        memcmp(m, saved_m, sizeof(m)) || memcmp(calls, saved_calls, sizeof(calls)))
+        return 36;
+    d.rows--;
+    d.fields = ZYNUM_DEVICE_PRODUCTS_PAIRED;
+    d.output_bytes *= 2;
+    if (zynum_device_products_f64_v1(&d, m, calls) != ZYNUM_DEVICE_PRODUCTS_UNSUPPORTED ||
+        memcmp(m, saved_m, sizeof(m)) || memcmp(calls, saved_calls, sizeof(calls)))
+        return 37;
+    d.fields = ZYNUM_DEVICE_PRODUCTS_DIRECT;
+    d.parts = 0;
+    if (zynum_device_products_f64_v1(&d, m, calls) != ZYNUM_DEVICE_PRODUCTS_INVALID_ARGUMENT ||
+        memcmp(m, saved_m, sizeof(m)) || memcmp(calls, saved_calls, sizeof(calls)))
+        return 38;
+    return 0;
+}
+
+static int panel_plan(void) {
+    const heteris_kernel_param_v1 params[] = {
+        {HETERIS_KERNEL_READ, 8}, {HETERIS_KERNEL_OVERWRITE, 8},
+        {HETERIS_KERNEL_U32, 4}, {HETERIS_KERNEL_U32, 4},
+        {HETERIS_KERNEL_F64, 8}, {HETERIS_KERNEL_F64, 8}
+    };
+    zynum_device_panel_desc_v1 d = {
+        ZYNUM_DEVICE_PANEL_ABI_VERSION, (uint32_t)sizeof(d), 257, 3,
+        ZYNUM_DEVICE_PANEL_SCALE, ZYNUM_DEVICE_PANEL_SEPARATE,
+        {1, 0}, -0.0, 1.5, {16, 0}, 257 * 3 * sizeof(double)
+    };
+    heteris_kernel_manifest_v1 m;
+    heteris_kernel_invocation_v1 call;
+    uint64_t even_bits, odd_bits;
+    memcpy(&even_bits, &d.even, sizeof(even_bits));
+    memcpy(&odd_bits, &d.odd, sizeof(odd_bits));
+    if (zynum_device_panel_f64_v1(&d, &m, &call) != ZYNUM_DEVICE_PANEL_OK ||
+        !params_are(&m, params, 6) || m.policy != ZYNUM_DEVICE_PANEL_SEPARATE ||
+        strcmp((const char *)m.symbol, "zynum_panel_f64_scale") != 0 ||
+        m.block[0] != 256 || call.grid[0] != 4 ||
+        !buffer_is(call.args[0], 1, 16, d.output_bytes) ||
+        !buffer_is(call.args[1], 0, 0, d.output_bytes) ||
+        call.args[2].value != d.rows || call.args[3].value != d.width ||
+        call.args[4].value != even_bits || call.args[5].value != odd_bits)
+        return 41;
+
+    const uint64_t panel_bytes = d.output_bytes;
+    d.output_bytes += 16;
+    d.offsets[1] = 8;
+    const heteris_kernel_manifest_v1 saved_manifest = m;
+    const heteris_kernel_invocation_v1 saved_invocation = call;
+    if (zynum_device_panel_f64_v1(&d, &m, &call) != ZYNUM_DEVICE_PANEL_VIEW_INVALID ||
+        memcmp(&m, &saved_manifest, sizeof(m)) ||
+        memcmp(&call, &saved_invocation, sizeof(call)))
+        return 42;
+
+    d.operation = ZYNUM_DEVICE_PANEL_AXPY;
+    if (zynum_device_panel_f64_v1(&d, &m, &call) != ZYNUM_DEVICE_PANEL_OK ||
+        m.params[1].kind != HETERIS_KERNEL_READ_WRITE ||
+        strcmp((const char *)m.symbol, "zynum_panel_f64_axpy") != 0 ||
+        !buffer_is(call.args[1], 0, 8, panel_bytes))
+        return 43;
+    d.policy = ZYNUM_DEVICE_PANEL_FUSED;
+    if (zynum_device_panel_f64_v1(&d, &m, &call) != ZYNUM_DEVICE_PANEL_OK ||
+        m.params[1].kind != HETERIS_KERNEL_READ_WRITE ||
+        m.policy != ZYNUM_DEVICE_PANEL_FUSED ||
+        strcmp((const char *)m.symbol, "zynum_panel_f64_axpy_fused") != 0 ||
+        !buffer_is(call.args[1], 0, 8, panel_bytes))
+        return 44;
+    d.operation = ZYNUM_DEVICE_PANEL_SCALE;
+    d.output_bytes = panel_bytes;
+    d.offsets[1] = 0;
+    if (zynum_device_panel_f64_v1(&d, &m, &call) != ZYNUM_DEVICE_PANEL_OK ||
+        m.params[1].kind != HETERIS_KERNEL_OVERWRITE ||
+        m.policy != ZYNUM_DEVICE_PANEL_FUSED ||
+        strcmp((const char *)m.symbol, "zynum_panel_f64_scale_fused") != 0 ||
+        !buffer_is(call.args[1], 0, 0, panel_bytes))
+        return 45;
+    const heteris_kernel_manifest_v1 fused_manifest = m;
+    const heteris_kernel_invocation_v1 fused_invocation = call;
+    d.operation = ZYNUM_DEVICE_PANEL_SWAP_AXPY;
+    d.width = 4;
+    d.output_bytes = (uint64_t)d.rows * d.width * sizeof(double);
+    if (zynum_device_panel_f64_v1(&d, &m, &call) != ZYNUM_DEVICE_PANEL_UNSUPPORTED ||
+        memcmp(&m, &fused_manifest, sizeof(m)) ||
+        memcmp(&call, &fused_invocation, sizeof(call)))
+        return 46;
+    return 0;
+}
+
+static int mix_plan(void) {
+    zynum_device_mix_desc_v1 d = {
+        ZYNUM_DEVICE_MIX_ABI_VERSION, (uint32_t)sizeof(d), 257, 3,
+        ZYNUM_DEVICE_MIX_ASSIGN, 4, ZYNUM_DEVICE_PANEL_SEPARATE, 0, 16, 0.0
+    };
+    heteris_kernel_manifest_v1 m;
+    heteris_kernel_invocation_v1 call;
+    const uint64_t panel_bytes = (uint64_t)d.rows * d.width * sizeof(double);
+    const uint32_t operations[] = {
+        ZYNUM_DEVICE_MIX_ASSIGN, ZYNUM_DEVICE_MIX_ADD,
+        ZYNUM_DEVICE_MIX_ASSIGN4, ZYNUM_DEVICE_MIX_ADD4
+    };
+    for (size_t k = 0; k < sizeof(operations) / sizeof(operations[0]); ++k) {
+        const uint32_t mode = operations[k];
+        const uint32_t inputs = k < 2 ? 8 : 4;
+        const uint32_t reads = inputs + 1;
+        const int overwrite = mode == ZYNUM_DEVICE_MIX_ASSIGN || mode == ZYNUM_DEVICE_MIX_ASSIGN4;
+        d.operation = mode;
+        for (d.outputs = 1; d.outputs <= 4; ++d.outputs) {
+            for (uint32_t policy = ZYNUM_DEVICE_PANEL_SEPARATE; policy <= ZYNUM_DEVICE_PANEL_FUSED; ++policy) {
+                char symbol[48];
+                d.policy = policy;
+                snprintf(symbol, sizeof(symbol), "zynum_mix_f64_%s%s%u%s",
+                         overwrite ? "assign" : "add", inputs == 4 ? "4x" : "",
+                         (unsigned)d.outputs, policy == ZYNUM_DEVICE_PANEL_FUSED ? "_fused" : "");
+                const uint32_t buffers = reads + d.outputs;
+                if (zynum_device_mix_f64_v1(&d, &m, &call) != ZYNUM_DEVICE_PANEL_OK ||
+                    strcmp((const char *)m.symbol, symbol) != 0 ||
+                    m.param_count != buffers + 2 || m.policy != policy ||
+                    m.block[0] != 256 || call.grid[0] != 4 ||
+                    call.args[buffers].value != d.rows || call.args[buffers + 1].value != d.width)
+                    return 51;
+                for (uint32_t i = 0; i < buffers; ++i) {
+                    const uint32_t kind = i < reads ? HETERIS_KERNEL_READ :
+                        (overwrite ? HETERIS_KERNEL_OVERWRITE : HETERIS_KERNEL_READ_WRITE);
+                    if (m.params[i].kind != kind || m.params[i].alignment != 8 ||
+                        !buffer_is(call.args[i], i, i == inputs ? d.coefficient_offset : 0,
+                                   i == inputs ? (uint64_t)d.outputs * inputs * sizeof(double) : panel_bytes))
+                        return 52;
+                }
+            }
+        }
+    }
+    d.outputs = 1;
+    d.coefficient_offset = 0;
+    d.policy = ZYNUM_DEVICE_PANEL_SEPARATE;
+    d.operation = ZYNUM_DEVICE_MIX_SQUARE;
+    if (zynum_device_mix_f64_v1(&d, &m, &call) != ZYNUM_DEVICE_PANEL_OK ||
+        strcmp((const char *)m.symbol, "zynum_mix_f64_square") != 0 ||
+        m.param_count != 4 || m.params[1].kind != HETERIS_KERNEL_OVERWRITE ||
+        !buffer_is(call.args[1], 1, 0, panel_bytes))
+        return 53;
+    d.operation = ZYNUM_DEVICE_MIX_ADD_NORMSQ;
+    d.weight = -0.25;
+    uint64_t weight_bits;
+    memcpy(&weight_bits, &d.weight, sizeof(weight_bits));
+    if (zynum_device_mix_f64_v1(&d, &m, &call) != ZYNUM_DEVICE_PANEL_OK ||
+        strcmp((const char *)m.symbol, "zynum_mix_f64_add_normsq") != 0 ||
+        m.param_count != 6 || m.params[2].kind != HETERIS_KERNEL_READ_WRITE ||
+        !buffer_is(call.args[2], 2, 0, panel_bytes) ||
+        call.args[5].value != weight_bits)
+        return 54;
+    const heteris_kernel_manifest_v1 saved_manifest = m;
+    const heteris_kernel_invocation_v1 saved_invocation = call;
+    d.policy = ZYNUM_DEVICE_PANEL_FUSED;
+    if (zynum_device_mix_f64_v1(&d, &m, &call) != ZYNUM_DEVICE_PANEL_UNSUPPORTED ||
+        memcmp(&m, &saved_manifest, sizeof(m)) || memcmp(&call, &saved_invocation, sizeof(call)))
+        return 58;
+    d.operation = ZYNUM_DEVICE_MIX_SQUARE;
+    d.weight = 0.0;
+    if (zynum_device_mix_f64_v1(&d, &m, &call) != ZYNUM_DEVICE_PANEL_UNSUPPORTED ||
+        memcmp(&m, &saved_manifest, sizeof(m)) || memcmp(&call, &saved_invocation, sizeof(call)))
+        return 59;
+    d.operation = ZYNUM_DEVICE_MIX_ADD_NORMSQ;
+    d.weight = -0.25;
+    d.policy = ZYNUM_DEVICE_PANEL_SEPARATE;
+    d.outputs = 2;
+    if (zynum_device_mix_f64_v1(&d, &m, &call) != ZYNUM_DEVICE_PANEL_INVALID_ARGUMENT ||
+        memcmp(&m, &saved_manifest, sizeof(m)) ||
+        memcmp(&call, &saved_invocation, sizeof(call)))
+        return 55;
+    d.weight = 0;
+    d.coefficient_offset = UINT64_MAX - 7;
+    for (size_t k = 0; k < sizeof(operations) / sizeof(operations[0]); ++k) {
+        d.operation = operations[k];
+        if (zynum_device_mix_f64_v1(&d, &m, &call) != ZYNUM_DEVICE_PANEL_OVERFLOW ||
+            memcmp(&m, &saved_manifest, sizeof(m)) ||
+            memcmp(&call, &saved_invocation, sizeof(call)))
+            return 56;
+    }
+    return 0;
+}
+
 int main(void) {
+    const int panel = panel_plan();
+    if (panel) return panel;
+    const int mix = mix_plan();
+    if (mix) return mix;
+    const int vector = resident_scalar_vector_plan();
+    if (vector) return vector;
+    const int products = product_plan();
+    if (products) return products;
+    const int csr = csr_plan();
+    if (csr) return csr;
     const int stencil = stencil_plan();
     if (stencil) return stencil;
     zynum_device_gemm_desc_v1 desc = {

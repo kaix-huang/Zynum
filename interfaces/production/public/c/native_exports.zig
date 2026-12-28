@@ -123,8 +123,8 @@ const BufferRange = struct { address: usize, backing: usize, backing_bytes: usiz
 fn dimension(value: u64) BufferError!i32 {
     return std.math.cast(i32, value) orelse error.Overflow;
 }
-fn matrixRange(address: usize, backing64: u64, rows: i32, columns: i32, leading: i32) BufferError!BufferRange {
-    _ = try dimension(backing64);
+fn matrixRange(address: usize, backing64: u64, rows: i32, columns: i32, leading: i32, limit_backing: bool) BufferError!BufferRange {
+    if (limit_backing) _ = try dimension(backing64);
     const backing = std.math.cast(usize, backing64) orelse return error.Overflow;
     const row_count: usize = @intCast(rows);
     const column_count: usize = @intCast(columns);
@@ -190,6 +190,14 @@ fn mathematicalStatus(err: native.NativeError) i32 {
     };
 }
 export fn zynum_native_gemm_f64_nn_v1(storage: ?*anyopaque, m64: u64, n64: u64, k64: u64, alpha: f64, a_raw: ?*align(1) const f64, a_backing: u64, lda64: u64, b_raw: ?*align(1) const f64, b_backing: u64, ldb64: u64, beta: f64, c_raw: ?*align(1) f64, c_backing: u64, ldc64: u64, report_arg: ?*align(1) Report) i32 {
+    return gemmNN(false, storage, m64, n64, k64, alpha, a_raw, a_backing, lda64, b_raw, b_backing, ldb64, beta, c_raw, c_backing, ldc64, 0, report_arg);
+}
+
+export fn zynum_native_gemm_f64_nn_accumulate_v1(storage: ?*anyopaque, m64: u64, n64: u64, k64: u64, alpha: f64, a_raw: ?*align(1) const f64, a_backing: u64, lda64: u64, b_raw: ?*align(1) const f64, b_backing: u64, ldb64: u64, beta: f64, c_raw: ?*align(1) f64, c_backing: u64, ldc64: u64, arithmetic: u32, report_arg: ?*align(1) Report) i32 {
+    return gemmNN(true, storage, m64, n64, k64, alpha, a_raw, a_backing, lda64, b_raw, b_backing, ldb64, beta, c_raw, c_backing, ldc64, arithmetic, report_arg);
+}
+
+fn gemmNN(comptime accumulate: bool, storage: ?*anyopaque, m64: u64, n64: u64, k64: u64, alpha: f64, a_raw: ?*align(1) const f64, a_backing: u64, lda64: u64, b_raw: ?*align(1) const f64, b_backing: u64, ldb64: u64, beta: f64, c_raw: ?*align(1) f64, c_backing: u64, ldc64: u64, arithmetic: u32, report_arg: ?*align(1) Report) i32 {
     const a_address = if (a_raw) |pointer| @intFromPtr(pointer) else 0;
     const b_address = if (b_raw) |pointer| @intFromPtr(pointer) else 0;
     const c_address = if (c_raw) |pointer| @intFromPtr(pointer) else 0;
@@ -200,6 +208,13 @@ export fn zynum_native_gemm_f64_nn_v1(storage: ?*anyopaque, m64: u64, n64: u64, 
             precheckMetadata(report_address, storage_address, b_address, b_backing) or
             precheckMetadata(report_address, storage_address, c_address, c_backing)) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
     }
+    if (accumulate) {
+        // The complete declared extents must be representable before
+        // report initialization or borrowing buffers.
+        for ([_]struct { usize, u64 }{ .{ a_address, a_backing }, .{ b_address, b_backing }, .{ c_address, c_backing } }) |entry| {
+            _ = gridDeclaredBytes(entry[0], entry[1]) orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
+        }
+    }
     const report = reportPointer(report_arg, storage, @sizeOf(Context)) orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
     const ctx = contextPointer(storage) orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
     const m = dimension(m64) catch |err| return bufferStatus(err);
@@ -208,12 +223,18 @@ export fn zynum_native_gemm_f64_nn_v1(storage: ?*anyopaque, m64: u64, n64: u64, 
     const lda = dimension(lda64) catch |err| return bufferStatus(err);
     const ldb = dimension(ldb64) catch |err| return bufferStatus(err);
     const ldc = dimension(ldc64) catch |err| return bufferStatus(err);
-    const a = matrixRange(a_address, a_backing, m, k, lda) catch |err| return bufferStatus(err);
-    const b = matrixRange(b_address, b_backing, k, n, ldb) catch |err| return bufferStatus(err);
-    const output = matrixRange(c_address, c_backing, m, n, ldc) catch |err| return bufferStatus(err);
+    const a = matrixRange(a_address, a_backing, m, k, lda, !accumulate) catch |err| return bufferStatus(err);
+    const b = matrixRange(b_address, b_backing, k, n, ldb, !accumulate) catch |err| return bufferStatus(err);
+    const output = matrixRange(c_address, c_backing, m, n, ldc, !accumulate) catch |err| return bufferStatus(err);
     if (!std.math.isFinite(alpha) or !std.math.isFinite(beta)) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
-    if (overlaps(output.address, output.required_bytes, a.address, a.required_bytes) or
-        overlaps(output.address, output.required_bytes, b.address, b.required_bytes)) return c.ZYNUM_NATIVE_VIEW_INVALID;
+    const alpha_bits: u64 = @bitCast(alpha);
+    const beta_bits: u64 = @bitCast(beta);
+    if (accumulate and (alpha_bits != 0x3ff0000000000000 or
+        (beta_bits & 0x7fffffffffffffff != 0 and beta_bits != 0x3ff0000000000000) or
+        (arithmetic != c.ZYNUM_NATIVE_PANEL_FUSED and arithmetic != c.ZYNUM_NATIVE_PANEL_SEPARATE))) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
+    const output_bytes = if (accumulate) output.backing_bytes else output.required_bytes;
+    if (overlaps(output.address, output_bytes, a.address, if (accumulate) a.backing_bytes else a.required_bytes) or
+        overlaps(output.address, output_bytes, b.address, if (accumulate) b.backing_bytes else b.required_bytes)) return c.ZYNUM_NATIVE_VIEW_INVALID;
     // All dimensions, capacities, byte/address arithmetic, alignments and
     // metadata/output aliases are proven before forming any borrowed slice.
     const args: native.MatrixProductF64 = .{
@@ -224,10 +245,18 @@ export fn zynum_native_gemm_f64_nn_v1(storage: ?*anyopaque, m64: u64, n64: u64, 
         .result_scale = beta,
     };
     var result: execution.CallReport = .{};
-    @import("zynum-core").native.adapter.multiplyF64(.nn, ctx.core(), args, &result, .{
+    const adapter = @import("zynum-core").native.adapter;
+    const controls: @import("zynum-core").native.AdapterControls = .{
         .owner = std.mem.asBytes(ctx),
         .result = std.mem.asBytes(report),
-    }) catch |err| {
+    };
+    const computation = if (!accumulate)
+        adapter.multiplyF64(.nn, ctx.core(), args, &result, controls)
+    else if (arithmetic == c.ZYNUM_NATIVE_PANEL_FUSED)
+        adapter.multiplyF64(.accumulate_nn_fused, ctx.core(), args, &result, controls)
+    else
+        adapter.multiplyF64(.accumulate_nn_separate, ctx.core(), args, &result, controls);
+    computation catch |err| {
         reportResult(report, result);
         return mathematicalStatus(err);
     };
@@ -254,9 +283,9 @@ export fn zynum_native_gemm_f64_tn_v1(storage: ?*anyopaque, m64: u64, n64: u64, 
     const lda = dimension(lda64) catch |err| return bufferStatus(err);
     const ldb = dimension(ldb64) catch |err| return bufferStatus(err);
     const ldc = dimension(ldc64) catch |err| return bufferStatus(err);
-    const a = matrixRange(a_address, a_backing, k, m, lda) catch |err| return bufferStatus(err);
-    const b = matrixRange(b_address, b_backing, k, n, ldb) catch |err| return bufferStatus(err);
-    const output = matrixRange(c_address, c_backing, m, n, ldc) catch |err| return bufferStatus(err);
+    const a = matrixRange(a_address, a_backing, k, m, lda, true) catch |err| return bufferStatus(err);
+    const b = matrixRange(b_address, b_backing, k, n, ldb, true) catch |err| return bufferStatus(err);
+    const output = matrixRange(c_address, c_backing, m, n, ldc, true) catch |err| return bufferStatus(err);
     if (!std.math.isFinite(alpha) or !std.math.isFinite(beta)) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
     if (overlaps(output.address, output.required_bytes, a.address, a.required_bytes) or
         overlaps(output.address, output.required_bytes, b.address, b.required_bytes)) return c.ZYNUM_NATIVE_VIEW_INVALID;
@@ -463,9 +492,15 @@ fn gemmC128(comptime row_major_cn: bool, storage: ?*anyopaque, m64: u64, n64: u6
         .product_scale = product_scale,
         .result_scale = result_scale,
     };
-    const multiply = if (row_major_cn) native.matrixMultiplyC128NC else native.matrixMultiplyC128TN;
     var result: execution.CallReport = .{};
-    multiply(ctx.core(), args, &result) catch |err| {
+    @import("zynum-core").native.adapter.multiplyC128(
+        if (row_major_cn) .normal else .transposed,
+        if (row_major_cn) .adjoint else .normal,
+        ctx.core(),
+        args,
+        &result,
+        .{ .owner = std.mem.asBytes(ctx), .result = std.mem.asBytes(report) },
+    ) catch |err| {
         reportResult(report, result);
         return mathematicalStatus(err);
     };
@@ -701,6 +736,7 @@ export fn zynum_native_periodic_neg_laplacian_solve_f64_v1(
 
 const gep = native.generalized_symmetric_eigen;
 const GepReport = c.zynum_native_generalized_symmetric_eigen_report_v1;
+const GepQlReport = c.zynum_native_generalized_symmetric_eigen_ql_report_v1;
 
 fn gepErrorStatus(err: gep.Error) i32 {
     return switch (err) {
@@ -727,6 +763,77 @@ export fn zynum_native_generalized_symmetric_eigen_f64_v1(
     ldc64: u64,
     report_arg: ?*align(1) GepReport,
 ) i32 {
+    return solveGeneralizedSymmetric(
+        GepReport,
+        storage,
+        n64,
+        h_arg,
+        h_count,
+        ldh64,
+        s_arg,
+        s_count,
+        lds64,
+        eigenvalues_arg,
+        eigenvalues_count,
+        coefficients_arg,
+        coefficients_count,
+        ldc64,
+        report_arg,
+    );
+}
+
+export fn zynum_native_generalized_symmetric_eigen_ql_f64_v1(
+    storage: ?*anyopaque,
+    n64: u64,
+    h_arg: ?*align(1) const f64,
+    h_count: u64,
+    ldh64: u64,
+    s_arg: ?*align(1) const f64,
+    s_count: u64,
+    lds64: u64,
+    eigenvalues_arg: ?*align(1) f64,
+    eigenvalues_count: u64,
+    coefficients_arg: ?*align(1) f64,
+    coefficients_count: u64,
+    ldc64: u64,
+    report_arg: ?*align(1) GepQlReport,
+) i32 {
+    return solveGeneralizedSymmetric(
+        GepQlReport,
+        storage,
+        n64,
+        h_arg,
+        h_count,
+        ldh64,
+        s_arg,
+        s_count,
+        lds64,
+        eigenvalues_arg,
+        eigenvalues_count,
+        coefficients_arg,
+        coefficients_count,
+        ldc64,
+        report_arg,
+    );
+}
+
+fn solveGeneralizedSymmetric(
+    comptime ReportType: type,
+    storage: ?*anyopaque,
+    n64: u64,
+    h_arg: ?*align(1) const f64,
+    h_count: u64,
+    ldh64: u64,
+    s_arg: ?*align(1) const f64,
+    s_count: u64,
+    lds64: u64,
+    eigenvalues_arg: ?*align(1) f64,
+    eigenvalues_count: u64,
+    coefficients_arg: ?*align(1) f64,
+    coefficients_count: u64,
+    ldc64: u64,
+    report_arg: ?*align(1) ReportType,
+) i32 {
     // Establish full control and backing disjointness before report writes,
     // forming slices, or accessing the Context. Only H and S may overlap.
     const ctx_raw: *align(1) Context = @ptrCast(storage orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT);
@@ -744,10 +851,10 @@ export fn zynum_native_generalized_symmetric_eigen_f64_v1(
     if (eigenvalues.intersects(h) or eigenvalues.intersects(s) or eigenvalues.intersects(coefficients) or
         coefficients.intersects(h) or coefficients.intersects(s)) return c.ZYNUM_NATIVE_VIEW_INVALID;
 
-    const report: *GepReport = @alignCast(report_raw);
-    report.* = std.mem.zeroes(GepReport);
+    const report: *ReportType = @alignCast(report_raw);
+    report.* = std.mem.zeroes(ReportType);
     report.abi_version = c.ZYNUM_NATIVE_ABI_VERSION;
-    report.struct_size = @sizeOf(GepReport);
+    report.struct_size = @sizeOf(ReportType);
     report.native.abi_version = c.ZYNUM_NATIVE_ABI_VERSION;
     report.native.struct_size = @sizeOf(Report);
     var result: execution.CallReport = .{};
@@ -788,7 +895,10 @@ export fn zynum_native_generalized_symmetric_eigen_f64_v1(
         error.CounterOverflow => c.ZYNUM_NATIVE_COUNTER_OVERFLOW,
     };
     defer operation.end();
-    const attempt = gep.solveAdmitted(&operation, args, &result) catch |err| return gepErrorStatus(err);
+    const attempt = if (ReportType == GepQlReport)
+        gep.solveAdmittedQl(&operation, args, null, &result) catch |err| return gepErrorStatus(err)
+    else
+        gep.solveAdmitted(&operation, args, &result) catch |err| return gepErrorStatus(err);
     report.outcome = switch (attempt.status) {
         .converged => c.ZYNUM_NATIVE_GENERALIZED_SYMMETRIC_EIGEN_CONVERGED,
         .not_positive_definite => c.ZYNUM_NATIVE_GENERALIZED_SYMMETRIC_EIGEN_NOT_POSITIVE_DEFINITE,
@@ -797,7 +907,10 @@ export fn zynum_native_generalized_symmetric_eigen_f64_v1(
         .accuracy_not_met => c.ZYNUM_NATIVE_GENERALIZED_SYMMETRIC_EIGEN_ACCURACY_NOT_MET,
     };
     report.failing_pivot = attempt.failing_pivot;
-    report.sweeps = attempt.sweeps;
+    if (ReportType == GepQlReport)
+        report.iterations = attempt.iterations
+    else
+        report.sweeps = attempt.sweeps;
     return c.ZYNUM_NATIVE_OK;
 }
 

@@ -11,8 +11,26 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 
+sys.path.insert(0, str(ROOT / 'tools'))
+from checked_abi_schema import select_binding_set
+from generate_checked_abi import subset_manifest
+from generate_interfaces import development_reference
+
 
 class UnifiedBlasProfileTests(unittest.TestCase):
+    def lapacke_manifest(self, directory):
+        # Linkers consume the full v1 manifest. The checked-in file is only
+        # its development reference, so verify it before testing BLAS errors.
+        profile = 'mkl2026.lp64'
+        selection = 'potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-ordinary-lp64-v1'
+        plan = select_binding_set(profile, selection, 'apple-arm64-default-c-v1')
+        text = json.dumps(subset_manifest(plan), indent=2) + '\n'
+        name = f'interface_subset/{profile}/{selection}/abi_manifest.json'
+        self.assertEqual(development_reference(name, text), (ROOT / name).read_text())
+        path = directory / 'lapacke.json'
+        path.write_text(text)
+        return path
+
     def test_forged_names_widths_counts_and_owners_never_create_output(self):
         original = json.loads((ROOT/'include/zynum/blas/abi_manifest.json').read_text())
         mutations = []
@@ -46,7 +64,7 @@ class UnifiedBlasProfileTests(unittest.TestCase):
                                str(temp/'never-read.a'),str(ROOT/'include/zynum/checked/sparse_manifest.json'),
                                str(output),'--macos-min','14.0.0',
                                '--legacy-manifest',str(ROOT/'include/zynum/checked/abi_manifest.json'),
-                               '--lapacke-manifest',str(ROOT/'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-ordinary-lp64-v1/abi_manifest.json'),
+                               '--lapacke-manifest',str(self.lapacke_manifest(temp)),
                                '--blas-manifest',str(manifest)]
                     result = subprocess.run(command,capture_output=True,text=True)
                     self.assertNotEqual(0,result.returncode)
@@ -59,7 +77,7 @@ class UnifiedBlasProfileTests(unittest.TestCase):
             output = temp/'uncreated/lib.dylib'
             command = [sys.executable,str(ROOT/'tools/link_darwin_interface.py'),
                        str(temp/'never-read.a'),
-                       str(ROOT/'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-ordinary-lp64-v1/abi_manifest.json'),
+                       str(self.lapacke_manifest(temp)),
                        str(output),'--macos-min','14.0.0',
                        '--blas-manifest',str(ROOT/'include/zynum/blas/abi_manifest.json')]
             result = subprocess.run(command,capture_output=True,text=True)

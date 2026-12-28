@@ -51,10 +51,49 @@ const rotation_capacity = 8;
 const rotation_lanes = @max(2, @min(8, std.simd.suggestVectorLength(f64) orelse 2));
 const RotationVec = @Vector(rotation_lanes, f64);
 
+// Reuse each rotation's two broadcasts across a contiguous row strip.
+// The shared column prefix still travels in registers in descending column
+// order. Sixteen doubles per strip expose independent FMUL/FADD/FSUB chains
+// without making the widest target hold an excessive number of vectors.
+const rotation_groups = @max(2, 16 / rotation_lanes);
+const rotation_strip = rotation_groups * rotation_lanes;
+const default_rotation_controls = @import("../../numerics/floating_point.zig").defaultControls;
+
+fn replayRotationStrip(z: dense.Matrix(f64), highest: usize, rotations: []const Rotation, row: usize) void {
+    @setFloatMode(.strict);
+    const ld = z.leading_dimension;
+    var next: [rotation_groups]RotationVec = undefined;
+    const highest_base = (highest + 1) * ld + row;
+    inline for (0..rotation_groups) |g| {
+        next[g] = z.values[highest_base + g * rotation_lanes ..][0..rotation_lanes].*;
+    }
+    var base = highest_base;
+    for (rotations) |rotation| {
+        base -= ld;
+        const c: RotationVec = @splat(rotation.c);
+        const s: RotationVec = @splat(rotation.s);
+        inline for (0..rotation_groups) |g| {
+            const first: RotationVec = z.values[base + g * rotation_lanes ..][0..rotation_lanes].*;
+            const second = s * first + c * next[g];
+            next[g] = c * first - s * next[g];
+            z.values[base + ld + g * rotation_lanes ..][0..rotation_lanes].* = second;
+        }
+    }
+    inline for (0..rotation_groups) |g| {
+        z.values[base + g * rotation_lanes ..][0..rotation_lanes].* = next[g];
+    }
+}
+
 fn replayRotations(z: dense.Matrix(f64), highest: usize, rotations: []const Rotation) void {
     @setFloatMode(.strict);
     const ld = z.leading_dimension;
     var row: usize = 0;
+    if (comptime @import("builtin").target.cpu.arch == .aarch64) {
+        if (rotations.len >= 4 and z.row_count >= 2 * rotation_strip and default_rotation_controls()) {
+            while (z.row_count - row >= rotation_strip) : (row += rotation_strip)
+                replayRotationStrip(z, highest, rotations, row);
+        }
+    }
     while (row + rotation_lanes <= z.row_count) : (row += rotation_lanes) {
         var next: RotationVec = z.values[(highest + 1) * ld + row ..][0..rotation_lanes].*;
         for (rotations, 0..) |rotation, index| {

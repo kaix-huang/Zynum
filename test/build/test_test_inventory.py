@@ -1113,6 +1113,9 @@ def _assert_shared_f64_batch_closure(
         "src/numerics/row_block.zig",
         "src/poisson/periodic_stencil.zig",
         "src/sparse/indexed_rows.zig",
+        "src/sparse/prepared_gather.zig",
+        "src/blas/kernels/shared/matrix_matrix/ordered_tn.zig",
+        "src/sparse/sme_gather.zig",
         "src/sparse/prepared_rows.zig",
     }
     old, new = "src/blas/hardware.zig", "src/blas/cpu/features.zig"
@@ -2120,12 +2123,16 @@ class TestInventoryTests(unittest.TestCase):
         self.assertEqual("interfaces/production/adapters/numerics/cuda/root.zig", device["physical_path"])
         for relative in ("interfaces/production/adapters/numerics/cuda/gemm.zig",
                          "interfaces/production/adapters/numerics/cuda/stencil.zig",
+                         "interfaces/production/adapters/numerics/cuda/panel.zig", "src/gpu/plan/panel.zig",
+                         "interfaces/production/adapters/numerics/cuda/products.zig", "src/gpu/plan/column_products.zig",
+                         "interfaces/production/adapters/numerics/cuda/vector.zig", "src/gpu/plan/device_vector.zig",
+                         "interfaces/production/adapters/numerics/cuda/csr.zig", "src/gpu/plan/csr.zig",
                          "src/gpu/plan/gemm.zig", "src/gpu/plan/periodic_stencil.zig"):
             self.assertIn(relative, device["source_reachability"])
         headers = [r["input_sha256"] for r in device["named_dependency_sources"] if "input_sha256" in r]
         self.assertEqual(1, len(headers))
         self.assertEqual({"include/zynum_device.h", "include/zynum_device_gemm.h",
-                          "include/zynum_device_stencil.h"}, set(headers[0]))
+                          "include/zynum_device_csr.h", "include/zynum_device_panel.h", "include/zynum_device_products.h", "include/zynum_device_vector.h", "include/zynum_device_stencil.h"}, set(headers[0]))
         self.assertEqual("step:build.zig:addDevicePlanners:test-device-gemm", device["selector_step_observation_id"])
         self.assertEqual(["launch:build.zig:addDevicePlanners:run"], device["launch_observation_ids"])
         self.assertNotIn("correctness_only_roots", CHECKER._native_projection(self.inventory))
@@ -2188,7 +2195,7 @@ class TestInventoryTests(unittest.TestCase):
                 'src/blas/core/execution/thread_pool.zig': 2,
                 'src/blas/cpu/features.zig': 3,
                 'src/blas/kernels/arch/aarch64/features.zig': 1,
-                'src/blas/kernels/arch/aarch64/matrix_matrix/sme_ordered.zig': 1,
+                'src/blas/kernels/arch/aarch64/matrix_matrix/sme_ordered.zig': 2,
                 'src/blas/kernels/contract.zig': 6,
                 'src/blas/kernels/shared/matrix_matrix/catalog.zig': 3,
                 'src/blas/kernels/shared/matrix_matrix/structured_catalog.zig': 1,
@@ -11764,16 +11771,32 @@ def _periodic_laplacian_source_fact_pair() -> tuple[dict[str, Any], dict[str, An
 
 
 def _assert_live_native_math_prefix(test: unittest.TestCase, historical: list[dict[str, Any]]) -> None:
-    """Project the reviewed shared-FP64-batch declaration change onto a frozen prefix."""
+    """Project reviewed native test declaration changes onto a frozen prefix."""
     path = "src/native_provider_math_test.zig"
     expected = [dict(row) for row in historical]
     test.assertEqual(expected[7]["name"],
                      "native TN each provider allocation failure preserves C and terminal allocation diagnostics")
     expected[7]["name"] = "native TN rejected unified lease preserves C and terminal allocation diagnostics"
-    expected.insert(6, {
-        "name": "native small TN shares one lease and batch across padded arithmetic faults and close",
-        "kind": "named",
-    })
+    # Insert at the historical ordinals, from last to first, so the retained
+    # declarations still have to match the complete ordered live prefix.
+    insertions = (
+        (14, (
+            "native periodic Laplacian rejects lease overlap with logical views and declared tails",
+            "native scratch acquisition keeps provider binding storage reserved",
+            "native borrowed periodic Laplacian preserves the caller admission",
+        )),
+        (10, (
+            "native long TN streams bounded overlapping slabs with ordered F64 results",
+            "native long TN rejects before publication and reports failed computation bulk",
+        )),
+        (6, (
+            "native small TN shares one lease and batch across padded arithmetic faults and close",
+            "small TN respects a strided subview ending at the last logical row",
+        )),
+    )
+    for ordinal, names in insertions:
+        if ordinal < len(historical):
+            expected[ordinal:ordinal] = [{"name": name, "kind": "named"} for name in names]
     for ordinal in range(6, len(expected)):
         expected[ordinal]["ordinal"] = ordinal
         expected[ordinal]["id"] = f"zig-decl:{path}:{ordinal}"

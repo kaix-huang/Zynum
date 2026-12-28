@@ -149,6 +149,10 @@ pub fn runF32(task: gemm_task.Task(f32)) void {
 /// Explicit execution admits only bounded stack/register kernels. Keeping this
 /// entry separate also keeps legacy heap packers out of a freestanding caller.
 pub fn runOrderedF64(task: gemm_task.Task(f64)) void {
+    if (task.ordered_f64 == .accumulate_nn_fused or task.ordered_f64 == .accumulate_nn_separate) {
+        const lanes = if (comptime x86_64_simd.tierAvailable(.avx512f_fma)) 8 else if (comptime x86_64_simd.tierAvailable(.avx2_fma)) 4 else 2;
+        return basic.f64TallNNAccumulate(lanes, task);
+    }
     if (task.ordered_f64 == .direct_nt) return @import("ordered_nt.zig").run(task);
     if (task.ordered_f64 == .sme_rotate) {
         if (rotate_sme.tryRotate(task)) return;
@@ -178,6 +182,7 @@ pub fn runOrderedF64(task: gemm_task.Task(f64)) void {
             return x86_64_simd.noTransRealF64CheckedPacked(tier, task);
         }
         if (task.ordered_f64 == .skinny) return basic.f64Skinny(lanes, task);
+        if (task.ordered_f64 == .tall_nn) return basic.f64TallNN(lanes, task);
     }
     return generic.noTransRealF64(task);
 }

@@ -65,6 +65,26 @@ zynum_native_status zynum_native_gemm_f64_nn_v1(void *storage,
  const double *a, uint64_t a_backing_elements, uint64_t lda,
  const double *b, uint64_t b_backing_elements, uint64_t ldb, double beta,
  double *c, uint64_t c_backing_elements, uint64_t ldc, zynum_native_report_v1 *report);
+/* Ordered FP64 column-major NN accumulation. alpha must equal 1; beta
+   must equal 0 or 1. Starting from +0 for beta=0 (no C read), or the
+   previous C value for beta=1, each output receives A(i,p)*B(p,j) in
+   increasing p order. ZYNUM_NATIVE_PANEL_SEPARATE rounds the product
+   and add separately; ZYNUM_NATIVE_PANEL_FUSED is one rounded FMA.
+   With k=0 the starting value is the result. C padding is untouched.
+   Dimensions and leading dimensions are LP64 BLAS integers; capacities
+   may exceed INT32_MAX provided complete byte ranges are representable.
+   Complete declared C storage is disjoint from A, B and control metadata.
+   A and B may overlap. Nonempty output uses one admitted provider
+   submission and scratch proportional to task count. Default FP controls
+   (nearest-even, masked traps, gradual underflow) are required on the
+   submitter and all workers. An incompatible worker skips its partition;
+   if the call returns UNSUPPORTED after submission, discard the result. */
+zynum_native_status zynum_native_gemm_f64_nn_accumulate_v1(void *storage,
+ uint64_t m, uint64_t n, uint64_t k, double alpha,
+ const double *a, uint64_t a_backing_elements, uint64_t lda,
+ const double *b, uint64_t b_backing_elements, uint64_t ldb, double beta,
+ double *c, uint64_t c_backing_elements, uint64_t ldc, uint32_t arithmetic,
+ zynum_native_report_v1 *report);
 /* FP64 column-major TN: physical A(k,m), B(k,n), C(m,n). A requires
    lda >= k when nonempty. All other borrowing and validation rules match NN. */
 zynum_native_status zynum_native_gemm_f64_tn_v1(void *storage,
@@ -181,6 +201,26 @@ zynum_native_status zynum_native_generalized_symmetric_eigen_f64_v1(void *contex
  double *eigenvalues, uint64_t eigenvalues_backing_elements,
  double *coefficients, uint64_t coefficients_backing_elements, uint64_t ldc,
  zynum_native_generalized_symmetric_eigen_report_v1 *report);
+
+/* Explicit Householder + shifted tridiagonal QL variant. The matrix,
+   lifetime, publication, accuracy and outcome contracts above also apply.
+   iterations counts shifted QL steps (budget 30*n), not Jacobi sweeps.
+   If rescaling a block would silently discard data, this variant may
+   report NONFINITE_ARITHMETIC even for finite inputs. It does not retry
+   with Jacobi. Neither entry point selects a different solver by size. */
+typedef struct zynum_native_generalized_symmetric_eigen_ql_report_v1 {
+ uint32_t abi_version, struct_size, outcome, reserved0;
+ uint64_t failing_pivot, iterations;
+ zynum_native_report_v1 native;
+ uint64_t reserved[2];
+} zynum_native_generalized_symmetric_eigen_ql_report_v1;
+zynum_native_status zynum_native_generalized_symmetric_eigen_ql_f64_v1(void *context_storage,
+ uint64_t n,
+ const double *h, uint64_t h_backing_elements, uint64_t ldh,
+ const double *s, uint64_t s_backing_elements, uint64_t lds,
+ double *eigenvalues, uint64_t eigenvalues_backing_elements,
+ double *coefficients, uint64_t coefficients_backing_elements, uint64_t ldc,
+ zynum_native_generalized_symmetric_eigen_ql_report_v1 *report);
 enum {
  ZYNUM_NATIVE_GENERALIZED_HERMITIAN_EIGEN_NONE=0,
  ZYNUM_NATIVE_GENERALIZED_HERMITIAN_EIGEN_CONVERGED=1,
@@ -388,6 +428,24 @@ zynum_native_status zynum_native_prepare_rows_f64_v1(void *storage,
  uint64_t input_rows, const uint64_t *offsets, uint64_t offset_count,
  const zynum_native_row_term_f64_v1 *terms, uint64_t term_count,
  zynum_native_prepared_rows_f64_v1 **out, zynum_native_report_v1 *report);
+/* An ordered gather snapshot uses the same lifetime and release contract.
+   Preparation copies all row prefixes and weights. Gather overwrites the full
+   output starting at positive zero. Gather and scatter handles are distinct
+   operations. Passing the wrong kind is rejected before work is submitted. */
+zynum_native_status zynum_native_prepare_gather_f64_v1(void *storage,
+ uint64_t input_rows, const zynum_native_indexed_row_f64_v1 *rows,
+ uint64_t row_count, zynum_native_prepared_rows_f64_v1 **out,
+ zynum_native_report_v1 *report);
+zynum_native_status zynum_native_gather_prepared_f64_v1(void *storage,
+ const zynum_native_panel_f64_v1 *panel,
+ const zynum_native_prepared_rows_f64_v1 *handle, zynum_native_report_v1 *report);
+/* As gather_prepared, followed by out[i,j] = (+0 + out[i,j]) * scale[i]
+   within the same submission. One read-only scale element per output row.
+   The caller retains the scale array and may change it between calls. */
+zynum_native_status zynum_native_gather_scaled_prepared_f64_v1(void *storage,
+ const zynum_native_panel_f64_v1 *panel,
+ const zynum_native_prepared_rows_f64_v1 *handle, const double *scale,
+ uint64_t scale_count, zynum_native_report_v1 *report);
 zynum_native_status zynum_native_accumulate_prepared_f64_v1(void *storage,
  const zynum_native_panel_f64_v1 *panel,
  const zynum_native_prepared_rows_f64_v1 *handle, zynum_native_report_v1 *report);
@@ -410,6 +468,94 @@ typedef struct zynum_native_stencil_f64_v1 {
  uint64_t diagonal_count, coefficient_count, correction_count;
  double divisor;
 } zynum_native_stencil_f64_v1;
+/* Optional Chebyshev recurrence on a mapped action. With a nonnull step,
+ * replace the action by twice the action minus previous, in each real lane.
+ * A null series keeps just the state. Otherwise copy the resulting state to
+ * series (accumulate = 0), or add weight times that state (accumulate = 1).
+ * weight must be signed zero for accumulate = 0 and finite otherwise.
+ * Weighted sums round the product and addition separately in all modes.
+ * previous and a present series each have panel.output_elements elements. */
+typedef struct zynum_native_panel_step_f64_v1 {
+ uint32_t abi_version, struct_size, accumulate, reserved;
+ const double *previous;
+ uint64_t previous_elements;
+ double *series;
+ uint64_t series_elements;
+ double weight;
+} zynum_native_panel_step_f64_v1;
+
+/* One submission. Overwrite each output with its periodic stencil, then
+ * accumulate the prepared rows with the given row-major coefficient panel.
+ * Both panels share the width. FUSED_NEIGHBORS uses separate row products.
+ * As with the separate calls, the destination must not overlap any reader. */
+zynum_native_status zynum_native_periodic_stencil_accumulate_prepared_f64_v1(void *storage,
+ const zynum_native_panel_f64_v1 *panel, const zynum_native_stencil_f64_v1 *stencil,
+ const zynum_native_prepared_rows_f64_v1 *handle, const double *coefficients,
+ uint64_t coefficient_elements, const zynum_native_panel_step_f64_v1 *step,
+ zynum_native_report_v1 *report);
+/* Advance a required state-only step and overwrite sum_elements lane sums.
+ * Width is 4, 8, 16 or 32. seed has panel.output_elements elements.
+ * For width W, return W sums of (weight * seed) * next, or 3*W sums
+ * with the additional consecutive W-wide groups (weight * next) * current
+ * and (weight * next) * next. current is panel.input; next is panel.output
+ * after the recurrence. Products and additions round separately. Weight
+ * must be finite. The sums and new state are disjoint from every reader,
+ * descriptor and each other. Partial sums use the same provider lease as
+ * the tasks and are merged in task order; sums depend on partitioning.
+ * The caller and workers require default floating-point controls. Sums
+ * are written only after successful synchronous completion. */
+zynum_native_status zynum_native_periodic_stencil_accumulate_products_f64_v1(void *storage,
+ const zynum_native_panel_f64_v1 *panel, const zynum_native_stencil_f64_v1 *stencil,
+ const zynum_native_prepared_rows_f64_v1 *handle, const double *coefficients,
+ uint64_t coefficient_elements, const zynum_native_panel_step_f64_v1 *step,
+ const double *seed, uint64_t seed_elements, double weight, double *sums,
+ uint64_t sum_elements, zynum_native_report_v1 *report);
+/* Same state-only step and product contract, with deterministic physical
+ * x-line reductions. Each of the ny*nz lines (1..65536) holds sum_elements
+ * doubles in the task lease. Within a line, sum in increasing x order. Merge
+ * in the same order as ZYNUM_DEVICE_PRODUCTS_CONTIGUOUS with parts=ny*nz.
+ * This order is independent of the worker count and stencil traversal. */
+zynum_native_status zynum_native_periodic_stencil_accumulate_line_products_f64_v1(void *storage,
+ const zynum_native_panel_f64_v1 *panel, const zynum_native_stencil_f64_v1 *stencil,
+ const zynum_native_prepared_rows_f64_v1 *handle, const double *coefficients,
+ uint64_t coefficient_elements, const zynum_native_panel_step_f64_v1 *step,
+ const double *seed, uint64_t seed_elements, double weight, double *sums,
+ uint64_t sum_elements, zynum_native_report_v1 *report);
+/* Add weighted complex-state terms after a required state-only step. Width
+ * is even, term_count is 1..16, and each destination has output_elements.
+ * imaginary = 0 accumulates w times state; 1 accumulates i*w times state.
+ * The products and additions round separately. All destinations are disjoint
+ * from every input, descriptor and each other. Weights must be finite. */
+typedef struct zynum_native_series_term_f64_v1 {
+ double *output;
+ uint64_t elements;
+ double weight;
+ uint32_t imaginary, reserved;
+} zynum_native_series_term_f64_v1;
+zynum_native_status zynum_native_periodic_stencil_accumulate_series_f64_v1(void *storage,
+ const zynum_native_panel_f64_v1 *panel, const zynum_native_stencil_f64_v1 *stencil,
+ const zynum_native_prepared_rows_f64_v1 *handle, const double *coefficients,
+ uint64_t coefficient_elements, const zynum_native_panel_step_f64_v1 *step,
+ const zynum_native_series_term_f64_v1 *terms, uint64_t term_count,
+ zynum_native_report_v1 *report);
+/* Like accumulate_series, but each destination can consume up to three
+ * consecutive states. Bits 0,1,2 name step.previous, panel.input and the
+ * newly computed state, in that order. Each active bit adds the matching
+ * weight times that state, rotated by i if its imaginary bit is set. Skip
+ * inactive states entirely. active must be 1..7, imaginary a subset.
+ * All three weights must be finite. One disjoint writer per destination. */
+typedef struct zynum_native_window_term_f64_v1 {
+ double *output;
+ uint64_t elements;
+ double weights[3];
+ uint32_t active, imaginary;
+} zynum_native_window_term_f64_v1;
+zynum_native_status zynum_native_periodic_stencil_accumulate_window_f64_v1(void *storage,
+ const zynum_native_panel_f64_v1 *panel, const zynum_native_stencil_f64_v1 *stencil,
+ const zynum_native_prepared_rows_f64_v1 *handle, const double *coefficients,
+ uint64_t coefficient_elements, const zynum_native_panel_step_f64_v1 *step,
+ const zynum_native_window_term_f64_v1 *terms, uint64_t term_count,
+ zynum_native_report_v1 *report);
 zynum_native_status zynum_native_periodic_stencil_f64_v1(void *storage,
  const zynum_native_panel_f64_v1 *panel, const zynum_native_stencil_f64_v1 *stencil,
  zynum_native_report_v1 *report);

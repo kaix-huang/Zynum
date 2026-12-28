@@ -241,6 +241,7 @@ src/blas/kernels/shared/matrix_matrix/executor.zig
 src/blas/kernels/shared/matrix_matrix/generic.zig
 src/blas/kernels/shared/matrix_matrix/generic/basic.zig
 src/blas/kernels/shared/matrix_matrix/ordered_nt.zig
+src/blas/kernels/shared/matrix_matrix/ordered_tn.zig
 src/blas/kernels/shared/matrix_matrix/packed_params.zig
 src/blas/kernels/shared/matrix_matrix/packed_simd.zig
 src/blas/kernels/shared/matrix_matrix/packing.zig
@@ -303,6 +304,7 @@ src/gpu/cuda/root.zig
 src/gpu/cuda/submission.zig
 src/gpu/image.zig
 src/gpu/kernels/arithmetic.zig
+src/gpu/kernels/blas/column_products.zig
 src/gpu/kernels/blas/gemm.zig
 src/gpu/kernels/blas/gemm_aligned.zig
 src/gpu/kernels/blas/gemm_nt.zig
@@ -313,6 +315,8 @@ src/gpu/kernels/blas/gemv.zig
 src/gpu/kernels/blas/mma.zig
 src/gpu/kernels/blas/mma_aligned.zig
 src/gpu/kernels/blas/mma_warp.zig
+src/gpu/kernels/blas/panel.zig
+src/gpu/kernels/device_vector.zig
 src/gpu/kernels/elementwise.zig
 src/gpu/kernels/fft/common.zig
 src/gpu/kernels/fft/fft.zig
@@ -336,13 +340,16 @@ src/gpu/ops/patterns.zig
 src/gpu/ops/poisson.zig
 src/gpu/ops/sparse.zig
 src/gpu/plan/batch.zig
+src/gpu/plan/column_products.zig
 src/gpu/plan/csr.zig
+src/gpu/plan/device_vector.zig
 src/gpu/plan/fft.zig
 src/gpu/plan/gemm.zig
 src/gpu/plan/gemm_split.zig
 src/gpu/plan/gemm_tile.zig
 src/gpu/plan/gemv.zig
 src/gpu/plan/limits.zig
+src/gpu/plan/panel.zig
 src/gpu/plan/periodic_stencil.zig
 src/gpu/plan/scalar.zig
 src/gpu/plan/solve.zig
@@ -468,8 +475,10 @@ src/sparse/operations.zig
 src/sparse/operator.zig
 src/sparse/pattern.zig
 src/sparse/plan.zig
+src/sparse/prepared_gather.zig
 src/sparse/prepared_rows.zig
 src/sparse/scalar.zig
+src/sparse/sme_gather.zig
 src/sparse/triangular.zig
 src/sparse/views.zig
 src/zynum.zig
@@ -505,6 +514,7 @@ test/build/level2_width_artifact_probe_contract.zig
 test/build/level2_width_default_artifact_probe.zig
 test/build/level2_width_enabled_artifact_probe.zig
 test/build/test_repack_darwin_archive.py
+test/gpu/csr_panel.zig
 test/gpu/device.zig
 test/gpu/image.zig
 test/gpu/session.zig

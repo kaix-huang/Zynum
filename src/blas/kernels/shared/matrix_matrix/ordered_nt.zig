@@ -25,7 +25,7 @@ pub fn run(task: Task) void {
                 if (comptime sme.enabled) {
                     if (sme.tryContract(panel, flags.bits)) return;
                 }
-                blocked(panel);
+                accumulateSlab(panel);
                 if (!hasNaN(panel)) return;
 
                 // Some vector FMA encodings exchange the NaN operands.
@@ -53,7 +53,7 @@ fn scalar(task: Task) void {
     }
 }
 
-fn hasNaN(tile: Tile) bool {
+pub fn hasNaN(tile: Tile) bool {
     for (0..tile.n) |j| for (tile.c[j * tile.ldc ..][0..tile.m]) |value| {
         const bits: u64 = @bitCast(value);
         if (bits & 0x7fff_ffff_ffff_ffff > 0x7ff0_0000_0000_0000) return true;
@@ -155,7 +155,10 @@ fn rowTail(t: Tile, n: usize) void {
     }
 }
 
-fn blocked(panel: Tile) void {
+/// Accumulate one packed slab, preserving the preceding K prefix unless
+/// panel.first is true. Only call with validated disjoint output storage and
+/// default FP controls. The caller owns any NaN or speculative-status retry.
+pub fn accumulateSlab(panel: Tile) void {
     const m, const n, const k = .{ panel.m, panel.n, panel.depth };
     const wide = comptime x86.tierAvailable(.avx512f_fma);
     // Favor a longer K block when only a few tiles have to reuse inputs.
@@ -166,7 +169,7 @@ fn blocked(panel: Tile) void {
         tile.a += p * panel.lda;
         tile.b += p * panel.ldb;
         tile.depth = @min(k - p, block);
-        tile.first = p == 0;
+        tile.first = panel.first and p == 0;
         // The last prefetch of a slab must still point at an input row.
         tile.lookahead = @min(k - p - tile.depth, 40);
         if (wide) {

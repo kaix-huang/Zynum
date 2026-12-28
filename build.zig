@@ -3379,7 +3379,8 @@ fn configureIntegrated(b: *std.Build, heteris_headers: contract_headers.Headers)
         integrated_query.cpu_features_sub = .empty;
     }
     const target = b.resolveTargetQuery(integrated_query);
-    const panel_dispatch = portable and target.result.cpu.arch == .x86_64;
+    const arm_panels = target.result.cpu.arch == .aarch64 and target.result.os.tag == .macos;
+    const panel_dispatch = portable and (target.result.cpu.arch == .x86_64 or arm_panels);
     if ((b.option(usize, "thread-limit", "Reference-only local worker limit") orelse 0) != 0)
         @panic("integrated_native thread budgets come only from the external provider");
     if (b.option(bool, "default-owner", "Forbidden integrated default owner") orelse false)
@@ -3433,10 +3434,16 @@ fn configureIntegrated(b: *std.Build, heteris_headers: contract_headers.Headers)
     if (panel_dispatch) {
         // Keep ISA objects out of the baseline resource owner. They contain
         // only panel and ordered product arithmetic, with no legacy BLAS ABI.
-        for ([_][]const u8{ "x86_avx2_fma", "x86_avx512" }, 0..) |name, i| {
+        const panel_tiers: []const []const u8 = if (arm_panels)
+            &.{"aarch64_sme2"}
+        else
+            &.{ "x86_avx2_fma", "x86_avx512" };
+        for (panel_tiers, 0..) |name, i| {
             var query = target.query;
             query.cpu_model = .baseline;
-            query.cpu_features_add = if (i == 0)
+            query.cpu_features_add = if (arm_panels)
+                std.Target.aarch64.featureSet(&.{ .sme2, .sme_f64f64 })
+            else if (i == 0)
                 std.Target.x86.featureSet(&.{ .avx2, .fma })
             else
                 std.Target.x86.featureSet(&.{ .avx512f, .avx512dq, .avx512bw, .avx512vl, .fma });
@@ -3501,7 +3508,16 @@ fn configureIntegrated(b: *std.Build, heteris_headers: contract_headers.Headers)
         for (runtime_libraries) |name| math_module.linkSystemLibrary(name, .{});
         const math_tests = b.addTest(.{ .name = "zynum-native-provider-math-tests", .root_module = math_module, .use_llvm = true, .use_lld = use_lld });
         b.step("test-native-provider-math", "Run original-Core explicit math tests against an explicitly supplied prebuilt Runtime").dependOn(&b.addRunArtifact(math_tests).step);
-        const c_module = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true });
+        // Each contract test forks before the first provider starts. On Darwin
+        // the debug panic handler can spend the child's entire watchdog window
+        // loading the archive's DWARF. Strip only this death-test executable.
+        // Keep the library, signal deadline and diagnostic checks unchanged.
+        const c_module = b.createModule(.{
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .strip = if (apple and optimize == .debug) true else null,
+        });
         c_module.addIncludePath(b.path("include"));
         heteris_headers.addIncludePaths(c_module);
         c_module.addCSourceFile(.{ .file = b.path("integrations/heteris/tests/native_runtime.c"), .flags = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror", "-UNDEBUG" } });
@@ -3514,11 +3530,47 @@ fn configureIntegrated(b: *std.Build, heteris_headers: contract_headers.Headers)
     return complete;
 }
 
-fn configurePlatformCompilerRuntime(b: *std.Build, target: std.Build.ResolvedTarget, library: *std.Build.Step.Compile) void {
+// Zig's private externs in a Mach-O archive can bind calls in the final
+// application. Expose only the binary128 helpers absent from libSystem.
+// Bind the remaining builtins locally inside compiler_rt.o before archiving.
+// This preserves archive member selection and the application's DWARF.
+fn addDarwinBuiltins(b: *std.Build, target: std.Build.ResolvedTarget, module: *std.Build.Module) void {
+    const runtime = b.addObject(.{
+        .name = "zynum-compiler-rt",
+        .root_module = b.createModule(.{
+            .root_source_file = std.Build.LazyPath.zig_lib.path(b, "compiler_rt.zig"),
+            .target = target,
+            .optimize = .fast,
+            .link_libc = true,
+        }),
+        .use_llvm = true,
+    });
+    runtime.bundle_compiler_rt = false;
+    runtime.bundle_ubsan_rt = false;
+    const symbols = "___addtf3\n___subtf3\n___multf3\n___divtf3\n" ++
+        "___eqtf2\n___netf2\n___getf2\n___gttf2\n___letf2\n___lttf2\n" ++
+        "___extenddftf2\n___extendxftf2\n___floatunditf\n___trunctfdf2\n" ++
+        "_fmaxf128\n_sqrtf128\n";
+    const localize = b.addSystemCommand(&.{ "xcrun", "nmedit", "-s" });
+    localize.addFileArg(b.addWriteFiles().add("darwin-binary128.txt", symbols));
+    localize.addFileArg(runtime.getEmittedBin());
+    localize.addArg("-o");
+    module.addObjectFile(localize.addOutputFileArg("zynum-builtins.o"));
+    localize.setName("isolate arm64 macOS builtins with xcrun nmedit (requires Apple Command Line Tools)");
+}
+
+const PlatformLibraryRole = enum { core, standalone };
+
+fn configurePlatformCompilerRuntime(b: *std.Build, target: std.Build.ResolvedTarget, library: *std.Build.Step.Compile, role: PlatformLibraryRole) void {
     const linux_x86_64_gnu = target.result.cpu.arch == .x86_64 and target.result.os.tag == .linux and target.result.abi == .gnu;
     const system_runtime = linux_x86_64_gnu and library.isStaticLibrary();
-    library.bundle_compiler_rt = !system_runtime;
-    library.bundle_ubsan_rt = true;
+    const darwin_static = library.isStaticLibrary() and target.result.os.tag == .macos and
+        target.result.cpu.arch == .aarch64 and target.result.ofmt == .macho;
+    library.bundle_compiler_rt = !system_runtime and !darwin_static;
+    // Standalone links the required core. Only one archive may supply
+    // builtins or UBSan, including when the consumer uses -all_load.
+    if (darwin_static and role == .core) addDarwinBuiltins(b, target, library.root_module);
+    library.bundle_ubsan_rt = !(role == .standalone and library.isStaticLibrary() and target.result.ofmt == .macho);
     if (system_runtime) {
         // Zig 0.17 compiler_rt's complex f80 return uses a struct instead of
         // the SysV C complex ABI. A static consumer can bind to that hidden
@@ -3570,6 +3622,10 @@ fn addDevicePlanners(b: *std.Build, target: std.Build.ResolvedTarget, optimize: 
     device.dependOn(&installed.step);
     device.dependOn(&b.addInstallFileWithDir(b.path("include/zynum_device.h"), .header, "zynum_device.h").step);
     device.dependOn(&b.addInstallFileWithDir(b.path("include/zynum_device_gemm.h"), .header, "zynum_device_gemm.h").step);
+    device.dependOn(&b.addInstallFileWithDir(b.path("include/zynum_device_csr.h"), .header, "zynum_device_csr.h").step);
+    device.dependOn(&b.addInstallFileWithDir(b.path("include/zynum_device_panel.h"), .header, "zynum_device_panel.h").step);
+    device.dependOn(&b.addInstallFileWithDir(b.path("include/zynum_device_products.h"), .header, "zynum_device_products.h").step);
+    device.dependOn(&b.addInstallFileWithDir(b.path("include/zynum_device_vector.h"), .header, "zynum_device_vector.h").step);
     device.dependOn(&b.addInstallFileWithDir(b.path("include/zynum_device_stencil.h"), .header, "zynum_device_stencil.h").step);
     const abi_header = b.addInstallFileWithDir(.{ .cwd_relative = abi.source }, .header, abi.name);
     device.dependOn(&abi_header.step);
@@ -3602,7 +3658,7 @@ fn addPlatformLibrary(b: *std.Build, target: std.Build.ResolvedTarget, optimize:
     main.addImport("zynum-resource-heteris", graph.resource_adapter.?);
     main.addImport("zynum-build-options", graph.options);
     const library = b.addLibrary(.{ .name = "zynum", .root_module = main, .linkage = if (shared) .dynamic else .static, .use_llvm = true, .use_lld = use_lld });
-    configurePlatformCompilerRuntime(b, target, library);
+    configurePlatformCompilerRuntime(b, target, library, .core);
     const installed = b.addInstallArtifact(library, .{});
     b.getInstallStep().dependOn(&installed.step);
     b.step("platform", "Build the single main libzynum with the configured original Core").dependOn(b.getInstallStep());
@@ -3617,9 +3673,7 @@ fn addPlatformLibrary(b: *std.Build, target: std.Build.ResolvedTarget, optimize:
         const module = b.createModule(.{ .root_source_file = b.path("integrations/heteris/src/standalone.zig"), .target = target, .optimize = optimize, .link_libc = true, .pic = true });
         module.addImport("zynum_c", adapter_c);
         const provider = b.addLibrary(.{ .name = "zynum-standalone", .root_module = module, .linkage = if (shared) .dynamic else .static, .use_llvm = true, .use_lld = use_lld });
-        configurePlatformCompilerRuntime(b, target, provider);
-        // The required core archive already supplies the Mach-O UBSan runtime.
-        if (!shared and target.result.ofmt == .macho) provider.bundle_ubsan_rt = false;
+        configurePlatformCompilerRuntime(b, target, provider, .standalone);
         b.installArtifact(provider);
         b.installFile("integrations/heteris/include/zynum_standalone.h", "include/zynum_standalone.h");
     }

@@ -2004,7 +2004,7 @@ fn runExplicitC128Task(comptime transa: Order, comptime transb: Order, raw: *con
 /// Integrated portable policy only. Each provider task owns disjoint output
 /// columns and invokes a portable leaf, without planner selection,
 /// implicit scratch allocators, serial replay, packing or fallback.
-pub fn gemmC128Explicit(comptime transa: Order, comptime transb: Order, operation: *const @import("zynum-execution").Operation, args: @import("../structured/operands.zig").MatrixProduct(ComplexF64), report: *@import("zynum-execution").CallReport) @import("zynum-execution").ExecutionError!void {
+pub fn gemmC128Explicit(comptime transa: Order, comptime transb: Order, operation: *const @import("zynum-execution").Operation, args: @import("../structured/operands.zig").MatrixProduct(ComplexF64), guard: anytype, report: *@import("zynum-execution").CallReport) @import("zynum-execution").ExecutionError!void {
     const execution = @import("zynum-execution");
     const resources = execution.admittedResources(operation);
     const limit = @min(resources.maxThreads(), execution.max_tasks);
@@ -2016,11 +2016,12 @@ pub fn gemmC128Explicit(comptime transa: Order, comptime transb: Order, operatio
     if (m == 0 or n == 0) return;
     const columns: usize = @intCast(n);
     const task_count = @min(columns, limit);
-    var tasks = try resources.acquireScratch(ExplicitC128Task, task_count, report);
-    defer tasks.release(report);
+    var batch = try resources.acquireBatch(ExplicitC128Task, task_count, u8, 0, report);
+    defer batch.release(report);
+    try guard.check(batch.backing());
     const scale_only = k == 0 or scalar.isZeroEncoding(ComplexF64, args.product_scale);
     var first: usize = 0;
-    for (tasks.values, 0..) |*task, index| {
+    for (batch.values, 0..) |*task, index| {
         const count = columns / task_count + @intFromBool(index < columns % task_count);
         // Scale-only calls can use empty inputs. In other calls, each task
         // starts from the matching physical column (N) or row (C) of B.
@@ -2050,5 +2051,5 @@ pub fn gemmC128Explicit(comptime transa: Order, comptime transb: Order, operatio
             runExplicitC128Task(transa, transb, raw, index);
         }
     }.run;
-    try resources.runChecked(callback, @ptrCast(tasks.values.ptr), tasks.values.len, report);
+    try batch.submit(callback, report);
 }

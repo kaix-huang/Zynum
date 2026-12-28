@@ -31,6 +31,12 @@ multiply-add in ascending K order. The ordered call needs one provider lease
 for task metadata and no packed matrix. Empty output needs no submission.
 A rejected batch leaves C unchanged. Check the output state after a worker error.
 
+On AArch64 the regular FP64 path can also read long NT panels directly.
+Long TN overlaps with 16 to 64 rows and columns, K at least 4096, alpha
+one and beta zero use bounded K slabs with the LLVM ASIMD backend. The
+scratch requirement depends on the worker count and output shape, and
+stops growing with the reduction length.
+
 ### Typed BLAS overlap
 
 Typed BLAS validates extents and operation-specific aliasing before writing,
@@ -122,18 +128,81 @@ The scheduler balances whole rows by term count and keeps runs together
 when they fit. Within a task, equal index spans can share input loads
 without changing the order of each sum.
 
-For repeated accumulation with fixed row counts, use
-`prepareRows(context, input_rows, csr, report)` once. It validates and
-copies the offsets and terms into one provider lease. Adjacent output rows
-with identical index sequences share the index storage. You can discard
-the original arrays after preparation.
+If the row structure and weights stay fixed over multiple passes, prepare a
+snapshot once and reuse it for each panel.
 
-Call `accumulatePrepared(context, panel, handle, report)` with a new width,
-input and output on each pass. The output starts from its existing values.
-Both arithmetic modes preserve the original term order. Keep the context
+| Work | Prepare | Apply |
+| --- | --- | --- |
+| Weighted sums from positive zero | `prepareGather(context, input_rows, rows, report)` | `gatherPrepared(context, panel, handle, report)` |
+| CSR accumulation into existing output | `prepareRows(context, input_rows, csr, report)` | `accumulatePrepared(context, panel, handle, report)` |
+
+Both constructors validate and copy the sparse data into a provider lease.
+For gathers, adjacent groups of four or eight rows can share their index
+storage when they borrow the exact same index span. Each term retains its FP64
+weight. CSR accumulation can share storage for identical index sequences.
+You can discard the original source arrays after preparation.
+
+Supply a new width, input and output on each application and retain both row
+counts. Each separate or fused sum preserves the original term order.
+The gather initializes every output row, including empty ones.
+`gatherScaledPrepared(context, panel, handle, scale, report)` then
+multiplies each lane by its row's factor using `(+0 + sum) * factor`.
+Supply one factor per output row. The factor array may change on each call.
+
+For a complete periodic action, `stencilAccumulatePrepared(context, panel,
+stencil, handle, coefficients, step, report)` overwrites the grid output
+with the stencil and accumulates the prepared CSR rows from the borrowed
+coefficient panel. Use a scatter handle. Both panels have the same width.
+Pass `null` as the step for just the action, or a `Step` containing the
+previous state to compute `2*action - previous` in every lane. A nonempty
+`series` receives a copy of the state when `weight` is null, or receives
+a separately rounded weighted addition when the weight is supplied.
+The previous state and any present series match the full output length.
+All output regions are disjoint from readers and from each other.
+The combined action and optional recurrence share one synchronous batch.
+
+Use `stencilAccumulateSeriesPrepared(context, panel, stencil, handle,
+coefficients, previous, terms, report)` to add the same recurrence state to
+1–16 series in one batch. The width must be even. Consecutive lanes store
+the real and imaginary parts of a complex number. Each `SeriesTerm` supplies
+a distinct full-length `output`, a finite `weight` and an `imaginary` flag.
+For a state `(a, b)` the contribution is `weight * (a, b)` when false or
+`weight * (-b, a)` when true. Products and sums round separately. A failed
+submission can invalidate all destinations. Check the report for quiescence
+before resetting the state and each series.
+
+Use `stencilAccumulateProductsPrepared(context, panel, stencil, handle,
+coefficients, previous, seed, weight, result, report)` to advance one
+state-only recurrence and reduce one or three real lane products in the
+same synchronous submission. Supply width `W` of 4, 8, 16 or 32 and
+exactly the full panel length for both `previous` and `seed`. The finite
+scalar `weight` scales each contribution. With `current = panel.input`
+and the recurrent state `next = panel.output`, the result layout is
+
+| Result length | Lane sums over physical rows |
+| --- | --- |
+| `W` | `sum((weight * seed) * next)` |
+| `3*W` | the first `W` sums, then `sum((weight * next) * current)`, then `sum((weight * next) * next)` |
+
+Each multiplication and addition rounds separately. Partial sums follow
+the physical rows of each task and merge in task order. Different task
+partitions can change the low bits of the reductions. The caller and
+workers must use default floating-point controls. The result and the new
+state must be mutually disjoint and separate from all readers and
+descriptors. The result is overwritten only after successful synchronous
+completion. On execution failure the new state may be partial or invalid.
+
+For a reduction independent of the worker count, use
+`stencilAccumulateLineProductsPrepared` with the same arguments. It uses
+one W- or 3W-wide partial per physical x-line and accepts 1 to 65,536
+lines. It sums in increasing x order before the fixed contiguous
+column-product merge. Include this scratch in the provider budget.
+
+Use each handle only with its original operation and context. Keep the context
 alive and at the same address. After all uses, call
-`releaseRows(context, handle, report)` exactly once. This drops the pin
-even during close. For a single pass, `.accumulate` avoids the copy.
+`releaseRows(context, handle, report)` exactly once. This drops the pin even
+during close. For a single pass, `apply` with the corresponding action
+avoids the copy.
 
 See the [executable examples](../../test/numerics/real_panels.zig) and
 [benchmark](../../bench/README.md#real-panels).

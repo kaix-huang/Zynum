@@ -269,9 +269,17 @@ pub fn f64x8x4(task: gemm_task.Task(f64)) void {
     return f64x8x4Impl(false, task);
 }
 
+const SkinnyArithmetic = enum { gemm, accumulate_fused, accumulate_separate };
+
+inline fn skinnyUpdate(comptime mode: SkinnyArithmetic, comptime V: type, a: V, b: V, sum: V) V {
+    @setFloatMode(.strict);
+    if (mode == .accumulate_separate) return sum + a * b;
+    return @mulAdd(V, a, b, sum);
+}
+
 // A narrow output keeps all B columns in a single register tile. Each
 // vector lane belongs to a separate output, never to a separate K term.
-inline fn f64SkinnyStep(comptime lanes: usize, comptime groups: usize, comptime columns: usize, task: gemm_task.Task(f64), row: usize, k: usize, sums: *[columns][groups]@Vector(lanes, f64)) void {
+inline fn f64SkinnyStep(comptime mode: SkinnyArithmetic, comptime lanes: usize, comptime groups: usize, comptime columns: usize, task: gemm_task.Task(f64), row: usize, k: usize, sums: *[columns][groups]@Vector(lanes, f64)) void {
     const V = @Vector(lanes, f64);
     var left: [groups]V = undefined;
     inline for (0..groups) |g| {
@@ -280,25 +288,58 @@ inline fn f64SkinnyStep(comptime lanes: usize, comptime groups: usize, comptime 
     }
     inline for (0..columns) |j| {
         const right: V = @splat(task.b[matIndex(task.ldb, k, task.n0 + j)]);
-        inline for (0..groups) |g| sums[j][g] = @mulAdd(V, left[g], right, sums[j][g]);
+        inline for (0..groups) |g| sums[j][g] = skinnyUpdate(mode, V, left[g], right, sums[j][g]);
     }
 }
 
-fn f64SkinnyRows(comptime lanes: usize, comptime groups: usize, comptime columns: usize, comptime direct_store: bool, task: gemm_task.Task(f64), start: usize) usize {
+// Adjacent K values share one contiguous coefficient pair. Keeping both
+// wave vectors live lets the Arm lane FMA consume each pair without
+// two separate broadcasts, while each output retains its original order.
+inline fn f64SkinnyPair(comptime mode: SkinnyArithmetic, comptime groups: usize, comptime columns: usize, task: gemm_task.Task(f64), row: usize, k: usize, sums: *[columns][groups]@Vector(2, f64)) void {
+    const V = @Vector(2, f64);
+    var first: [groups]V = undefined;
+    var second: [groups]V = undefined;
+    inline for (0..groups) |g| {
+        const a: *align(@alignOf(f64)) const V = @ptrCast(task.a + matIndex(task.lda, row + g * 2, k));
+        const b: *align(@alignOf(f64)) const V = @ptrCast(task.a + matIndex(task.lda, row + g * 2, k + 1));
+        first[g] = a.*;
+        second[g] = b.*;
+    }
+    inline for (0..columns) |j| {
+        const ptr: *align(@alignOf(f64)) const V = @ptrCast(task.b + matIndex(task.ldb, k, task.n0 + j));
+        const pair = ptr.*;
+        inline for (0..groups) |g| {
+            sums[j][g] = skinnyUpdate(mode, V, first[g], @splat(pair[0]), sums[j][g]);
+            sums[j][g] = skinnyUpdate(mode, V, second[g], @splat(pair[1]), sums[j][g]);
+        }
+    }
+}
+
+fn f64SkinnyRows(comptime mode: SkinnyArithmetic, comptime lanes: usize, comptime groups: usize, comptime columns: usize, comptime direct_store: bool, task: gemm_task.Task(f64), start: usize) usize {
     var row = start;
     while (row + lanes * groups <= task.m) : (row += lanes * groups) {
-        var sums: [columns][groups]@Vector(lanes, f64) = @splat(@splat(@splat(0)));
+        const V = @Vector(lanes, f64);
+        var sums: [columns][groups]V = @splat(@splat(@splat(0)));
+        if (mode != .gemm and task.beta == 1) {
+            inline for (0..columns) |j| inline for (0..groups) |g| {
+                const ptr: *align(@alignOf(f64)) const V = @ptrCast(task.c + matIndex(task.ldc, row + g * lanes, task.n0 + j));
+                sums[j][g] = ptr.*;
+            };
+        }
         var k: usize = 0;
         while (k + 2 <= task.k) : (k += 2) {
-            f64SkinnyStep(lanes, groups, columns, task, row, k, &sums);
-            f64SkinnyStep(lanes, groups, columns, task, row, k + 1, &sums);
+            if (comptime lanes == 2 and @import("builtin").target.cpu.arch == .aarch64) {
+                f64SkinnyPair(mode, groups, columns, task, row, k, &sums);
+            } else {
+                f64SkinnyStep(mode, lanes, groups, columns, task, row, k, &sums);
+                f64SkinnyStep(mode, lanes, groups, columns, task, row, k + 1, &sums);
+            }
         }
-        if (k < task.k) f64SkinnyStep(lanes, groups, columns, task, row, k, &sums);
+        if (k < task.k) f64SkinnyStep(mode, lanes, groups, columns, task, row, k, &sums);
         inline for (0..columns) |j| {
             inline for (0..groups) |g| {
                 const i = row + g * lanes;
                 const c = task.n0 + j;
-                const V = @Vector(lanes, f64);
                 const ptr: *align(@alignOf(f64)) V = @ptrCast(task.c + matIndex(task.ldc, i, c));
                 if (comptime direct_store) {
                     ptr.* = sums[j][g];
@@ -312,26 +353,65 @@ fn f64SkinnyRows(comptime lanes: usize, comptime groups: usize, comptime columns
     return row;
 }
 
-fn f64SkinnyImpl(comptime lanes: usize, comptime columns: usize, comptime direct_store: bool, comptime vector_tails: bool, task: gemm_task.Task(f64)) void {
+fn f64SkinnyImpl(comptime mode: SkinnyArithmetic, comptime lanes: usize, comptime columns: usize, comptime direct_store: bool, comptime vector_tails: bool, task: gemm_task.Task(f64)) void {
     // With all eight output columns, a third AVX-512 row group spills
     // accumulators across the unrolled K loop.
     const groups = if (lanes == 4 or columns == 8) 2 else if (columns <= 6) 4 else 3;
-    var row = f64SkinnyRows(lanes, groups, columns, direct_store, task, 0);
-    row = f64SkinnyRows(lanes, 1, columns, direct_store, task, row);
+    var row = f64SkinnyRows(mode, lanes, groups, columns, direct_store, task, 0);
+    row = f64SkinnyRows(mode, lanes, 1, columns, direct_store, task, row);
     if (comptime vector_tails) {
-        if (comptime lanes == 8) row = f64SkinnyRows(4, 1, columns, direct_store, task, row);
-        row = f64SkinnyRows(2, 1, columns, direct_store, task, row);
+        if (comptime lanes == 8) row = f64SkinnyRows(mode, 4, 1, columns, direct_store, task, row);
+        row = f64SkinnyRows(mode, 2, 1, columns, direct_store, task, row);
     }
-    kernelScalarRows(f64, .{ .vector_lanes = lanes, .tile_n = columns, .k_unroll = 2 }, direct_store, task, row, task.n0);
+    if (mode == .gemm) {
+        kernelScalarRows(f64, .{ .vector_lanes = lanes, .tile_n = columns, .k_unroll = 2 }, direct_store, task, row, task.n0);
+    } else {
+        _ = f64SkinnyRows(mode, 1, 1, columns, true, task, row);
+    }
 }
 
-fn f64SkinnyTile(comptime lanes: usize, comptime vector_tails: bool, task: gemm_task.Task(f64)) void {
+fn f64SkinnyTile(comptime mode: SkinnyArithmetic, comptime lanes: usize, comptime vector_tails: bool, task: gemm_task.Task(f64)) void {
     switch (task.n1 - task.n0) {
         inline 1...8 => |columns| {
-            if (task.alpha == 1 and task.beta == 0) return f64SkinnyImpl(lanes, columns, true, vector_tails, task);
-            return f64SkinnyImpl(lanes, columns, false, vector_tails, task);
+            if (mode != .gemm or (task.alpha == 1 and task.beta == 0))
+                return f64SkinnyImpl(mode, lanes, columns, true, vector_tails, task);
+            return f64SkinnyImpl(mode, lanes, columns, false, vector_tails, task);
         },
         else => unreachable,
+    }
+}
+
+// Visit every narrow register tile on the same row panel. At K=16 a
+// 192-row wave panel is 24 KiB and can be reused from the private cache.
+// The panel height is a multiple of the existing 16/24/32-row tiles.
+// Only borrowed A and C pointers advance; B, leading dimensions and
+// ascending-K arithmetic retain their original meanings.
+pub fn f64TallNN(comptime lanes: usize, task: gemm_task.Task(f64)) void {
+    f64TallNNImpl(.gemm, lanes, task);
+}
+
+pub fn f64TallNNAccumulate(comptime lanes: usize, task: gemm_task.Task(f64)) void {
+    switch (task.ordered_f64) {
+        .accumulate_nn_fused => f64TallNNImpl(.accumulate_fused, lanes, task),
+        .accumulate_nn_separate => f64TallNNImpl(.accumulate_separate, lanes, task),
+        else => unreachable,
+    }
+}
+
+fn f64TallNNImpl(comptime mode: SkinnyArithmetic, comptime lanes: usize, task: gemm_task.Task(f64)) void {
+    const rows_per_panel = 192;
+    var row: usize = 0;
+    while (row < task.m) {
+        var panel = task;
+        panel.m = @min(rows_per_panel, task.m - row);
+        panel.a = task.a + row;
+        panel.c = task.c + row;
+        while (panel.n0 < task.n1) {
+            panel.n1 = panel.n0 + @min(16, task.n1 - panel.n0);
+            f64SkinnyMode(mode, lanes, panel);
+            panel.n0 = panel.n1;
+        }
+        row += panel.m;
     }
 }
 
@@ -339,14 +419,18 @@ fn f64SkinnyTile(comptime lanes: usize, comptime vector_tails: bool, task: gemm_
 /// Split wider tasks into two balanced register tiles. The original
 /// storage, epilogue and one provider submission are retained.
 pub fn f64Skinny(comptime lanes: usize, task: gemm_task.Task(f64)) void {
+    f64SkinnyMode(.gemm, lanes, task);
+}
+
+fn f64SkinnyMode(comptime mode: SkinnyArithmetic, comptime lanes: usize, task: gemm_task.Task(f64)) void {
     const width = task.n1 - task.n0;
-    if (width <= 8) return f64SkinnyTile(lanes, false, task);
+    if (width <= 8) return f64SkinnyTile(mode, lanes, false, task);
     var first = task;
     first.n1 = task.n0 + @divCeil(width, 2);
     var second = task;
     second.n0 = first.n1;
-    f64SkinnyTile(lanes, false, first);
-    f64SkinnyTile(lanes, false, second);
+    f64SkinnyTile(mode, lanes, false, first);
+    f64SkinnyTile(mode, lanes, false, second);
 }
 
 // Different vector widths can select a different NaN payload for the
@@ -377,13 +461,13 @@ pub fn f64WidePanel(comptime lanes: usize, comptime width: usize, task: gemm_tas
     var sub = task;
     while (sub.n0 < task.n1) : (sub.n0 = sub.n1) {
         sub.n1 = sub.n0 + @min(width, task.n1 - sub.n0);
-        f64SkinnyTile(lanes, true, sub);
+        f64SkinnyTile(.gemm, lanes, true, sub);
     }
 }
 
 /// A checked TN or NT task has compact NN storage after its packing phase.
 pub fn f64SkinnyTransposed(comptime lanes: usize, task: gemm_task.Task(f64)) void {
-    return f64SkinnyTile(lanes, true, task);
+    return f64SkinnyTile(.gemm, lanes, true, task);
 }
 
 /// No-pack column-major complex GEMM. A full block accumulates each

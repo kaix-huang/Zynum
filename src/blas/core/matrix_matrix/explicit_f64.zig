@@ -10,6 +10,7 @@ const floating_point = @import("../../fp_environment.zig");
 const operands = @import("../structured/operands.zig");
 const gemm_kernels = @import("../../kernels/dispatch/matrix_matrix.zig");
 const packing = @import("../../kernels/shared/matrix_matrix/packing.zig");
+const ordered_tn = @import("../../kernels/shared/matrix_matrix/ordered_tn.zig");
 const execution_api = @import("zynum-execution");
 const generic = @import("../../kernels/shared/matrix_matrix/generic.zig");
 const basic_gemm = @import("../../kernels/shared/matrix_matrix/generic/basic.zig");
@@ -27,9 +28,11 @@ const options = @import("zynum-build-options");
 /// The public BLAS tier already carries ordered products. Integrated
 /// builds use the same kernels from their smaller panel objects, keeping
 /// provider, allocator and packing decisions in the portable planner.
-const Ordered = if (@hasDecl(options, "panel_dispatch") and options.panel_dispatch) struct {
+const panel_dispatch = @hasDecl(options, "panel_dispatch") and options.panel_dispatch;
+const Ordered = if (panel_dispatch) struct {
     const cpu = @import("../../cpu/dispatch.zig");
 
+    extern fn zynum_internal_ordered_f64_aarch64_sme2(*const Task) callconv(.c) void;
     extern fn zynum_internal_ordered_f64_x86_avx2_fma(*const Task) callconv(.c) void;
     extern fn zynum_internal_ordered_f64_x86_avx512(*const Task) callconv(.c) void;
 
@@ -45,6 +48,10 @@ const Ordered = if (@hasDecl(options, "panel_dispatch") and options.panel_dispat
     }
 
     fn run(task: Task) void {
+        if (comptime builtin.target.cpu.arch == .aarch64) {
+            if (workerHasOrderedSme()) return zynum_internal_ordered_f64_aarch64_sme2(&task);
+            return gemm_kernels.orderedF64(task);
+        }
         switch (cpu.selectedTier()) {
             .x86_avx512 => zynum_internal_ordered_f64_x86_avx512(&task),
             .x86_avx2_fma => zynum_internal_ordered_f64_x86_avx2_fma(&task),
@@ -60,7 +67,15 @@ const Ordered = if (@hasDecl(options, "panel_dispatch") and options.panel_dispat
     }
 };
 
-pub const Method = enum { nn, tn, nt, ordered_nt };
+pub const Method = enum { nn, tn, nt, ordered_nt, accumulate_nn_fused, accumulate_nn_separate };
+
+// The ordinary CheckedBatch already proves each index executes at most
+// once. Each accumulation task can therefore own its diagnostic bit.
+const AccumulationTask = struct { task: Task, unsupported_controls: bool };
+
+fn accumulateNN(comptime method: Method) bool {
+    return method == .accumulate_nn_fused or method == .accumulate_nn_separate;
+}
 
 /// Transpose a physical matrix into the batch's contiguous workspace.
 /// The source view is borrowed. Only the destination resides in the lease.
@@ -115,6 +130,23 @@ pub fn multiply(
 ) execution_api.ExecutionError!void {
     const depth = args.left.effectiveColumnCount();
     if (args.output.row_count < 0 or args.output.column_count < 0 or depth < 0) return error.ExtentOverflow;
+    // Long, modest-output A B^T products can stream both physical panels
+    // directly. Select before resource planning so an eligible operation
+    // needs only the ordered tasks, not a K*N transpose lease or packing
+    // submission. Both kernels accumulate F64 products in ascending K.
+    // Inspect coefficient encodings on the submitter without FP arithmetic.
+    if (comptime method == .nt and builtin.target.cpu.arch == .aarch64 and
+        builtin.zig_backend == .stage2_llvm and aarch64_features.has_asimd)
+    {
+        const rows = args.output.row_count;
+        const columns = args.output.column_count;
+        if (depth >= 4096 and rows >= 8 and rows <= 96 and columns >= 8 and columns <= 96 and
+            @as(u64, @bitCast(args.product_scale)) == @as(u64, @bitCast(@as(f64, 1))) and
+            isZeroEncoding(f64, args.output_scale))
+        {
+            return multiply(.ordered_nt, operation, args, guard, report);
+        }
+    }
     const resources = execution_api.admittedResources(operation);
     const limit = @min(resources.maxThreads(), execution_api.max_tasks);
     if (limit == 0) return error.Unsupported;
@@ -123,11 +155,33 @@ pub fn multiply(
     const k: usize = @intCast(depth);
     if (m == 0 or n == 0) return;
 
+    // Bound scratch for long overlap matrices with modest output.
+    // Select before the ordinary full transpose and its second submission.
+    if (comptime method == .tn and ordered_tn.supported) {
+        if (k >= 4096 and m >= 16 and m <= 64 and n >= 16 and n <= 64 and
+            @as(u64, @bitCast(args.product_scale)) == @as(u64, @bitCast(@as(f64, 1))) and
+            isZeroEncoding(f64, args.output_scale))
+        {
+            return multiplyLongTN(operation, args, guard, report, m, n, k, limit);
+        }
+    }
+
+    const scale_only = k == 0 or isZeroEncoding(f64, args.product_scale);
+    // Align small NN tasks to streaming tiles without serializing workers.
+    // They can still use independent NEON work if a proof or FP check fails.
+    const small_nn = method == .nn and builtin.target.os.tag == .macos and
+        aarch64_features.has_asimd and m >= 64 and m <= 256 and n >= 48 and n <= 256 and
+        k >= 24 and k <= 512 and @as(u64, @bitCast(args.product_scale)) == 0x3ff0_0000_0000_0000 and
+        isZeroEncoding(f64, args.output_scale) and workerHasOrderedSme();
     const budget = if (method == .ordered_nt) orderedTaskLimit(m, n, k, limit) else limit;
-    const column_tasks = @min(n, budget);
+    const column_block: usize = if (small_nn and n / budget >= 16) 8 else 1;
+    // In tall, shallow NN products every output column needs the same
+    // short wave panel. Give each worker a disjoint row interval and all
+    // right-hand sides so it can reuse A within that interval.
+    const tall_nn = (method == .nn or accumulateNN(method)) and !scale_only and m >= 4096 and n <= 96 and k <= 32;
+    const column_tasks = if (tall_nn) 1 else @min(n, budget);
     const row_tasks = @min(m, budget / column_tasks);
     const task_count = std.math.mul(usize, column_tasks, row_tasks) catch return error.ExtentOverflow;
-    const scale_only = k == 0 or isZeroEncoding(f64, args.product_scale);
     const min_rotation_rows: usize = if (builtin.target.os.tag == .macos and aarch64_features.has_asimd) 4 else 8;
     const short_rotation = method == .tn and m >= min_rotation_rows and m <= 64 and
         k >= 8 and k <= 64 and n >= 1024;
@@ -136,7 +190,8 @@ pub fn multiply(
         std.math.mul(usize, k, if (method == .tn) m else n) catch return error.ExtentOverflow
     else
         0;
-    var batch = try resources.acquireBatch(Task, task_count, f64, length, report);
+    const BatchTask = if (comptime accumulateNN(method)) AccumulationTask else Task;
+    var batch = try resources.acquireBatch(BatchTask, task_count, f64, length, report);
     defer batch.release(report);
     try guard.check(batch.backing());
 
@@ -160,9 +215,11 @@ pub fn multiply(
 
     // Worker packing is quiescent. Its descriptor slot can now hold an
     // output task. Never form offsets into empty scale-only inputs.
-    for (batch.values, 0..) |*task, index| {
+    for (batch.values, 0..) |*entry, index| {
+        const task = if (comptime accumulateNN(method)) &entry.task else entry;
+        if (comptime accumulateNN(method)) entry.unsupported_controls = false;
         const rows = layout.rows(m, index / column_tasks, row_tasks);
-        const cols = layout.columns(n, index % column_tasks, column_tasks, 1);
+        const cols = layout.columns(n, index % column_tasks, column_tasks, column_block);
         const a = if (scale_only) data.left.values else data.left.values + rows.m0;
         task.* = layout.task(
             f64,
@@ -185,14 +242,100 @@ pub fn multiply(
             },
         );
         if (method == .ordered_nt) task.ordered_f64 = .direct_nt;
+        if (tall_nn) task.ordered_f64 = .tall_nn;
+        if (accumulateNN(method))
+            task.ordered_f64 = if (method == .accumulate_nn_fused) .accumulate_nn_fused else .accumulate_nn_separate;
         if (builtin.target.cpu.arch == .x86_64 and short_rotation and cols.n1 - cols.n0 > 16)
             task.ordered_f64 = .wide_packed;
     }
-    try batch.submit(explicitF64Task(method), report);
+    if (comptime accumulateNN(method)) {
+        // Provider acquisition could have changed the submitting thread's
+        // controls. Recheck before submitting any output work.
+        if (!floating_point.defaultControls()) return error.Unsupported;
+        try batch.submit(accumulationTask, report);
+        // The CheckedBatch already validated the provider's claims. No
+        // worker can still reach its frame after synchronous return.
+        for (batch.values) |entry| {
+            if (entry.unsupported_controls) {
+                report.output = .partial_or_invalid;
+                return error.Unsupported;
+            }
+        }
+    } else {
+        try batch.submit(explicitF64Task(method), report);
+    }
+}
+
+// Keep whole A columns per worker, splitting C across its columns. All
+// compact slab storage belongs to the same audited provider lease.
+fn multiplyLongTN(
+    operation: *const execution_api.Operation,
+    args: MatrixProduct,
+    guard: anytype,
+    report: *execution_api.CallReport,
+    m: usize,
+    n: usize,
+    k: usize,
+    limit: usize,
+) execution_api.ExecutionError!void {
+    const budget = orderedTaskLimit(m, n, k, limit);
+    var count = @min(budget, @max(@as(usize, 1), n / 8));
+    // Each extra worker duplicates a left slab. Keep their aggregate
+    // workspace within the former full-transpose allocation. Select the
+    // partition before requesting the lease, never retry a rejected call.
+    const transpose = std.math.mul(usize, m, k) catch return error.ExtentOverflow;
+    var per_task: usize = undefined;
+    var total: usize = undefined;
+    while (true) : (count -= 1) {
+        per_task = try ordered_tn.workspaceElements(m, @divCeil(n, count), k);
+        total = std.math.mul(usize, per_task, count) catch return error.ExtentOverflow;
+        if (total <= transpose or count == 1) break;
+    }
+    const resources = execution_api.admittedResources(operation);
+    var batch = try resources.acquireBatch(ordered_tn.Frame, count, f64, total, report);
+    defer batch.release(report);
+    try guard.check(batch.backing());
+    for (batch.values, 0..) |*frame, index| {
+        const cols = layout.columns(n, index, count, 1);
+        frame.* = .{
+            .task = layout.task(
+                f64,
+                m,
+                cols.n0,
+                cols.n1,
+                k,
+                args.product_scale,
+                args.left.values,
+                args.left.leading_dimension,
+                args.right.values,
+                args.right.leading_dimension,
+                .no_trans,
+                args.output_scale,
+                args.output.values,
+                args.output.leading_dimension,
+                .{
+                    .kernel = .generic_f64_4x4,
+                    .execution = .{ .selected_kernel = .generic_f64_4x4, .fallback_kernel = .generic_f64_4x4 },
+                },
+            ),
+            .workspace = batch.workspace[index * per_task ..][0..per_task],
+        };
+    }
+    try batch.submit(struct {
+        extern fn zynum_internal_stream_tn_f64_aarch64_sme2(*const ordered_tn.Frame) callconv(.c) void;
+
+        fn run(raw: *const anyopaque, index: usize) void {
+            const frames: [*]const ordered_tn.Frame = @ptrCast(@alignCast(raw));
+            if (comptime panel_dispatch and builtin.target.cpu.arch == .aarch64) {
+                if (workerHasOrderedSme()) return zynum_internal_stream_tn_f64_aarch64_sme2(&frames[index]);
+            }
+            ordered_tn.run(&frames[index]);
+        }
+    }.run, report);
 }
 
 fn workerHasOrderedSme() bool {
-    if (comptime options.dynamic_dispatch) {
+    if (comptime options.dynamic_dispatch or panel_dispatch) {
         return switch (@import("../../cpu/dispatch.zig").selectedTier()) {
             .aarch64_sme2, .aarch64_sme2p1 => true,
             else => false,
@@ -220,6 +363,26 @@ fn orderedTaskLimit(m: usize, n: usize, k: usize, limit: usize) usize {
     return limit;
 }
 
+fn accumulationTask(raw: *const anyopaque, index: usize) void {
+    const frames: [*]AccumulationTask = @ptrCast(@alignCast(@constCast(raw)));
+    const frame = &frames[index];
+    if (!floating_point.defaultControls()) {
+        frame.unsupported_controls = true;
+        return;
+    }
+    const task = frame.task;
+    if (task.k == 0) {
+        // Starting from the previous value requires no arithmetic, even
+        // for NaN payloads and negative zero.
+        if (isZeroEncoding(f64, task.beta))
+            real_scale.columns(f64, task.m, task.n0, task.n1, task.beta, task.c, task.ldc);
+        return;
+    }
+    // Same strictly ordered register kernel on every available ISA tier.
+    // No epilogue, alpha/beta multiplication or K reduction.
+    Ordered.run(task);
+}
+
 fn explicitF64Task(comptime method: Method) execution_api.TaskFn {
     return struct {
         fn run(raw: *const anyopaque, index: usize) void {
@@ -235,7 +398,9 @@ fn explicitF64Task(comptime method: Method) execution_api.TaskFn {
             if (comptime builtin.target.cpu.arch == .x86_64 and (builtin.zig_backend == .stage2_llvm or options.dynamic_dispatch)) {
                 // The hardware object can evaluate a partial column tile
                 // without giving up the original increasing-K FMA order.
-                if (task.m >= 2 and columns != 0 and task.k >= 8 and Ordered.workerAllowsFma()) {
+                const shallow_nn = method == .nn and task.ordered_f64 == .tall_nn;
+                if (task.m >= 2 and columns != 0 and (task.k >= 8 or shallow_nn) and Ordered.workerAllowsFma()) {
+                    if (shallow_nn) return Ordered.run(task);
                     var selected = task;
                     if (transposed and task.m <= 16 and columns <= 8 and task.k >= 128) {
                         selected.ordered_f64 = .transposed;
@@ -252,6 +417,9 @@ fn explicitF64Task(comptime method: Method) execution_api.TaskFn {
                 }
             }
             if (comptime builtin.target.os.tag == .macos and aarch64_features.has_asimd) {
+                if (method == .nn and task.ordered_f64 == .tall_nn and floating_point.defaultControls()) {
+                    return basic_gemm.f64TallNN(2, task);
+                }
                 if (transposed and rotate_sme.prefersRotate(task) and floating_point.defaultControls() and workerHasOrderedSme()) {
                     var selected = task;
                     selected.ordered_f64 = .sme_rotate;

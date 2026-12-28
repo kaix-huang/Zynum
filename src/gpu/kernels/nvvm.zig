@@ -14,6 +14,7 @@ pub extern fn @"llvm.nvvm.mma.m8n8k4.row.col.f64"(f64, f64, f64, f64) Pair;
 pub extern fn @"llvm.nvvm.read.ptx.sreg.ctaid.x"() u32;
 pub extern fn @"llvm.nvvm.read.ptx.sreg.ctaid.y"() u32;
 pub extern fn @"llvm.nvvm.read.ptx.sreg.ctaid.z"() u32;
+pub extern fn @"llvm.nvvm.read.ptx.sreg.nctaid.x"() u32;
 pub extern fn @"llvm.nvvm.read.ptx.sreg.ntid.x"() u32;
 pub extern fn @"llvm.nvvm.read.ptx.sreg.ntid.y"() u32;
 pub extern fn @"llvm.nvvm.read.ptx.sreg.ntid.z"() u32;

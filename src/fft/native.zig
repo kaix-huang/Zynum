@@ -398,6 +398,80 @@ fn Kernel(comptime C: type, comptime dir: Direction, comptime width: usize) type
             output[0..r].* = butterfly(r, a);
         }
 
+        // Keep complex components adjacent in the long odd leaf. Splitting
+        // its even and odd halves bounds the live set to six packed samples
+        // and one accumulator, instead of keeping all twelve paired inputs
+        // live across a large unrolled butterfly. Each component follows
+        // exactly the additions, products and constants of oddRadix.
+        const Packed13 = @Vector(2 * width, R);
+        const packed13 = target.cpu.arch == .aarch64 and target.os.tag == .macos and
+            lanes >= 2 and width <= lanes;
+
+        inline fn packedSample13(input: Input, index: usize) Packed13 {
+            const ptr: *align(@alignOf(R)) const Packed13 = @ptrCast(input + index);
+            return ptr.*;
+        }
+
+        inline fn unpack13(value: Packed13) Item {
+            if (!paired) return .{ .re = value[0], .im = value[1] };
+            comptime var re: [width]i32 = undefined;
+            comptime var im: [width]i32 = undefined;
+            inline for (0..width) |i| {
+                re[i] = 2 * i;
+                im[i] = 2 * i + 1;
+            }
+            return .{
+                .re = @shuffle(R, value, undefined, re),
+                .im = @shuffle(R, value, undefined, im),
+            };
+        }
+
+        // As in Butterfly.scale, round the twiddle to R only after
+        // evaluating the trigonometric function at comptime precision.
+        noinline fn even13(input: Input, stride: usize, output: Output) void {
+            @setEvalBranchQuota(10000);
+            const origin = packedSample13(input, 0);
+            var sums: [6]Packed13 = undefined;
+            var dc = origin;
+            inline for (1..7) |j| {
+                sums[j - 1] = packedSample13(input, j * stride) + packedSample13(input, (13 - j) * stride);
+                dc = dc + sums[j - 1];
+            }
+            output[0] = unpack13(dc);
+            inline for (1..7) |k| {
+                var even = origin;
+                inline for (1..7) |j| {
+                    const angle = 2.0 * std.math.pi * @as(comptime_float, (j * k) % 13) / 13.0;
+                    const coefficient_wide: comptime_float = @cos(angle);
+                    const coefficient: Packed13 = @splat(coefficient_wide);
+                    even = even + sums[j - 1] * coefficient;
+                }
+                output[k] = unpack13(even);
+            }
+        }
+
+        noinline fn odd13(input: Input, stride: usize, output: Output) void {
+            @setEvalBranchQuota(10000);
+            var differences: [6]Packed13 = undefined;
+            inline for (1..7) |j| {
+                differences[j - 1] = packedSample13(input, j * stride) - packedSample13(input, (13 - j) * stride);
+            }
+            inline for (1..7) |k| {
+                var odd: Packed13 = undefined;
+                inline for (1..7) |j| {
+                    const angle = 2.0 * std.math.pi * @as(comptime_float, (j * k) % 13) / 13.0;
+                    const coefficient_wide: comptime_float = @sin(angle);
+                    const coefficient: Packed13 = @splat(coefficient_wide);
+                    const term = differences[j - 1] * coefficient;
+                    odd = if (j == 1) term else odd + term;
+                }
+                const even = output[k];
+                const turned = turn(unpack13(odd));
+                output[k] = Scalar.add(even, turned);
+                output[13 - k] = Scalar.sub(even, turned);
+            }
+        }
+
         // Keep both layers in registers. This also removes the many tiny
         // recursive calls and avoids table lookups for exact quarter turns.
         fn pair(comptime n: usize, input: Input, stride: usize, output: Output, roots: []const C) void {
@@ -681,6 +755,10 @@ fn Kernel(comptime C: type, comptime dir: Direction, comptime width: usize) type
             switch (output.len) {
                 1 => output[0] = sample(input, 0),
                 inline 2, 3, 4, 5 => |len| leaf(len, input, stride, output),
+                13 => if (comptime packed13) {
+                    even13(input, stride, output);
+                    odd13(input, stride, output);
+                } else leaf(13, input, stride, output),
                 inline 6, 8, 9, 10, 12, 15, 16, 20, 25 => |len| pair(len, input, stride, output, roots),
                 else => switch (factor(output.len)) {
                     inline 2, 3, 4, 5 => |r| {

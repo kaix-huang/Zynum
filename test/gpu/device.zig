@@ -6,6 +6,7 @@
 const std = @import("std");
 const gpu = @import("zynum-gpu");
 const image = @embedFile("zynum-gpu-ptx");
+const csr_panel = @import("csr_panel.zig");
 const t = std.testing;
 const print = std.debug.print;
 const Device = gpu.Device;
@@ -23,6 +24,51 @@ fn upload(comptime T: type, d: *Device, data: []const T) !Buffer(T) {
     try d.write(b, data);
     return b;
 }
+fn residentScalarVector(d: *Device, borrowed: *gpu.cuda.Borrowed) !void {
+    @setFloatMode(.strict);
+    const count = 259;
+    const source = [_]f64{ 1.0 - 0x1p-27, -0.0, 0x1p-1022, -0x1p-1022, 0x1p-1074, -0x1p-1074, 1.0, -11.0 };
+    var initial: [count]f64 = undefined;
+    var input: [count]f64 = undefined;
+    for (&input, &initial, 0..) |*x, *y, i| {
+        x.* = source[i % source.len];
+        y.* = source[(i / source.len) % source.len];
+    }
+    // The leading values distinguish fused subtraction from two separately
+    // rounded operations. Include normals, subnormals, signs and a tail block.
+    input[0] = 1.0 + 0x1p-27;
+    initial[0] = 1.0;
+    const coefficient: f64 = 1.0 - 0x1p-27;
+    const x = try upload(f64, d, &input);
+    defer d.free(x) catch {};
+    const y = try upload(f64, d, &initial);
+    defer d.free(y) catch {};
+    const scalar = try upload(f64, d, &.{coefficient});
+    defer d.free(scalar) catch {};
+    const xa = (try d.region(f64, x, count)).address;
+    const ya = (try d.region(f64, y, count)).address;
+    const sa = (try d.region(f64, scalar, 1)).address;
+    try borrowed.launch("zynum_device_vector_subtract_scaled_f64", .{ .grid = .{ 2, 1, 1 }, .threads = 256 }, .{ ya, xa, sa, @as(u64, count) });
+    var result: [count]f64 = undefined;
+    try d.read(y, &result);
+    for (initial, input, result) |old, item, actual| {
+        const expected = @mulAdd(f64, -coefficient, item, old);
+        try t.expectEqual(@as(u64, @bitCast(expected)), @as(u64, @bitCast(actual)));
+    }
+    // Reset the vector before each division to exercise subnormal inputs and
+    // non-power-of-two normal divisors without chained rounding.
+    for ([_]f64{ 3.0, -13.0, 0x1p-1022, 0x1p+1022 }) |divisor| {
+        try d.write(y, &initial);
+        try d.write(scalar, &.{divisor});
+        try borrowed.launch("zynum_device_vector_divide_f64", .{ .grid = .{ 2, 1, 1 }, .threads = 256 }, .{ ya, sa, @as(u64, count) });
+        try d.read(y, &result);
+        for (initial, result) |item, actual| {
+            const expected = item / divisor;
+            try t.expectEqual(@as(u64, @bitCast(expected)), @as(u64, @bitCast(actual)));
+        }
+    }
+}
+
 fn ownership(d: *Device) !void {
     const initial = try d.info();
     var copy = d.*;
@@ -96,6 +142,113 @@ fn borrowedTensor(d: *Device, borrowed: *gpu.cuda.Borrowed) !void {
     }
 }
 
+fn borrowedMix(d: *Device, borrowed: *gpu.cuda.Borrowed) !void {
+    @setFloatMode(.strict);
+    const rows: u32 = 257;
+    const width: u32 = 3;
+    const elements = rows * width;
+    const geometry: gpu.cuda.Launch = .{ .grid = .{ 4, 1, 1 }, .threads = 256 };
+    var sources: [8][elements]f64 = undefined;
+    var coeff: [1 + 4 * 8]f64 = undefined;
+    coeff[0] = std.math.nan(f64);
+    for (0..8) |i| {
+        for (&sources[i], 0..) |*x, at| {
+            x.* = (@as(f64, @floatFromInt((at * (i + 1) + 3 * i) % 37)) - 18) / 16;
+        }
+        // The first output at element zero detects accidental fused multiply-add.
+        sources[i][0] = if (i == 0) -1.0 else if (i == 1) 1.0 + 0x1p-27 else 0.0;
+    }
+    for (coeff[1..], 0..) |*c, i| c.* = (@as(f64, @floatFromInt(i % 11)) - 5) / 8;
+    coeff[1] = 1.0;
+    coeff[2] = 1.0 - 0x1p-27;
+
+    var inputs: [8]Buffer(f64) = undefined;
+    var input_count: usize = 0;
+    defer for (inputs[0..input_count]) |input| d.free(input) catch {};
+    var addresses: [8]u64 = undefined;
+    for (&sources, 0..) |*source, i| {
+        inputs[i] = try upload(f64, d, source);
+        input_count += 1;
+        addresses[i] = (try d.region(f64, inputs[i], elements)).address;
+    }
+    const table = try upload(f64, d, &coeff);
+    defer d.free(table) catch {};
+    // Check the coefficient byte offset via the effective address of a view.
+    const c = (try d.region(f64, try table.slice(1, coeff.len), coeff.len - 1)).address;
+    var outputs: [4]Buffer(f64) = undefined;
+    var output_count: usize = 0;
+    defer for (outputs[0..output_count]) |output| d.free(output) catch {};
+    var y: [4]u64 = undefined;
+    for (&outputs, 0..) |*output, i| {
+        output.* = try d.alloc(f64, elements);
+        output_count += 1;
+        y[i] = (try d.region(f64, output.*, elements)).address;
+    }
+
+    const prefix4 = .{ addresses[0], addresses[1], addresses[2], addresses[3], c };
+    const prefix8 = .{ addresses[0], addresses[1], addresses[2], addresses[3], addresses[4], addresses[5], addresses[6], addresses[7], c };
+    const assign = .{ "zynum_mix_f64_assign1", "zynum_mix_f64_assign2", "zynum_mix_f64_assign3", "zynum_mix_f64_assign4" };
+    const add = .{ "zynum_mix_f64_add1", "zynum_mix_f64_add2", "zynum_mix_f64_add3", "zynum_mix_f64_add4" };
+    const assign4 = .{ "zynum_mix_f64_assign4x1", "zynum_mix_f64_assign4x2", "zynum_mix_f64_assign4x3", "zynum_mix_f64_assign4x4" };
+    const add4 = .{ "zynum_mix_f64_add4x1", "zynum_mix_f64_add4x2", "zynum_mix_f64_add4x3", "zynum_mix_f64_add4x4" };
+    var actual: [elements]f64 = undefined;
+    var initial: [elements]f64 = undefined;
+    inline for (.{ 4, 8 }) |n| {
+        const prefix = if (n == 4) prefix4 else prefix8;
+        inline for (1..5) |count| {
+            const args = prefix ++ (switch (count) {
+                1 => .{y[0]},
+                2 => .{ y[0], y[1] },
+                3 => .{ y[0], y[1], y[2] },
+                4 => .{ y[0], y[1], y[2], y[3] },
+                else => unreachable,
+            }) ++ .{ rows, width };
+            inline for (.{ false, true }) |accumulate| {
+                for (&initial, 0..) |*value, at| value.* = if (accumulate)
+                    (@as(f64, @floatFromInt(at % 19)) - 9) / 16
+                else
+                    std.math.nan(f64);
+                for (outputs[0..count]) |output| try d.write(output, &initial);
+                const name = if (n == 4)
+                    (if (accumulate) add4[count - 1] else assign4[count - 1])
+                else
+                    (if (accumulate) add[count - 1] else assign[count - 1]);
+                try borrowed.launch(name, geometry, args);
+                for (outputs[0..count], 0..) |output, j| {
+                    try d.read(output, &actual);
+                    for (&actual, 0..) |*value, at| {
+                        var expected: f64 = if (accumulate) initial[at] else 0.0;
+                        for (&sources, 0..) |*source, i| {
+                            if (i >= n) break;
+                            const product = coeff[1 + n * j + i] * source[at];
+                            expected += product;
+                        }
+                        try t.expectEqual(expected, value.*);
+                    }
+                }
+            }
+        }
+    }
+    @memset(&initial, std.math.nan(f64));
+    try d.write(outputs[0], &initial);
+    try borrowed.launch("zynum_mix_f64_square", geometry, .{ addresses[0], y[0], rows, width });
+    try d.read(outputs[0], &actual);
+    for (&actual, 0..) |*value, at| try t.expectEqual(sources[0][at] * sources[0][at], value.*);
+    @memset(&initial, 2.5);
+    try d.write(outputs[0], &initial);
+    const weight: f64 = -0.25;
+    try borrowed.launch("zynum_mix_f64_add_normsq", geometry, .{ addresses[0], addresses[1], y[0], rows, width, weight });
+    try d.read(outputs[0], &actual);
+    for (&actual, 0..) |*value, at| {
+        const xx = sources[0][at] * sources[0][at];
+        const zz = sources[1][at] * sources[1][at];
+        const norm = xx + zz;
+        try t.expectEqual(initial[at] + weight * norm, value.*);
+    }
+    try t.expectError(error.InvalidLaunch, borrowed.launch("zynum_mix_f64_add_normsq", geometry, .{ addresses[0], addresses[0], y[0], rows, width, weight }));
+    print("Ordered FP64 multi-panel mix and norms passed\n", .{});
+}
+
 fn borrowedOperations(d: *Device, code: gpu.cuda.Image) !void {
     const x = try upload(f64, d, &.{ 3, 5, -2, 8 });
     defer d.free(x) catch {};
@@ -144,6 +297,10 @@ fn borrowedOperations(d: *Device, code: gpu.cuda.Image) !void {
         try t.expectEqualSlices(f64, &.{ -71, -4, 12, 26, 16, 83 }, &actual);
         try d.write(y, &.{ 2, 12, -13, 16 });
         try borrowedTensor(d, &borrowed);
+        try borrowedMix(d, &borrowed);
+        try residentScalarVector(d, &borrowed);
+        try csr_panel.run(d, &borrowed);
+        print("Ordered FP64 CSR panels passed\n", .{});
     }
     try gpu.cuda.unloadModule(scope.api, scope.context, module);
 
@@ -1321,6 +1478,7 @@ fn fftTest(comptime T: type, d: *Device, n: u32, batch: u32) !void {
     try plan.deinit(d);
     try t.expectError(error.StaleBuffer, plan.length(d));
 }
+
 fn stencilTest(d: *Device, shape: [3]u32, width: u32, order: u32) !void {
     @setFloatMode(.strict);
     const rows = shape[0] * shape[1] * shape[2];
@@ -1749,6 +1907,11 @@ pub fn main(init: std.process.Init) !void {
     // Hold the 297-value line fixed while y crosses the six-tap threshold.
     try stencilTest(&d, .{ 9, 5, 6 }, 33, 6);
     try stencilTest(&d, .{ 9, 7, 6 }, 33, 6);
+    // Cross the large-plane threshold with an incomplete x block, six
+    // complete y strips and a partial strip. Check all rounding policies.
+    try stencilTest(&d, .{ 103, 103, 7 }, 32, 6);
+    // Exactly the plane-size threshold, with the shortest eligible even z.
+    try stencilTest(&d, .{ 1280, 32, 6 }, 8, 6);
     try t.expectEqual(0, (try d.info()).live_allocations);
     print("Ordered periodic stencil passed\n", .{});
     try d.synchronize();

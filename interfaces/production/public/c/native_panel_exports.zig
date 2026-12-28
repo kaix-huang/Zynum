@@ -66,6 +66,8 @@ const Call = struct {
     writers: [3]Address,
     descriptor: []const u8,
     geometry: []const u8 = &.{},
+    step: []const u8 = &.{},
+    terms: []const u8 = &.{},
 
     fn init(storage: ?*anyopaque, descriptor: ?*align(1) const Descriptor, result: ?*align(1) Report) Error!Call {
         const ctx = contract.contextPointer(storage) orelse return error.InvalidArgument;
@@ -151,6 +153,8 @@ const Call = struct {
             .result = std.mem.asBytes(self.report),
             .panel = self.descriptor,
             .stencil = self.geometry,
+            .step = self.step,
+            .terms = self.terms,
         }) catch |err| return finish(self.context, self.report, result, err);
         return finish(self.context, self.report, result, null);
     }
@@ -173,6 +177,104 @@ export fn zynum_native_periodic_stencil_f64_v1(storage: ?*anyopaque, panel: ?*al
     var call = Call.init(storage, panel, report) catch |err| return status(err);
     const action = call.stencil(stencil) catch |err| return status(err);
     return call.run(action);
+}
+
+export fn zynum_native_periodic_stencil_accumulate_prepared_f64_v1(storage: ?*anyopaque, panel: ?*align(1) const Descriptor, stencil: ?*align(1) const Stencil, handle: ?*const Prepared, coefficients: ?*align(1) const f64, coefficient_elements: u64, raw_step: ?*align(1) const c.zynum_native_panel_step_f64_v1, report: ?*align(1) Report) i32 {
+    var call = Call.init(storage, panel, report) catch |err| return status(err);
+    const action = call.stencil(stencil) catch |err| return status(err);
+    const rows: *const panels.PreparedRows = @ptrCast(handle orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT);
+    const weights = call.read(f64, coefficients, coefficient_elements) catch |err| return status(err);
+    const step = if (raw_step) |p| readStep(&call, p) catch |err| return status(err) else null;
+    return call.submit(native.panel_adapter.applyStencilPrepared, native.panel_adapter.StencilRows{
+        .step = step,
+        .spec = action.stencil,
+        .handle = rows,
+        .coefficients = weights,
+    });
+}
+
+export fn zynum_native_periodic_stencil_accumulate_products_f64_v1(storage: ?*anyopaque, panel: ?*align(1) const Descriptor, stencil: ?*align(1) const Stencil, handle: ?*const Prepared, coefficients: ?*align(1) const f64, coefficient_elements: u64, raw_step: ?*align(1) const c.zynum_native_panel_step_f64_v1, seed: ?*align(1) const f64, seed_elements: u64, weight: f64, sums: ?*align(1) f64, sum_elements: u64, report: ?*align(1) Report) i32 {
+    return submitProducts(false, storage, panel, stencil, handle, coefficients, coefficient_elements, raw_step, seed, seed_elements, weight, sums, sum_elements, report);
+}
+
+export fn zynum_native_periodic_stencil_accumulate_line_products_f64_v1(storage: ?*anyopaque, panel: ?*align(1) const Descriptor, stencil: ?*align(1) const Stencil, handle: ?*const Prepared, coefficients: ?*align(1) const f64, coefficient_elements: u64, raw_step: ?*align(1) const c.zynum_native_panel_step_f64_v1, seed: ?*align(1) const f64, seed_elements: u64, weight: f64, sums: ?*align(1) f64, sum_elements: u64, report: ?*align(1) Report) i32 {
+    return submitProducts(true, storage, panel, stencil, handle, coefficients, coefficient_elements, raw_step, seed, seed_elements, weight, sums, sum_elements, report);
+}
+
+fn submitProducts(by_line: bool, storage: ?*anyopaque, panel: ?*align(1) const Descriptor, stencil: ?*align(1) const Stencil, handle: ?*const Prepared, coefficients: ?*align(1) const f64, coefficient_elements: u64, raw_step: ?*align(1) const c.zynum_native_panel_step_f64_v1, seed: ?*align(1) const f64, seed_elements: u64, weight: f64, sums: ?*align(1) f64, sum_elements: u64, report: ?*align(1) Report) i32 {
+    var call = Call.init(storage, panel, report) catch |err| return status(err);
+    const action = call.stencil(stencil) catch |err| return status(err);
+    const rows: *const panels.PreparedRows = @ptrCast(handle orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT);
+    const weights = call.read(f64, coefficients, coefficient_elements) catch |err| return status(err);
+    const step = if (raw_step) |p| readStep(&call, p) catch |err| return status(err) else null;
+    const initial = call.read(f64, seed, seed_elements) catch |err| return status(err);
+    const dest = call.read(f64, sums, sum_elements) catch |err| return status(err);
+    return call.submit(native.panel_adapter.applyStencilProjected, native.panel_adapter.StencilRows{
+        .step = step,
+        .products = .{ .seed = initial, .weight = weight, .result = @constCast(dest), .by_line = by_line },
+        .spec = action.stencil,
+        .handle = rows,
+        .coefficients = weights,
+    });
+}
+
+export fn zynum_native_periodic_stencil_accumulate_series_f64_v1(storage: ?*anyopaque, panel: ?*align(1) const Descriptor, stencil: ?*align(1) const Stencil, handle: ?*const Prepared, coefficients: ?*align(1) const f64, coefficient_elements: u64, raw_step: ?*align(1) const c.zynum_native_panel_step_f64_v1, raw_terms: ?*align(1) const c.zynum_native_series_term_f64_v1, term_count: u64, report: ?*align(1) Report) i32 {
+    return submitSeries(c.zynum_native_series_term_f64_v1, storage, panel, stencil, handle, coefficients, coefficient_elements, raw_step, raw_terms, term_count, report);
+}
+
+export fn zynum_native_periodic_stencil_accumulate_window_f64_v1(storage: ?*anyopaque, panel: ?*align(1) const Descriptor, stencil: ?*align(1) const Stencil, handle: ?*const Prepared, coefficients: ?*align(1) const f64, coefficient_elements: u64, raw_step: ?*align(1) const c.zynum_native_panel_step_f64_v1, raw_terms: ?*align(1) const c.zynum_native_window_term_f64_v1, term_count: u64, report: ?*align(1) Report) i32 {
+    return submitSeries(c.zynum_native_window_term_f64_v1, storage, panel, stencil, handle, coefficients, coefficient_elements, raw_step, raw_terms, term_count, report);
+}
+
+fn submitSeries(comptime Raw: type, storage: ?*anyopaque, panel: ?*align(1) const Descriptor, stencil: ?*align(1) const Stencil, handle: ?*const Prepared, coefficients: ?*align(1) const f64, coefficient_elements: u64, raw_step: ?*align(1) const c.zynum_native_panel_step_f64_v1, raw_terms: ?*align(1) const Raw, term_count: u64, report: ?*align(1) Report) i32 {
+    const adapter = native.panel_adapter;
+    if (term_count == 0 or term_count > adapter.max_series_terms) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
+    var call = Call.init(storage, panel, report) catch |err| return status(err);
+    if (call.panel.width % 2 != 0) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
+    const action = call.stencil(stencil) catch |err| return status(err);
+    const rows: *const panels.PreparedRows = @ptrCast(handle orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT);
+    const weights = call.read(f64, coefficients, coefficient_elements) catch |err| return status(err);
+    const step = readStep(&call, raw_step orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT) catch |err| return status(err);
+    if (step.series.len != 0 or step.weight != null) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
+    const list = call.read(Raw, raw_terms, term_count) catch |err| return status(err);
+    call.terms = std.mem.sliceAsBytes(list);
+    const window = Raw == c.zynum_native_window_term_f64_v1;
+    const Term = if (window) adapter.WindowTerm else adapter.SeriesTerm;
+    var terms: [adapter.max_series_terms]Term = undefined;
+    for (list, 0..) |item, i| {
+        const output = @constCast(call.read(f64, item.output, item.elements) catch |err| return status(err));
+        if (window) {
+            if (item.active > 7 or item.imaginary > 7) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
+            terms[i] = .{ .output = output, .weights = item.weights, .active = @intCast(item.active), .imaginary = @intCast(item.imaginary) };
+        } else {
+            if (item.imaginary > 1 or item.reserved != 0 or !std.math.isFinite(item.weight)) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
+            terms[i] = .{ .output = output, .weight = item.weight, .imaginary = item.imaginary == 1 };
+        }
+    }
+    return call.submit(adapter.applyStencilPrepared, adapter.StencilRows{
+        .step = step,
+        .terms = if (window) &.{} else terms[0..list.len],
+        .window = if (window) terms[0..list.len] else &.{},
+        .spec = action.stencil,
+        .handle = rows,
+        .coefficients = weights,
+    });
+}
+
+fn readStep(call: *Call, raw: *align(1) const c.zynum_native_panel_step_f64_v1) Error!panels.Step {
+    const T = c.zynum_native_panel_step_f64_v1;
+    const header = try call.read(T, raw, 1);
+    const step = header[0];
+    if (step.abi_version != c.ZYNUM_NATIVE_ABI_VERSION or step.struct_size != @sizeOf(T) or
+        step.accumulate > 1 or step.reserved != 0 or
+        ((step.series_elements == 0) != (step.series == null)) or
+        (step.accumulate == 0 and (@as(u64, @bitCast(step.weight)) << 1) != 0)) return error.InvalidArgument;
+    call.step = std.mem.sliceAsBytes(header);
+    return .{
+        .previous = try call.read(f64, step.previous, step.previous_elements),
+        .series = @constCast(try call.read(f64, step.series, step.series_elements)),
+        .weight = if (step.accumulate == 1) step.weight else null,
+    };
 }
 
 // Keep validation failures transactional across both the Zig and C APIs.
@@ -229,6 +331,47 @@ export fn zynum_native_prepare_rows_f64_v1(storage: ?*anyopaque, input_rows: u64
     }) catch |err| return finish(call.context, call.report, result, err);
     call.slot.* = @ptrCast(handle);
     return finish(call.context, call.report, result, null);
+}
+
+export fn zynum_native_prepare_gather_f64_v1(storage: ?*anyopaque, input_rows: u64, raw: ?*align(1) const c.zynum_native_indexed_row_f64_v1, count: u64, out: ?*align(1) Slot, report: ?*align(1) Report) i32 {
+    const call = PlanCall.init(storage, out, report) catch |err| return status(err);
+    const table = Address.init(panels.IndexedRow, raw, count) catch |err| return status(err);
+    const slot = Address.init(Slot, call.slot, 1) catch unreachable;
+    const ctx = Address.init(Context, call.context, 1) catch unreachable;
+    const result_span = Address.init(Report, call.report, 1) catch unreachable;
+    // Do not interpret overlapping report or context bytes as row pointers.
+    for ([_]Address{ slot, ctx, result_span }) |writer|
+        writer.separate(table) catch |err| return status(err);
+    const list = table.view(panels.IndexedRow);
+    for (list) |row| {
+        slot.separate(Address.init(i64, row.indices, row.count) catch |err| return status(err)) catch |err| return status(err);
+        slot.separate(Address.init(f64, row.weights, row.count) catch |err| return status(err)) catch |err| return status(err);
+    }
+    if (call.slot.* != null) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
+    var result: native.CallReport = .{};
+    const handle = native.panel_adapter.prepareGather(call.context.core(), size(input_rows) catch |err| return status(err), list, &result, .{
+        .owner = std.mem.asBytes(call.context),
+        .result = std.mem.asBytes(call.report),
+        .slot = std.mem.asBytes(call.slot),
+    }) catch |err| return finish(call.context, call.report, result, err);
+    call.slot.* = @ptrCast(handle);
+    return finish(call.context, call.report, result, null);
+}
+
+export fn zynum_native_gather_prepared_f64_v1(storage: ?*anyopaque, panel: ?*align(1) const Descriptor, handle: ?*const Prepared, report: ?*align(1) Report) i32 {
+    const call = Call.init(storage, panel, report) catch |err| return status(err);
+    const rows: *const panels.PreparedRows = @ptrCast(handle orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT);
+    return call.submit(native.panel_adapter.applyGatherPrepared, rows);
+}
+
+export fn zynum_native_gather_scaled_prepared_f64_v1(storage: ?*anyopaque, panel: ?*align(1) const Descriptor, handle: ?*const Prepared, scale: ?*align(1) const f64, scale_count: u64, report: ?*align(1) Report) i32 {
+    const call = Call.init(storage, panel, report) catch |err| return status(err);
+    const rows: *const panels.PreparedRows = @ptrCast(handle orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT);
+    const action: native.panel_adapter.GatherRows = .{
+        .handle = rows,
+        .scale = call.read(f64, scale, scale_count) catch |err| return status(err),
+    };
+    return call.submit(native.panel_adapter.applyGatherRows, action);
 }
 
 export fn zynum_native_accumulate_prepared_f64_v1(storage: ?*anyopaque, panel: ?*align(1) const Descriptor, handle: ?*const Prepared, report: ?*align(1) Report) i32 {

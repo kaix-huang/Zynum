@@ -9,6 +9,10 @@ const std = @import("std");
 pub const panic = std.debug.no_panic;
 
 comptime {
+    _ = @import("csr.zig");
+    _ = @import("panel.zig");
+    _ = @import("products.zig");
+    _ = @import("vector.zig");
     _ = @import("gemm.zig");
     _ = @import("stencil.zig");
 }

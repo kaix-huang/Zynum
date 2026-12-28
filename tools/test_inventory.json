@@ -592,6 +592,7 @@
         "src/blas/kernels/shared/matrix_matrix/generic.zig",
         "src/blas/kernels/shared/matrix_matrix/generic/basic.zig",
         "src/blas/kernels/shared/matrix_matrix/ordered_nt.zig",
+        "src/blas/kernels/shared/matrix_matrix/ordered_tn.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_params.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_simd.zig",
         "src/blas/kernels/shared/matrix_matrix/packing.zig",
@@ -732,8 +733,10 @@
         "src/sparse/operator.zig",
         "src/sparse/pattern.zig",
         "src/sparse/plan.zig",
+        "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
         "src/sparse/scalar.zig",
+        "src/sparse/sme_gather.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig",
@@ -922,6 +925,7 @@
         "src/blas/kernels/shared/matrix_matrix/generic.zig",
         "src/blas/kernels/shared/matrix_matrix/generic/basic.zig",
         "src/blas/kernels/shared/matrix_matrix/ordered_nt.zig",
+        "src/blas/kernels/shared/matrix_matrix/ordered_tn.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_params.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_simd.zig",
         "src/blas/kernels/shared/matrix_matrix/packing.zig",
@@ -1062,8 +1066,10 @@
         "src/sparse/operator.zig",
         "src/sparse/pattern.zig",
         "src/sparse/plan.zig",
+        "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
         "src/sparse/scalar.zig",
+        "src/sparse/sme_gather.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig",
@@ -1247,6 +1253,7 @@
         "src/blas/kernels/shared/matrix_matrix/generic.zig",
         "src/blas/kernels/shared/matrix_matrix/generic/basic.zig",
         "src/blas/kernels/shared/matrix_matrix/ordered_nt.zig",
+        "src/blas/kernels/shared/matrix_matrix/ordered_tn.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_params.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_simd.zig",
         "src/blas/kernels/shared/matrix_matrix/packing.zig",
@@ -1386,8 +1393,10 @@
         "src/sparse/operator.zig",
         "src/sparse/pattern.zig",
         "src/sparse/plan.zig",
+        "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
         "src/sparse/scalar.zig",
+        "src/sparse/sme_gather.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig",
@@ -1636,6 +1645,7 @@
         "src/blas/kernels/shared/matrix_matrix/generic.zig",
         "src/blas/kernels/shared/matrix_matrix/generic/basic.zig",
         "src/blas/kernels/shared/matrix_matrix/ordered_nt.zig",
+        "src/blas/kernels/shared/matrix_matrix/ordered_tn.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_params.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_simd.zig",
         "src/blas/kernels/shared/matrix_matrix/packing.zig",
@@ -1776,8 +1786,10 @@
         "src/sparse/operator.zig",
         "src/sparse/pattern.zig",
         "src/sparse/plan.zig",
+        "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
         "src/sparse/scalar.zig",
+        "src/sparse/sme_gather.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig",
@@ -2285,6 +2297,7 @@
         "src/blas/kernels/shared/matrix_matrix/generic.zig",
         "src/blas/kernels/shared/matrix_matrix/generic/basic.zig",
         "src/blas/kernels/shared/matrix_matrix/ordered_nt.zig",
+        "src/blas/kernels/shared/matrix_matrix/ordered_tn.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_params.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_simd.zig",
         "src/blas/kernels/shared/matrix_matrix/packing.zig",
@@ -2474,8 +2487,10 @@
         "src/sparse/operator.zig",
         "src/sparse/pattern.zig",
         "src/sparse/plan.zig",
+        "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
         "src/sparse/scalar.zig",
+        "src/sparse/sme_gather.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/symmetric_adapter_candidate_test.zig",
@@ -3258,6 +3273,7 @@
         "src/blas/kernels/shared/matrix_matrix/generic.zig",
         "src/blas/kernels/shared/matrix_matrix/generic/basic.zig",
         "src/blas/kernels/shared/matrix_matrix/ordered_nt.zig",
+        "src/blas/kernels/shared/matrix_matrix/ordered_tn.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_params.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_simd.zig",
         "src/blas/kernels/shared/matrix_matrix/packing.zig",
@@ -3402,8 +3418,10 @@
         "src/sparse/operator.zig",
         "src/sparse/pattern.zig",
         "src/sparse/plan.zig",
+        "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
         "src/sparse/scalar.zig",
+        "src/sparse/sme_gather.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig",
@@ -3972,6 +3990,7 @@
         "src/blas/kernels/shared/matrix_matrix/generic.zig",
         "src/blas/kernels/shared/matrix_matrix/generic/basic.zig",
         "src/blas/kernels/shared/matrix_matrix/ordered_nt.zig",
+        "src/blas/kernels/shared/matrix_matrix/ordered_tn.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_params.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_simd.zig",
         "src/blas/kernels/shared/matrix_matrix/packing.zig",
@@ -4122,8 +4141,10 @@
         "src/sparse/operator.zig",
         "src/sparse/pattern.zig",
         "src/sparse/plan.zig",
+        "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
         "src/sparse/scalar.zig",
+        "src/sparse/sme_gather.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig",
@@ -5856,6 +5877,7 @@
         "src/blas/kernels/shared/matrix_matrix/generic.zig",
         "src/blas/kernels/shared/matrix_matrix/generic/basic.zig",
         "src/blas/kernels/shared/matrix_matrix/ordered_nt.zig",
+        "src/blas/kernels/shared/matrix_matrix/ordered_tn.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_params.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_simd.zig",
         "src/blas/kernels/shared/matrix_matrix/packing.zig",
@@ -5997,8 +6019,10 @@
         "src/sparse/operator.zig",
         "src/sparse/pattern.zig",
         "src/sparse/plan.zig",
+        "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
         "src/sparse/scalar.zig",
+        "src/sparse/sme_gather.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig",
@@ -6188,6 +6212,7 @@
         "src/blas/kernels/shared/matrix_matrix/generic.zig",
         "src/blas/kernels/shared/matrix_matrix/generic/basic.zig",
         "src/blas/kernels/shared/matrix_matrix/ordered_nt.zig",
+        "src/blas/kernels/shared/matrix_matrix/ordered_tn.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_params.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_simd.zig",
         "src/blas/kernels/shared/matrix_matrix/packing.zig",
@@ -6327,8 +6352,10 @@
         "src/sparse/operator.zig",
         "src/sparse/pattern.zig",
         "src/sparse/plan.zig",
+        "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
         "src/sparse/scalar.zig",
+        "src/sparse/sme_gather.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig"
@@ -6506,6 +6533,7 @@
         "src/blas/kernels/shared/matrix_matrix/generic.zig",
         "src/blas/kernels/shared/matrix_matrix/generic/basic.zig",
         "src/blas/kernels/shared/matrix_matrix/ordered_nt.zig",
+        "src/blas/kernels/shared/matrix_matrix/ordered_tn.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_params.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_simd.zig",
         "src/blas/kernels/shared/matrix_matrix/packing.zig",
@@ -6647,8 +6675,10 @@
         "src/sparse/operator.zig",
         "src/sparse/pattern.zig",
         "src/sparse/plan.zig",
+        "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
         "src/sparse/scalar.zig",
+        "src/sparse/sme_gather.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig"
@@ -6899,6 +6929,7 @@
         "src/blas/kernels/shared/matrix_matrix/generic.zig",
         "src/blas/kernels/shared/matrix_matrix/generic/basic.zig",
         "src/blas/kernels/shared/matrix_matrix/ordered_nt.zig",
+        "src/blas/kernels/shared/matrix_matrix/ordered_tn.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_params.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_simd.zig",
         "src/blas/kernels/shared/matrix_matrix/packing.zig",
@@ -7076,8 +7107,10 @@
         "src/sparse/operator.zig",
         "src/sparse/pattern.zig",
         "src/sparse/plan.zig",
+        "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
         "src/sparse/scalar.zig",
+        "src/sparse/sme_gather.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig",
@@ -7253,6 +7286,7 @@
         "src/blas/kernels/shared/matrix_matrix/generic.zig",
         "src/blas/kernels/shared/matrix_matrix/generic/basic.zig",
         "src/blas/kernels/shared/matrix_matrix/ordered_nt.zig",
+        "src/blas/kernels/shared/matrix_matrix/ordered_tn.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_params.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_simd.zig",
         "src/blas/kernels/shared/matrix_matrix/packing.zig",
@@ -7393,8 +7427,10 @@
         "src/sparse/operator.zig",
         "src/sparse/pattern.zig",
         "src/sparse/plan.zig",
+        "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
         "src/sparse/scalar.zig",
+        "src/sparse/sme_gather.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig"
@@ -7407,7 +7443,7 @@
           "attachment_owner": "adapter",
           "target": "requested-target",
           "source_sha256": "398e372953fe0df4e14da8af7be72934241a470674f551532c9e8d629133eada",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum_c",
@@ -7416,7 +7452,7 @@
           "attachment_owner": "adapter",
           "generator_observation_id": "compile:build.zig:addPlatformLibrary:translated",
           "external_input": "explicit Heteris Data SDK authoritative headers",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-build-options",
@@ -7425,7 +7461,7 @@
           "attachment_owner": "core",
           "generator_observation_id": "reviewed original-Core shared Options module",
           "external_input": "execution-profile=integrated_native; reference_compat=false",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-execution",
@@ -7434,7 +7470,7 @@
           "attachment_owner": "core",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-numerics-resources",
@@ -7443,7 +7479,7 @@
           "attachment_owner": "core",
           "target": "requested-target",
           "source_sha256": "c89a9c1cf24cf2bf53a8e3884ba66e41891bc2a7a06a352f8f41690baac37ac1",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-build-options",
@@ -7452,7 +7488,7 @@
           "attachment_owner": "execution",
           "generator_observation_id": "reviewed original-Core shared Options module",
           "external_input": "execution-profile=integrated_native; reference_compat=false",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-numerics-resources",
@@ -7461,7 +7497,7 @@
           "attachment_owner": "execution",
           "target": "requested-target",
           "source_sha256": "c89a9c1cf24cf2bf53a8e3884ba66e41891bc2a7a06a352f8f41690baac37ac1",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-build-options",
@@ -7470,7 +7506,7 @@
           "attachment_owner": "panel_module",
           "generator_observation_id": "compile:build.zig:configureIntegrated:object",
           "external_input": "x86-64 auto; AVX2/FMA or AVX-512; ordered_products=true",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-core",
@@ -7479,7 +7515,7 @@
           "attachment_owner": "upstream",
           "target": "requested-target",
           "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         }
       ]
     },
@@ -7588,6 +7624,7 @@
         "src/blas/kernels/shared/matrix_matrix/generic.zig",
         "src/blas/kernels/shared/matrix_matrix/generic/basic.zig",
         "src/blas/kernels/shared/matrix_matrix/ordered_nt.zig",
+        "src/blas/kernels/shared/matrix_matrix/ordered_tn.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_params.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_simd.zig",
         "src/blas/kernels/shared/matrix_matrix/packing.zig",
@@ -7729,8 +7766,10 @@
         "src/sparse/operator.zig",
         "src/sparse/pattern.zig",
         "src/sparse/plan.zig",
+        "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
         "src/sparse/scalar.zig",
+        "src/sparse/sme_gather.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig",
@@ -7744,7 +7783,7 @@
           "attachment_owner": "core",
           "generator_observation_id": "reviewed original-Core shared Options module",
           "external_input": "execution-profile=integrated_native; reference_compat=false",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-execution",
@@ -7753,7 +7792,7 @@
           "attachment_owner": "core",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-numerics-resources",
@@ -7762,7 +7801,7 @@
           "attachment_owner": "core",
           "target": "requested-target",
           "source_sha256": "c89a9c1cf24cf2bf53a8e3884ba66e41891bc2a7a06a352f8f41690baac37ac1",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-build-options",
@@ -7771,7 +7810,7 @@
           "attachment_owner": "execution",
           "generator_observation_id": "reviewed original-Core shared Options module",
           "external_input": "execution-profile=integrated_native; reference_compat=false",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-numerics-resources",
@@ -7780,7 +7819,7 @@
           "attachment_owner": "execution",
           "target": "requested-target",
           "source_sha256": "c89a9c1cf24cf2bf53a8e3884ba66e41891bc2a7a06a352f8f41690baac37ac1",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "gemm-test-reference",
@@ -7789,7 +7828,7 @@
           "attachment_owner": "math_module",
           "target": "requested-target",
           "source_sha256": "575d972e9d9a5a69caff12130efddfefb9faf684a29b05e4da4b5a973e9b30af",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "heteris-provider-c",
@@ -7798,9 +7837,9 @@
           "attachment_owner": "math_module",
           "generator_observation_id": "compile:build.zig:translateProvider:translated",
           "external_input": "explicit Heteris Data SDK authoritative headers",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594",
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4",
           "input_sha256": {
-            "include/zynum_native.h": "66e2d11bb176bd282a7dfe833af5557b0c10500d07bcb83c3277e38abdcd8604",
+            "include/zynum_native.h": "2cf319636353deceaea403988b3ce221f917b936a2cd9b10e559628a5f753ae3",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
           },
           "external_include_dependencies": [
@@ -7815,7 +7854,7 @@
           "attachment_owner": "math_module",
           "target": "requested-target",
           "source_sha256": "7acaa979bc41f3d341685ea3db367119c9c5ccbce8f8aa4c5c3a87d02385d722",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-core",
@@ -7824,7 +7863,7 @@
           "attachment_owner": "math_module",
           "target": "requested-target",
           "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-execution",
@@ -7833,7 +7872,7 @@
           "attachment_owner": "math_module",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-resource-heteris",
@@ -7841,8 +7880,8 @@
           "module": "resource_adapter",
           "attachment_owner": "math_module",
           "target": "requested-target",
-          "source_sha256": "b87a43fae381c30c45998954da75b1ed48189681f7ca997ef5c27f46da0739bf",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "source_sha256": "39f82e026c72d9c3c0a40283ef7a7bea99d8b98ee5440ac8eebfda02736a417f",
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-build-options",
@@ -7851,7 +7890,7 @@
           "attachment_owner": "panel_module",
           "generator_observation_id": "compile:build.zig:configureIntegrated:object",
           "external_input": "x86-64 auto; AVX2/FMA or AVX-512; ordered_products=true",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "heteris-provider-c",
@@ -7860,9 +7899,9 @@
           "attachment_owner": "resource_adapter",
           "generator_observation_id": "compile:build.zig:translateProvider:translated",
           "external_input": "explicit Heteris Data SDK authoritative headers",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594",
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4",
           "input_sha256": {
-            "include/zynum_native.h": "66e2d11bb176bd282a7dfe833af5557b0c10500d07bcb83c3277e38abdcd8604",
+            "include/zynum_native.h": "2cf319636353deceaea403988b3ce221f917b936a2cd9b10e559628a5f753ae3",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
           },
           "external_include_dependencies": [
@@ -7877,7 +7916,7 @@
           "attachment_owner": "resource_adapter",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         }
       ]
     },
@@ -8003,6 +8042,7 @@
         "src/blas/kernels/shared/matrix_matrix/generic.zig",
         "src/blas/kernels/shared/matrix_matrix/generic/basic.zig",
         "src/blas/kernels/shared/matrix_matrix/ordered_nt.zig",
+        "src/blas/kernels/shared/matrix_matrix/ordered_tn.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_params.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_simd.zig",
         "src/blas/kernels/shared/matrix_matrix/packing.zig",
@@ -8143,8 +8183,10 @@
         "src/sparse/operator.zig",
         "src/sparse/pattern.zig",
         "src/sparse/plan.zig",
+        "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
         "src/sparse/scalar.zig",
+        "src/sparse/sme_gather.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig"
@@ -8157,7 +8199,7 @@
           "attachment_owner": "adapter",
           "target": "requested-target",
           "source_sha256": "398e372953fe0df4e14da8af7be72934241a470674f551532c9e8d629133eada",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum_c",
@@ -8166,7 +8208,7 @@
           "attachment_owner": "adapter",
           "generator_observation_id": "compile:build.zig:addPlatformLibrary:translated",
           "external_input": "explicit Heteris Data SDK authoritative headers",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-build-options",
@@ -8175,7 +8217,7 @@
           "attachment_owner": "core",
           "generator_observation_id": "reviewed original-Core shared Options module",
           "external_input": "execution-profile=integrated_native; reference_compat=false",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-execution",
@@ -8184,7 +8226,7 @@
           "attachment_owner": "core",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-numerics-resources",
@@ -8193,7 +8235,7 @@
           "attachment_owner": "core",
           "target": "requested-target",
           "source_sha256": "c89a9c1cf24cf2bf53a8e3884ba66e41891bc2a7a06a352f8f41690baac37ac1",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-build-options",
@@ -8202,7 +8244,7 @@
           "attachment_owner": "execution",
           "generator_observation_id": "reviewed original-Core shared Options module",
           "external_input": "execution-profile=integrated_native; reference_compat=false",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-numerics-resources",
@@ -8211,7 +8253,7 @@
           "attachment_owner": "execution",
           "target": "requested-target",
           "source_sha256": "c89a9c1cf24cf2bf53a8e3884ba66e41891bc2a7a06a352f8f41690baac37ac1",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "adapter-root",
@@ -8220,7 +8262,7 @@
           "attachment_owner": "main",
           "target": "requested-target",
           "source_sha256": "c2bf8a075b52a04d224b57061d20a83d7d1f96fb5534eb3c066faf70439307d0",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "heteris-provider-c",
@@ -8229,9 +8271,9 @@
           "attachment_owner": "main",
           "generator_observation_id": "compile:build.zig:translateProvider:translated",
           "external_input": "explicit Heteris Data SDK authoritative headers",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594",
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4",
           "input_sha256": {
-            "include/zynum_native.h": "66e2d11bb176bd282a7dfe833af5557b0c10500d07bcb83c3277e38abdcd8604",
+            "include/zynum_native.h": "2cf319636353deceaea403988b3ce221f917b936a2cd9b10e559628a5f753ae3",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
           },
           "external_include_dependencies": [
@@ -8246,7 +8288,7 @@
           "attachment_owner": "main",
           "generator_observation_id": "reviewed original-Core shared Options module",
           "external_input": "execution-profile=integrated_native; reference_compat=false",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-core",
@@ -8255,7 +8297,7 @@
           "attachment_owner": "main",
           "target": "requested-target",
           "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-execution",
@@ -8264,7 +8306,7 @@
           "attachment_owner": "main",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-native",
@@ -8273,7 +8315,7 @@
           "attachment_owner": "main",
           "target": "requested-target",
           "source_sha256": "a074ae889d77d5428a97f426783178c7b5dd97a627c17ee4ce09e1a3b009ebab",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-resource-heteris",
@@ -8281,8 +8323,8 @@
           "module": "resource_adapter",
           "attachment_owner": "main",
           "target": "requested-target",
-          "source_sha256": "b87a43fae381c30c45998954da75b1ed48189681f7ca997ef5c27f46da0739bf",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "source_sha256": "39f82e026c72d9c3c0a40283ef7a7bea99d8b98ee5440ac8eebfda02736a417f",
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-core",
@@ -8291,7 +8333,7 @@
           "attachment_owner": "native",
           "target": "requested-target",
           "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-execution",
@@ -8300,7 +8342,7 @@
           "attachment_owner": "native",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-resource-heteris",
@@ -8308,8 +8350,8 @@
           "module": "resource_adapter",
           "attachment_owner": "native",
           "target": "requested-target",
-          "source_sha256": "b87a43fae381c30c45998954da75b1ed48189681f7ca997ef5c27f46da0739bf",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "source_sha256": "39f82e026c72d9c3c0a40283ef7a7bea99d8b98ee5440ac8eebfda02736a417f",
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-build-options",
@@ -8318,7 +8360,7 @@
           "attachment_owner": "panel_module",
           "generator_observation_id": "compile:build.zig:configureIntegrated:object",
           "external_input": "x86-64 auto; AVX2/FMA or AVX-512; ordered_products=true",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "heteris-provider-c",
@@ -8327,9 +8369,9 @@
           "attachment_owner": "resource_adapter",
           "generator_observation_id": "compile:build.zig:translateProvider:translated",
           "external_input": "explicit Heteris Data SDK authoritative headers",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594",
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4",
           "input_sha256": {
-            "include/zynum_native.h": "66e2d11bb176bd282a7dfe833af5557b0c10500d07bcb83c3277e38abdcd8604",
+            "include/zynum_native.h": "2cf319636353deceaea403988b3ce221f917b936a2cd9b10e559628a5f753ae3",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
           },
           "external_include_dependencies": [
@@ -8344,7 +8386,7 @@
           "attachment_owner": "resource_adapter",
           "target": "requested-target",
           "source_sha256": "d3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
           "alias": "zynum-core",
@@ -8353,7 +8395,7 @@
           "attachment_owner": "upstream",
           "target": "requested-target",
           "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
-          "build_contract_sha256": "603451a682b78e233b2e90a1939ee45f6053df9c736ddf082297cf72b9733594"
+          "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         }
       ]
     },
@@ -8375,17 +8417,24 @@
       "native_inventory_evidence": false,
       "source_reachability": [
         "interfaces/production/adapters/numerics/cuda/abi.zig",
+        "interfaces/production/adapters/numerics/cuda/csr.zig",
         "interfaces/production/adapters/numerics/cuda/gemm.zig",
+        "interfaces/production/adapters/numerics/cuda/panel.zig",
+        "interfaces/production/adapters/numerics/cuda/products.zig",
         "interfaces/production/adapters/numerics/cuda/root.zig",
         "interfaces/production/adapters/numerics/cuda/stencil.zig",
+        "interfaces/production/adapters/numerics/cuda/vector.zig",
         "src/gpu/plan/batch.zig",
+        "src/gpu/plan/column_products.zig",
         "src/gpu/plan/csr.zig",
+        "src/gpu/plan/device_vector.zig",
         "src/gpu/plan/fft.zig",
         "src/gpu/plan/gemm.zig",
         "src/gpu/plan/gemm_split.zig",
         "src/gpu/plan/gemm_tile.zig",
         "src/gpu/plan/gemv.zig",
         "src/gpu/plan/limits.zig",
+        "src/gpu/plan/panel.zig",
         "src/gpu/plan/periodic_stencil.zig",
         "src/gpu/plan/scalar.zig",
         "src/gpu/plan/solve.zig",
@@ -8399,10 +8448,14 @@
           "attachment_owner": "device_adapter",
           "generator_observation_id": "compile:build.zig:addDevicePlanners:translated",
           "external_input": "explicit Heteris device contract",
-          "build_contract_sha256": "ceb7cc06e206f9219124fbfd6899c9d2b2a334ac7045e21e2d0d0e1e076b721b",
+          "build_contract_sha256": "37cdb2ae055b469c7c915dcbc269e555876359ce4a5be98098f940ef0c3051dc",
           "input_sha256": {
-            "include/zynum_device.h": "bbfd81e680d355f144a10bad1f4c84cb7483729948f3ad6c86e96522b15b5d8c",
+            "include/zynum_device.h": "32050cad70ec1d161ea910680916b498ac8ba0038e76015821ff196cfe892901",
             "include/zynum_device_gemm.h": "705d8bc24ed0ed46c2adeffcab2ae719798cc73787b49676596b2fac8892e76d",
+            "include/zynum_device_csr.h": "df13c5cda62544c3ea67d9d2bd6537339d15b04dba07ccfca51e7ef08bdab036",
+            "include/zynum_device_panel.h": "c8971bb8ff4ba0bd9616caacd460d5ba3b0fd71dbcda47541910af34113af5f3",
+            "include/zynum_device_products.h": "78f5ce188c93c404661b0b07cab7d5ca0d425cb3ac2a76f4e9d1ad5d22fd3c98",
+            "include/zynum_device_vector.h": "fe11c242c004ff601cf7cad78caeff7bbb16a4aa737747a94309477a363be416",
             "include/zynum_device_stencil.h": "1ca59d2fcb6485460e1785532011e803d4cd8862efc69d4a8a697e1592f94901"
           },
           "external_include_dependencies": [
@@ -8415,8 +8468,8 @@
           "module": "device_plan",
           "attachment_owner": "device_adapter",
           "target": "requested-target",
-          "source_sha256": "f5d174b7fd2c4e7e867cca1ff36b298942aacd4b44be065d361692bef5135cfd",
-          "build_contract_sha256": "ceb7cc06e206f9219124fbfd6899c9d2b2a334ac7045e21e2d0d0e1e076b721b"
+          "source_sha256": "ee9c24e84307442fc149ce9d96d6afa6939b2e12651d4a3663b7fe8876097d37",
+          "build_contract_sha256": "37cdb2ae055b469c7c915dcbc269e555876359ce4a5be98098f940ef0c3051dc"
         }
       ]
     },
@@ -8523,6 +8576,7 @@
         "src/blas/kernels/shared/matrix_matrix/generic.zig",
         "src/blas/kernels/shared/matrix_matrix/generic/basic.zig",
         "src/blas/kernels/shared/matrix_matrix/ordered_nt.zig",
+        "src/blas/kernels/shared/matrix_matrix/ordered_tn.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_params.zig",
         "src/blas/kernels/shared/matrix_matrix/packed_simd.zig",
         "src/blas/kernels/shared/matrix_matrix/packing.zig",
@@ -8662,8 +8716,10 @@
         "src/sparse/operator.zig",
         "src/sparse/pattern.zig",
         "src/sparse/plan.zig",
+        "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
         "src/sparse/scalar.zig",
+        "src/sparse/sme_gather.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig",
@@ -8764,13 +8820,16 @@
         "src/gpu/ops/poisson.zig",
         "src/gpu/ops/sparse.zig",
         "src/gpu/plan/batch.zig",
+        "src/gpu/plan/column_products.zig",
         "src/gpu/plan/csr.zig",
+        "src/gpu/plan/device_vector.zig",
         "src/gpu/plan/fft.zig",
         "src/gpu/plan/gemm.zig",
         "src/gpu/plan/gemm_split.zig",
         "src/gpu/plan/gemm_tile.zig",
         "src/gpu/plan/gemv.zig",
         "src/gpu/plan/limits.zig",
+        "src/gpu/plan/panel.zig",
         "src/gpu/plan/periodic_stencil.zig",
         "src/gpu/plan/scalar.zig",
         "src/gpu/plan/solve.zig",
@@ -10371,6 +10430,24 @@
           "name": "panel views cannot borrow the report or execution context",
           "ordinal": 8,
           "kind": "named"
+        },
+        {
+          "id": "zig-decl:distribution/standalone/repository/test/numerics/real_panels.zig:9",
+          "name": "public prepared stencil and scaled gather use copied rows and optional series",
+          "ordinal": 9,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:distribution/standalone/repository/test/numerics/real_panels.zig:10",
+          "name": "public prepared recurrence returns lane products under serial and concurrent resources",
+          "ordinal": 10,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:distribution/standalone/repository/test/numerics/real_panels.zig:11",
+          "name": "public order six prepared recurrence overwrites poison and retains nonfinite policy",
+          "ordinal": 11,
+          "kind": "named"
         }
       ],
       "reaching_root_ids": [
@@ -10842,6 +10919,41 @@
       "gap_id": null
     },
     {
+      "id": "zig-file:interfaces/production/adapters/numerics/cuda/csr.zig",
+      "path": "interfaces/production/adapters/numerics/cuda/csr.zig",
+      "classification": "permitted-source-local",
+      "declarations": [
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/csr.zig:0",
+          "name": "CSR panel grants preserve all lanes, shared streams and optional arguments",
+          "ordinal": 0,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/csr.zig:1",
+          "name": "block CSR validates complete columns and aligned FP64 ranges before publication",
+          "ordinal": 1,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/csr.zig:2",
+          "name": "CSR panel rejects corrupt structure, bounds and aliases before publishing",
+          "ordinal": 2,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/csr.zig:3",
+          "name": "CSR panel plans publish exact narrow grouped row geometry and original spans",
+          "ordinal": 3,
+          "kind": "named"
+        }
+      ],
+      "reaching_root_ids": [
+        "correctness-root:device-planners"
+      ],
+      "gap_id": null
+    },
+    {
       "id": "zig-file:interfaces/production/adapters/numerics/cuda/gemm.zig",
       "path": "interfaces/production/adapters/numerics/cuda/gemm.zig",
       "classification": "permitted-source-local",
@@ -10889,6 +11001,82 @@
       "gap_id": null
     },
     {
+      "id": "zig-file:interfaces/production/adapters/numerics/cuda/panel.zig",
+      "path": "interfaces/production/adapters/numerics/cuda/panel.zig",
+      "classification": "permitted-source-local",
+      "declarations": [
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/panel.zig:0",
+          "name": "panel scale and AXPY preserve exact grants, parity weights and geometry",
+          "ordinal": 0,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/panel.zig:1",
+          "name": "invalid panel descriptors never publish partial results",
+          "ordinal": 1,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/panel.zig:2",
+          "name": "mix C planner emits exact manifest for every specialized variant",
+          "ordinal": 2,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/panel.zig:3",
+          "name": "invalid mix descriptors preserve outputs and reject aliasing storage",
+          "ordinal": 3,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/panel.zig:4",
+          "name": "mix planner preserves 64-bit panel spans and coefficient offsets",
+          "ordinal": 4,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/panel.zig:5",
+          "name": "fused scalar panel operations keep grants and reject unsupported swap",
+          "ordinal": 5,
+          "kind": "named"
+        }
+      ],
+      "reaching_root_ids": [
+        "correctness-root:device-planners"
+      ],
+      "gap_id": null
+    },
+    {
+      "id": "zig-file:interfaces/production/adapters/numerics/cuda/products.zig",
+      "path": "interfaces/production/adapters/numerics/cuda/products.zig",
+      "classification": "permitted-source-local",
+      "declarations": [
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/products.zig:0",
+          "name": "weighted column products declare exact scratch and output coverage",
+          "ordinal": 0,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/products.zig:1",
+          "name": "invalid weighted column products never publish partial plans",
+          "ordinal": 1,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/products.zig:2",
+          "name": "contiguous column products preserve coverage and reject invalid plans atomically",
+          "ordinal": 2,
+          "kind": "named"
+        }
+      ],
+      "reaching_root_ids": [
+        "correctness-root:device-planners"
+      ],
+      "gap_id": null
+    },
+    {
       "id": "zig-file:interfaces/production/adapters/numerics/cuda/stencil.zig",
       "path": "interfaces/production/adapters/numerics/cuda/stencil.zig",
       "classification": "permitted-source-local",
@@ -10902,6 +11090,29 @@
         {
           "id": "zig-decl:interfaces/production/adapters/numerics/cuda/stencil.zig:1",
           "name": "stencil validation leaves both host outputs untouched",
+          "ordinal": 1,
+          "kind": "named"
+        }
+      ],
+      "reaching_root_ids": [
+        "correctness-root:device-planners"
+      ],
+      "gap_id": null
+    },
+    {
+      "id": "zig-file:interfaces/production/adapters/numerics/cuda/vector.zig",
+      "path": "interfaces/production/adapters/numerics/cuda/vector.zig",
+      "classification": "permitted-source-local",
+      "declarations": [
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/vector.zig:0",
+          "name": "resident scalar vectors encode exact packed buffers and access modes",
+          "ordinal": 0,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/vector.zig:1",
+          "name": "resident scalar vector planner rejects invalid pointers and descriptors without writes",
           "ordinal": 1,
           "kind": "named"
         }
@@ -11684,6 +11895,12 @@
           "id": "zig-decl:src/blas/kernels/arch/aarch64/matrix_matrix/sme_ordered.zig:0",
           "name": "ordered SME declines any live mode or ABI TPIDR2 block",
           "ordinal": 0,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/blas/kernels/arch/aarch64/matrix_matrix/sme_ordered.zig:1",
+          "name": "ordered NN tests the entire exact grid when the first dot leaves IXC clear",
+          "ordinal": 1,
           "kind": "named"
         }
       ],
@@ -13953,6 +14170,66 @@
       "gap_id": null
     },
     {
+      "id": "zig-file:src/gpu/plan/panel.zig",
+      "path": "src/gpu/plan/panel.zig",
+      "classification": "permitted-source-local",
+      "declarations": [
+        {
+          "id": "zig-decl:src/gpu/plan/panel.zig:0",
+          "name": "panel parity restarts at every row for all supported widths",
+          "ordinal": 0,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/gpu/plan/panel.zig:1",
+          "name": "panel AXPY preserves separately rounded FP64 arithmetic",
+          "ordinal": 1,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/gpu/plan/panel.zig:2",
+          "name": "panel launch dimensions and byte ranges are checked",
+          "ordinal": 2,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/gpu/plan/panel.zig:3",
+          "name": "paired imaginary update uses the partner component and rejects incomplete pairs",
+          "ordinal": 3,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/gpu/plan/panel.zig:4",
+          "name": "mix variants have fixed binding counts and checked panel geometry",
+          "ordinal": 4,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/gpu/plan/panel.zig:5",
+          "name": "mix arithmetic retains the exact term order and separate FP64 rounding",
+          "ordinal": 5,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/gpu/plan/panel.zig:6",
+          "name": "raw mix launches reject overlap, bad addresses, weights and grids",
+          "ordinal": 6,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/gpu/plan/panel.zig:7",
+          "name": "explicit FMA retains ordered terms and positive-zero assignment",
+          "ordinal": 7,
+          "kind": "named"
+        }
+      ],
+      "reaching_root_ids": [
+        "correctness-root:device-planners",
+        "correctness-root:standalone-gpu-host"
+      ],
+      "gap_id": null
+    },
+    {
       "id": "zig-file:src/gpu/plan/solve.zig",
       "path": "src/gpu/plan/solve.zig",
       "classification": "permitted-source-local",
@@ -14020,6 +14297,42 @@
           "id": "zig-decl:src/gpu/signature.zig:3",
           "name": "stencil launch checks arithmetic, geometry and every f64 range",
           "ordinal": 3,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/gpu/signature.zig:4",
+          "name": "raw CSR panel launches check each kernel shape and known spans",
+          "ordinal": 4,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/gpu/signature.zig:5",
+          "name": "raw CSR narrow row grids accept exactly the preferred and original dimensions",
+          "ordinal": 5,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/gpu/signature.zig:6",
+          "name": "raw products validate partial and finish spans, preserving read aliases",
+          "ordinal": 6,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/gpu/signature.zig:7",
+          "name": "raw contiguous products require equal intervals and one or three fields",
+          "ordinal": 7,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/gpu/signature.zig:8",
+          "name": "explicit fused panel and mix entries retain the checked launch geometry",
+          "ordinal": 8,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/gpu/signature.zig:9",
+          "name": "resident scalar vector raw launches reject invalid grids and overlapping buffers",
+          "ordinal": 9,
           "kind": "named"
         }
       ],
@@ -14535,206 +14848,260 @@
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:7",
-          "name": "native TN scaling empty and beta zero preserve provider semantics and NaN no-read",
+          "name": "small TN respects a strided subview ending at the last logical row",
           "ordinal": 7,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:8",
-          "name": "native TN rejected unified lease preserves C and terminal allocation diagnostics",
+          "name": "native TN scaling empty and beta zero preserve provider semantics and NaN no-read",
           "ordinal": 8,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:9",
-          "name": "native TN both bulks preserve exact rejection execution and callback diagnostics without replay",
+          "name": "native TN rejected unified lease preserves C and terminal allocation diagnostics",
           "ordinal": 9,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:10",
-          "name": "native TN close after quiescent packing keeps one admission and packed lease through C",
+          "name": "native TN both bulks preserve exact rejection execution and callback diagnostics without replay",
           "ordinal": 10,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:11",
-          "name": "native TN physical validation aliases transforms and closing precedence precede resources",
+          "name": "native TN close after quiescent packing keeps one admission and packed lease through C",
           "ordinal": 11,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:12",
-          "name": "native periodic Laplacian reuses original Fourier oracle across geometry and task limits",
+          "name": "native long TN streams bounded overlapping slabs with ordered F64 results",
           "ordinal": 12,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:13",
-          "name": "native periodic Laplacian zero axes and extreme geometry preserve validation and admission",
+          "name": "native long TN rejects before publication and reports failed computation bulk",
           "ordinal": 13,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:14",
-          "name": "native periodic Laplacian bounded controls views aliases and coefficients precede resources",
+          "name": "native TN physical validation aliases transforms and closing precedence precede resources",
           "ordinal": 14,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:15",
-          "name": "native periodic Laplacian allocation rejection and quiescent failures preserve raw diagnostics",
+          "name": "native periodic Laplacian reuses original Fourier oracle across geometry and task limits",
           "ordinal": 15,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:16",
-          "name": "native periodic Laplacian admitted close and managed worker paths preserve lifecycle",
+          "name": "native periodic Laplacian zero axes and extreme geometry preserve validation and admission",
           "ordinal": 16,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:17",
-          "name": "native periodic Laplacian IEEE outputs and capacity tails retain direct output semantics",
+          "name": "native periodic Laplacian bounded controls views aliases and coefficients precede resources",
           "ordinal": 17,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:18",
-          "name": "native spectral diagonal polynomial and raw moments match independent closed forms with padded borrowed panels",
+          "name": "native periodic Laplacian rejects lease overlap with logical views and declared tails",
           "ordinal": 18,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:19",
-          "name": "native spectral extreme and adjacent intervals preserve widened affine and accumulation arithmetic",
+          "name": "native scratch acquisition keeps provider binding storage reserved",
           "ordinal": 19,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:20",
-          "name": "native spectral moment row order retains wide cancellation and narrows only the final dot",
+          "name": "native borrowed periodic Laplacian preserves the caller admission",
           "ordinal": 20,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:21",
-          "name": "native spectral numerical and raw callback failures preserve public bytes and distinguish returned status",
+          "name": "native periodic Laplacian allocation rejection and quiescent failures preserve raw diagnostics",
           "ordinal": 21,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:22",
-          "name": "native spectral admission counter and closing failures preserve validation and callback validity",
+          "name": "native periodic Laplacian admitted close and managed worker paths preserve lifecycle",
           "ordinal": 22,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:23",
-          "name": "native spectral dense symmetric degree two agrees with direct matrix polynomial and moments",
+          "name": "native periodic Laplacian IEEE outputs and capacity tails retain direct output semantics",
           "ordinal": 23,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:24",
-          "name": "native spectral finite shifted state reports final series accumulation overflow without publishing bytes",
+          "name": "native spectral diagonal polynomial and raw moments match independent closed forms with padded borrowed panels",
           "ordinal": 24,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:25",
-          "name": "native spectral enclosed dyadic symmetric action reports shifted recurrence overflow after finite callback",
+          "name": "native spectral extreme and adjacent intervals preserve widened affine and accumulation arithmetic",
           "ordinal": 25,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:26",
-          "name": "projected periodic solve matches an independent anisotropic matrix through one closing admission",
+          "name": "native spectral moment row order retains wide cancellation and narrows only the final dot",
           "ordinal": 26,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:27",
-          "name": "projected periodic solve preserves solution after a later rejection and a failed final callback",
+          "name": "native spectral numerical and raw callback failures preserve public bytes and distinguish returned status",
           "ordinal": 27,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:28",
-          "name": "projected periodic solve reports produced nonfinite stencil arithmetic without publishing",
+          "name": "native spectral admission counter and closing failures preserve validation and callback validity",
           "ordinal": 28,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:29",
-          "name": "native complex NC portable leaf matches scalar oracle for padded non-square tasks",
+          "name": "native spectral dense symmetric degree two agrees with direct matrix polynomial and moments",
           "ordinal": 29,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:30",
-          "name": "native complex zero semantics and empty output use one admission without fallback",
+          "name": "native spectral finite shifted state reports final series accumulation overflow without publishing bytes",
           "ordinal": 30,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:31",
-          "name": "native complex scratch submit callback execution failures preserve diagnostics and owners",
+          "name": "native spectral enclosed dyadic symmetric action reports shifted recurrence overflow after finite callback",
           "ordinal": 31,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:32",
-          "name": "native complex admitted close stays busy until provider callbacks and scratch complete",
+          "name": "projected periodic solve matches an independent anisotropic matrix through one closing admission",
           "ordinal": 32,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:33",
-          "name": "native complex TN preserves output before submission and releases every provider lease",
+          "name": "projected periodic solve protects unused warm-start capacity before submission",
           "ordinal": 33,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:34",
-          "name": "native complex TN keeps the admitted Context live through callback and lease release",
+          "name": "projected periodic solve preserves solution after a later rejection and a failed final callback",
           "ordinal": 34,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:35",
-          "name": "native NT rectangular padded independent widened oracle exercises original transpose packing",
+          "name": "projected periodic solve reports produced nonfinite stencil arithmetic without publishing",
           "ordinal": 35,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:36",
-          "name": "native NT zero scaling empty output and IEEE data retain explicit provider semantics",
+          "name": "native complex NC portable leaf matches scalar oracle for padded non-square tasks",
           "ordinal": 36,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:37",
-          "name": "native NT physical validation aliases transforms and closing precede resources",
+          "name": "native complex zero semantics and empty output use one admission without fallback",
           "ordinal": 37,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:38",
-          "name": "native NT rejected unified lease preserves C and terminal allocation diagnostics",
+          "name": "native complex scratch submit callback execution failures preserve diagnostics and owners",
           "ordinal": 38,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:39",
-          "name": "native NT both bulks preserve exact rejection execution and callback diagnostics without replay",
+          "name": "native complex admitted close stays busy until provider callbacks and scratch complete",
           "ordinal": 39,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/native_provider_math_test.zig:40",
-          "name": "native NT close after quiescent packing keeps one admission and packed lease through C",
+          "name": "native complex TN preserves output before submission and releases every provider lease",
           "ordinal": 40,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/native_provider_math_test.zig:41",
+          "name": "native complex TN keeps the admitted Context live through callback and lease release",
+          "ordinal": 41,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/native_provider_math_test.zig:42",
+          "name": "native NT rectangular padded independent widened oracle exercises original transpose packing",
+          "ordinal": 42,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/native_provider_math_test.zig:43",
+          "name": "native long NT borrows physical panels within the provider budget on AArch64",
+          "ordinal": 43,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/native_provider_math_test.zig:44",
+          "name": "native NT zero scaling empty output and IEEE data retain explicit provider semantics",
+          "ordinal": 44,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/native_provider_math_test.zig:45",
+          "name": "native NT physical validation aliases transforms and closing precede resources",
+          "ordinal": 45,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/native_provider_math_test.zig:46",
+          "name": "native NT rejected unified lease preserves C and terminal allocation diagnostics",
+          "ordinal": 46,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/native_provider_math_test.zig:47",
+          "name": "native NT both bulks preserve exact rejection execution and callback diagnostics without replay",
+          "ordinal": 47,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/native_provider_math_test.zig:48",
+          "name": "native NT close after quiescent packing keeps one admission and packed lease through C",
+          "ordinal": 48,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/native_provider_math_test.zig:49",
+          "name": "native tall shallow NN reuses disjoint row tasks with padded tails and strict FMA order",
+          "ordinal": 49,
           "kind": "named"
         }
       ],
@@ -15050,6 +15417,55 @@
         "zig-root:triangular-packed-unit-tests",
         "zig-root:triangular-parallel-tests",
         "zig-root:vector-stride2-parallel-tests",
+        "zig-root:zynum-public-surface-contract-tests"
+      ],
+      "gap_id": null
+    },
+    {
+      "id": "zig-file:src/numerics/panel_task.zig",
+      "path": "src/numerics/panel_task.zig",
+      "classification": "permitted-source-local",
+      "declarations": [
+        {
+          "id": "zig-decl:src/numerics/panel_task.zig:0",
+          "name": "paired series traversals preserve individual real and imaginary products",
+          "ordinal": 0,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/numerics/panel_task.zig:1",
+          "name": "combined ordinary continuation respects mixed empty rows and split groups",
+          "ordinal": 1,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/numerics/panel_task.zig:2",
+          "name": "plain state advancement preserves unaligned edges and independent tails",
+          "ordinal": 2,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/numerics/panel_task.zig:3",
+          "name": "ordered windows match independent complex updates for every activity and rotation mask",
+          "ordinal": 3,
+          "kind": "named"
+        }
+      ],
+      "reaching_root_ids": [
+        "correctness-root:checked-cholesky-lifecycle",
+        "correctness-root:dynamic-dispatch",
+        "correctness-root:heteris-adapter-package",
+        "correctness-root:lapacke-posv",
+        "correctness-root:native-provider-c_tests",
+        "correctness-root:native-provider-math_tests",
+        "correctness-root:neutral-resource-core",
+        "zig-root:blas-module-tests",
+        "zig-root:blas-public-surface-contract-tests",
+        "zig-root:cblas-tests",
+        "zig-root:fortran-tests",
+        "zig-root:lapack-tests",
+        "zig-root:modern-tests",
+        "zig-root:sparse-tests",
         "zig-root:zynum-public-surface-contract-tests"
       ],
       "gap_id": null
@@ -15931,6 +16347,92 @@
       "gap_id": null
     },
     {
+      "id": "zig-file:src/poisson/periodic_stencil.zig",
+      "path": "src/poisson/periodic_stencil.zig",
+      "classification": "permitted-source-local",
+      "declarations": [
+        {
+          "id": "zig-decl:src/poisson/periodic_stencil.zig:0",
+          "name": "order six panels preserve arithmetic and partition limits across periodic seams",
+          "ordinal": 0,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/poisson/periodic_stencil.zig:1",
+          "name": "strip-major task spans cover arbitrary partitions without overlap",
+          "ordinal": 1,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/poisson/periodic_stencil.zig:2",
+          "name": "strip width limits halo bytes for wide and rectangular grids",
+          "ordinal": 2,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/poisson/periodic_stencil.zig:3",
+          "name": "strip iterator seeks directly to high work offsets",
+          "ordinal": 3,
+          "kind": "named"
+        }
+      ],
+      "reaching_root_ids": [
+        "correctness-root:checked-cholesky-lifecycle",
+        "correctness-root:dynamic-dispatch",
+        "correctness-root:heteris-adapter-package",
+        "correctness-root:lapacke-posv",
+        "correctness-root:native-provider-c_tests",
+        "correctness-root:native-provider-math_tests",
+        "correctness-root:neutral-resource-core",
+        "zig-root:blas-module-tests",
+        "zig-root:blas-public-surface-contract-tests",
+        "zig-root:cblas-tests",
+        "zig-root:fortran-tests",
+        "zig-root:lapack-tests",
+        "zig-root:modern-tests",
+        "zig-root:sparse-tests",
+        "zig-root:zynum-public-surface-contract-tests"
+      ],
+      "gap_id": null
+    },
+    {
+      "id": "zig-file:src/sparse/indexed_rows.zig",
+      "path": "src/sparse/indexed_rows.zig",
+      "classification": "permitted-source-local",
+      "declarations": [
+        {
+          "id": "zig-decl:src/sparse/indexed_rows.zig:0",
+          "name": "fixed-width gather shares loads and respects a split group",
+          "ordinal": 0,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/indexed_rows.zig:1",
+          "name": "four-column unshared accumulation consumes the entire row",
+          "ordinal": 1,
+          "kind": "named"
+        }
+      ],
+      "reaching_root_ids": [
+        "correctness-root:checked-cholesky-lifecycle",
+        "correctness-root:dynamic-dispatch",
+        "correctness-root:heteris-adapter-package",
+        "correctness-root:lapacke-posv",
+        "correctness-root:native-provider-c_tests",
+        "correctness-root:native-provider-math_tests",
+        "correctness-root:neutral-resource-core",
+        "zig-root:blas-module-tests",
+        "zig-root:blas-public-surface-contract-tests",
+        "zig-root:cblas-tests",
+        "zig-root:fortran-tests",
+        "zig-root:lapack-tests",
+        "zig-root:modern-tests",
+        "zig-root:sparse-tests",
+        "zig-root:zynum-public-surface-contract-tests"
+      ],
+      "gap_id": null
+    },
+    {
       "id": "zig-file:src/sparse/pattern.zig",
       "path": "src/sparse/pattern.zig",
       "classification": "permitted-source-local",
@@ -16023,6 +16525,91 @@
       "gap_id": null
     },
     {
+      "id": "zig-file:src/sparse/prepared_gather.zig",
+      "path": "src/sparse/prepared_gather.zig",
+      "classification": "permitted-source-local",
+      "declarations": [
+        {
+          "id": "zig-decl:src/sparse/prepared_gather.zig:0",
+          "name": "ordered and fused gather on shared spans, unequal prefixes, empty and singleton rows",
+          "ordinal": 0,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/prepared_gather.zig:1",
+          "name": "gather snapshot owns all shared indices and weights",
+          "ordinal": 1,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/prepared_gather.zig:2",
+          "name": "empty gather supports empty panels and zero terms with no input",
+          "ordinal": 2,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/prepared_gather.zig:3",
+          "name": "gather validates indices, metadata, sizes and aliasing before publication",
+          "ordinal": 3,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/prepared_gather.zig:4",
+          "name": "exact weight reuse shares storage across different support and preserves bits",
+          "ordinal": 4,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/prepared_gather.zig:5",
+          "name": "shared weight spans apply ordered accumulations to independent gather groups",
+          "ordinal": 5,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/prepared_gather.zig:6",
+          "name": "prepared spatial scaling owns each original row and preserves all accumulation bits",
+          "ordinal": 6,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/prepared_gather.zig:7",
+          "name": "width-32 chunked gather retains each original fused and strict term sequence",
+          "ordinal": 7,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/prepared_gather.zig:8",
+          "name": "streaming gather is limited to one task and large W8 or W16 input",
+          "ordinal": 8,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/prepared_gather.zig:9",
+          "name": "prepared spatial traversal needs a wide kernel and a large panel",
+          "ordinal": 9,
+          "kind": "named"
+        }
+      ],
+      "reaching_root_ids": [
+        "correctness-root:checked-cholesky-lifecycle",
+        "correctness-root:dynamic-dispatch",
+        "correctness-root:heteris-adapter-package",
+        "correctness-root:lapacke-posv",
+        "correctness-root:native-provider-c_tests",
+        "correctness-root:native-provider-math_tests",
+        "correctness-root:neutral-resource-core",
+        "zig-root:blas-module-tests",
+        "zig-root:blas-public-surface-contract-tests",
+        "zig-root:cblas-tests",
+        "zig-root:fortran-tests",
+        "zig-root:lapack-tests",
+        "zig-root:modern-tests",
+        "zig-root:sparse-tests",
+        "zig-root:zynum-public-surface-contract-tests"
+      ],
+      "gap_id": null
+    },
+    {
       "id": "zig-file:src/sparse/prepared_rows.zig",
       "path": "src/sparse/prepared_rows.zig",
       "classification": "permitted-source-local",
@@ -16031,6 +16618,85 @@
           "id": "zig-decl:src/sparse/prepared_rows.zig:0",
           "name": "packed regions have checked sizes",
           "ordinal": 0,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/prepared_rows.zig:1",
+          "name": "packing narrows indices only at exact logical row limits",
+          "ordinal": 1,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/prepared_rows.zig:2",
+          "name": "prepared panel shares fixed-width sums in every index representation",
+          "ordinal": 2,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/prepared_rows.zig:3",
+          "name": "scatter weight dictionary compares complete bit patterns across different index spans",
+          "ordinal": 3,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/prepared_rows.zig:4",
+          "name": "scatter blocked and irregular dictionary groups support arbitrary split ranges",
+          "ordinal": 4,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/prepared_rows.zig:5",
+          "name": "scatter accepts all-empty CSR and leaves every output lane alone",
+          "ordinal": 5,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/prepared_rows.zig:6",
+          "name": "merging distinct blocked groups preserves duplicate and nonmonotone term order",
+          "ordinal": 6,
+          "kind": "named"
+        }
+      ],
+      "reaching_root_ids": [
+        "correctness-root:checked-cholesky-lifecycle",
+        "correctness-root:dynamic-dispatch",
+        "correctness-root:heteris-adapter-package",
+        "correctness-root:lapacke-posv",
+        "correctness-root:native-provider-c_tests",
+        "correctness-root:native-provider-math_tests",
+        "correctness-root:neutral-resource-core",
+        "zig-root:blas-module-tests",
+        "zig-root:blas-public-surface-contract-tests",
+        "zig-root:cblas-tests",
+        "zig-root:fortran-tests",
+        "zig-root:lapack-tests",
+        "zig-root:modern-tests",
+        "zig-root:sparse-tests",
+        "zig-root:zynum-public-surface-contract-tests"
+      ],
+      "gap_id": null
+    },
+    {
+      "id": "zig-file:src/sparse/sme_gather.zig",
+      "path": "src/sparse/sme_gather.zig",
+      "classification": "permitted-source-local",
+      "declarations": [
+        {
+          "id": "zig-decl:src/sparse/sme_gather.zig:0",
+          "name": "SME W8 ordered gather matches increasing FMA with real-sized supports and preserves flags",
+          "ordinal": 0,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/sme_gather.zig:1",
+          "name": "SME W8 declines unscreened data without any output or FPSR publication",
+          "ordinal": 1,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/sme_gather.zig:2",
+          "name": "SME W16 two-tile direct gather preserves both panels and rejects before store",
+          "ordinal": 2,
           "kind": "named"
         }
       ],
@@ -22545,74 +23211,80 @@
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:1",
-          "name": "prepared panel retains one lease across widths, partitions, failures and close",
+          "name": "scaled gather and mapped stencil share row owners in a single batch each",
           "ordinal": 1,
           "kind": "named"
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:2",
-          "name": "neutral scratch keeps exact ownership and pin until released after operation",
+          "name": "prepared panel retains one lease across widths, partitions, failures and close",
           "ordinal": 2,
           "kind": "named"
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:3",
-          "name": "real generalized eigenpairs use one neutral lease and preserve strided padding",
+          "name": "neutral scratch keeps exact ownership and pin until released after operation",
           "ordinal": 3,
           "kind": "named"
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:4",
-          "name": "real generalized eigensolve preserves outputs on pivot, arithmetic and convergence failures",
+          "name": "real generalized eigenpairs use one neutral lease and preserve strided padding",
           "ordinal": 4,
           "kind": "named"
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:5",
-          "name": "real generalized eigensolve rejects bad views before scratch and preserves outputs on budget rejection",
+          "name": "real generalized eigensolve preserves outputs on pivot, arithmetic and convergence failures",
           "ordinal": 5,
           "kind": "named"
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:6",
-          "name": "real generalized eigensolve accepts shared read-only inputs and an empty typed problem",
+          "name": "real generalized eigensolve rejects bad views before scratch and preserves outputs on budget rejection",
           "ordinal": 6,
           "kind": "named"
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:7",
-          "name": "real generalized eigensolve refuses scratch across a backing tail or control span",
+          "name": "real generalized eigensolve accepts shared read-only inputs and an empty typed problem",
           "ordinal": 7,
           "kind": "named"
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:8",
-          "name": "complex generalized eigen preserves outputs across budget and sweep exhaustion",
+          "name": "real generalized eigensolve refuses scratch across a backing tail or control span",
           "ordinal": 8,
           "kind": "named"
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:9",
-          "name": "self-adjoint native moments agree with real spectral decomposition and direct recurrence",
+          "name": "complex generalized eigen preserves outputs across budget and sweep exhaustion",
           "ordinal": 9,
           "kind": "named"
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:10",
-          "name": "self-adjoint native moments preserve publication, alias and empty-panel rules",
+          "name": "self-adjoint native moments agree with real spectral decomposition and direct recurrence",
           "ordinal": 10,
           "kind": "named"
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:11",
-          "name": "self-adjoint native moments avoid intermediate doubled-dot overflow",
+          "name": "self-adjoint native moments preserve publication, alias and empty-panel rules",
           "ordinal": 11,
           "kind": "named"
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:12",
-          "name": "self-adjoint native moments compare same-precision operator schedules",
+          "name": "self-adjoint native moments avoid intermediate doubled-dot overflow",
           "ordinal": 12,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:test/resource_port_core.zig:13",
+          "name": "self-adjoint native moments compare same-precision operator schedules",
+          "ordinal": 13,
           "kind": "named"
         }
       ],
@@ -24389,273 +25061,303 @@
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:17",
-          "name": "SourceTests.test_planner_repository_checks_optional_file_set_and_source_commitments",
+          "name": "SourceTests.test_csr_planner_rejects_exports_interface_and_range_drift",
           "ordinal": 17
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:18",
-          "name": "SourceTests.test_source_only_classification_runs_without_git_or_external_commands",
+          "name": "SourceTests.test_csr_panel_image_abi_rejects_mapping_and_parameter_drift",
           "ordinal": 18
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:19",
-          "name": "SourceTests.test_source_only_refuses_artifact_inputs_and_missing_sdk_source",
+          "name": "SourceTests.test_products_planner_rejects_sequence_and_abi_drift",
           "ordinal": 19
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:20",
-          "name": "SourceTests.test_register_gemv_export_is_specific_to_one_kernel_and_plan",
+          "name": "SourceTests.test_products_image_rejects_sequence_and_striped_policy_drift",
           "ordinal": 20
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:21",
-          "name": "SourceTests.test_synthetic_unknown_default_hidden_and_duplicate_sites",
+          "name": "SourceTests.test_panel_planner_rejects_weight_grant_extent_and_abi_drift",
           "ordinal": 21
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:22",
-          "name": "SourceTests.test_projection_preserves_type_and_fortran_details",
+          "name": "SourceTests.test_panel_image_rejects_parity_arithmetic_and_address_drift",
           "ordinal": 22
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:23",
-          "name": "MetadataTests.test_architecture_aliases_are_canonical_and_universal_is_preserved",
+          "name": "SourceTests.test_planner_repository_checks_optional_file_set_and_source_commitments",
           "ordinal": 23
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:24",
-          "name": "MetadataTests.test_object_magic_binds_archive_members_to_platform_formats",
+          "name": "SourceTests.test_source_only_classification_runs_without_git_or_external_commands",
           "ordinal": 24
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:25",
-          "name": "MetadataTests.test_nm_symbol_fields_are_explicit_or_fail_closed",
+          "name": "SourceTests.test_source_only_refuses_artifact_inputs_and_missing_sdk_source",
           "ordinal": 25
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:26",
-          "name": "MetadataTests.test_binary_header_detection_is_independent_of_file_description",
+          "name": "SourceTests.test_register_gemv_export_is_specific_to_one_kernel_and_plan",
           "ordinal": 26
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:27",
-          "name": "MetadataTests.test_elf_fixture",
+          "name": "SourceTests.test_synthetic_unknown_default_hidden_and_duplicate_sites",
           "ordinal": 27
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:28",
-          "name": "MetadataTests.test_macho_fixture",
+          "name": "SourceTests.test_projection_preserves_type_and_fortran_details",
           "ordinal": 28
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:29",
-          "name": "MetadataTests.test_pe_fixture",
+          "name": "MetadataTests.test_architecture_aliases_are_canonical_and_universal_is_preserved",
           "ordinal": 29
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:30",
-          "name": "BoundaryTests.test_windows_supervisor_preserves_argv_behind_internal_gate",
+          "name": "MetadataTests.test_object_magic_binds_archive_members_to_platform_formats",
           "ordinal": 30
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:31",
-          "name": "BoundaryTests.test_windows_supervisor_is_bound_before_gate_release",
+          "name": "MetadataTests.test_nm_symbol_fields_are_explicit_or_fail_closed",
           "ordinal": 31
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:32",
-          "name": "BoundaryTests.test_missing_artifact_and_tool_are_observations",
+          "name": "MetadataTests.test_binary_header_detection_is_independent_of_file_description",
           "ordinal": 32
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:33",
-          "name": "BoundaryTests.test_timeout_and_output_bound",
+          "name": "MetadataTests.test_elf_fixture",
           "ordinal": 33
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:34",
-          "name": "BoundaryTests.test_parent_exit_still_cleans_descendant_before_return",
+          "name": "MetadataTests.test_macho_fixture",
           "ordinal": 34
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:35",
-          "name": "BoundaryTests.test_candidate_runtime_refuses_platform_without_strict_containment",
+          "name": "MetadataTests.test_pe_fixture",
           "ordinal": 35
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:36",
-          "name": "BoundaryTests.test_darwin_candidate_runtime_denies_escape_and_host_access",
+          "name": "BoundaryTests.test_windows_supervisor_preserves_argv_behind_internal_gate",
           "ordinal": 36
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:37",
-          "name": "BoundaryTests.test_darwin_candidate_runtime_denies_non_allowlisted_file_data",
+          "name": "BoundaryTests.test_windows_supervisor_is_bound_before_gate_release",
           "ordinal": 37
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:38",
-          "name": "BoundaryTests.test_volatile_addresses_are_normalized_before_hashing",
+          "name": "BoundaryTests.test_missing_artifact_and_tool_are_observations",
           "ordinal": 38
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:39",
-          "name": "BoundaryTests.test_composite_arguments_normalize_transient_paths",
+          "name": "BoundaryTests.test_timeout_and_output_bound",
           "ordinal": 39
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:40",
-          "name": "BoundaryTests.test_darwin_sandbox_profile_is_transient_root_deterministic",
+          "name": "BoundaryTests.test_parent_exit_still_cleans_descendant_before_return",
           "ordinal": 40
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:41",
-          "name": "BoundaryTests.test_archive_observer_only_uses_read_only_queries",
+          "name": "BoundaryTests.test_candidate_runtime_refuses_platform_without_strict_containment",
           "ordinal": 41
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:42",
-          "name": "BoundaryTests.test_artifact_visibility_matching_and_wrong_kind_are_fail_closed",
+          "name": "BoundaryTests.test_darwin_candidate_runtime_denies_escape_and_host_access",
           "ordinal": 42
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:43",
-          "name": "BoundaryTests.test_failed_consumers_never_become_pass",
+          "name": "BoundaryTests.test_darwin_candidate_runtime_denies_non_allowlisted_file_data",
           "ordinal": 43
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:44",
-          "name": "BoundaryTests.test_installed_consumers_forward_observation_roots_to_runtime_profile",
+          "name": "BoundaryTests.test_volatile_addresses_are_normalized_before_hashing",
           "ordinal": 44
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:45",
-          "name": "BoundaryTests.test_truncated_successful_consumer_steps_fail_closed",
+          "name": "BoundaryTests.test_composite_arguments_normalize_transient_paths",
           "ordinal": 45
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:46",
-          "name": "BoundaryTests.test_clean_source_row_runs_the_zig_consumer_example",
+          "name": "BoundaryTests.test_darwin_sandbox_profile_is_transient_root_deterministic",
           "ordinal": 46
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:47",
-          "name": "BoundaryTests.test_every_consumer_row_records_runtime_assurance",
+          "name": "BoundaryTests.test_archive_observer_only_uses_read_only_queries",
           "ordinal": 47
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:48",
-          "name": "BoundaryTests.test_archive_extraction_rejects_file_count_size_and_sparse_budgets",
+          "name": "BoundaryTests.test_artifact_visibility_matching_and_wrong_kind_are_fail_closed",
           "ordinal": 48
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:49",
-          "name": "BoundaryTests.test_archive_extraction_rejects_total_ratio_and_time_budgets",
+          "name": "BoundaryTests.test_failed_consumers_never_become_pass",
           "ordinal": 49
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:50",
-          "name": "BoundaryTests.test_platform_matrix_is_fail_closed",
+          "name": "BoundaryTests.test_installed_consumers_forward_observation_roots_to_runtime_profile",
           "ordinal": 50
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:51",
-          "name": "BoundaryTests.test_artifacts_require_one_known_target",
+          "name": "BoundaryTests.test_truncated_successful_consumer_steps_fail_closed",
           "ordinal": 51
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:52",
-          "name": "BoundaryTests.test_artifact_target_must_match_canonical_build_configuration",
+          "name": "BoundaryTests.test_clean_source_row_runs_the_zig_consumer_example",
           "ordinal": 52
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:53",
-          "name": "BoundaryTests.test_missing_symbol_or_metadata_query_marks_artifact_failed",
+          "name": "BoundaryTests.test_every_consumer_row_records_runtime_assurance",
           "ordinal": 53
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:54",
-          "name": "BoundaryTests.test_universal_dynamic_artifact_fails_closed",
+          "name": "BoundaryTests.test_archive_extraction_rejects_file_count_size_and_sparse_budgets",
           "ordinal": 54
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:55",
-          "name": "BoundaryTests.test_dynamic_artifact_rejects_file_description_header_mismatch",
+          "name": "BoundaryTests.test_archive_extraction_rejects_total_ratio_and_time_budgets",
           "ordinal": 55
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:56",
-          "name": "BoundaryTests.test_dynamic_artifact_rejects_unrecognized_symbol_fields",
+          "name": "BoundaryTests.test_platform_matrix_is_fail_closed",
           "ordinal": 56
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:57",
-          "name": "BoundaryTests.test_dynamic_artifact_rejects_multiple_described_architectures",
+          "name": "BoundaryTests.test_artifacts_require_one_known_target",
           "ordinal": 57
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:58",
-          "name": "BoundaryTests.test_fat_archive_with_unknown_slice_fails_closed",
+          "name": "BoundaryTests.test_artifact_target_must_match_canonical_build_configuration",
           "ordinal": 58
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:59",
-          "name": "BoundaryTests.test_static_archive_rejects_mixed_unknown_and_duplicate_members",
+          "name": "BoundaryTests.test_missing_symbol_or_metadata_query_marks_artifact_failed",
           "ordinal": 59
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:60",
-          "name": "BoundaryTests.test_missing_nm_query_and_failed_artifact_propagate",
+          "name": "BoundaryTests.test_universal_dynamic_artifact_fails_closed",
           "ordinal": 60
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:61",
-          "name": "BoundaryTests.test_truncated_required_query_and_oversized_archive_fail_closed",
+          "name": "BoundaryTests.test_dynamic_artifact_rejects_file_description_header_mismatch",
           "ordinal": 61
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:62",
-          "name": "BoundaryTests.test_unknown_source_classification_raises",
+          "name": "BoundaryTests.test_dynamic_artifact_rejects_unrecognized_symbol_fields",
           "ordinal": 62
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:63",
-          "name": "BoundaryTests.test_schema_rejects_reasonless_not_observed",
+          "name": "BoundaryTests.test_dynamic_artifact_rejects_multiple_described_architectures",
           "ordinal": 63
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:64",
-          "name": "GitObservationTests.test_git_observation_uses_one_coherent_repository_identity",
+          "name": "BoundaryTests.test_fat_archive_with_unknown_slice_fails_closed",
           "ordinal": 64
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:65",
-          "name": "GitObservationTests.test_any_git_failure_marks_every_git_fact_not_observed",
+          "name": "BoundaryTests.test_static_archive_rejects_mixed_unknown_and_duplicate_members",
           "ordinal": 65
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:66",
-          "name": "GitObservationTests.test_repository_without_head_marks_every_git_fact_not_observed",
+          "name": "BoundaryTests.test_missing_nm_query_and_failed_artifact_propagate",
           "ordinal": 66
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:67",
-          "name": "DeterminismTests.test_source_only_observation_is_byte_deterministic",
+          "name": "BoundaryTests.test_truncated_required_query_and_oversized_archive_fail_closed",
           "ordinal": 67
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:68",
-          "name": "DeterminismTests.test_policy_hash_remains_in_the_subject",
+          "name": "BoundaryTests.test_unknown_source_classification_raises",
           "ordinal": 68
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:69",
-          "name": "CholeskyProductionDeclarationTests.test_relocated_decoder_admission_and_tests_retain_source_commitments",
+          "name": "BoundaryTests.test_schema_rejects_reasonless_not_observed",
           "ordinal": 69
         },
         {
           "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:70",
-          "name": "CholeskyProductionDeclarationTests.test_relocated_eight_cholesky_exports_remain_observed_outside_blas_set",
+          "name": "GitObservationTests.test_git_observation_uses_one_coherent_repository_identity",
           "ordinal": 70
+        },
+        {
+          "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:71",
+          "name": "GitObservationTests.test_any_git_failure_marks_every_git_fact_not_observed",
+          "ordinal": 71
+        },
+        {
+          "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:72",
+          "name": "GitObservationTests.test_repository_without_head_marks_every_git_fact_not_observed",
+          "ordinal": 72
+        },
+        {
+          "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:73",
+          "name": "DeterminismTests.test_source_only_observation_is_byte_deterministic",
+          "ordinal": 73
+        },
+        {
+          "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:74",
+          "name": "DeterminismTests.test_policy_hash_remains_in_the_subject",
+          "ordinal": 74
+        },
+        {
+          "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:75",
+          "name": "CholeskyProductionDeclarationTests.test_relocated_decoder_admission_and_tests_retain_source_commitments",
+          "ordinal": 75
+        },
+        {
+          "id": "python-decl:test/abi/baseline/test_observe_abi_baseline.py:76",
+          "name": "CholeskyProductionDeclarationTests.test_relocated_eight_cholesky_exports_remain_observed_outside_blas_set",
+          "ordinal": 76
         }
       ],
       "root_ids": [
@@ -32866,7 +33568,7 @@
       "enumeration_source": "static"
     },
     {
-      "id": "set:python-root:abi-baseline-discovery:8a333fd69e3935a0830c0334c56f9ed4d89c22c27e98615895a327979469b9a1",
+      "id": "set:python-root:abi-baseline-discovery:90c790d11e9f49fd043b9f8d72e351102b412ac3cbb441c85f14187698993c83",
       "root_id": "python-root:abi-baseline-discovery",
       "tests": [
         {
@@ -33211,697 +33913,727 @@
         },
         {
           "id": "test:python-root-abi-baseline-discovery:68",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_planner_repository_checks_optional_file_set_and_source_commitments",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_csr_planner_rejects_exports_interface_and_range_drift",
           "ordinal": 68
         },
         {
           "id": "test:python-root-abi-baseline-discovery:69",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_source_only_classification_runs_without_git_or_external_commands",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_csr_panel_image_abi_rejects_mapping_and_parameter_drift",
           "ordinal": 69
         },
         {
           "id": "test:python-root-abi-baseline-discovery:70",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_source_only_refuses_artifact_inputs_and_missing_sdk_source",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_products_planner_rejects_sequence_and_abi_drift",
           "ordinal": 70
         },
         {
           "id": "test:python-root-abi-baseline-discovery:71",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_register_gemv_export_is_specific_to_one_kernel_and_plan",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_products_image_rejects_sequence_and_striped_policy_drift",
           "ordinal": 71
         },
         {
           "id": "test:python-root-abi-baseline-discovery:72",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_synthetic_unknown_default_hidden_and_duplicate_sites",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_panel_planner_rejects_weight_grant_extent_and_abi_drift",
           "ordinal": 72
         },
         {
           "id": "test:python-root-abi-baseline-discovery:73",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_projection_preserves_type_and_fortran_details",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_panel_image_rejects_parity_arithmetic_and_address_drift",
           "ordinal": 73
         },
         {
           "id": "test:python-root-abi-baseline-discovery:74",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_architecture_aliases_are_canonical_and_universal_is_preserved",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_planner_repository_checks_optional_file_set_and_source_commitments",
           "ordinal": 74
         },
         {
           "id": "test:python-root-abi-baseline-discovery:75",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_object_magic_binds_archive_members_to_platform_formats",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_source_only_classification_runs_without_git_or_external_commands",
           "ordinal": 75
         },
         {
           "id": "test:python-root-abi-baseline-discovery:76",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_nm_symbol_fields_are_explicit_or_fail_closed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_source_only_refuses_artifact_inputs_and_missing_sdk_source",
           "ordinal": 76
         },
         {
           "id": "test:python-root-abi-baseline-discovery:77",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_binary_header_detection_is_independent_of_file_description",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_register_gemv_export_is_specific_to_one_kernel_and_plan",
           "ordinal": 77
         },
         {
           "id": "test:python-root-abi-baseline-discovery:78",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_elf_fixture",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_synthetic_unknown_default_hidden_and_duplicate_sites",
           "ordinal": 78
         },
         {
           "id": "test:python-root-abi-baseline-discovery:79",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_macho_fixture",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::SourceTests.test_projection_preserves_type_and_fortran_details",
           "ordinal": 79
         },
         {
           "id": "test:python-root-abi-baseline-discovery:80",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_pe_fixture",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_architecture_aliases_are_canonical_and_universal_is_preserved",
           "ordinal": 80
         },
         {
           "id": "test:python-root-abi-baseline-discovery:81",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_windows_supervisor_preserves_argv_behind_internal_gate",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_object_magic_binds_archive_members_to_platform_formats",
           "ordinal": 81
         },
         {
           "id": "test:python-root-abi-baseline-discovery:82",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_windows_supervisor_is_bound_before_gate_release",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_nm_symbol_fields_are_explicit_or_fail_closed",
           "ordinal": 82
         },
         {
           "id": "test:python-root-abi-baseline-discovery:83",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_missing_artifact_and_tool_are_observations",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_binary_header_detection_is_independent_of_file_description",
           "ordinal": 83
         },
         {
           "id": "test:python-root-abi-baseline-discovery:84",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_timeout_and_output_bound",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_elf_fixture",
           "ordinal": 84
         },
         {
           "id": "test:python-root-abi-baseline-discovery:85",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_parent_exit_still_cleans_descendant_before_return",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_macho_fixture",
           "ordinal": 85
         },
         {
           "id": "test:python-root-abi-baseline-discovery:86",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_candidate_runtime_refuses_platform_without_strict_containment",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::MetadataTests.test_pe_fixture",
           "ordinal": 86
         },
         {
           "id": "test:python-root-abi-baseline-discovery:87",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_darwin_candidate_runtime_denies_escape_and_host_access",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_windows_supervisor_preserves_argv_behind_internal_gate",
           "ordinal": 87
         },
         {
           "id": "test:python-root-abi-baseline-discovery:88",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_darwin_candidate_runtime_denies_non_allowlisted_file_data",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_windows_supervisor_is_bound_before_gate_release",
           "ordinal": 88
         },
         {
           "id": "test:python-root-abi-baseline-discovery:89",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_volatile_addresses_are_normalized_before_hashing",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_missing_artifact_and_tool_are_observations",
           "ordinal": 89
         },
         {
           "id": "test:python-root-abi-baseline-discovery:90",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_composite_arguments_normalize_transient_paths",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_timeout_and_output_bound",
           "ordinal": 90
         },
         {
           "id": "test:python-root-abi-baseline-discovery:91",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_darwin_sandbox_profile_is_transient_root_deterministic",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_parent_exit_still_cleans_descendant_before_return",
           "ordinal": 91
         },
         {
           "id": "test:python-root-abi-baseline-discovery:92",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_archive_observer_only_uses_read_only_queries",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_candidate_runtime_refuses_platform_without_strict_containment",
           "ordinal": 92
         },
         {
           "id": "test:python-root-abi-baseline-discovery:93",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_artifact_visibility_matching_and_wrong_kind_are_fail_closed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_darwin_candidate_runtime_denies_escape_and_host_access",
           "ordinal": 93
         },
         {
           "id": "test:python-root-abi-baseline-discovery:94",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_failed_consumers_never_become_pass",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_darwin_candidate_runtime_denies_non_allowlisted_file_data",
           "ordinal": 94
         },
         {
           "id": "test:python-root-abi-baseline-discovery:95",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_installed_consumers_forward_observation_roots_to_runtime_profile",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_volatile_addresses_are_normalized_before_hashing",
           "ordinal": 95
         },
         {
           "id": "test:python-root-abi-baseline-discovery:96",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_truncated_successful_consumer_steps_fail_closed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_composite_arguments_normalize_transient_paths",
           "ordinal": 96
         },
         {
           "id": "test:python-root-abi-baseline-discovery:97",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_clean_source_row_runs_the_zig_consumer_example",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_darwin_sandbox_profile_is_transient_root_deterministic",
           "ordinal": 97
         },
         {
           "id": "test:python-root-abi-baseline-discovery:98",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_every_consumer_row_records_runtime_assurance",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_archive_observer_only_uses_read_only_queries",
           "ordinal": 98
         },
         {
           "id": "test:python-root-abi-baseline-discovery:99",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_archive_extraction_rejects_file_count_size_and_sparse_budgets",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_artifact_visibility_matching_and_wrong_kind_are_fail_closed",
           "ordinal": 99
         },
         {
           "id": "test:python-root-abi-baseline-discovery:100",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_archive_extraction_rejects_total_ratio_and_time_budgets",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_failed_consumers_never_become_pass",
           "ordinal": 100
         },
         {
           "id": "test:python-root-abi-baseline-discovery:101",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_platform_matrix_is_fail_closed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_installed_consumers_forward_observation_roots_to_runtime_profile",
           "ordinal": 101
         },
         {
           "id": "test:python-root-abi-baseline-discovery:102",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_artifacts_require_one_known_target",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_truncated_successful_consumer_steps_fail_closed",
           "ordinal": 102
         },
         {
           "id": "test:python-root-abi-baseline-discovery:103",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_artifact_target_must_match_canonical_build_configuration",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_clean_source_row_runs_the_zig_consumer_example",
           "ordinal": 103
         },
         {
           "id": "test:python-root-abi-baseline-discovery:104",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_missing_symbol_or_metadata_query_marks_artifact_failed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_every_consumer_row_records_runtime_assurance",
           "ordinal": 104
         },
         {
           "id": "test:python-root-abi-baseline-discovery:105",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_universal_dynamic_artifact_fails_closed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_archive_extraction_rejects_file_count_size_and_sparse_budgets",
           "ordinal": 105
         },
         {
           "id": "test:python-root-abi-baseline-discovery:106",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_dynamic_artifact_rejects_file_description_header_mismatch",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_archive_extraction_rejects_total_ratio_and_time_budgets",
           "ordinal": 106
         },
         {
           "id": "test:python-root-abi-baseline-discovery:107",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_dynamic_artifact_rejects_unrecognized_symbol_fields",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_platform_matrix_is_fail_closed",
           "ordinal": 107
         },
         {
           "id": "test:python-root-abi-baseline-discovery:108",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_dynamic_artifact_rejects_multiple_described_architectures",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_artifacts_require_one_known_target",
           "ordinal": 108
         },
         {
           "id": "test:python-root-abi-baseline-discovery:109",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_fat_archive_with_unknown_slice_fails_closed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_artifact_target_must_match_canonical_build_configuration",
           "ordinal": 109
         },
         {
           "id": "test:python-root-abi-baseline-discovery:110",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_static_archive_rejects_mixed_unknown_and_duplicate_members",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_missing_symbol_or_metadata_query_marks_artifact_failed",
           "ordinal": 110
         },
         {
           "id": "test:python-root-abi-baseline-discovery:111",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_missing_nm_query_and_failed_artifact_propagate",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_universal_dynamic_artifact_fails_closed",
           "ordinal": 111
         },
         {
           "id": "test:python-root-abi-baseline-discovery:112",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_truncated_required_query_and_oversized_archive_fail_closed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_dynamic_artifact_rejects_file_description_header_mismatch",
           "ordinal": 112
         },
         {
           "id": "test:python-root-abi-baseline-discovery:113",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_unknown_source_classification_raises",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_dynamic_artifact_rejects_unrecognized_symbol_fields",
           "ordinal": 113
         },
         {
           "id": "test:python-root-abi-baseline-discovery:114",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_schema_rejects_reasonless_not_observed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_dynamic_artifact_rejects_multiple_described_architectures",
           "ordinal": 114
         },
         {
           "id": "test:python-root-abi-baseline-discovery:115",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::GitObservationTests.test_git_observation_uses_one_coherent_repository_identity",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_fat_archive_with_unknown_slice_fails_closed",
           "ordinal": 115
         },
         {
           "id": "test:python-root-abi-baseline-discovery:116",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::GitObservationTests.test_any_git_failure_marks_every_git_fact_not_observed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_static_archive_rejects_mixed_unknown_and_duplicate_members",
           "ordinal": 116
         },
         {
           "id": "test:python-root-abi-baseline-discovery:117",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::GitObservationTests.test_repository_without_head_marks_every_git_fact_not_observed",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_missing_nm_query_and_failed_artifact_propagate",
           "ordinal": 117
         },
         {
           "id": "test:python-root-abi-baseline-discovery:118",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::DeterminismTests.test_source_only_observation_is_byte_deterministic",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_truncated_required_query_and_oversized_archive_fail_closed",
           "ordinal": 118
         },
         {
           "id": "test:python-root-abi-baseline-discovery:119",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::DeterminismTests.test_policy_hash_remains_in_the_subject",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_unknown_source_classification_raises",
           "ordinal": 119
         },
         {
           "id": "test:python-root-abi-baseline-discovery:120",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::CholeskyProductionDeclarationTests.test_relocated_decoder_admission_and_tests_retain_source_commitments",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::BoundaryTests.test_schema_rejects_reasonless_not_observed",
           "ordinal": 120
         },
         {
           "id": "test:python-root-abi-baseline-discovery:121",
-          "name": "test/abi/baseline/test_observe_abi_baseline.py::CholeskyProductionDeclarationTests.test_relocated_eight_cholesky_exports_remain_observed_outside_blas_set",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::GitObservationTests.test_git_observation_uses_one_coherent_repository_identity",
           "ordinal": 121
         },
         {
           "id": "test:python-root-abi-baseline-discovery:122",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_path_forbidden_names_are_matched_by_component",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::GitObservationTests.test_any_git_failure_marks_every_git_fact_not_observed",
           "ordinal": 122
         },
         {
           "id": "test:python-root-abi-baseline-discovery:123",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_allowlist_excludes_ignored_files",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::GitObservationTests.test_repository_without_head_marks_every_git_fact_not_observed",
           "ordinal": 123
         },
         {
           "id": "test:python-root-abi-baseline-discovery:124",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_allowlist_omits_tracked_files_deleted_from_worktree",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::DeterminismTests.test_source_only_observation_is_byte_deterministic",
           "ordinal": 124
         },
         {
           "id": "test:python-root-abi-baseline-discovery:125",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_allowlist_rejects_deleted_file_reappearing_after_boundary",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::DeterminismTests.test_policy_hash_remains_in_the_subject",
           "ordinal": 125
         },
         {
           "id": "test:python-root-abi-baseline-discovery:126",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_allowlist_rejects_disappearance_after_presence_boundary",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::CholeskyProductionDeclarationTests.test_relocated_decoder_admission_and_tests_retain_source_commitments",
           "ordinal": 126
         },
         {
           "id": "test:python-root-abi-baseline-discovery:127",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_allowlist_rejects_real_disappearance_after_listing",
+          "name": "test/abi/baseline/test_observe_abi_baseline.py::CholeskyProductionDeclarationTests.test_relocated_eight_cholesky_exports_remain_observed_outside_blas_set",
           "ordinal": 127
         },
         {
           "id": "test:python-root-abi-baseline-discovery:128",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_malformed_duplicate_and_overlapping_paths",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_path_forbidden_names_are_matched_by_component",
           "ordinal": 128
         },
         {
           "id": "test:python-root-abi-baseline-discovery:129",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_symlinks_and_nonregular_files",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_allowlist_excludes_ignored_files",
           "ordinal": 129
         },
         {
           "id": "test:python-root-abi-baseline-discovery:130",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_forbidden_local_metadata",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_allowlist_omits_tracked_files_deleted_from_worktree",
           "ordinal": 130
         },
         {
           "id": "test:python-root-abi-baseline-discovery:131",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_mode_fails_closed_on_invalid_git_marker",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_allowlist_rejects_deleted_file_reappearing_after_boundary",
           "ordinal": 131
         },
         {
           "id": "test:python-root-abi-baseline-discovery:132",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_mode_rejects_git_top_level_mismatch",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_allowlist_rejects_disappearance_after_presence_boundary",
           "ordinal": 132
         },
         {
           "id": "test:python-root-abi-baseline-discovery:133",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_marker_is_bound_before_executable_resolution",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_allowlist_rejects_real_disappearance_after_listing",
           "ordinal": 133
         },
         {
           "id": "test:python-root-abi-baseline-discovery:134",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_output_and_path_counts_are_bounded",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_malformed_duplicate_and_overlapping_paths",
           "ordinal": 134
         },
         {
           "id": "test:python-root-abi-baseline-discovery:135",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_strictly_decodes_one_top_level_path_line",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_symlinks_and_nonregular_files",
           "ordinal": 135
         },
         {
           "id": "test:python-root-abi-baseline-discovery:136",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_accepts_windows_separator_and_case_spellings",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_forbidden_local_metadata",
           "ordinal": 136
         },
         {
           "id": "test:python-root-abi-baseline-discovery:137",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_mode_rejects_every_ambient_git_name",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_mode_fails_closed_on_invalid_git_marker",
           "ordinal": 137
         },
         {
           "id": "test:python-root-abi-baseline-discovery:138",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_ignores_ambient_git_names_without_invoking_git",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_mode_rejects_git_top_level_mismatch",
           "ordinal": 138
         },
         {
           "id": "test:python-root-abi-baseline-discovery:139",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_ignores_parent_home_and_global_configuration",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_marker_is_bound_before_executable_resolution",
           "ordinal": 139
         },
         {
           "id": "test:python-root-abi-baseline-discovery:140",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_pins_worktree_excludes_and_fsmonitor_policy",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_output_and_path_counts_are_bounded",
           "ordinal": 140
         },
         {
           "id": "test:python-root-abi-baseline-discovery:141",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_supports_an_exact_linked_worktree",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_strictly_decodes_one_top_level_path_line",
           "ordinal": 141
         },
         {
           "id": "test:python-root-abi-baseline-discovery:142",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_accepts_full_static_zon_syntax",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_accepts_windows_separator_and_case_spellings",
           "ordinal": 142
         },
         {
           "id": "test:python-root-abi-baseline-discovery:143",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_manifest_leaf_and_parent_symlinks",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_mode_rejects_every_ambient_git_name",
           "ordinal": 143
         },
         {
           "id": "test:python-root-abi-baseline-discovery:144",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_special_manifest_file",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_ignores_ambient_git_names_without_invoking_git",
           "ordinal": 144
         },
         {
           "id": "test:python-root-abi-baseline-discovery:145",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_nested_manifest_before_read",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_ignores_parent_home_and_global_configuration",
           "ordinal": 145
         },
         {
           "id": "test:python-root-abi-baseline-discovery:146",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_manifest_leaf_replaced_during_parsing",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_pins_worktree_excludes_and_fsmonitor_policy",
           "ordinal": 146
         },
         {
           "id": "test:python-root-abi-baseline-discovery:147",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_same_inode_change_during_manifest_read",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_repository_git_supports_an_exact_linked_worktree",
           "ordinal": 147
         },
         {
           "id": "test:python-root-abi-baseline-discovery:148",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_manifest_snapshot_rejects_change_between_parse_and_enumeration",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_accepts_full_static_zon_syntax",
           "ordinal": 148
         },
         {
           "id": "test:python-root-abi-baseline-discovery:149",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_are_immutable",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_manifest_leaf_and_parent_symlinks",
           "ordinal": 149
         },
         {
           "id": "test:python-root-abi-baseline-discovery:150",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_declares_and_returns_immutable_type_state",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_special_manifest_file",
           "ordinal": 150
         },
         {
           "id": "test:python-root-abi-baseline-discovery:151",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_manifest_snapshot_rejects_change_between_enumeration_and_archive",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_nested_manifest_before_read",
           "ordinal": 151
         },
         {
           "id": "test:python-root-abi-baseline-discovery:152",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_nonstatic_or_malformed_zon",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_manifest_leaf_replaced_during_parsing",
           "ordinal": 152
         },
         {
           "id": "test:python-root-abi-baseline-discovery:153",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_oversized_input_before_execution",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_same_inode_change_during_manifest_read",
           "ordinal": 153
         },
         {
           "id": "test:python-root-abi-baseline-discovery:154",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_path_decoder_accepts_compatible_zig_patch_releases",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_manifest_snapshot_rejects_change_between_parse_and_enumeration",
           "ordinal": 154
         },
         {
           "id": "test:python-root-abi-baseline-discovery:155",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_path_decoder_rejects_incompatible_or_malformed_zig_versions",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_are_immutable",
           "ordinal": 155
         },
         {
           "id": "test:python-root-abi-baseline-discovery:156",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_untrusted_helper_output",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_declares_and_returns_immutable_type_state",
           "ordinal": 156
         },
         {
           "id": "test:python-root-abi-baseline-discovery:157",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_cannot_create_a_release_archive",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_manifest_snapshot_rejects_change_between_enumeration_and_archive",
           "ordinal": 157
         },
         {
           "id": "test:python-root-abi-baseline-discovery:158",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_inspection_snapshots_cannot_cross_publication_boundary",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_nonstatic_or_malformed_zon",
           "ordinal": 158
         },
         {
           "id": "test:python-root-abi-baseline-discovery:159",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_publishable_factory_rejects_plain_rewritten_and_wrong_root_paths",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_oversized_input_before_execution",
           "ordinal": 159
         },
         {
           "id": "test:python-root-abi-baseline-discovery:160",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_publishable_factory_requires_parsed_manifest_in_membership",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_path_decoder_accepts_compatible_zig_patch_releases",
           "ordinal": 160
         },
         {
           "id": "test:python-root-abi-baseline-discovery:161",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_publication_proof_rejects_forgery_rebinding_and_transplant",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_path_decoder_rejects_incompatible_or_malformed_zig_versions",
           "ordinal": 161
         },
         {
           "id": "test:python-root-abi-baseline-discovery:162",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_publication_proof_rejects_git_membership_drift_before_side_effects",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_paths_rejects_untrusted_helper_output",
           "ordinal": 162
         },
         {
           "id": "test:python-root-abi-baseline-discovery:163",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_cli_rejects_dirty_publication_subject_before_side_effects",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_cannot_create_a_release_archive",
           "ordinal": 163
         },
         {
           "id": "test:python-root-abi-baseline-discovery:164",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_clean_archive_cli_matches_committed_tree_and_summary",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_inspection_snapshots_cannot_cross_publication_boundary",
           "ordinal": 164
         },
         {
           "id": "test:python-root-abi-baseline-discovery:165",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_cli_rejects_tracked_bytes_hidden_from_status",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_publishable_factory_rejects_plain_rewritten_and_wrong_root_paths",
           "ordinal": 165
         },
         {
           "id": "test:python-root-abi-baseline-discovery:166",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_bytes_and_metadata_are_normalized",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_publishable_factory_requires_parsed_manifest_in_membership",
           "ordinal": 166
         },
         {
           "id": "test:python-root-abi-baseline-discovery:167",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_publishable_factory_archive_is_deterministic",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_publication_proof_rejects_forgery_rebinding_and_transplant",
           "ordinal": 167
         },
         {
           "id": "test:python-root-abi-baseline-discovery:168",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_publication_rolls_back_source_mutation_at_replace",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_publication_proof_rejects_git_membership_drift_before_side_effects",
           "ordinal": 168
         },
         {
           "id": "test:python-root-abi-baseline-discovery:169",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_prepared_artifact_content_mutation",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_cli_rejects_dirty_publication_subject_before_side_effects",
           "ordinal": 169
         },
         {
           "id": "test:python-root-abi-baseline-discovery:170",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_temporary_path_swap_without_deleting_foreign_path",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_clean_archive_cli_matches_committed_tree_and_summary",
           "ordinal": 170
         },
         {
           "id": "test:python-root-abi-baseline-discovery:171",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_symlink_and_special_destination",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_cli_rejects_tracked_bytes_hidden_from_status",
           "ordinal": 171
         },
         {
           "id": "test:python-root-abi-baseline-discovery:172",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_replace_failure_preserves_existing_destination",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_bytes_and_metadata_are_normalized",
           "ordinal": 172
         },
         {
           "id": "test:python-root-abi-baseline-discovery:173",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rollback_races_and_quarantine_cleanup_fail_closed",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_publishable_factory_archive_is_deterministic",
           "ordinal": 173
         },
         {
           "id": "test:python-root-abi-baseline-discovery:174",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_external_destination_replacement_is_not_overwritten",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_publication_rolls_back_source_mutation_at_replace",
           "ordinal": 174
         },
         {
           "id": "test:python-root-abi-baseline-discovery:175",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_published_digest_mismatch_is_quarantined",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_prepared_artifact_content_mutation",
           "ordinal": 175
         },
         {
           "id": "test:python-root-abi-baseline-discovery:176",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_absent_rollback_preserves_concurrent_replacement",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_temporary_path_swap_without_deleting_foreign_path",
           "ordinal": 176
         },
         {
           "id": "test:python-root-abi-baseline-discovery:177",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_success_removes_transaction_sidecars",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_symlink_and_special_destination",
           "ordinal": 177
         },
         {
           "id": "test:python-root-abi-baseline-discovery:178",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_parent_swap_fails_closed_at_every_publication_boundary",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_replace_failure_preserves_existing_destination",
           "ordinal": 178
         },
         {
           "id": "test:python-root-abi-baseline-discovery:179",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_existing_destination_durability_failure_rolls_back",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rollback_races_and_quarantine_cleanup_fail_closed",
           "ordinal": 179
         },
         {
           "id": "test:python-root-abi-baseline-discovery:180",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_backup_cleanup_failure_keeps_new_archive_and_recovery",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_external_destination_replacement_is_not_overwritten",
           "ordinal": 180
         },
         {
           "id": "test:python-root-abi-baseline-discovery:181",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_sidecar_operations_use_anchored_directories",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_published_digest_mismatch_is_quarantined",
           "ordinal": 181
         },
         {
           "id": "test:python-root-abi-baseline-discovery:182",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_destination_hardlink_replacement_fails_closed",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_absent_rollback_preserves_concurrent_replacement",
           "ordinal": 182
         },
         {
           "id": "test:python-root-abi-baseline-discovery:183",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_member_replaced_after_enumeration",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_success_removes_transaction_sidecars",
           "ordinal": 183
         },
         {
           "id": "test:python-root-abi-baseline-discovery:184",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_member_replaced_during_addfile",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_parent_swap_fails_closed_at_every_publication_boundary",
           "ordinal": 184
         },
         {
           "id": "test:python-root-abi-baseline-discovery:185",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_enumeration_rejects_parent_replaced_after_git_listing",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_existing_destination_durability_failure_rolls_back",
           "ordinal": 185
         },
         {
           "id": "test:python-root-abi-baseline-discovery:186",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_enumeration_rejects_nested_directory_mixed_snapshot",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_backup_cleanup_failure_keeps_new_archive_and_recovery",
           "ordinal": 186
         },
         {
           "id": "test:python-root-abi-baseline-discovery:187",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_validation_fails_closed_without_openat_support",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_sidecar_operations_use_anchored_directories",
           "ordinal": 187
         },
         {
           "id": "test:python-root-abi-baseline-discovery:188",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_parent_directory_replaced_after_enumeration",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_destination_hardlink_replacement_fails_closed",
           "ordinal": 188
         },
         {
           "id": "test:python-root-abi-baseline-discovery:189",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_regular_file_identity_change",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_member_replaced_after_enumeration",
           "ordinal": 189
         },
         {
           "id": "test:python-root-abi-baseline-discovery:190",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_same_inode_content_change_with_restored_metadata",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_member_replaced_during_addfile",
           "ordinal": 190
         },
         {
           "id": "test:python-root-abi-baseline-discovery:191",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_content_change_during_read",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_enumeration_rejects_parent_replaced_after_git_listing",
           "ordinal": 191
         },
         {
           "id": "test:python-root-abi-baseline-discovery:192",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_addition_between_pre_and_post_snapshots_is_rejected",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_enumeration_rejects_nested_directory_mixed_snapshot",
           "ordinal": 192
         },
         {
           "id": "test:python-root-abi-baseline-discovery:193",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_untracked_and_newly_staged_additions",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_validation_fails_closed_without_openat_support",
           "ordinal": 193
         },
         {
           "id": "test:python-root-abi-baseline-discovery:194",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_disappearance_restore_and_content_replacement",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_parent_directory_replaced_after_enumeration",
           "ordinal": 194
         },
         {
           "id": "test:python-root-abi-baseline-discovery:195",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_directory_swap_to_external_symlink",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_regular_file_identity_change",
           "ordinal": 195
         },
         {
           "id": "test:python-root-abi-baseline-discovery:196",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_late_file_in_walked_directory",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_same_inode_content_change_with_restored_metadata",
           "ordinal": 196
         },
         {
           "id": "test:python-root-abi-baseline-discovery:197",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_snapshot_is_immutable_and_sequence_compatible",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_content_change_during_read",
           "ordinal": 197
         },
         {
           "id": "test:python-root-abi-baseline-discovery:198",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_shared_snapshot_preserves_raw_symlink_target_without_following",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_git_addition_between_pre_and_post_snapshots_is_rejected",
           "ordinal": 198
         },
         {
           "id": "test:python-root-abi-baseline-discovery:199",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_package_admits_selected_root_before_content_read",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_untracked_and_newly_staged_additions",
           "ordinal": 199
         },
         {
           "id": "test:python-root-abi-baseline-discovery:200",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_root_snapshot_rejects_root_and_nested_entry_changes",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_rejects_disappearance_restore_and_content_replacement",
           "ordinal": 200
         },
         {
           "id": "test:python-root-abi-baseline-discovery:201",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_root_snapshot_ignores_nested_excluded_component_churn",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_directory_swap_to_external_symlink",
           "ordinal": 201
         },
         {
           "id": "test:python-root-abi-baseline-discovery:202",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_root_snapshot_rejects_top_level_directory_symlink_swap",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_late_file_in_walked_directory",
           "ordinal": 202
         },
         {
           "id": "test:python-root-abi-baseline-discovery:203",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_non_utf8_directory_entry",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_package_snapshot_is_immutable_and_sequence_compatible",
           "ordinal": 203
         },
         {
           "id": "test:python-root-abi-baseline-discovery:204",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_real_repository_archive_has_no_ignored_or_private_metadata",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_shared_snapshot_preserves_raw_symlink_target_without_following",
           "ordinal": 204
         },
         {
           "id": "test:python-root-abi-baseline-discovery:205",
-          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_distribution_license_documents_are_complete_and_archivable",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_package_admits_selected_root_before_content_read",
           "ordinal": 205
+        },
+        {
+          "id": "test:python-root-abi-baseline-discovery:206",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_root_snapshot_rejects_root_and_nested_entry_changes",
+          "ordinal": 206
+        },
+        {
+          "id": "test:python-root-abi-baseline-discovery:207",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_root_snapshot_ignores_nested_excluded_component_churn",
+          "ordinal": 207
+        },
+        {
+          "id": "test:python-root-abi-baseline-discovery:208",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_root_snapshot_rejects_top_level_directory_symlink_swap",
+          "ordinal": 208
+        },
+        {
+          "id": "test:python-root-abi-baseline-discovery:209",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_archive_mode_rejects_non_utf8_directory_entry",
+          "ordinal": 209
+        },
+        {
+          "id": "test:python-root-abi-baseline-discovery:210",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_real_repository_archive_has_no_ignored_or_private_metadata",
+          "ordinal": 210
+        },
+        {
+          "id": "test:python-root-abi-baseline-discovery:211",
+          "name": "test/abi/baseline/test_package_archive.py::PackageArchiveTests.test_distribution_license_documents_are_complete_and_archivable",
+          "ordinal": 211
         }
       ],
-      "count": 206,
-      "digest": "8a333fd69e3935a0830c0334c56f9ed4d89c22c27e98615895a327979469b9a1",
+      "count": 212,
+      "digest": "90c790d11e9f49fd043b9f8d72e351102b412ac3cbb441c85f14187698993c83",
       "enumeration_source": "static"
     },
     {
@@ -58830,7 +59562,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-aarch64-linux-gnu-baseline:python-root-abi-baseline-discovery:debug",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:abi-baseline-discovery:8a333fd69e3935a0830c0334c56f9ed4d89c22c27e98615895a327979469b9a1",
+      "expected_test_set_id": "set:python-root:abi-baseline-discovery:90c790d11e9f49fd043b9f8d72e351102b412ac3cbb441c85f14187698993c83",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -58845,7 +59577,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-aarch64-linux-gnu-baseline:python-root-abi-baseline-discovery:fast",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:abi-baseline-discovery:8a333fd69e3935a0830c0334c56f9ed4d89c22c27e98615895a327979469b9a1",
+      "expected_test_set_id": "set:python-root:abi-baseline-discovery:90c790d11e9f49fd043b9f8d72e351102b412ac3cbb441c85f14187698993c83",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -58860,7 +59592,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-aarch64-linux-gnu-baseline:python-root-abi-baseline-discovery:safe",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:abi-baseline-discovery:8a333fd69e3935a0830c0334c56f9ed4d89c22c27e98615895a327979469b9a1",
+      "expected_test_set_id": "set:python-root:abi-baseline-discovery:90c790d11e9f49fd043b9f8d72e351102b412ac3cbb441c85f14187698993c83",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -61080,7 +61812,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-aarch64-macos-baseline:python-root-abi-baseline-discovery:debug",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:abi-baseline-discovery:8a333fd69e3935a0830c0334c56f9ed4d89c22c27e98615895a327979469b9a1",
+      "expected_test_set_id": "set:python-root:abi-baseline-discovery:90c790d11e9f49fd043b9f8d72e351102b412ac3cbb441c85f14187698993c83",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -61095,7 +61827,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-aarch64-macos-baseline:python-root-abi-baseline-discovery:fast",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:abi-baseline-discovery:8a333fd69e3935a0830c0334c56f9ed4d89c22c27e98615895a327979469b9a1",
+      "expected_test_set_id": "set:python-root:abi-baseline-discovery:90c790d11e9f49fd043b9f8d72e351102b412ac3cbb441c85f14187698993c83",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -61110,7 +61842,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-aarch64-macos-baseline:python-root-abi-baseline-discovery:safe",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:abi-baseline-discovery:8a333fd69e3935a0830c0334c56f9ed4d89c22c27e98615895a327979469b9a1",
+      "expected_test_set_id": "set:python-root:abi-baseline-discovery:90c790d11e9f49fd043b9f8d72e351102b412ac3cbb441c85f14187698993c83",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -63330,7 +64062,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-x86-64-linux-gnu-baseline:python-root-abi-baseline-discovery:debug",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:abi-baseline-discovery:8a333fd69e3935a0830c0334c56f9ed4d89c22c27e98615895a327979469b9a1",
+      "expected_test_set_id": "set:python-root:abi-baseline-discovery:90c790d11e9f49fd043b9f8d72e351102b412ac3cbb441c85f14187698993c83",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -63345,7 +64077,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-x86-64-linux-gnu-baseline:python-root-abi-baseline-discovery:fast",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:abi-baseline-discovery:8a333fd69e3935a0830c0334c56f9ed4d89c22c27e98615895a327979469b9a1",
+      "expected_test_set_id": "set:python-root:abi-baseline-discovery:90c790d11e9f49fd043b9f8d72e351102b412ac3cbb441c85f14187698993c83",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -63360,7 +64092,7 @@
       "expected_actual_module_optimize": null,
       "evidence_slot_id": "evidence-slot:env-x86-64-linux-gnu-baseline:python-root-abi-baseline-discovery:safe",
       "enumeration_class_id": "enumeration-class:python-static",
-      "expected_test_set_id": "set:python-root:abi-baseline-discovery:8a333fd69e3935a0830c0334c56f9ed4d89c22c27e98615895a327979469b9a1",
+      "expected_test_set_id": "set:python-root:abi-baseline-discovery:90c790d11e9f49fd043b9f8d72e351102b412ac3cbb441c85f14187698993c83",
       "expectation_state": "frozen-compiler-enumeration"
     },
     {
@@ -68479,23 +69211,23 @@
     },
     "test_roots": {
       "count": 50,
-      "digest": "39dc8802ce6fdc33b0a44f12080d8e6e32345cf36161a57c8f6e51aa2c49838d"
+      "digest": "b26a7094dd86b52904eefc2d9a60d7009fc97c88a9b24f8f15c96ec1c2e617f7"
     },
     "correctness_only_roots": {
       "count": 13,
-      "digest": "b23c84bac02a16174281110d2652fbf8724d5fbdb9f22f755b2769f2b3f25901"
+      "digest": "d5fe878c2f339f66bae77f6c459f4fea766d6b8ec387f3c2b343799e38cfdc7c"
     },
     "zig_test_files": {
-      "count": 227,
-      "digest": "a68b27ca3e8b214f4626cb949a8c222af868835e23df0e1a05ada2b76d597ae8"
+      "count": 237,
+      "digest": "38755f80d02a7c29b20c438dfa95bc5cec8de94f5b0cbb85a691a4dd01b62fd9"
     },
     "python_test_modules": {
       "count": 43,
-      "digest": "2551ea371a09196b31f1b35569789bed99308b6432c94a64c59fd73dd118a980"
+      "digest": "2eba9ac0a0363b82c1675ae90f2db18bb17dc50f4962f3474b044bca2a64e160"
     },
     "expected_test_sets": {
       "count": 77,
-      "digest": "6c2cff153fd3a08807f7da76fd1618ff9f3dd817b677e57c3f5386ae0387fbcd"
+      "digest": "e37251f2c7965d28686f926561cc99ebe01b777ec07a161d189861f9ecd80a1b"
     },
     "native_observation_bindings": {
       "count": 294,
@@ -68503,7 +69235,7 @@
     },
     "test_mode_rows": {
       "count": 600,
-      "digest": "9a488c030b520706353a0152a6393c76395e59ba4c8bef7da864d4eb25a67c96"
+      "digest": "f31b6f1480703a8145898ac7e55823103962036e44f7dbbc70a7b673bc0152ae"
     },
     "workflow_mode_bindings": {
       "count": 4,
