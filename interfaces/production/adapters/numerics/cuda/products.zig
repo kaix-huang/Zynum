@@ -42,6 +42,7 @@ export fn zynum_device_products_f64_v1(
     const planned = switch (d.policy) {
         c.ZYNUM_DEVICE_PRODUCTS_STRIPED => products.plan(d.rows, d.width, d.fields, d.parts, d.weight),
         c.ZYNUM_DEVICE_PRODUCTS_CONTIGUOUS => products.planContiguous(d.rows, d.width, d.fields, d.parts, d.weight),
+        c.ZYNUM_DEVICE_PRODUCTS_HERMITIAN_STRIPED => products.planHermitian(d.rows, d.width, d.fields, d.parts, d.weight),
         else => return unsupported,
     };
     const plan = planned catch |err| return switch (err) {
@@ -54,10 +55,12 @@ export fn zynum_device_products_f64_v1(
     const grant: u32 = if (plan.output_bytes == d.output_bytes) c.HETERIS_KERNEL_OVERWRITE else c.HETERIS_KERNEL_READ_WRITE;
     const m: [*]Manifest = @alignCast(manifests.?);
     const call: [*]Invocation = @alignCast(calls.?);
-    if (d.policy == c.ZYNUM_DEVICE_PRODUCTS_STRIPED)
-        abi.initManifest(&m[0], products.partial, products.threads, d.policy, 9)
-    else
-        abi.initManifest(&m[0], products.contiguous, products.threads, d.policy, 9);
+    switch (d.policy) {
+        c.ZYNUM_DEVICE_PRODUCTS_STRIPED => abi.initManifest(&m[0], products.partial, products.threads, d.policy, 9),
+        c.ZYNUM_DEVICE_PRODUCTS_CONTIGUOUS => abi.initManifest(&m[0], products.contiguous, products.threads, d.policy, 9),
+        c.ZYNUM_DEVICE_PRODUCTS_HERMITIAN_STRIPED => abi.initManifest(&m[0], products.hermitian, products.threads, d.policy, 9),
+        else => unreachable,
+    }
     abi.initInvocation(&call[0], .{ plan.partial_blocks, 1, 1 });
     for (0..3) |i| {
         m[0].params[i] = abi.param(c.HETERIS_KERNEL_READ, 8);
@@ -209,4 +212,53 @@ test "contiguous column products preserve coverage and reject invalid plans atom
     }
     try std.testing.expectEqualDeep(before_m, m);
     try std.testing.expectEqualDeep(before_calls, calls);
+}
+
+test "Hermitian stripe plans preserve direct byte spans and publish atomically" {
+    var d = example();
+    d.width = 6;
+    d.fields = c.ZYNUM_DEVICE_PRODUCTS_DIRECT;
+    d.policy = c.ZYNUM_DEVICE_PRODUCTS_HERMITIAN_STRIPED;
+    d.bindings = .{ 0, 1, 0, 2, 3 };
+    d.output_bytes = d.width * 8 * 2;
+    d.output_offset = d.width * 8;
+    var m: [2]Manifest = undefined;
+    var calls: [2]Invocation = undefined;
+    try std.testing.expectEqual(@as(Status, 0), zynum_device_products_f64_v1(&d, &m, &calls));
+    try std.testing.expectEqualStrings(products.hermitian, std.mem.sliceTo(&m[0].symbol, 0));
+    try std.testing.expectEqualStrings(products.finish, std.mem.sliceTo(&m[1].symbol, 0));
+    try std.testing.expectEqual(d.policy, m[0].policy);
+    try std.testing.expectEqual(d.policy, m[1].policy);
+    try std.testing.expectEqual(@as(u32, 7), calls[0].grid[0]);
+    try std.testing.expectEqual(@as(u32, 6), calls[1].grid[0]);
+    try std.testing.expectEqual(@as(u64, 1031 * 6 * 8), calls[0].args[0].bytes);
+    try std.testing.expectEqualDeep(calls[0].args[0], calls[0].args[2]);
+    try std.testing.expectEqual(@as(u64, 513 * 6 * 8), calls[0].args[3].bytes);
+    try std.testing.expectEqualDeep(calls[0].args[3], calls[1].args[0]);
+    try std.testing.expectEqual(@as(u64, 48), calls[1].args[1].bytes);
+    try std.testing.expectEqual(d.output_offset, calls[1].args[1].value);
+    try std.testing.expectEqual(@as(u32, c.HETERIS_KERNEL_READ_WRITE), m[1].params[1].kind);
+    const before_m = m;
+    const before_calls = calls;
+    for (0..11) |i| {
+        var bad = d;
+        switch (i) {
+            0 => bad.width = 5,
+            1 => bad.width = 34,
+            2 => bad.fields = c.ZYNUM_DEVICE_PRODUCTS_PAIRED,
+            3 => bad.fields = c.ZYNUM_DEVICE_PRODUCTS_TRIPLE,
+            4 => bad.bindings[2] = 1,
+            5 => bad.bindings[3] = 0,
+            6 => bad.bindings[4] = 2,
+            7 => bad.output_bytes -= 1,
+            8 => bad.output_offset = 1,
+            9 => bad.output_offset = std.math.maxInt(u64) - 7,
+            else => bad.parts = bad.rows + 1,
+        }
+        try std.testing.expect(zynum_device_products_f64_v1(&bad, &m, &calls) != 0);
+        try std.testing.expectEqualDeep(before_m, m);
+        try std.testing.expectEqualDeep(before_calls, calls);
+    }
+    d.bindings = .{ 0, 0, 0, 1, 2 };
+    try std.testing.expectEqual(@as(Status, 0), zynum_device_products_f64_v1(&d, &m, &calls));
 }

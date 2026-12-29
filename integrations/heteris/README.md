@@ -198,6 +198,16 @@ Use the original [CSR operations](../../include/zynum_device_csr.h) for
 arbitrary ordered indices. Products and row scaling can share indices
 across eight adjacent rows when their index streams match exactly.
 
+For 32 right-hand sides, the CUDA planner selects one thread block per
+eight-row group when the mean group length reaches 16 stored indices.
+With 16-byte aligned input and output panels, each block shares a tile of
+16 inputs and eight sets of weights. Each lane accumulates two columns
+in the original order. Shorter groups on average use the compact grid.
+Both schedules preserve empty groups, repeated indices and partial tiles.
+Keep the returned grid with its invocation. The compact grid remains valid
+for callers that submit kernels directly. A single group uses one block
+in either case.
+
 For addition or a Chebyshev update, use `ZYNUM_DEVICE_CSR_ADD_BLOCK8` or
 `ZYNUM_DEVICE_CSR_CHEBYSHEV_BLOCK8` if every row consists entirely of
 aligned runs of eight consecutive scalar columns. For example, runs
@@ -212,6 +222,22 @@ aligned FP64 device views. Provide 4 bytes per block index and 64 bytes
 per block of weights. Budget the selected layout before allocating.
 If a row includes a partial run, keep scalar CSR for that matrix. Use
 the matching device image whenever requesting a block operation.
+
+For a radius-six stencil with 8, 16 or 32 columns, pass the same block snapshot to
+[`zynum_device_stencil_block8_f64_v1`](../../include/zynum_device_stencil.h).
+The ten bindings hold the input, output, diagonal, coefficients,
+correction, offsets, indices, weights, amplitudes and previous wave in
+that order. Prepare the amplitudes with a gather before each update.
+Only the output is overwritten. Keep the previous wave separate until
+the update finishes. The first application of the operator has no
+previous wave and uses the separate stencil and addition plans.
+
+Bind the symbol and launch geometry returned by the same plan. Each
+thread visits an adjacent pair in each half of the row. The three new
+symbols end in `_w8`, `_w16` or `_w32`. The original unsuffixed 32-column
+symbol remains available for raw launches with two values per thread.
+Both schedules preserve the per-column stencil and sparse accumulation
+order. A stored grid for one schedule cannot be reused with the other.
 
 ### Mixing packed real panels
 

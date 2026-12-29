@@ -171,8 +171,18 @@ one thread to each row and column of the output. A thread peels a single
 weight if necessary, then loads aligned pairs and accumulates in order.
 An exact legacy grid with one thread per group and column remains valid.
 When the grid is too small for individual rows, each thread computes the
-eight rows together and reuses the input. Other widths keep this group
-mapping. Widths 8, 16 and 32 use fixed strides.
+eight rows together and reuses the input. Widths 8, 16 and 32 use fixed
+strides.
+
+For a grouped product or scaled product with 32 columns, the planner
+selects one 128-thread block per group when the average group has at
+least 16 indices. Each half warp computes one row with two columns per
+lane. Aligned panels share 16 input rows and the corresponding weights
+in 5,120 bytes of shared memory. Two barriers protect each tile. A partial
+tile runs exactly its remaining terms. The compact launch and panels
+whose input or output starts eight bytes off a 16-byte boundary use the
+original group mapping. With one group both launch sizes are one block,
+so aligned panels take the cooperative path.
 
 For addition and Chebyshev recurrence at those three widths, a thread
 updates two adjacent columns if the input, output, bias and any previous
@@ -220,6 +230,17 @@ the scalar initialized and finite and checks that a divisor is nonzero.
 This is useful when iterative algorithms produce one or more scalar
 coefficients with a device reduction before updating their vector state.
 
+### Generate signed probes on the device
+
+The [panel kernel](../../src/gpu/kernels/blas/panel.zig) can write a
+row-major FP64 panel from one 64-bit stream prefix per column. Use the
+same first logical row and prefixes when comparing a single wide
+launch with several narrower ones. The row index participates in each
+column's deterministic sign selection. The caller provides the four
+mixing constants and the positive normalized magnitude. Verify the raw
+signs alongside the recurrence. Reversing every sign in a column leaves
+its self-correlation unchanged.
+
 ### Mix reusable real panels
 
 The [panel plan](../../src/gpu/plan/panel.zig) includes fixed four- and
@@ -262,6 +283,22 @@ feeds both sums in their original order. The last plane of an odd
 depth uses the single-output path. A short final y strip visits each
 remaining row once. Measure both the kernel and the full recurrence
 before changing the threshold for another device.
+
+### Combine a local stencil with a sparse update
+
+For a radius-six panel with 32 columns, `planBlock8` can combine the
+local stencil, a 1×8 block CSR product and a Chebyshev update. Prepare
+the amplitudes first. Each of 128 threads handles two columns at one
+point, keeps the local value in registers and accumulates the sparse
+contribution in the original block and weight order. The final
+subtraction rounds separately. This removes one full write and read
+of the intermediate panel, or 512 bytes per grid point.
+
+The combined kernel uses one z plane per block. Check its launch with
+the same shape limits as the radius-six specialization. Keep the CSR
+snapshot used during planning unchanged on the device. Compare all
+lanes with the separate stencil and block recurrence, including empty
+rows, repeated blocks and a partial final strip.
 
 ## Choose an FFT launch
 

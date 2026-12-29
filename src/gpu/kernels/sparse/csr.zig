@@ -165,6 +165,63 @@ fn Panel(comptime kind: policy.PanelKernel) type {
             return pair.*;
         }
 
+        const shared_tile = 16;
+        var shared_input: [shared_tile][16]Pair align(16) addrspace(.shared) = undefined;
+        var shared_weight: [8][shared_tile]f64 align(16) addrspace(.shared) = undefined;
+
+        // One CTA owns all eight rows of a shared-index W32 group.
+        // Each half-warp owns one row, two consecutive columns per lane.
+        // The entire block loads each input and each coefficient once per
+        // tile. Synchronize before use and before the next tile overwrites it.
+        inline fn gatherShared32(offsets: [*]const u32, indices: [*]const u32, values: [*]const f64, x: [*]const f64, y: [*]f64, aux: ?[*]const f64, tid: u32, group_id: u32) void {
+            @setFloatMode(.strict);
+            const tile = shared_tile;
+            const row = tid / 16;
+            const lane = tid % 16;
+            const first = offsets[group_id];
+            const count = offsets[group_id + 1] - first;
+            const base_weights = values + @as(u64, first) * 8;
+            var sums: Pair = @splat(0);
+            var k: u32 = 0;
+            while (k < count) {
+                const remaining = @min(tile, count - k);
+                // Two input-pair loads per thread cover the sixteen terms.
+                inline for (0..2) |step| {
+                    const term = row + 8 * step;
+                    if (term < remaining) {
+                        const column = indices[first + k + term];
+                        shared_input[term][lane] = loadPair(x, @as(u64, column) * 32 + 2 * lane);
+                    }
+                }
+                // One coefficient load per thread, coalesced within its row.
+                if (lane < remaining)
+                    shared_weight[row][lane] = base_weights[@as(u64, row) * count + k + lane];
+                nvvm.@"llvm.nvvm.barrier0"();
+                if (remaining == tile) {
+                    inline for (0..tile) |term| {
+                        const input = shared_input[term][lane];
+                        const weight = shared_weight[row][term];
+                        inline for (0..2) |j| sums[j] = @mulAdd(f64, weight, input[j], sums[j]);
+                    }
+                } else {
+                    for (0..remaining) |term| {
+                        const input = shared_input[term][lane];
+                        const weight = shared_weight[row][term];
+                        inline for (0..2) |j| sums[j] = @mulAdd(f64, weight, input[j], sums[j]);
+                    }
+                }
+                nvvm.@"llvm.nvvm.barrier0"();
+                k += remaining;
+            }
+            const output_row = @as(u64, group_id) * 8 + row;
+            if (comptime op == .scaled) {
+                const factor = aux.?[output_row];
+                inline for (0..2) |j| sums[j] = (0.0 + sums[j]) * factor;
+            }
+            const output: *Pair = @ptrCast(@alignCast(y + output_row * 32 + 2 * lane));
+            output.* = sums;
+        }
+
         // One index describes eight consecutive columns. Width one pairs
         // input columns, wider panels pair RHS. The FMA order on each RHS
         // is always that of the original eight scalar entries.
@@ -284,6 +341,17 @@ fn Panel(comptime kind: policy.PanelKernel) type {
             const tid = nvvm.@"llvm.nvvm.read.ptx.sreg.tid.x"();
             const bid = nvvm.@"llvm.nvvm.read.ptx.sreg.ctaid.x"();
             const at = @as(u64, bid) * block_threads + tid;
+            if (comptime group == 8 and (op == .scaled or op == .product)) {
+                // Exact cooperative W32 grids use one CTA per group.
+                // For 8-byte-aligned operands the scalar path remains valid:
+                // the extra blocks return before accessing the operator.
+                // Every lane agrees on the path.
+                if (width == 32 and nvvm.@"llvm.nvvm.read.ptx.sreg.nctaid.x"() == rows / 8 and
+                    (@intFromPtr(x) | @intFromPtr(y)) % 16 == 0)
+                {
+                    return gatherShared32(offsets, indices, values, x, y, aux, tid, bid);
+                }
+            }
             if (comptime kind.blockColumns() == 8) {
                 switch (width) {
                     inline 1, 2, 4, 8, 16, 32 => |w| return scatterBlocks(w, offsets, indices, values, x, y, aux.?, previous, rows, at),

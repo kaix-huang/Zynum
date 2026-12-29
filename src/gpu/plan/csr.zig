@@ -139,6 +139,10 @@ pub const PanelKernel = enum {
         return self.group() == 8 and (width == 1 or width == 2 or width == 4);
     }
 
+    fn usesCooperativeGrid(self: PanelKernel, width: u32) bool {
+        return self.group() == 8 and width == 32;
+    }
+
     fn blockCount(rows: u32, width: u32) u32 {
         const work = @as(u64, rows) * width;
         // Valid extents are nonzero, rows fit u32 and width <= 32.
@@ -157,13 +161,14 @@ pub const PanelKernel = enum {
         return blockCount(if (self.usesRowGrid(width)) rows else rows / self.group(), width);
     }
 
-    /// Accept the original exact group grid as well as the preferred row
-    /// grid for narrow shared-index launches. No arbitrary padding is valid.
+    /// Accept the original exact group grid, the narrow row grid,
+    /// and the cooperative W32 grid. No arbitrary padding is valid.
     fn validGrid(self: PanelKernel, rows: u32, width: u32, grid: [3]u32) bool {
         const preferred = self.blocks(rows, width) orelse return false;
         if (grid[1] != 1 or grid[2] != 1) return false;
         return grid[0] == preferred or
-            (self.usesRowGrid(width) and grid[0] == blockCount(rows / self.group(), width));
+            (self.usesRowGrid(width) and grid[0] == blockCount(rows / self.group(), width)) or
+            (self.usesCooperativeGrid(width) and grid[0] == rows / self.group());
     }
 
     pub fn name(self: PanelKernel) [:0]const u8 {
@@ -196,6 +201,14 @@ pub const PanelShape = struct {
         return error.Unsupported;
     }
 
+    // Sharing dense-panel reads and coefficients amortizes the CTA barriers
+    // over long rows. Measurements favor the cooperative schedule from
+    // an average of one full 16-term tile per group.
+    fn preferCooperativeGrid(self: PanelShape, k: PanelKernel) bool {
+        const groups = self.rows / k.group();
+        return k.usesCooperativeGrid(self.width) and self.entries / groups >= 16;
+    }
+
     /// Validate the host snapshot once, outside the recurrence. Empty
     /// rows are valid. Do not reorder entries or merge duplicate columns.
     pub fn plan(self: PanelShape, offsets: []const u32, columns: []const u32) error{ InvalidShape, InvalidCsr, Unsupported }!PanelLaunch {
@@ -208,7 +221,7 @@ pub const PanelShape = struct {
         const complete_columns = self.columns / k.blockColumns();
         try validateColumns(columns, complete_columns);
         const elements = @as(u64, self.rows) * self.width;
-        const blocks = k.blocks(self.rows, self.width) orelse return error.InvalidShape;
+        const blocks = if (self.preferCooperativeGrid(k)) groups else k.blocks(self.rows, self.width) orelse return error.InvalidShape;
         // Each dimension is bounded by u32. Width <= 32 and group <= 8
         // keep all byte counts within u64 and the grid below INT32_MAX.
         return .{
@@ -323,4 +336,36 @@ pub fn validPanelLaunch(comptime kind: PanelKernel, grid: [3]u32, args: anytype)
 
 fn validSpan(base: u64, bytes: u64, alignment: u64) bool {
     return base != 0 and base % alignment == 0 and base <= std.math.maxInt(u64) - bytes;
+}
+
+test "long shared-index W32 products select the cooperative grid" {
+    const t = std.testing;
+    var shape: PanelShape = .{
+        .rows = 16,
+        .columns = 1,
+        .entries = 32,
+        .width = 32,
+        .group_rows = 8,
+        .operation = .product,
+    };
+    const columns: [32]u32 = @splat(0);
+    for ([_]PanelOperation{ .product, .scaled }) |op| {
+        shape.operation = op;
+        // One empty group, one long group: validation retains all terms.
+        try t.expectEqual(@as(u32, 2), (try shape.plan(&.{ 0, 0, 32 }, &columns)).blocks);
+        try t.expectEqual(@as(?u32, 1), (try shape.kernel()).blocks(shape.rows, shape.width));
+        shape.entries = 31;
+        try t.expectEqual(@as(u32, 1), (try shape.plan(&.{ 0, 15, 31 }, columns[0..31])).blocks);
+        shape.entries = 32;
+        shape.width = 31;
+        try t.expectEqual(@as(u32, 1), (try shape.plan(&.{ 0, 15, 32 }, &columns)).blocks);
+        shape.width = 32;
+        shape.rows = 8;
+        try t.expect(shape.preferCooperativeGrid(try shape.kernel()));
+        try t.expectEqual(@as(u32, 1), (try shape.plan(&.{ 0, 32 }, &columns)).blocks);
+        shape.rows = 16;
+    }
+    shape.rows = std.math.maxInt(u32) - 7;
+    shape.entries = std.math.maxInt(u32);
+    try t.expect(!shape.preferCooperativeGrid(try shape.kernel()));
 }

@@ -352,23 +352,30 @@ class SourceTests(unittest.TestCase):
                 "zynum_device_gemm_nt_split_f64_v1",
             )},
             "zynum_device_stencil_f64_v1": observer._STENCIL_PLANNER_SOURCE,
+            "zynum_device_stencil_block8_f64_v1": observer._STENCIL_PLANNER_SOURCE,
             "zynum_device_csr_f64_v1": observer._CSR_PLANNER_SOURCE,
             "zynum_device_panel_f64_v1": observer._PANEL_PLANNER_SOURCE,
+            "zynum_device_rademacher_f64_v1": observer._PANEL_PLANNER_SOURCE,
             "zynum_device_mix_f64_v1": observer._PANEL_PLANNER_SOURCE,
             "zynum_device_products_f64_v1": observer._PRODUCTS_PLANNER_SOURCE,
             "zynum_device_vector_f64_v1": observer._VECTOR_PLANNER_SOURCE,
         }
-        self.assertEqual(0 if STANDALONE_SOURCE_PACKAGE else 11, len(planner))
+        self.assertEqual(0 if STANDALONE_SOURCE_PACKAGE else 13, len(planner))
         self.assertEqual({} if STANDALONE_SOURCE_PACKAGE else planner_paths,
                          {item["exported_name"]: item["source_path"] for item in planner})
         self.assertTrue(all(item["callconv"] == "c" and item["visibility"] == "default" for item in planner))
         self.assertTrue(set(planner_paths).isdisjoint(public | hidden))
-        self.assertEqual(62, len(device))
+        self.assertEqual(65, len(device))
         self.assertEqual(362 if STANDALONE_SOURCE_PACKAGE else 503,
                          len(declarations) - len(device) - len(planner))
         self.assertTrue(all(item["visibility"] == "default" for item in device))
         generated = [item for item in device if item["exported_name"] == "not_observed"]
-        self.assertEqual(56, len(generated))
+        self.assertEqual(59, len(generated))
+        self.assertEqual(
+            [(observer._STENCIL_SOURCE, "kernel.name()")],
+            [(item["source_path"], item["name_expression"]) for item in generated
+             if item["source_target"] == "Block8(kernel).run"],
+        )
         self.assertEqual(
             [("src/gpu/kernels/blas/gemm_tn.zig", "variant.kernel().name"),
              ("src/gpu/kernels/blas/mma.zig", "variant.kernel().name")],
@@ -383,6 +390,11 @@ class SourceTests(unittest.TestCase):
         self.assertIn("name(T, .n_tile32)", {item["name_expression"] for item in generated})
         self.assertIn("name(T, .n_packed)", {item["name_expression"] for item in generated})
         self.assertIn("fft.kernel(f32, 512, .narrow).name", {item["name_expression"] for item in generated})
+        self.assertIn(
+            (observer._PRODUCTS_SOURCE, "hermitian", "policy.hermitian"),
+            {(item["source_path"], item["source_target"], item["name_expression"])
+             for item in generated},
+        )
         self.assertTrue(all(item["name_expression"] and item["reason"] for item in generated))
         device_names = {item["exported_name"] for item in device if item not in generated}
         self.assertEqual(6, len(device_names))
@@ -539,6 +551,7 @@ class SourceTests(unittest.TestCase):
             ("src/gpu/signature.zig", "return csr.validPanelLaunch(kernel, grid, args);", "return true;"),
             ("src/gpu/signature.zig", "return products.validPartialLaunch(grid, args);", "return true;"),
             ("src/gpu/signature.zig", "return products.validContiguousLaunch(grid, args);", "return true;"),
+            ("src/gpu/signature.zig", "return products.validHermitianLaunch(grid, args);", "return true;"),
             ("src/gpu/signature.zig", "return products.validFinishLaunch(grid, args);", "return true;"),
             ("src/gpu/signature.zig", "return panel.validLaunch(operation, grid, args);", "return true;"),
             ("src/gpu/signature.zig", "return panel.validMixLaunch(variant, grid, args);", "return true;"),
@@ -558,12 +571,54 @@ class SourceTests(unittest.TestCase):
              "products.partial, products.threads, &.{ u32,"),
             ("src/gpu/signature.zig", "products.contiguous, products.threads, &.{ u64,",
              "products.contiguous, products.threads, &.{ u32,"),
+            ("src/gpu/signature.zig", "products.hermitian, products.threads, &.{ u64,",
+             "products.hermitian, products.threads, &.{ u32,"),
             ("src/gpu/signature.zig", "std.enums.values(csr.PanelKernel)", ".{csr.PanelKernel.product}"),
             ("src/gpu/signature.zig", "7 => self.add(k.name(), csr.threads, &.{ u64,",
              "7 => self.add(k.name(), csr.threads, &.{ u32,"),
             ("src/gpu/signature.zig", "u32, u32, u32, u32, u32, f64 });", "u32, u32, u32, u32, u32, u64 });"),
             (observer._STENCIL_SOURCE, "std.enums.values(plan.Kernel)", ".{plan.Kernel.fused}"),
             (observer._STENCIL_SOURCE, "output: [*]f64", "output: [*]const f64"),
+            (observer._STENCIL_SOURCE, "output: [*]align(16) f64", "output: [*]align(8) f64"),
+            (observer._STENCIL_PLAN_SOURCE, "const block8_threads = 128;", "const block8_threads = 256;"),
+            (observer._STENCIL_SOURCE, "const per_row = width / kernel.lanes();", "const per_row = width / 2;"),
+            (observer._STENCIL_PLAN_SOURCE, ".quad8 => 8,", ".quad8 => 16,"),
+            (observer._STENCIL_PLAN_SOURCE, "16 => .quad16,", "16 => .quad32,"),
+            (observer._STENCIL_PLAN_SOURCE, '++ "_w32"', '++ "_w16"'),
+            (observer._STENCIL_PLAN_SOURCE, "(block8_threads * kernel.lanes())", "(block8_threads * 2)"),
+            (observer._STENCIL_PLAN_SOURCE, "if (self == .pair32) 2 else 4", "4"),
+            (observer._STENCIL_SOURCE, "columns: u32, entries: u32, divisor: f64",
+             "columns: u32, entries: u64, divisor: f64"),
+            (observer._STENCIL_SOURCE, '@export(&Block8(kernel).run, .{ .name = kernel.name() });', ""),
+            ("src/gpu/signature.zig", "kernel.name(), stencil.block8_threads, &.{ u64,",
+             "kernel.name(), stencil.block8_threads, &.{ u32,"),
+            ("src/gpu/signature.zig", "return stencil.validBlock8KernelLaunch(kernel, grid, args);", "return true;"),
+            (observer._STENCIL_PLAN_SOURCE, "pub const fast_order = 6;", "pub const fast_order = 7;"),
+            (observer._STENCIL_PLAN_SOURCE, "!scalar.isPositiveFinite(s.divisor)",
+             "!(s.divisor > 0) or !std.math.isFinite(s.divisor)"),
+            (observer._PANEL_PLAN_SOURCE, "!scalar.isPositiveFinite(magnitude)",
+             "!(magnitude > 0) or !std.math.isFinite(magnitude)"),
+            (observer._PANEL_PLAN_SOURCE, 'const scalar = @import("scalar.zig");',
+             'const scalar = @import("other.zig");'),
+            (observer._SCALAR_PLAN_SOURCE, "*const volatile U", "*const U"),
+            (observer._SCALAR_PLAN_SOURCE, "const raw = bitsOf(x);", "const raw: u64 = @bitCast(x);"),
+            (observer._SCALAR_PLAN_SOURCE, "return raw != 0 and raw <", "return raw <"),
+            (observer._SCALAR_PLAN_SOURCE, "raw < @as(u64", "raw <= @as(u64"),
+            (observer._STENCIL_PLAN_SOURCE, "values <= std.math.maxInt(u32)", "values <= std.math.maxInt(u64)"),
+            (observer._STENCIL_PLAN_SOURCE, "@max(ny, nz) <= std.math.maxInt(u16)", "true"),
+            (observer._STENCIL_PLAN_SOURCE, "1 + (nx * s.width - 1) / threads, ny, nz",
+             "1 + (nx * s.width - 1) / threads, nz, ny"),
+            (observer._STENCIL_PLAN_SOURCE, 'pub const block8_name = "zynum_stencil_f64_chebyshev_block8";',
+             'pub const block8_name = "zynum_stencil_f64_other";'),
+            (observer._STENCIL_PLAN_SOURCE, "pub const block8_width = 32;", "pub const block8_width = 16;"),
+            (observer._STENCIL_PLAN_SOURCE, ".{ 16, 16, 8, 8, 8, 4, 4, 16, 16, 16 }",
+             ".{ 8, 16, 8, 8, 8, 4, 4, 16, 16, 16 }"),
+            (observer._STENCIL_PLAN_SOURCE, "s.columns < 8 or s.entries == 0", "s.columns == 0"),
+            (observer._STENCIL_PLAN_SOURCE, ".operation = .chebyshev,", ".operation = .add,"),
+            (observer._STENCIL_PLAN_SOURCE, "@as(u64, s.entries) * 8 * 8", "@as(u64, s.entries) * 8"),
+            (observer._STENCIL_PLAN_SOURCE, "base % block8_alignments[i] != 0", "false"),
+            (observer._STENCIL_PLAN_SOURCE, "if (i != 1 and (if (base <= output)",
+             "if (i == 1 and (if (base <= output)"),
             (observer._STENCIL_PLAN_SOURCE, "++ @tagName(k)", '++ "only_one"'),
             (observer._STENCIL_PLAN_SOURCE, "    separate6,", ""),
             (observer._STENCIL_PLAN_SOURCE, "    fused_neighbors6,", "    renamed6,"),
@@ -620,12 +675,28 @@ class SourceTests(unittest.TestCase):
         header = (ROOT / observer._STENCIL_PLANNER_HEADER).read_text(encoding="utf-8")
         provider = observer._planner_header_provider(header, observer._STENCIL_PLANNER_HEADER)
         constants = f"{provider.upper()}_KERNEL"
+        self.assertEqual({observer._STENCIL_PLANNER_SYMBOL, observer._STENCIL_BLOCK8_PLANNER_SYMBOL},
+                         {row["exported_name"] for row in observer._scan_stencil_planner(text, header, provider)})
         for old, changed in (
             ("const Desc = c.zynum_device_stencil_desc_v1;", "const Desc = c.zynum_device_gemm_desc_v1;"),
             ('@import("zynum-device-plan").stencil', '@import("zynum-device-plan").gemm'),
             ("invocation: ?*align(1) Invocation", "invocation: ?[*]align(1) Invocation"),
             ("abi.value(d.nx), abi.value(d.ny)", "abi.value(d.ny), abi.value(d.nx)"),
             (f"else c.{constants}_READ_WRITE", f"else c.{constants}_OVERWRITE"),
+            ("const Block8Desc = c.zynum_device_stencil_block8_desc_v1;",
+             "const Block8Desc = c.zynum_device_stencil_desc_v1;"),
+            ("offset_count: usize,", "offset_count: u32,"),
+            ("@alignCast(indices.?[0..index_count])", "@alignCast(indices.?[0..offset_count])"),
+            ("d.struct_size != @sizeOf(Block8Desc) or d.reserved != 0", "d.struct_size != @sizeOf(Block8Desc)"),
+            ("if (range.overlaps(other)) return invalid;", "if (false) return invalid;"),
+            ("plan.planBlock8", "plan.plan"),
+            ("c.ZYNUM_DEVICE_STENCIL_CHEBYSHEV_BLOCK8, 16", "c.ZYNUM_DEVICE_STENCIL_FUSED, 16"),
+            ("plan.block8_threads, c.ZYNUM_DEVICE_STENCIL_CHEBYSHEV_BLOCK8, 16",
+             "plan.block8_threads, c.ZYNUM_DEVICE_STENCIL_CHEBYSHEV_BLOCK8, 15"),
+            ("abi.param(if (i == 1) c." + constants + "_OVERWRITE else",
+             "abi.param(if (i == 0) c." + constants + "_OVERWRITE else"),
+            ("abi.buffer(@intCast(i), 0, bytes)", "abi.buffer(@intCast(i), 8, bytes)"),
+            ("abi.value(d.columns), abi.value(d.entries)", "abi.value(d.entries), abi.value(d.columns)"),
         ):
             self.assertIn(old, text)
             with self.subTest(replacement=changed):
@@ -634,6 +705,12 @@ class SourceTests(unittest.TestCase):
         for old, changed in (
             ("uint32_t bindings[5]", "uint32_t bindings[4]"),
             ("double divisor;", "float divisor;"),
+            ("#define ZYNUM_DEVICE_STENCIL_CHEBYSHEV_BLOCK8 4u",
+             "#define ZYNUM_DEVICE_STENCIL_CHEBYSHEV_BLOCK8 3u"),
+            ("width, order, columns, entries, reserved", "width, order, entries, columns, reserved"),
+            ("const uint32_t *row_offsets, size_t offset_count", "const uint32_t *row_offsets, uint32_t offset_count"),
+            ("const uint32_t *indices, size_t index_count", "uint32_t *indices, size_t index_count"),
+            ("#include <stddef.h>", ""),
             (f"{provider}_kernel_invocation_v1 *", f"const {provider}_kernel_invocation_v1 *"),
             ('#ifdef __cplusplus\nextern "C" {', '#ifdef __cplusplus extern "C" {'),
         ):
@@ -702,6 +779,9 @@ class SourceTests(unittest.TestCase):
             ("run(offsets, indices, values, x, y, aux, null, rows, width);",
              "run(offsets, indices, values, x, y, null, aux, rows, width);"),
             (".product => @export(&M.product", ".product => @export(&M.recurrence"),
+            ("const shared_tile = 16;", "const shared_tile = 32;"),
+            ("@intFromPtr(y)) % 16 == 0", "@intFromPtr(y)) % 8 == 0"),
+            ("x, y, aux, tid, bid);", "x, y, aux, bid, tid);"),
         ):
             self.assertIn(old, text)
             with self.subTest(replacement=changed):
@@ -712,6 +792,10 @@ class SourceTests(unittest.TestCase):
             (".product8, .scaled8 => 8", ".product8, .scaled8 => 4"),
             ("width == 2 or width == 4", "width == 2 or width == 8"),
             ("grid[0] == preferred", "grid[0] >= preferred"),
+            ("grid[0] == rows / self.group()", "grid[0] <= rows / self.group()"),
+            ("self.group() == 8 and width == 32", "self.group() == 8 and width == 16"),
+            ("self.entries / groups >= 16", "self.entries / groups > 16"),
+            ("if (self.preferCooperativeGrid(k)) groups", "if (self.preferCooperativeGrid(k)) 1"),
             ("if (!kind.validGrid(rows, width, grid))", "if (false)"),
             (".scaled, .add => 6", ".scaled, .add => 7"),
             ('"zynum_csr_panel_f64_" ++ @tagName(k)', '"zynum_csr_panel_f32_" ++ @tagName(k)'),
@@ -751,6 +835,11 @@ class SourceTests(unittest.TestCase):
              "products.plan(d.rows, d.width, d.parts, d.fields, d.weight)"),
             ("&m[0], products.partial", "&m[0], products.finish"),
             ("&m[0], products.contiguous", "&m[0], products.partial"),
+            ("&m[0], products.hermitian", "&m[0], products.partial"),
+            ("c.ZYNUM_DEVICE_PRODUCTS_HERMITIAN_STRIPED => products.planHermitian",
+             "c.ZYNUM_DEVICE_PRODUCTS_HERMITIAN_STRIPED => products.plan"),
+            ("products.planHermitian(d.rows, d.width, d.fields, d.parts, d.weight)",
+             "products.planHermitian(d.rows, d.width, d.parts, d.fields, d.weight)"),
             ("products.planContiguous(d.rows, d.width, d.fields, d.parts, d.weight)",
              "products.plan(d.rows, d.width, d.fields, d.parts, d.weight)"),
             ("d.bindings[3], 0, plan.scratch_bytes", "d.bindings[4], 0, plan.scratch_bytes"),
@@ -771,6 +860,8 @@ class SourceTests(unittest.TestCase):
             ("uint64_t output_offset", "uint32_t output_offset"),
             ("#define ZYNUM_DEVICE_PRODUCTS_TRIPLE 3u", "#define ZYNUM_DEVICE_PRODUCTS_TRIPLE 2u"),
             ("#define ZYNUM_DEVICE_PRODUCTS_CONTIGUOUS 2u", "#define ZYNUM_DEVICE_PRODUCTS_CONTIGUOUS 1u"),
+            ("#define ZYNUM_DEVICE_PRODUCTS_HERMITIAN_STRIPED 3u",
+             "#define ZYNUM_DEVICE_PRODUCTS_HERMITIAN_STRIPED 2u"),
             (f"{provider}_kernel_invocation_v1 *", f"const {provider}_kernel_invocation_v1 *"),
         ):
             self.assertIn(old, header)
@@ -791,6 +882,15 @@ class SourceTests(unittest.TestCase):
             ("width: u32, parts: u32) callconv(.nvptx_kernel)", "parts: u32, width: u32) callconv(.nvptx_kernel)"),
             ("@export(&partial, .{ .name = policy.partial })", "@export(&finish, .{ .name = policy.partial })"),
             ("@export(&contiguous, .{ .name = policy.contiguous })", "@export(&partial, .{ .name = policy.contiguous })"),
+            ("@export(&hermitian, .{ .name = policy.hermitian })", "@export(&partial, .{ .name = policy.hermitian })"),
+            ("const at = 2 * (block * threads + tid);", "const at = block * threads + tid;"),
+            ("const ai = weight * a[i + 1];", "const ai = weight * a[i];"),
+            ("const bi = b[i + 1];", "const bi = b[i];"),
+            ("const ar = weight * a[i];", "const ar = a[i];"),
+            ("real += ar * br + ai * bi;", "real += ar * br - ai * bi;"),
+            ("imag += ar * bi - ai * br;", "imag += ar * bi + ai * br;"),
+            ("real += ar * br + ai * bi;", "real += @mulAdd(f64, ar, br, ai * bi);"),
+            ("sums[at + 1] = imag;", "sums[at + 1] = real;"),
             ("const length = rows / parts;", "const length = rows % parts;"),
             ("var i = @as(u64, part) * length * width + column;", "var i = @as(u64, part) * width + column;"),
             ("while (i < end) : (i += width)", "while (i < end) : (i += stride)"),
@@ -807,6 +907,16 @@ class SourceTests(unittest.TestCase):
             ("fields == 2 and width % 4 != 0", "fields == 2 and width % 2 != 0"),
             ('"zynum_column_products_f64"', '"zynum_column_products_f32"'),
             ('"zynum_column_products_contiguous_f64"', '"zynum_column_products_contiguous_f32"'),
+            ('"zynum_column_products_hermitian_f64"', '"zynum_column_products_hermitian_f32"'),
+            ("if (fields != 1) return error.Unsupported;", "if (fields == 3) return error.Unsupported;"),
+            ("if (width % 2 != 0) return error.InvalidShape;", "if (width % 2 == 0) return error.InvalidShape;"),
+            ("p.partial_blocks = (parts * (width / 2) + threads - 1) / threads;",
+             "p.partial_blocks = (parts * width + threads - 1) / threads;"),
+            ("const p = planHermitian(args[4]", "const p = plan(args[4]"),
+            ("args[2] == args[0] and validPartialSpans(p, grid, args)", "validPartialSpans(p, grid, args)"),
+            ("base % @alignOf(f64) == 0", "base % 4 == 0"),
+            ("base <= std.math.maxInt(u64) - bytes", "base <= std.math.maxInt(u64)"),
+            ("return if (a <= b) b - a >= a_bytes else a - b >= b_bytes;", "return true;"),
             ("if (rows % parts != 0)", "if (rows % parts == 0)"),
             ("if (fields == 2) return error.Unsupported;", "if (fields == 3) return error.Unsupported;"),
             ("const p = planContiguous(args[4]", "const p = plan(args[4]"),
@@ -832,12 +942,15 @@ class SourceTests(unittest.TestCase):
         header = (ROOT / observer._PANEL_PLANNER_HEADER).read_text(encoding="utf-8")
         provider = observer._planner_header_provider(header, observer._PANEL_PLANNER_HEADER)
         rows = observer._scan_panel_planner(text, header, provider)
-        self.assertEqual([observer._PANEL_PLANNER_SYMBOL, observer._MIX_PLANNER_SYMBOL],
+        self.assertEqual([observer._PANEL_PLANNER_SYMBOL, observer._RADEMACHER_PLANNER_SYMBOL, observer._MIX_PLANNER_SYMBOL],
                          [row["exported_name"] for row in rows])
         for old, changed in (
             ('@import("zynum-device-plan").panel', '@import("zynum-device-plan").csr'),
             ("d.bindings[0] == d.bindings[1]", "false"),
             ("d.rows, d.width, d.even, d.odd", "d.rows, d.width, d.odd, d.even"),
+            ("d.rows, d.width, d.first_index, d.magnitude", "d.rows, d.width, 0, d.magnitude"),
+            ("call.args[5 + i] = abi.value(d.round_xor[i]);", "call.args[5 + i] = abi.value(d.round_xor[0]);"),
+            ("call.args[9] = abi.value(@bitCast(d.magnitude));", "call.args[9] = abi.value(0);"),
             ("offset % 8 != 0", "offset % 4 != 0"),
             ("offset > std.math.maxInt(u64) - p.bytes", "false"),
             ("d.offsets[1] + p.bytes > d.output_bytes", "false"),
@@ -909,6 +1022,8 @@ class SourceTests(unittest.TestCase):
              "@mulAdd(f64, coefficients[inputs * y + i], x, sums[y])"),
             ("policy.fusedMixTerm(sums[y], coefficients[inputs * y + i], x)",
              "policy.mixTerm(sums[y], coefficients[inputs * y + i], x)"),
+            ("policy.rademacherBits(prefixes[column], first_index + row,", "policy.rademacherBits(prefixes[0], first_index + row,"),
+            ("at - row * width", "at - row"),
             ("policy.fusedUpdate(operation, x[at], previous, weight)",
              "policy.update(operation, x[at], previous, weight)"),
             ("if (operation.supportsFused())", "if (true)"),
@@ -936,6 +1051,10 @@ class SourceTests(unittest.TestCase):
             (".axpy, .swap_axpy => y + product,", ".axpy => @mulAdd(f64, weight, x, y),"),
             ("return self == .scale or self == .axpy;", "return true;"),
             ("return self.mixInputs() != 0;", "return true;"),
+            ("first_index > std.math.maxInt(u64) - @as(u64, rows - 1)", "false"),
+            ("x = splitMix64(x ^ round)", "x = splitMix64(x +% round)"),
+            ("at >> @as(u6, @intCast(@ctz(width)))", "at / 2"),
+            ("(1 - (x & 1)) << 63", "(x & 1) << 63"),
             (".scale => @mulAdd(f64, weight, x, 0.0)", ".scale => weight * x"),
             (".axpy => @mulAdd(f64, weight, x, y)", ".axpy => y + weight * x"),
             ("return @mulAdd(f64, coefficient, value, sum);", "return coefficient * value + sum;"),
@@ -970,7 +1089,7 @@ class SourceTests(unittest.TestCase):
                 path = root / source
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes((ROOT / source).read_bytes())
-            self.assertEqual(11, len(observer._scan_repository_planners(root)))
+            self.assertEqual(13, len(observer._scan_repository_planners(root)))
             self.assertEqual(
                 {source: observer.sha256_file(root / source) for source in sources},
                 {row["path"]: row["sha256"] for row in observer.repository_source_commitment(root)},

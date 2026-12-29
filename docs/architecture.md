@@ -162,6 +162,7 @@ or host RuntimeProvider. Heteris owns device storage, ordering and completion.
 | Periodic stencil | Apply the local operator to a panel | Grid, coefficients and device views |
 | [CSR](../include/zynum_device_csr.h) | Sparse panel product, row scaling, addition or a Chebyshev update | Validated, immutable index streams and optional extra operands |
 | [Panel](../include/zynum_device_panel.h) | Scale, accumulate, exchange adjacent components, mix four or eight inputs into up to four outputs, or accumulate squared norms | Distinct packed panels, immutable coefficients, and explicit separate or fused term rounding for scale/AXPY and mixes |
+| [Rademacher panel](../include/zynum_device_panel.h) | Deterministic FP64 signed magnitudes using SplitMix64 rounds | Caller-owned column prefixes, round constants and magnitude. Whole-output overwrite with exact sign bits |
 | [Device vector](../include/zynum_device_vector.h) | Fused scaled subtraction or correctly rounded division | A packed FP64 vector and a device-resident scalar in distinct bindings |
 | [Column products](../include/zynum_device_products.h) | Reduce a dot, paired cross products or three weighted products | Explicit partition count, storage and output. Contiguous policy for dot and triple products |
 
@@ -171,9 +172,24 @@ across columns. Grouped products store one index stream for eight rows
 only when their ordered indices agree exactly. Addition and recurrence
 can store one index per eight consecutive columns using
 [1×8 block CSR](../integrations/heteris/README.md#choosing-a-sparse-panel-layout).
-Tail panels use their actual width. Compare widths with the same inputs, recurrence length, reduction
+For 8, 16 or 32 columns, the radius-six stencil and ordered block
+scatter can share a single Chebyshev update. The gather remains
+independent, so callers can supply the projected amplitudes directly.
+Tail panels use their actual width.
+
+Compare widths with the same inputs, recurrence length, reduction
 policy and resource budget. Include packing, staging and the last partial
 panel when measuring end-to-end cost.
+
+A caller which needs Rademacher probes can keep the panel on the device.
+The planner takes an immutable `uint64_t` prefix for each column, a first
+logical row index, four XOR round constants and an already normalized positive
+FP64 magnitude. The kernel mixes each prefix XOR row index with SplitMix64,
+then mixes the value XOR each supplied constant in order. The low bit selects
+the sign of the magnitude. All arithmetic in the mixer wraps modulo 2^64.
+Changing a batch width or logical row origin preserves the stream when the
+caller supplies the corresponding prefixes and indices. The caller owns probe
+normalization, stream selection and statistical validation.
 
 See [device execution with Heteris](../integrations/heteris/README.md#device-execution)
 for the sequence and numerical contracts.

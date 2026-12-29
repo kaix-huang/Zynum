@@ -2,6 +2,7 @@
 #ifndef ZYNUM_DEVICE_STENCIL_H
 #define ZYNUM_DEVICE_STENCIL_H
 #include <stdint.h>
+#include <stddef.h>
 #include <heteris_device_kernel.h>
 
 #ifdef __cplusplus
@@ -12,6 +13,7 @@ extern "C" {
 #define ZYNUM_DEVICE_STENCIL_SEPARATE 1u
 #define ZYNUM_DEVICE_STENCIL_FUSED 2u
 #define ZYNUM_DEVICE_STENCIL_FUSED_NEIGHBORS 3u
+#define ZYNUM_DEVICE_STENCIL_CHEBYSHEV_BLOCK8 4u
 
 typedef int32_t zynum_device_stencil_status;
 enum {
@@ -44,6 +46,26 @@ typedef struct zynum_device_stencil_desc_v1 {
    and disjoint. On error the two output objects remain unchanged. */
 zynum_device_stencil_status zynum_device_stencil_f64_v1(
  const zynum_device_stencil_desc_v1 *,
+ heteris_kernel_manifest_v1 *, heteris_kernel_invocation_v1 *);
+
+/* Fixed order 6, width 8, 16 or 32. Use the manifest symbol and grid
+   together. Columns are scalar amplitude rows; entries
+   count stored blocks of eight consecutive columns. Validate the CSR snapshot
+   before emitting the launch. Offsets and indices must be immutable through
+   execution, with the same contents in the matching device bindings.
+   Ten entire, distinct bindings in parameter order: input, output,
+   diagonal, coefficients, correction, offsets, indices, weights,
+   amplitudes, previous. The output is overwritten. All host objects
+   must be live, aligned and disjoint. On error the outputs are unchanged. */
+typedef struct zynum_device_stencil_block8_desc_v1 {
+ uint32_t abi_version, struct_size, nx, ny, nz, width, order, columns, entries, reserved;
+ double divisor;
+} zynum_device_stencil_block8_desc_v1;
+
+zynum_device_stencil_status zynum_device_stencil_block8_f64_v1(
+ const zynum_device_stencil_block8_desc_v1 *,
+ const uint32_t *row_offsets, size_t offset_count,
+ const uint32_t *indices, size_t index_count,
  heteris_kernel_manifest_v1 *, heteris_kernel_invocation_v1 *);
 
 #ifdef __cplusplus

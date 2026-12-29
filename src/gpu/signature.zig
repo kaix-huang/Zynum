@@ -89,6 +89,7 @@ const Catalog = struct {
             if (operation.supportsFused())
                 self.add(operation.fusedName(), panel.threads, &.{ u64, u64, u32, u32, f64, f64 });
         }
+        self.add(panel.rademacher_name, panel.threads, &.{ u64, u64, u32, u32, u64, u64, u64, u64, u64, u64 });
         for (std.enums.values(panel.MixVariant)) |variant| {
             self.add(variant.name(), panel.threads, variant.parameters());
             if (variant.supportsFused())
@@ -98,6 +99,7 @@ const Catalog = struct {
         self.add(products.partial, products.threads, &.{ u64, u64, u64, u64, u32, u32, u32, u32, f64 });
         self.add(products.finish, products.threads, &.{ u64, u64, u32, u32 });
         self.add(products.contiguous, products.threads, &.{ u64, u64, u64, u64, u32, u32, u32, u32, f64 });
+        self.add(products.hermitian, products.threads, &.{ u64, u64, u64, u64, u32, u32, u32, u32, f64 });
         for (std.enums.values(csr.PanelKernel)) |k| {
             switch (k.operation().buffers()) {
                 5 => self.add(k.name(), csr.threads, &.{ u64, u64, u64, u64, u64, u32, u32 }),
@@ -109,6 +111,8 @@ const Catalog = struct {
         for (.{ f32, f64 }) |T| self.precision(T);
         for (std.enums.values(stencil.Kernel)) |kernel|
             self.add(kernel.name(), stencil.threads, &.{ u64, u64, u64, u64, u64, u32, u32, u32, u32, u32, f64 });
+        for (std.enums.values(stencil.Block8Kernel)) |kernel|
+            self.add(kernel.name(), stencil.block8_threads, &.{ u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u32, u32, u32, u32, u32, f64 });
         const split = gemm.Split;
         for (std.enums.values(split.Width)) |width|
             self.add(width.name(), split.threads, &.{ u64, u64, u64, u32, u32, u32, u32, u32, u32 });
@@ -174,6 +178,7 @@ pub fn validShape(comptime name: [:0]const u8, grid: [3]u32, args: anytype) bool
         if (comptime std.mem.eql(u8, name, operation.name())) return panel.validLaunch(operation, grid, args);
         if (comptime operation.supportsFused() and std.mem.eql(u8, name, operation.fusedName())) return panel.validLaunch(operation, grid, args);
     }
+    if (comptime std.mem.eql(u8, name, panel.rademacher_name)) return panel.validRademacherLaunch(grid, args);
     inline for (comptime std.enums.values(panel.MixVariant)) |variant| {
         if (comptime std.mem.eql(u8, name, variant.name())) return panel.validMixLaunch(variant, grid, args);
         if (comptime variant.supportsFused() and std.mem.eql(u8, name, variant.fusedName())) return panel.validMixLaunch(variant, grid, args);
@@ -182,6 +187,7 @@ pub fn validShape(comptime name: [:0]const u8, grid: [3]u32, args: anytype) bool
         if (comptime std.mem.eql(u8, name, operation.name())) return vector.validLaunch(operation, grid, args);
     }
     if (comptime std.mem.eql(u8, name, products.contiguous)) return products.validContiguousLaunch(grid, args);
+    if (comptime std.mem.eql(u8, name, products.hermitian)) return products.validHermitianLaunch(grid, args);
     if (comptime std.mem.eql(u8, name, products.partial)) return products.validPartialLaunch(grid, args);
     if (comptime std.mem.eql(u8, name, products.finish)) return products.validFinishLaunch(grid, args);
     inline for (comptime std.enums.values(csr.PanelKernel)) |kernel| {
@@ -189,6 +195,9 @@ pub fn validShape(comptime name: [:0]const u8, grid: [3]u32, args: anytype) bool
     }
     inline for (comptime std.enums.values(stencil.Kernel)) |kernel| {
         if (comptime std.mem.eql(u8, name, kernel.name())) return stencil.validLaunch(kernel, grid, args);
+    }
+    inline for (comptime std.enums.values(stencil.Block8Kernel)) |kernel| {
+        if (comptime std.mem.eql(u8, name, kernel.name())) return stencil.validBlock8KernelLaunch(kernel, grid, args);
     }
     inline for (comptime std.enums.values(gemm.Split.Width)) |width| {
         if (comptime std.mem.eql(u8, name, width.name())) return gemm.Split.validPartials(width, grid, args);
@@ -619,7 +628,7 @@ test "raw CSR panel launches check each kernel shape and known spans" {
     try expect(validShape("zynum_csr_panel_f64_product", .{ csr.PanelKernel.product.blocks(max, 32).?, 1, 1 }, huge));
 }
 
-test "raw CSR narrow row grids accept exactly the preferred and original dimensions" {
+test "raw CSR row and cooperative grids accept exactly the supported dimensions" {
     const expect = std.testing.expect;
     const max_grouped = std.math.maxInt(u32) - 7;
     inline for (comptime std.enums.values(csr.PanelKernel)) |kind| {
@@ -654,8 +663,21 @@ test "raw CSR narrow row grids accept exactly the preferred and original dimensi
                 try expect(validShape(name, .{ old, 1, 1 }, args));
                 try expect(validShape(name, .{ preferred, 1, 1 }, args));
                 try expect(validShape(name, .{ expanded, 1, 1 }, args) == (narrow or expanded == old));
-                for ([_]u32{ 0, old - 1, old + 1, preferred - 1, preferred + 1, expanded + 1 }) |x| {
-                    try expect(validShape(name, .{ x, 1, 1 }, args) == (x == old or x == preferred));
+                const cooperative = kind.group() == 8 and width == 32;
+                const groups = rows / kind.group();
+                for ([_]u32{ 0, old - 1, old + 1, preferred - 1, preferred + 1, expanded + 1, groups - 1, groups, groups + 1 }) |x| {
+                    try expect(validShape(name, .{ x, 1, 1 }, args) == (x == old or x == preferred or (cooperative and x == groups)));
+                }
+                if (cooperative) {
+                    var unaligned = args;
+                    inline for (2..n) |i| {
+                        unaligned = args;
+                        unaligned[i] += 8;
+                        try expect(validShape(name, .{ old, 1, 1 }, unaligned));
+                        try expect(validShape(name, .{ groups, 1, 1 }, unaligned));
+                    }
+                    try expect(!validShape(name, .{ groups, 2, 1 }, args));
+                    try expect(!validShape(name, .{ groups, 1, 2 }, args));
                 }
                 try expect(!validShape(name, .{ preferred, 2, 1 }, args));
                 try expect(!validShape(name, .{ preferred, 1, 2 }, args));
@@ -872,4 +894,131 @@ test "resident scalar vector raw launches reject invalid grids and overlapping b
     wrong = d;
     wrong[2] = std.math.maxInt(u64);
     try t.expect(!validShape(divide, .{ 2, 1, 1 }, wrong));
+}
+
+test "fused block8 stencil checks every known span and the exact geometry" {
+    const t = std.testing;
+    const symbol = stencil.block8_name;
+    const Args = struct { u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u32, u32, u32, u32, u32, f64 };
+    validate(symbol, Args);
+    try t.expect(validateThreads(symbol, 128));
+    try t.expect(!validateThreads(symbol, 256));
+    const good: Args = .{
+        1 << 20, 1 << 30, 1 << 20, 1 << 20, 1 << 20, 1 << 20, 1 << 20, 1 << 20, 1 << 20, 1 << 20,
+        9,       6,       7,       16,      3,       0.75,
+    };
+    const grid: [3]u32 = .{ 2, 6, 7 };
+    try t.expect(validShape(symbol, grid, good));
+    inline for (.{ .{ stencil.Block8Kernel.quad8, 2 }, .{ stencil.Block8Kernel.quad16, 3 }, .{ stencil.Block8Kernel.quad32, 5 } }) |case| {
+        const quad = comptime case[0].name();
+        validate(quad, Args);
+        var launch_args = good;
+        launch_args[10] = 65;
+        try t.expect(validShape(quad, .{ case[1], 6, 7 }, launch_args));
+        try t.expect(!validShape(quad, .{ case[1] - 1, 6, 7 }, launch_args));
+        try t.expect(!validShape(quad, .{ case[1] + 1, 6, 7 }, launch_args));
+        launch_args[8] = launch_args[1] - 16 * case[0].width() * 8 + 16;
+        try t.expect(!validShape(quad, .{ case[1], 6, 7 }, launch_args));
+        launch_args[8] -= 16;
+        try t.expect(validShape(quad, .{ case[1], 6, 7 }, launch_args));
+    }
+    for ([_][3]u32{ .{ 1, 6, 7 }, .{ 3, 6, 7 }, .{ 2, 5, 7 }, .{ 2, 6, 8 }, .{ 2, 6, 0 } }) |g|
+        try t.expect(!validShape(symbol, g, good));
+    const plan = try stencil.planBlock8(.{
+        .shape = .{ 9, 6, 7 },
+        .width = 32,
+        .order = 6,
+        .columns = 16,
+        .entries = 3,
+        .divisor = good[15],
+    }, &(blk: {
+        var offsets: [9 * 6 * 7 + 1]u32 = @splat(3);
+        offsets[0] = 0;
+        break :blk offsets;
+    }), &.{ 0, 1, 0 });
+    const required = [_]u32{ 16, 16, 8, 8, 8, 4, 4, 16, 16, 16 };
+    try t.expectEqual(required, stencil.block8_alignments);
+    inline for (required, 0..) |alignment, i| {
+        var bad = good;
+        bad[i] = 0;
+        try t.expect(!validShape(symbol, grid, bad));
+        bad = good;
+        bad[i] += alignment / 2;
+        try t.expect(!validShape(symbol, grid, bad));
+        bad = good;
+        bad[i] = std.math.maxInt(u64) & ~@as(u64, alignment - 1);
+        try t.expect(!validShape(symbol, grid, bad));
+        if (i != 1) {
+            bad = good;
+            bad[i] = bad[1] - plan.bytes[i] + alignment;
+            try t.expect(!validShape(symbol, grid, bad));
+            bad[i] = bad[1] - plan.bytes[i];
+            try t.expect(validShape(symbol, grid, bad));
+            bad[i] = bad[1] + plan.bytes[1] - alignment;
+            try t.expect(!validShape(symbol, grid, bad));
+            bad[i] = bad[1] + plan.bytes[1];
+            try t.expect(validShape(symbol, grid, bad));
+        }
+    }
+    inline for (10..15) |i| {
+        var bad = good;
+        bad[i] = 0;
+        try t.expect(!validShape(symbol, grid, bad));
+    }
+    var bad = good;
+    bad[13] = 7;
+    try t.expect(!validShape(symbol, grid, bad));
+    for ([_]f64{ 0, -0.0, -1, std.math.inf(f64), std.math.nan(f64) }) |divisor| {
+        bad = good;
+        bad[15] = divisor;
+        try t.expect(!validShape(symbol, grid, bad));
+    }
+    const huge: Args = .{ 0x1000, 1 << 42, 1 << 43, 1 << 43, 1 << 43, 1 << 43, 1 << 43, 1 << 43, 1 << 43, 1 << 43, 65535, 8, 256, 16, 3, 1 };
+    try t.expect(validShape(symbol, .{ 8192, 8, 256 }, huge));
+    bad = huge;
+    bad[10] = 65536;
+    try t.expect(!validShape(symbol, .{ 8192, 8, 256 }, bad)); // 2^32 panel elements
+    bad = huge;
+    bad[10] = 6;
+    bad[11] = 65536;
+    bad[12] = 6;
+    try t.expect(!validShape(symbol, .{ 1, 65536, 6 }, bad));
+}
+
+test "raw Hermitian products require adjacent pairs and C bound to A" {
+    const expect = std.testing.expect;
+    const Args = struct { u64, u64, u64, u64, u32, u32, u32, u32, f64 };
+    validate(products.hermitian, Args);
+    // All pointers need only eight-byte alignment; A and B may alias.
+    const valid: Args = .{ 8, 8, 8, 0x10008, 259, 6, 1, 129, -0.75 };
+    const grid: [3]u32 = .{ 2, 1, 1 };
+    try expect(validateThreads(products.hermitian, 256));
+    try expect(validShape(products.hermitian, grid, valid));
+    try expect(!validShape(products.hermitian, .{ 4, 1, 1 }, valid));
+    try expect(!validShape(products.hermitian, .{ 2, 2, 1 }, valid));
+    const planned = try products.planHermitian(valid[4], valid[5], valid[6], valid[7], valid[8]);
+    try std.testing.expectEqual(@as(u64, 129 * 6 * 8), planned.scratch_bytes);
+    try std.testing.expectEqual(@as(u64, 6 * 8), planned.output_bytes);
+    for (0..14) |i| {
+        var bad = valid;
+        switch (i) {
+            0 => bad[4] = 0,
+            1 => bad[5] = 0,
+            2 => bad[5] = 5,
+            3 => bad[5] = 34,
+            4 => bad[6] = 2,
+            5 => bad[6] = 3,
+            6 => bad[7] = 0,
+            7 => bad[7] = bad[4] + 1,
+            8 => bad[8] = std.math.nan(f64),
+            9 => bad[2] = valid[0] + 8,
+            10 => bad[1] = 4,
+            11 => bad[3] = valid[0] + planned.panel_bytes - 8,
+            12 => bad[3] = std.math.maxInt(u64) - 7,
+            else => bad[1] = std.math.maxInt(u64) - 7,
+        }
+        try expect(!validShape(products.hermitian, grid, bad));
+    }
+    const large: Args = .{ 8, 8, 8, 1 << 44, std.math.maxInt(u32), 32, 1, 65536, 1 };
+    try expect(validShape(products.hermitian, .{ 4096, 1, 1 }, large));
 }

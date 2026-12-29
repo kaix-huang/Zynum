@@ -76,6 +76,51 @@ export fn zynum_device_panel_f64_v1(
     return c.ZYNUM_DEVICE_PANEL_OK;
 }
 
+const RademacherDesc = c.zynum_device_rademacher_desc_v1;
+
+export fn zynum_device_rademacher_f64_v1(
+    desc: ?*align(1) const RademacherDesc,
+    manifest: ?*align(1) Manifest,
+    invocation: ?*align(1) Invocation,
+) Status {
+    const ranges = [_]abi.Range{
+        abi.Range.init(@intFromPtr(desc), RademacherDesc, 1) orelse return invalid,
+        abi.Range.init(@intFromPtr(manifest), Manifest, 1) orelse return invalid,
+        abi.Range.init(@intFromPtr(invocation), Invocation, 1) orelse return invalid,
+    };
+    for (ranges, 0..) |a, i| {
+        for (ranges[0..i]) |other| if (a.overlaps(other)) return invalid;
+    }
+    const d = desc.?.*;
+    if (d.abi_version != c.ZYNUM_DEVICE_RADEMACHER_ABI_VERSION or d.struct_size != @sizeOf(RademacherDesc)) return invalid;
+    const p = panel.rademacherPlan(d.rows, d.width, d.first_index, d.magnitude) catch |err| return switch (err) {
+        error.InvalidShape => invalid,
+        error.Unsupported => unsupported,
+        error.SizeOverflow => overflow,
+    };
+    const m: *Manifest = @alignCast(manifest.?);
+    const call: *Invocation = @alignCast(invocation.?);
+    abi.initManifest(m, panel.rademacher_name, panel.threads, c.ZYNUM_DEVICE_RADEMACHER_ABI_VERSION, 10);
+    abi.initInvocation(call, .{ p.blocks, 1, 1 });
+    m.params[0] = abi.param(c.HETERIS_KERNEL_OVERWRITE, 8);
+    m.params[1] = abi.param(c.HETERIS_KERNEL_READ, 8);
+    call.args[0] = abi.buffer(0, 0, p.bytes);
+    call.args[1] = abi.buffer(1, 0, @as(u64, d.width) * @sizeOf(u64));
+    m.params[2] = abi.param(c.HETERIS_KERNEL_U32, 4);
+    m.params[3] = m.params[2];
+    call.args[2] = abi.value(d.rows);
+    call.args[3] = abi.value(d.width);
+    m.params[4] = abi.param(c.HETERIS_KERNEL_U64, 8);
+    call.args[4] = abi.value(d.first_index);
+    for (0..4) |i| {
+        m.params[5 + i] = m.params[4];
+        call.args[5 + i] = abi.value(d.round_xor[i]);
+    }
+    m.params[9] = m.params[4];
+    call.args[9] = abi.value(@bitCast(d.magnitude));
+    return c.ZYNUM_DEVICE_PANEL_OK;
+}
+
 fn example() Desc {
     return .{
         .abi_version = c.ZYNUM_DEVICE_PANEL_ABI_VERSION,
@@ -491,6 +536,93 @@ test "fused scalar panel operations keep grants and reject unsupported swap" {
     d.width = 4;
     d.output_bytes = @as(u64, d.rows) * d.width * 8;
     try std.testing.expectEqual(unsupported, zynum_device_panel_f64_v1(&d, &m, &call));
+    try std.testing.expectEqualDeep(before_m, m);
+    try std.testing.expectEqualDeep(before_call, call);
+}
+
+test "Rademacher planner binds whole output and caller-owned prefix, without altering scalar bits" {
+    const expect = std.testing.expect;
+    var d: RademacherDesc = .{
+        .abi_version = c.ZYNUM_DEVICE_RADEMACHER_ABI_VERSION,
+        .struct_size = @sizeOf(RademacherDesc),
+        .rows = 257,
+        .width = 1,
+        .first_index = std.math.maxInt(u64) - 256,
+        .round_xor = .{ 0, 1, 0x0123456789abcdef, std.math.maxInt(u64) },
+        .magnitude = @bitCast(@as(u64, 1)),
+    };
+    var m: Manifest = undefined;
+    var call: Invocation = undefined;
+    for (1..panel.max_width + 1) |width| {
+        d.width = @intCast(width);
+        try expect(zynum_device_rademacher_f64_v1(&d, &m, &call) == c.ZYNUM_DEVICE_PANEL_OK);
+        try expect(std.mem.eql(u8, std.mem.sliceTo(&m.symbol, 0), panel.rademacher_name));
+        try expect(m.param_count == 10 and m.min_sm == 80 and m.block[0] == panel.threads and m.block[1] == 1 and m.block[2] == 1);
+        try expect(call.grid[0] == (257 * width + 255) / 256 and call.grid[1] == 1 and call.grid[2] == 1);
+        try expect(m.params[0].kind == c.HETERIS_KERNEL_OVERWRITE and m.params[1].kind == c.HETERIS_KERNEL_READ);
+        try expect(call.args[0].binding == 0 and call.args[0].value == 0 and call.args[0].bytes == 257 * width * 8);
+        try expect(call.args[1].binding == 1 and call.args[1].value == 0 and call.args[1].bytes == width * 8);
+        for (2..10) |i| {
+            try expect(call.args[i].binding == c.HETERIS_KERNEL_NO_BINDING and call.args[i].bytes == 0);
+            try expect(m.params[i].kind == if (i < 4) c.HETERIS_KERNEL_U32 else c.HETERIS_KERNEL_U64);
+        }
+        try expect(call.args[2].value == 257 and call.args[3].value == width and call.args[4].value == d.first_index);
+        for (0..4) |i| try expect(call.args[5 + i].value == d.round_xor[i]);
+        try expect(call.args[9].value == 1);
+    }
+
+    const before_m = m;
+    const before_call = call;
+    for (0..9) |i| {
+        var bad = d;
+        const status: Status = switch (i) {
+            0 => blk: {
+                bad.abi_version += 1;
+                break :blk invalid;
+            },
+            1 => blk: {
+                bad.struct_size -= 1;
+                break :blk invalid;
+            },
+            2 => blk: {
+                bad.rows = 0;
+                break :blk invalid;
+            },
+            3 => blk: {
+                bad.width = 0;
+                break :blk invalid;
+            },
+            4 => blk: {
+                bad.width += 1;
+                break :blk unsupported;
+            },
+            5 => blk: {
+                bad.first_index += 1;
+                break :blk overflow;
+            },
+            6 => blk: {
+                bad.magnitude = 0;
+                break :blk invalid;
+            },
+            7 => blk: {
+                bad.magnitude = std.math.inf(f64);
+                break :blk invalid;
+            },
+            else => blk: {
+                bad.magnitude = std.math.nan(f64);
+                break :blk invalid;
+            },
+        };
+        try expect(zynum_device_rademacher_f64_v1(&bad, &m, &call) == status);
+        try std.testing.expectEqualDeep(before_m, m);
+        try std.testing.expectEqualDeep(before_call, call);
+    }
+    try expect(zynum_device_rademacher_f64_v1(null, &m, &call) == invalid);
+    try expect(zynum_device_rademacher_f64_v1(&d, null, &call) == invalid);
+    try expect(zynum_device_rademacher_f64_v1(&d, &m, null) == invalid);
+    try expect(zynum_device_rademacher_f64_v1(&d, @ptrCast(&call), &call) == invalid);
+    try expect(zynum_device_rademacher_f64_v1(@ptrCast(&m), &m, &call) == invalid);
+    try expect(zynum_device_rademacher_f64_v1(@ptrFromInt(@intFromPtr(&d) + 1), &m, &call) == invalid);
     try std.testing.expectEqualDeep(before_m, m);
     try std.testing.expectEqualDeep(before_call, call);
 }

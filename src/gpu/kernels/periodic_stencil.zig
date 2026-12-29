@@ -167,3 +167,104 @@ fn Stencil(comptime kernel: plan.Kernel) type {
 comptime {
     for (std.enums.values(plan.Kernel)) |k| @export(&Stencil(k).entry, .{ .name = k.name() });
 }
+
+const Pair = @Vector(2, f64);
+
+inline fn loadPair(source: [*]align(16) const f64, offset: u64) Pair {
+    return @as(*const Pair, @ptrCast(@alignCast(source + offset))).*;
+}
+
+inline fn fmaPair(weight: f64, value: Pair, acc: Pair) Pair {
+    @setFloatMode(.strict);
+    return .{ @mulAdd(f64, weight, value[0], acc[0]), @mulAdd(f64, weight, value[1], acc[1]) };
+}
+
+// Load adjacent pairs so each 16-byte stream is contiguous across
+// lanes. For a quad the second stream starts halfway through the row.
+// The pair variant preserves the launch contract of older raw clients.
+fn Block8(comptime kernel: plan.Block8Kernel) type {
+    const width = kernel.width();
+    const pairs = kernel.lanes() / 2;
+    const gap = width / pairs;
+    const Sums = [pairs]Pair;
+
+    return struct {
+        inline fn tap(input: [*]align(16) const f64, offset: u32, factor: f64, sums: *Sums) void {
+            inline for (0..pairs) |p| sums[p] = fmaPair(factor, loadPair(input, offset + p * gap), sums[p]);
+        }
+
+        inline fn axis(
+            input: [*]align(16) const f64,
+            factors: [*]const f64,
+            origin: u32,
+            dim: u32,
+            coord: u32,
+            stride: u32,
+            sums: *Sums,
+        ) void {
+            inline for (1..plan.fast_order + 1) |step| {
+                const direct: u32 = @as(u32, step) * stride;
+                const wrapped: u32 = (dim - @as(u32, step)) * stride;
+                const plus = if (step < dim - coord) origin + direct else origin - wrapped;
+                const minus = if (step <= coord) origin - direct else origin + wrapped;
+                tap(input, plus, factors[step], sums);
+                tap(input, minus, factors[step], sums);
+            }
+        }
+
+        fn run(input: [*]align(16) const f64, output: [*]align(16) f64, diagonal: [*]const f64, coefficients: [*]const f64, correction: [*]const f64, offsets: [*]const u32, indices: [*]const u32, weights: [*]align(16) const f64, amplitudes: [*]align(16) const f64, previous: [*]align(16) const f64, nx: u32, ny: u32, nz: u32, columns: u32, entries: u32, divisor: f64) callconv(.nvptx_kernel) void {
+            @setFloatMode(.strict);
+            // The host validates all spans and the immutable CSR snapshot.
+            _ = columns;
+            _ = entries;
+            const thread = nvvm.@"llvm.nvvm.read.ptx.sreg.ctaid.x"() * plan.block8_threads + nvvm.@"llvm.nvvm.read.ptx.sreg.tid.x"();
+            const per_row = width / kernel.lanes();
+            const x = thread / per_row;
+            if (x >= nx) return;
+            const lane = 2 * (thread % per_row);
+            const line = nx * width;
+            const y, const z = lineCoordinates(line, ny, nz, width);
+            const row = (y + z * ny) * nx + x;
+            const at = row * width + lane;
+
+            var centers: Sums = undefined;
+            var sums: Sums = undefined;
+            const diag: Pair = @splat(diagonal[row]);
+            inline for (0..pairs) |p| {
+                centers[p] = loadPair(input, at + p * gap);
+                sums[p] = diag * centers[p];
+            }
+            const n = plan.fast_order + 1;
+            axis(input, coefficients, at, nx, x, width, &sums);
+            axis(input, coefficients + n, at, ny, y, line, &sums);
+            axis(input, coefficients + 2 * n, at, nz, z, line * ny, &sums);
+            const corr = correction[row] / divisor;
+            inline for (0..pairs) |p| sums[p] = fmaPair(corr, centers[p], sums[p]);
+
+            var block = offsets[row];
+            const end = offsets[row + 1];
+            while (block < end) : (block += 1) {
+                const weight_base = @as(u64, block) * 8;
+                const base = @as(u64, indices[block]) * 8 * width + lane;
+                var factors: [4]Pair = undefined;
+                inline for (0..4) |j| factors[j] = loadPair(weights, weight_base + 2 * j);
+                // Each RHS sees exactly the scalar CSR order within every block.
+                inline for (0..8) |j| {
+                    inline for (0..pairs) |p| {
+                        const value = loadPair(amplitudes, base + j * width + p * gap);
+                        sums[p] = fmaPair(factors[j / 2][j % 2], value, sums[p]);
+                    }
+                }
+            }
+            inline for (0..pairs) |p| {
+                const i = at + p * gap;
+                const dst: *Pair = @ptrCast(@alignCast(output + i));
+                dst.* = @as(Pair, @splat(2.0)) * sums[p] - loadPair(previous, i);
+            }
+        }
+    };
+}
+
+comptime {
+    for (std.enums.values(plan.Block8Kernel)) |kernel| @export(&Block8(kernel).run, .{ .name = kernel.name() });
+}

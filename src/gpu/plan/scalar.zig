@@ -3,6 +3,8 @@
 
 //! Host-side scalar checks for GPU operations and raw launch validation.
 
+const std = @import("std");
+
 pub fn real(comptime T: type) void {
     if (T != f32 and T != f64) @compileError("expected f32 or f64");
 }
@@ -15,6 +17,13 @@ pub fn bitsOf(x: anytype) @Int(.unsigned, @bitSizeOf(@TypeOf(x))) {
     const word: U = @bitCast(x);
     const integer: *const volatile U = &word;
     return integer.*;
+}
+
+/// All positive finite binary64 encodings lie strictly between +0 and +inf.
+/// Test the bits so the host's denormal mode does not change the device plan.
+pub inline fn isPositiveFinite(x: f64) bool {
+    const raw = bitsOf(x);
+    return raw != 0 and raw < @as(u64, @bitCast(std.math.inf(f64)));
 }
 
 pub inline fn isZero(x: anytype) bool {

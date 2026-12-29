@@ -51,6 +51,34 @@ zynum_device_panel_status zynum_device_panel_f64_v1(
  const zynum_device_panel_desc_v1 *,
  heteris_kernel_manifest_v1 *, heteris_kernel_invocation_v1 *);
 
+#define ZYNUM_DEVICE_RADEMACHER_ABI_VERSION 1u
+
+/* Generate a packed row-major FP64 panel of signed magnitudes. rows>0,
+   width=1..32, first_index+rows-1 representable as uint64_t, magnitude
+   positive and finite. The caller supplies one uint64_t prefix per column
+   and four round constants. For row r and column c, initialize x by
+   applying SplitMix64 to prefix[c] XOR (first_index+r), then apply it
+   four times in order to x XOR round_xor[i]. A set low bit gives positive
+   magnitude, a clear bit gives negative magnitude. The sign is assigned
+   directly so even subnormal magnitudes retain all their binary64 bits.
+
+   Bind the entire output allocation (rows*width*8 bytes, whole-overwrite)
+   to binding 0, and the prefix table (width*8 bytes, read-only) to binding
+   1. Both begin at byte zero and have eight-byte alignment. The allocations
+   must be distinct. Heteris validates the actual allocations and spans.
+   Descriptor, manifest and invocation must occupy distinct valid storage.
+   Errors leave both outputs untouched. The planner neither allocates
+   device memory nor submits work. */
+typedef struct zynum_device_rademacher_desc_v1 {
+ uint32_t abi_version, struct_size, rows, width;
+ uint64_t first_index, round_xor[4];
+ double magnitude;
+} zynum_device_rademacher_desc_v1;
+
+zynum_device_panel_status zynum_device_rademacher_f64_v1(
+ const zynum_device_rademacher_desc_v1 *,
+ heteris_kernel_manifest_v1 *, heteris_kernel_invocation_v1 *);
+
 #define ZYNUM_DEVICE_MIX_ABI_VERSION 1u
 #define ZYNUM_DEVICE_MIX_ASSIGN 1u
 #define ZYNUM_DEVICE_MIX_ADD 2u

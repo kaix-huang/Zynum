@@ -249,6 +249,341 @@ fn borrowedMix(d: *Device, borrowed: *gpu.cuda.Borrowed) !void {
     print("Ordered FP64 multi-panel mix and norms passed\n", .{});
 }
 
+// Compare the fused raw entry against the independently qualified stencil
+// and ordered block8 recurrence, including bytes outside the output view.
+fn fusedStencilBlock8(d: *Device, borrowed: *gpu.cuda.Borrowed, shape: [3]u32, comptime width: u32) !void {
+    @setFloatMode(.strict);
+    const columns: u32 = 24;
+    const rows = shape[0] * shape[1] * shape[2];
+    const count = rows * width;
+    const alloc = std.heap.page_allocator;
+    const x = try alloc.alloc(f64, count);
+    defer alloc.free(x);
+    const previous = try alloc.alloc(f64, count);
+    defer alloc.free(previous);
+    const diagonal = try alloc.alloc(f64, rows);
+    defer alloc.free(diagonal);
+    const correction = try alloc.alloc(f64, rows);
+    defer alloc.free(correction);
+    const offsets = try alloc.alloc(u32, rows + 1);
+    defer alloc.free(offsets);
+    const indices = try alloc.alloc(u32, rows * 3);
+    defer alloc.free(indices);
+    const weights = try alloc.alloc(f64, rows * 3 * 8);
+    defer alloc.free(weights);
+    var coefficients: [21]f64 = undefined;
+    var amplitudes: [columns * width]f64 = undefined;
+    for (x, previous, 0..) |*a, *b, i| {
+        a.* = @as(f64, @floatFromInt(i % 113)) / 109 - 0.47;
+        b.* = @as(f64, @floatFromInt(i % 19)) / 23 - 0.36;
+    }
+    for (diagonal, correction, 0..) |*a, *b, i| {
+        a.* = @as(f64, @floatFromInt(i % 11)) / 17 - 0.5;
+        b.* = @as(f64, @floatFromInt(i % 31)) / 29 - 0.43;
+    }
+    for (&coefficients, 0..) |*a, i| a.* = if (i % 7 == 0) std.math.nan(f64) else @as(f64, @floatFromInt(i)) / 29 - 0.4;
+    for (&amplitudes, 0..) |*a, i| a.* = @as(f64, @floatFromInt(i % 37)) / 31 - 0.62;
+    var entries: u32 = 0;
+    for (0..rows) |row| {
+        offsets[row] = entries;
+        // Empty rows and a nonmonotonic repeated-block row occur in every
+        // four rows. Each represented block has eight ordered scalar terms.
+        for (0..row % 4) |j| {
+            indices[entries] = if (j == 1) 2 else 0;
+            for (weights[entries * 8 ..][0..8], 0..) |*w, k| {
+                w.* = @as(f64, @floatFromInt((entries * 8 + k) % 23)) / 17 - 0.63;
+            }
+            entries += 1;
+        }
+    }
+    offsets[rows] = entries;
+
+    const data = .{ x, diagonal, &coefficients, correction, offsets, indices[0..entries], weights[0 .. entries * 8], &amplitudes, previous };
+    var read_buffers: [data.len]u64 = undefined;
+    // Keep each buffer typed for verification and release.
+    var buffers: @Tuple(&.{ Buffer(f64), Buffer(f64), Buffer(f64), Buffer(f64), Buffer(u32), Buffer(u32), Buffer(f64), Buffer(f64), Buffer(f64) }) = undefined;
+    var uploaded: usize = 0;
+    defer inline for (0..data.len) |i| {
+        if (i < uploaded) d.free(buffers[i]) catch {};
+    };
+    inline for (data, 0..) |source, i| {
+        const T = if (i == 4 or i == 5) u32 else f64;
+        buffers[i] = try upload(T, d, source);
+        uploaded += 1;
+        read_buffers[i] = (try d.region(T, buffers[i], source.len)).address;
+    }
+    const bias = try d.alloc(f64, count);
+    defer d.free(bias) catch {};
+    const bias_addr = (try d.region(f64, bias, count)).address;
+    const output = try d.alloc(f64, count + 4);
+    defer d.free(output) catch {};
+    const dst = (try d.region(f64, try output.slice(2, count + 2), count)).address;
+    const expected = try alloc.alloc(f64, count + 4);
+    defer alloc.free(expected);
+    const actual = try alloc.alloc(f64, count + 4);
+    defer alloc.free(actual);
+    const guard: f64 = -71.75;
+    const nx, const ny, const nz = shape;
+    const grid: [3]u32 = .{ (nx * width + 255) / 256, ny, nz };
+    const divisor: f64 = 1.39;
+    const a = read_buffers;
+
+    @memset(expected, guard);
+    @memset(expected[2..][0..count], std.math.nan(f64));
+    try d.write(output, expected);
+    try borrowed.launch("zynum_stencil_f64_fused6", .{ .grid = grid, .threads = 256 }, .{
+        a[0], bias_addr, a[1], a[2], a[3], nx, ny, nz, width, @as(u32, 6), divisor,
+    });
+    try borrowed.launch("zynum_csr_panel_f64_chebyshev_block8", .{ .grid = .{ (count / 2 + 127) / 128, 1, 1 }, .threads = 128 }, .{
+        a[4], a[5], a[6], a[7], dst, bias_addr, a[8], rows, width,
+    });
+    try d.read(output, expected);
+    try t.expectEqualSlices(f64, &.{ guard, guard }, expected[0..2]);
+    try t.expectEqualSlices(f64, &.{ guard, guard }, expected[count + 2 ..]);
+    for (expected[2..][0..count]) |v| try t.expect(std.math.isFinite(v));
+
+    @memset(actual, guard);
+    @memset(actual[2..][0..count], std.math.nan(f64));
+    try d.write(output, actual);
+    const args = .{ a[0], dst, a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], nx, ny, nz, columns, entries, divisor };
+    if (width == 32) {
+        try borrowed.launch("zynum_stencil_f64_chebyshev_block8", .{ .grid = grid, .threads = 128 }, args);
+        try d.read(output, actual);
+        try t.expectEqualSlices(u8, std.mem.sliceAsBytes(expected), std.mem.sliceAsBytes(actual));
+        @memset(actual[2..][0..count], std.math.nan(f64));
+        try d.write(output, actual);
+    }
+    const name = std.fmt.comptimePrint("zynum_stencil_f64_chebyshev_block8_w{d}", .{width});
+    try borrowed.launch(name, .{ .grid = .{ (nx * width + 511) / 512, ny, nz }, .threads = 128 }, args);
+    try d.read(output, actual);
+    try t.expectEqualSlices(u8, std.mem.sliceAsBytes(expected), std.mem.sliceAsBytes(actual));
+    inline for (data, 0..) |source, i| {
+        const T = if (i == 4 or i == 5) u32 else f64;
+        const check = try alloc.alloc(T, source.len);
+        defer alloc.free(check);
+        try d.read(buffers[i], check);
+        try t.expectEqualSlices(u8, std.mem.sliceAsBytes(source[0..]), std.mem.sliceAsBytes(check));
+    }
+}
+
+fn hermitianProducts(d: *Device, borrowed: *gpu.cuda.Borrowed) !void {
+    @setFloatMode(.strict);
+    const rows: u32 = 1031;
+    const width: u32 = 6;
+    const parts: u32 = 513;
+    const weight: f64 = -0.75;
+    const panel_len = rows * width;
+    const scratch_len = parts * width;
+    const samples = [_]f64{ 1.0 + 0x1p-27, 1.0 - 0x1p-27, -1.0, 0x1p53, -0x1p53, 0.5, -3.0, 0x1p-53 };
+    var a: [panel_len + 1]f64 = undefined;
+    var b: [panel_len + 1]f64 = undefined;
+    a[0] = -111;
+    b[0] = -111;
+    for (a[1..], b[1..], 0..) |*av, *bv, j| {
+        av.* = samples[(j + j / width) % samples.len];
+        bv.* = samples[(j * 3 + j / 13) % samples.len];
+    }
+    const ab = try upload(f64, d, &a);
+    defer d.free(ab) catch {};
+    const bb = try upload(f64, d, &b);
+    defer d.free(bb) catch {};
+    const sb = try d.alloc(f64, scratch_len + 1);
+    defer d.free(sb) catch {};
+    const ob = try upload(f64, d, &(@as([width + 2]f64, @splat(-123))));
+    defer d.free(ob) catch {};
+    // Deliberately use only eight-byte alignment for all kernel arguments.
+    const aa = (try d.region(f64, try ab.slice(1, ab.len), panel_len)).address;
+    const ba = (try d.region(f64, try bb.slice(1, bb.len), panel_len)).address;
+    const scratch = try sb.slice(1, sb.len);
+    const sa = (try d.region(f64, scratch, scratch_len)).address;
+    const oa = (try d.region(f64, try ob.slice(1, 1 + width), width)).address;
+    const geometry: gpu.cuda.Launch = .{ .grid = .{ (parts * (width / 2) + 255) / 256, 1, 1 }, .threads = 256 };
+    const args = .{ aa, ba, aa, sa, rows, width, @as(u32, 1), parts, weight };
+    try t.expectError(error.InvalidLaunch, borrowed.launch("zynum_column_products_hermitian_f64", geometry, .{ aa, ba, ba, sa, rows, width, @as(u32, 1), parts, weight }));
+    try borrowed.launch("zynum_column_products_hermitian_f64", geometry, args);
+    try borrowed.launch("zynum_column_products_reduce_f64", .{ .grid = .{ width, 1, 1 }, .threads = 256 }, .{ sa, oa, width, parts });
+
+    // Independently accumulate one physical row at a time into its stripe.
+    var partial: [parts][width]f64 = @splat(@splat(0));
+    for (0..rows) |r| {
+        for (0..width / 2) |pair| {
+            const j = 1 + r * width + 2 * pair;
+            const ur = weight * a[j];
+            const ui = weight * a[j + 1];
+            const rr = ur * b[j];
+            const ii = ui * b[j + 1];
+            const ri = ur * b[j + 1];
+            const ir = ui * b[j];
+            partial[r % parts][2 * pair] += rr + ii;
+            partial[r % parts][2 * pair + 1] += ri - ir;
+        }
+    }
+    var actual_partial: [scratch_len]f64 = undefined;
+    try d.read(scratch, &actual_partial);
+    for (partial, 0..) |stripe, p| {
+        for (stripe, 0..) |value, j| {
+            try t.expectEqual(@as(u64, @bitCast(value)), @as(u64, @bitCast(actual_partial[p * width + j])));
+        }
+    }
+    var output: [width + 2]f64 = undefined;
+    try d.read(ob, &output);
+    try t.expectEqual(-123, output[0]);
+    try t.expectEqual(-123, output[width + 1]);
+    for (0..width) |j| {
+        var lane: [256]f64 = @splat(0);
+        for (partial, 0..) |stripe, p| lane[p % 256] += stripe[j];
+        // Lane zero of each warp reduces its lower and upper halves at
+        // each successive level. Then sum warp leaders in ascending order.
+        var total: f64 = 0;
+        for (0..8) |warp_index| {
+            const base = warp_index * 32;
+            var distance: usize = 16;
+            while (distance > 0) : (distance /= 2) {
+                for (0..distance) |i| lane[base + i] += lane[base + i + distance];
+            }
+            if (warp_index == 0) {
+                total = lane[base];
+            } else {
+                total += lane[base];
+            }
+        }
+        try t.expectEqual(@as(u64, @bitCast(total)), @as(u64, @bitCast(output[j + 1])));
+    }
+}
+
+// Check the raw row-striped partial and final reductions independently of
+// the launch planner and the kernel's unrolling. Every active field and
+// every stripe is compared before the final fixed tree is checked.
+fn realColumnProducts(d: *Device, borrowed: *gpu.cuda.Borrowed, rows: u32, width: u32, fields: u32, parts: u32, alias: bool) !void {
+    @setFloatMode(.strict);
+    const weight: f64 = 1.0 - 0x1p-27;
+    const panel_len = rows * width;
+    const guarded_panel = panel_len + 2;
+    const scratch_len = parts * width * fields;
+    const result_len = width * fields;
+    const alloc = std.heap.page_allocator;
+    const samples = [_]f64{ 1.0 + 0x1p-27, -1.0, 0x1p26 + 1, -(0x1p26 + 1), 0.5, -3.0 + 0x1p-26, 0x1p-53, -0.0, 0x1p-1022, 0x1p-1074, -0x1p-27 };
+
+    // Guard every input panel and use naturally aligned kernel addresses.
+    const inputs = try alloc.alloc(f64, guarded_panel * 3);
+    defer alloc.free(inputs);
+    @memset(inputs, -111);
+    for (0..rows) |r| {
+        for (0..width) |j| {
+            const at = r * width + j + 1;
+            inputs[at] = samples[(r + 3 * j + r / 7) % samples.len];
+            inputs[guarded_panel + at] = samples[(5 * r + j + r / 3) % samples.len];
+            inputs[2 * guarded_panel + at] = samples[(3 * r + 5 * j + r / 11) % samples.len];
+        }
+    }
+    const x = inputs[1..][0..panel_len];
+    const y = if (alias) x else inputs[guarded_panel + 1 ..][0..panel_len];
+    const z = inputs[2 * guarded_panel + 1 ..][0..panel_len];
+
+    const partial = try alloc.alloc(f64, scratch_len + 2);
+    defer alloc.free(partial);
+    @memset(partial, 0);
+    partial[0] = -123;
+    partial[scratch_len + 1] = 456;
+    const result = try alloc.alloc(f64, result_len + 2);
+    defer alloc.free(result);
+    @memset(result, std.math.nan(f64));
+    result[0] = -321;
+    result[result_len + 1] = 654;
+    const actual = try alloc.alloc(f64, inputs.len);
+    defer alloc.free(actual);
+
+    const input = try upload(f64, d, inputs);
+    defer d.free(input) catch {};
+    const scratch = try d.alloc(f64, partial.len);
+    defer d.free(scratch) catch {};
+    const output = try upload(f64, d, result);
+    defer d.free(output) catch {};
+    @memset(actual[0..partial.len], std.math.nan(f64));
+    actual[0] = partial[0];
+    actual[scratch_len + 1] = partial[scratch_len + 1];
+    try d.write(scratch, actual[0..partial.len]);
+
+    const xa = (try d.region(f64, try input.slice(1, panel_len + 1), panel_len)).address;
+    const ya = if (alias) xa else (try d.region(f64, try input.slice(guarded_panel + 1, guarded_panel + panel_len + 1), panel_len)).address;
+    const za = if (fields != 3) xa else (try d.region(f64, try input.slice(2 * guarded_panel + 1, 2 * guarded_panel + panel_len + 1), panel_len)).address;
+    const sa = (try d.region(f64, try scratch.slice(1, scratch_len + 1), scratch_len)).address;
+    const oa = (try d.region(f64, try output.slice(1, result_len + 1), result_len)).address;
+    const geometry: gpu.cuda.Launch = .{ .grid = .{ (parts * width + 255) / 256, 1, 1 }, .threads = 256 };
+    try borrowed.launch("zynum_column_products_f64", geometry, .{ xa, ya, za, sa, rows, width, fields, parts, weight });
+
+    // Visit the original row-major panel once, accumulating into its stripe
+    // and field with separately rounded multiplications followed by addition.
+    const stripe_len = parts * width;
+    for (0..rows) |r| {
+        for (0..width) |j| {
+            const i = r * width + j;
+            const p = (r % parts) * width + j + 1;
+            const scaled = weight * x[i];
+            if (fields == 2) {
+                const j_opposite = (j + width / 2) % width;
+                partial[p] += scaled * y[r * width + j_opposite];
+                partial[stripe_len + p] += scaled * y[r * width + (j_opposite ^ 1)];
+            } else {
+                partial[p] += scaled * y[i];
+                if (fields == 3) {
+                    const scaled_y = weight * y[i];
+                    partial[stripe_len + p] += scaled_y * z[i];
+                    partial[2 * stripe_len + p] += scaled_y * y[i];
+                }
+            }
+        }
+    }
+    try d.read(scratch, actual[0..partial.len]);
+    try t.expectEqualSlices(u8, std.mem.sliceAsBytes(partial), std.mem.sliceAsBytes(actual[0..partial.len]));
+
+    try borrowed.launch("zynum_column_products_reduce_f64", .{ .grid = .{ result_len, 1, 1 }, .threads = 256 }, .{ sa, oa, width, parts });
+    for (0..result_len) |scalar| {
+        const field = scalar / width;
+        const j = scalar % width;
+        var lanes: [256]f64 = @splat(0);
+        for (0..parts) |p| lanes[p % lanes.len] += partial[field * stripe_len + p * width + j + 1];
+        for (0..8) |warp_index| {
+            const base = warp_index * 32;
+            var distance: usize = 16;
+            while (distance > 0) : (distance /= 2) {
+                for (0..distance) |i| lanes[base + i] += lanes[base + distance + i];
+            }
+        }
+        var total = lanes[0];
+        for (1..8) |warp_index| total += lanes[warp_index * 32];
+        result[scalar + 1] = total;
+    }
+    try d.read(output, actual[0..result.len]);
+    try t.expectEqualSlices(u8, std.mem.sliceAsBytes(result), std.mem.sliceAsBytes(actual[0..result.len]));
+    try d.read(input, actual);
+    try t.expectEqualSlices(u8, std.mem.sliceAsBytes(inputs), std.mem.sliceAsBytes(actual));
+    try d.read(scratch, actual[0..partial.len]);
+    try t.expectEqualSlices(u8, std.mem.sliceAsBytes(partial), std.mem.sliceAsBytes(actual[0..partial.len]));
+}
+
+fn orderedRealProducts(d: *Device, borrowed: *gpu.cuda.Borrowed) !void {
+    const cases = [_]struct { rows: u32, width: u32, parts: u32 }{
+        .{ .rows = 31 * 17 + 16, .width = 1, .parts = 17 },
+        .{ .rows = 32 * 17, .width = 7, .parts = 17 },
+        // Longer than one finish CTA's lane count, with uneven stripes.
+        .{ .rows = 32 * 257 + 7, .width = 8, .parts = 257 },
+        .{ .rows = 33 * 33 + 4, .width = 16, .parts = 33 },
+        .{ .rows = 34 * 19 + 3, .width = 31, .parts = 19 },
+        .{ .rows = 35 * 19 + 3, .width = 32, .parts = 19 },
+    };
+    for (cases) |shape| {
+        // Both direct real products and the aliased norm follow the same
+        // stripe order. Triple products have three separate output planes.
+        try realColumnProducts(d, borrowed, shape.rows, shape.width, 1, shape.parts, false);
+        try realColumnProducts(d, borrowed, shape.rows, shape.width, 1, shape.parts, true);
+        try realColumnProducts(d, borrowed, shape.rows, shape.width, 3, shape.parts, false);
+        if (shape.width % 4 == 0)
+            try realColumnProducts(d, borrowed, shape.rows, shape.width, 2, shape.parts, false);
+    }
+    print("Ordered FP64 real column products, aliases and stripe tails passed\n", .{});
+}
+
 fn borrowedOperations(d: *Device, code: gpu.cuda.Image) !void {
     const x = try upload(f64, d, &.{ 3, 5, -2, 8 });
     defer d.free(x) catch {};
@@ -299,8 +634,14 @@ fn borrowedOperations(d: *Device, code: gpu.cuda.Image) !void {
         try borrowedTensor(d, &borrowed);
         try borrowedMix(d, &borrowed);
         try residentScalarVector(d, &borrowed);
+        try hermitianProducts(d, &borrowed);
+        try orderedRealProducts(d, &borrowed);
         try csr_panel.run(d, &borrowed);
         print("Ordered FP64 CSR panels passed\n", .{});
+        inline for (.{ 8, 16, 32 }) |width| try fusedStencilBlock8(d, &borrowed, .{ 13, 15, 17 }, width);
+        // Cross the strip threshold, including partial strips and an odd z tail.
+        inline for (.{ 8, 16, 32 }) |width| try fusedStencilBlock8(d, &borrowed, .{ 103, 103, 7 }, width);
+        print("Fused periodic stencil and ordered block8 recurrence passed\n", .{});
     }
     try gpu.cuda.unloadModule(scope.api, scope.context, module);
 

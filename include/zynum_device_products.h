@@ -13,6 +13,7 @@ extern "C" {
 #define ZYNUM_DEVICE_PRODUCTS_TRIPLE 3u
 #define ZYNUM_DEVICE_PRODUCTS_STRIPED 1u
 #define ZYNUM_DEVICE_PRODUCTS_CONTIGUOUS 2u
+#define ZYNUM_DEVICE_PRODUCTS_HERMITIAN_STRIPED 3u
 typedef int32_t zynum_device_products_status;
 enum {
  ZYNUM_DEVICE_PRODUCTS_OK=0, ZYNUM_DEVICE_PRODUCTS_INVALID_ARGUMENT=1,
@@ -49,7 +50,13 @@ enum {
    rows divisible by parts. Partial p visits the rows beginning at
    p * (rows/parts), in increasing order, for rows/parts elements.
    Only DIRECT and TRIPLE support CONTIGUOUS. Both policies use the
-   same scratch and output layout; changing policy can change rounding. */
+   same scratch and output layout; changing policy can change rounding.
+   HERMITIAN_STRIPED requires DIRECT and even width 2..32, and retains
+   the DIRECT scratch and output sizes. For adjacent real/imaginary
+   pairs in A and B, it sums (weight*Ar)*Br + (weight*Ai)*Bi and
+   (weight*Ar)*Bi - (weight*Ai)*Br, respectively, in interleaved output
+   order. Each multiply, add and subtract is separately rounded in FP64;
+   row stripes and the finish tree are identical to STRIPED. */
 typedef struct zynum_device_products_desc_v1 {
  uint32_t abi_version, struct_size, rows, width, fields, parts, policy, reserved;
  uint32_t bindings[5], reserved_tail;

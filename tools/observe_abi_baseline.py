@@ -962,6 +962,7 @@ _CSR_PLANNER_SYMBOL = "zynum_device_csr_f64_v1"
 _PANEL_SOURCE = "src/gpu/kernels/blas/panel.zig"
 _PANEL_PLAN_SOURCE = "src/gpu/plan/panel.zig"
 _PANEL_PLANNER_SYMBOL = "zynum_device_panel_f64_v1"
+_RADEMACHER_PLANNER_SYMBOL = "zynum_device_rademacher_f64_v1"
 _MIX_PLANNER_SYMBOL = "zynum_device_mix_f64_v1"
 _PRODUCTS_SOURCE = "src/gpu/kernels/blas/column_products.zig"
 _PRODUCTS_PLAN_SOURCE = "src/gpu/plan/column_products.zig"
@@ -971,7 +972,9 @@ _VECTOR_PLAN_SOURCE = "src/gpu/plan/device_vector.zig"
 _VECTOR_PLANNER_SYMBOL = "zynum_device_vector_f64_v1"
 _STENCIL_SOURCE = "src/gpu/kernels/periodic_stencil.zig"
 _STENCIL_PLAN_SOURCE = "src/gpu/plan/periodic_stencil.zig"
+_SCALAR_PLAN_SOURCE = "src/gpu/plan/scalar.zig"
 _STENCIL_PLANNER_SYMBOL = "zynum_device_stencil_f64_v1"
+_STENCIL_BLOCK8_PLANNER_SYMBOL = "zynum_device_stencil_block8_f64_v1"
 _GEMM_ORDERS = (("f32", "nn"), ("f64", "nn"), ("f64", "tn"), ("f64", "nt"))
 _GEMM_SPLIT_PLANNER_SYMBOL = "zynum_device_gemm_nt_split_f64_v1"
 _GEMM_TN_TILES = {16: (8, 64), 24: (8, 64), 32: (16, 128),
@@ -1054,6 +1057,7 @@ DEVICE_EXPORT_SITES = {
     },
     _PANEL_SOURCE: {
         ("&M.entry", "operation.name()"),
+        ("&rademacher", "policy.rademacher_name"),
         *{(f"&K.entry{count}", "variant.name()") for count in range(1, 5)},
         *{(f"&K.entry4x{count}", "variant.name()") for count in range(1, 5)},
         ("&mixSquare", "variant.name()"),
@@ -1064,13 +1068,16 @@ DEVICE_EXPORT_SITES = {
     },
     _PRODUCTS_SOURCE: {
         ("&partial", "policy.partial"), ("&finish", "policy.finish"),
-        ("&contiguous", "policy.contiguous"),
+        ("&contiguous", "policy.contiguous"), ("&hermitian", "policy.hermitian"),
     },
     _VECTOR_SOURCE: {
         ("&subtractScaled", "policy.Operation.subtract_scaled.name()"),
         ("&divide", "policy.Operation.divide.name()"),
     },
-    _STENCIL_SOURCE: {("&Stencil(k).entry", "k.name()")},
+    _STENCIL_SOURCE: {
+        ("&Stencil(k).entry", "k.name()"),
+        ("&Block8(kernel).run", "kernel.name()"),
+    },
     "src/gpu/kernels/elementwise.zig": {
         ('&@field(Module(T), name)', '"zynum_gpu_" ++ name ++ "_" ++ @typeName(T)'),
     },
@@ -1409,6 +1416,18 @@ def _verify_csr_panel_exports(text: str, plan_text: str) -> None:
         "const block_threads = policy.threads;",
         "fn Panel(comptime kind: policy.PanelKernel) type {",
         "const group = kind.group();",
+        "const shared_tile = 16;",
+        "var shared_input: [shared_tile][16]Pair align(16) addrspace(.shared) = undefined;",
+        "var shared_weight: [8][shared_tile]f64 align(16) addrspace(.shared) = undefined;",
+        """
+        if (comptime group == 8 and (op == .scaled or op == .product)) {
+            if (width == 32 and nvvm.@"llvm.nvvm.read.ptx.sreg.nctaid.x"() == rows / 8 and
+                (@intFromPtr(x) | @intFromPtr(y)) % 16 == 0)
+            {
+                return gatherShared32(offsets, indices, values, x, y, aux, tid, bid);
+            }
+        }
+        """,
         "const op = kind.operation();",
         "run(offsets, indices, values, x, y, null, null, rows, width);",
         "run(offsets, indices, values, x, y, aux, null, rows, width);",
@@ -1478,6 +1497,9 @@ def _verify_csr_panel_exports(text: str, plan_text: str) -> None:
             fn usesRowGrid(self: PanelKernel, width: u32) bool {
                 return self.group() == 8 and (width == 1 or width == 2 or width == 4);
             }
+            fn usesCooperativeGrid(self: PanelKernel, width: u32) bool {
+                return self.group() == 8 and width == 32;
+            }
             fn blockCount(rows: u32, width: u32) u32 {
                 const work = @as(u64, rows) * width;
                 return @intCast(1 + (work - 1) / threads);
@@ -1494,7 +1516,8 @@ def _verify_csr_panel_exports(text: str, plan_text: str) -> None:
                 const preferred = self.blocks(rows, width) orelse return false;
                 if (grid[1] != 1 or grid[2] != 1) return false;
                 return grid[0] == preferred or
-                    (self.usesRowGrid(width) and grid[0] == blockCount(rows / self.group(), width));
+                    (self.usesRowGrid(width) and grid[0] == blockCount(rows / self.group(), width)) or
+                    (self.usesCooperativeGrid(width) and grid[0] == rows / self.group());
             }
             pub fn name(self: PanelKernel) [:0]const u8 {
                 return switch (self) {
@@ -1509,11 +1532,22 @@ def _verify_csr_panel_exports(text: str, plan_text: str) -> None:
             group_rows: u32, operation: PanelOperation, block_columns: u32 = 1,
         """,
         "self.operation == k.operation() and self.block_columns == k.blockColumns()",
-        "const groups = self.rows / k.group();",
+        """
+        fn preferCooperativeGrid(self: PanelShape, k: PanelKernel) bool {
+            const groups = self.rows / k.group();
+            return k.usesCooperativeGrid(self.width) and self.entries / groups >= 16;
+        }
+        """,
+        """
+        const k = try self.kernel();
+        const groups = self.rows / k.group();
+        if (offsets.len != @as(u64, groups) + 1 or columns.len != self.entries or
+            offsets[0] != 0 or offsets[groups] != self.entries) return error.InvalidCsr;
+        """,
         "const complete_columns = self.columns / k.blockColumns();",
         "if (column >= complete_columns) return error.InvalidCsr;",
         "const elements = @as(u64, self.rows) * self.width;",
-        "const blocks = k.blocks(self.rows, self.width) orelse return error.InvalidShape;",
+        "const blocks = if (self.preferCooperativeGrid(k)) groups else k.blocks(self.rows, self.width) orelse return error.InvalidShape;",
         "if (!kind.validGrid(rows, width, grid)) return false;",
         """
         return .{
@@ -1543,7 +1577,7 @@ def _verify_csr_panel_exports(text: str, plan_text: str) -> None:
 
 
 def _verify_products_exports(text: str, plan_text: str) -> None:
-    # The public striped and contiguous policies use separate rounded products and a
+    # The public striped, contiguous, and Hermitian policies use separate rounded products and a
     # deterministic partial/finish pair. Its device argument order and
     # workspaces must agree with the C planner and signature catalog.
     _verify_device_entry(
@@ -1560,6 +1594,11 @@ def _verify_products_exports(text: str, plan_text: str) -> None:
         "a: [*]const f64, b: [*]const f64, c: [*]const f64, sums: [*]f64, "
         "rows: u32, width: u32, fields: u32, parts: u32, weight: f64",
     )
+    _verify_device_entry(
+        text, _PRODUCTS_SOURCE, "hermitian",
+        "a: [*]const f64, b: [*]const f64, _: [*]const f64, sums: [*]f64, "
+        "rows: u32, width: u32, _: u32, parts: u32, weight: f64",
+    )
     _require_device_forms(
         text, _PRODUCTS_SOURCE,
         'const policy = @import("../../plan/column_products.zig");',
@@ -1569,9 +1608,11 @@ def _verify_products_exports(text: str, plan_text: str) -> None:
             @export(&partial, .{ .name = policy.partial });
             @export(&finish, .{ .name = policy.finish });
             @export(&contiguous, .{ .name = policy.contiguous });
+            @export(&hermitian, .{ .name = policy.hermitian });
         }
         """,
         """
+        const at = block * threads + tid;
         const stride = parts * width;
         if (at >= stride) return;
         const end = @as(u64, rows) * width;
@@ -1644,6 +1685,31 @@ def _verify_products_exports(text: str, plan_text: str) -> None:
             }
         }
         """,
+        """
+        fn hermitian(a: [*]const f64, b: [*]const f64, _: [*]const f64, sums: [*]f64,
+        rows: u32, width: u32, _: u32, parts: u32, weight: f64) callconv(.nvptx_kernel) void {
+            @setFloatMode(.strict);
+            const tid = nvvm.@"llvm.nvvm.read.ptx.sreg.tid.x"();
+            const block = nvvm.@"llvm.nvvm.read.ptx.sreg.ctaid.x"();
+            const at = 2 * (block * threads + tid);
+            const stride = parts * width;
+            if (at >= stride) return;
+            const end = @as(u64, rows) * width;
+            var real: f64 = 0;
+            var imag: f64 = 0;
+            var i: u64 = at;
+            while (i < end) : (i += stride) {
+                const ar = weight * a[i];
+                const ai = weight * a[i + 1];
+                const br = b[i];
+                const bi = b[i + 1];
+                real += ar * br + ai * bi;
+                imag += ar * bi - ai * br;
+            }
+            sums[at] = real;
+            sums[at + 1] = imag;
+        }
+        """,
         "const start = (scalar / width) * (parts * width) + scalar % width;",
         """
         while (p < parts) : (p += threads) sum += sums[start + p * width];
@@ -1657,7 +1723,7 @@ def _verify_products_exports(text: str, plan_text: str) -> None:
         }
         """,
     )
-    for entry in ("partial", "finish", "contiguous"):
+    for entry in ("partial", "finish", "contiguous", "hermitian"):
         code = _device_code(text)
         matches = list(re.finditer(rf"\bfn\s+{entry}\s*\(", code))
         if len(matches) != 1:
@@ -1673,6 +1739,7 @@ def _verify_products_exports(text: str, plan_text: str) -> None:
         plan_text, _PRODUCTS_PLAN_SOURCE,
         'pub const partial = "zynum_column_products_f64";',
         'pub const contiguous = "zynum_column_products_contiguous_f64";',
+        'pub const hermitian = "zynum_column_products_hermitian_f64";',
         'pub const finish = "zynum_column_products_reduce_f64";',
         "pub const threads = 256;", "pub const max_parts = 65536;",
         """
@@ -1708,6 +1775,24 @@ def _verify_products_exports(text: str, plan_text: str) -> None:
         }
         """,
         """
+        pub fn planHermitian(rows: u32, width: u32, fields: u32, parts: u32, weight: f64)
+        error{ InvalidShape, Unsupported }!Plan {
+            if (fields != 1) return error.Unsupported;
+            if (width % 2 != 0) return error.InvalidShape;
+            var p = try plan(rows, width, fields, parts, weight);
+            p.partial_blocks = (parts * (width / 2) + threads - 1) / threads;
+            return p;
+        }
+        """,
+        """
+        fn validSpan(base: u64, bytes: u64) bool {
+            return base != 0 and base % @alignOf(f64) == 0 and base <= std.math.maxInt(u64) - bytes;
+        }
+        fn disjoint(a: u64, a_bytes: u64, b: u64, b_bytes: u64) bool {
+            return if (a <= b) b - a >= a_bytes else a - b >= b_bytes;
+        }
+        """,
+        """
         pub fn validPartialLaunch(grid: [3]u32, args: anytype) bool {
             const p = plan(args[4], args[5], args[6], args[7], args[8]) catch return false;
             return validPartialSpans(p, grid, args);
@@ -1715,6 +1800,10 @@ def _verify_products_exports(text: str, plan_text: str) -> None:
         pub fn validContiguousLaunch(grid: [3]u32, args: anytype) bool {
             const p = planContiguous(args[4], args[5], args[6], args[7], args[8]) catch return false;
             return validPartialSpans(p, grid, args);
+        }
+        pub fn validHermitianLaunch(grid: [3]u32, args: anytype) bool {
+            const p = planHermitian(args[4], args[5], args[6], args[7], args[8]) catch return false;
+            return args[2] == args[0] and validPartialSpans(p, grid, args);
         }
         """,
         """
@@ -1882,6 +1971,61 @@ def _verify_panel_exports(text: str, plan_text: str) -> None:
         """,
     )
     _verify_mix_exports(text, plan_text)
+    _require_device_forms(text, _PANEL_SOURCE, """
+fn rademacher(noalias output: [*]u64, noalias prefixes: [*]const u64, rows: u32, width: u32, first_index: u64, round0: u64, round1: u64, round2: u64, round3: u64, magnitude_bits: u64) callconv(.nvptx_kernel) void {
+    const at = panelIndex();
+    if (at >= @as(u64, rows) * width) return;
+    const row = policy.rademacherRow(at, width);
+    const column: u32 = @intCast(at - row * width);
+    output[at] = policy.rademacherBits(prefixes[column], first_index + row, .{ round0, round1, round2, round3 }, magnitude_bits);
+}
+
+comptime {
+    @export(&rademacher, .{ .name = policy.rademacher_name });
+}
+    """)
+    _require_device_forms(plan_text, _PANEL_PLAN_SOURCE,
+                          'const scalar = @import("scalar.zig");', """
+pub const rademacher_name = "zynum_rademacher_f64";
+
+pub fn rademacherPlan(rows: u32, width: u32, first_index: u64, magnitude: f64) error{ InvalidShape, Unsupported, SizeOverflow }!Plan {
+    if (!scalar.isPositiveFinite(magnitude)) return error.InvalidShape;
+    const p = try plan(rows, width, magnitude, magnitude);
+    if (first_index > std.math.maxInt(u64) - @as(u64, rows - 1)) return error.SizeOverflow;
+    return p;
+}
+
+inline fn splitMix64(value: u64) u64 {
+    var z = value +% 0x9e3779b97f4a7c15;
+    z = (z ^ (z >> 30)) *% 0xbf58476d1ce4e5b9;
+    z = (z ^ (z >> 27)) *% 0x94d049bb133111eb;
+    return z ^ (z >> 31);
+}
+
+/// Divide a valid packed linear index by the validated panel width. The
+/// power-of-two path covers the usual full random panels without division.
+pub inline fn rademacherRow(at: u64, width: u32) u64 {
+    if (width & (width - 1) == 0) return at >> @as(u6, @intCast(@ctz(width)));
+    return if (at <= std.math.maxInt(u32)) @as(u32, @intCast(at)) / width else at / width;
+}
+
+pub inline fn rademacherBits(prefix: u64, index: u64, rounds: [4]u64, magnitude_bits: u64) u64 {
+    var x = splitMix64(prefix ^ index);
+    inline for (rounds) |round| x = splitMix64(x ^ round);
+    return magnitude_bits ^ ((1 - (x & 1)) << 63);
+}
+
+pub fn validRademacherLaunch(grid: [3]u32, args: anytype) bool {
+    const p = rademacherPlan(args[2], args[3], args[4], @bitCast(args[9])) catch return false;
+    if (!std.mem.eql(u32, &grid, &.{ p.blocks, 1, 1 })) return false;
+    const output = args[0];
+    const prefix = args[1];
+    const prefix_bytes = @as(u64, args[3]) * @sizeOf(u64);
+    if (output == 0 or output % 8 != 0 or output > std.math.maxInt(u64) - p.bytes) return false;
+    if (prefix == 0 or prefix % 8 != 0 or prefix > std.math.maxInt(u64) - prefix_bytes) return false;
+    return if (output < prefix) prefix - output >= p.bytes else output - prefix >= prefix_bytes;
+}
+    """)
 
 
 def _verify_mix_exports(text: str, plan_text: str) -> None:
@@ -2183,6 +2327,22 @@ def _verify_mix_exports(text: str, plan_text: str) -> None:
 
 
 def _verify_gpu_catalog(root: Path) -> None:
+    _require_device_forms(
+        _reviewed_text(root, _SCALAR_PLAN_SOURCE), _SCALAR_PLAN_SOURCE,
+        'const std = @import("std");',
+        """
+        pub fn bitsOf(x: anytype) @Int(.unsigned, @bitSizeOf(@TypeOf(x))) {
+            const U = @Int(.unsigned, @bitSizeOf(@TypeOf(x)));
+            const word: U = @bitCast(x);
+            const integer: *const volatile U = &word;
+            return integer.*;
+        }
+        pub inline fn isPositiveFinite(x: f64) bool {
+            const raw = bitsOf(x);
+            return raw != 0 and raw < @as(u64, @bitCast(std.math.inf(f64)));
+        }
+        """,
+    )
     signature = "src/gpu/signature.zig"
     _require_device_forms(
         _reviewed_text(root, signature), signature, 'pub const gemm = @import("plan/gemm.zig");',
@@ -2194,6 +2354,7 @@ def _verify_gpu_catalog(root: Path) -> None:
             if (operation.supportsFused())
                 self.add(operation.fusedName(), panel.threads, &.{ u64, u64, u32, u32, f64, f64 });
         }
+        self.add(panel.rademacher_name, panel.threads, &.{ u64, u64, u32, u32, u64, u64, u64, u64, u64, u64 });
         for (std.enums.values(panel.MixVariant)) |variant| {
             self.add(variant.name(), panel.threads, variant.parameters());
             if (variant.supportsFused())
@@ -2205,6 +2366,7 @@ def _verify_gpu_catalog(root: Path) -> None:
             if (comptime std.mem.eql(u8, name, operation.name())) return panel.validLaunch(operation, grid, args);
             if (comptime operation.supportsFused() and std.mem.eql(u8, name, operation.fusedName())) return panel.validLaunch(operation, grid, args);
         }
+        if (comptime std.mem.eql(u8, name, panel.rademacher_name)) return panel.validRademacherLaunch(grid, args);
         inline for (comptime std.enums.values(panel.MixVariant)) |variant| {
             if (comptime std.mem.eql(u8, name, variant.name())) return panel.validMixLaunch(variant, grid, args);
             if (comptime variant.supportsFused() and std.mem.eql(u8, name, variant.fusedName())) return panel.validMixLaunch(variant, grid, args);
@@ -2212,6 +2374,7 @@ def _verify_gpu_catalog(root: Path) -> None:
         """,
         """
         if (comptime std.mem.eql(u8, name, products.contiguous)) return products.validContiguousLaunch(grid, args);
+        if (comptime std.mem.eql(u8, name, products.hermitian)) return products.validHermitianLaunch(grid, args);
         if (comptime std.mem.eql(u8, name, products.partial)) return products.validPartialLaunch(grid, args);
         if (comptime std.mem.eql(u8, name, products.finish)) return products.validFinishLaunch(grid, args);
         inline for (comptime std.enums.values(csr.PanelKernel)) |kernel| {
@@ -2230,6 +2393,7 @@ def _verify_gpu_catalog(root: Path) -> None:
         self.add(products.partial, products.threads, &.{ u64, u64, u64, u64, u32, u32, u32, u32, f64 });
         self.add(products.finish, products.threads, &.{ u64, u64, u32, u32 });
         self.add(products.contiguous, products.threads, &.{ u64, u64, u64, u64, u32, u32, u32, u32, f64 });
+        self.add(products.hermitian, products.threads, &.{ u64, u64, u64, u64, u32, u32, u32, u32, f64 });
         """,
         """
         for (std.enums.values(csr.PanelKernel)) |k| {
@@ -2242,6 +2406,16 @@ def _verify_gpu_catalog(root: Path) -> None:
         }
         """,
         'pub const stencil = @import("plan/periodic_stencil.zig");',
+        """
+        inline for (comptime std.enums.values(stencil.Block8Kernel)) |kernel| {
+            if (comptime std.mem.eql(u8, name, kernel.name())) return stencil.validBlock8KernelLaunch(kernel, grid, args);
+        }
+        """,
+        """
+        for (std.enums.values(stencil.Block8Kernel)) |kernel|
+            self.add(kernel.name(), stencil.block8_threads,
+            &.{ u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u32, u32, u32, u32, u32, f64 });
+        """,
         """
         for (std.enums.values(stencil.Kernel)) |kernel|
             self.add(kernel.name(), stencil.threads, &.{ u64, u64, u64, u64, u64, u32, u32, u32, u32, u32, f64 });
@@ -2319,13 +2493,63 @@ def _verify_gpu_catalog(root: Path) -> None:
         }
         """,
         'fn Stencil(comptime kernel: plan.Kernel) type {',
+        'fn Block8(comptime kernel: plan.Block8Kernel) type {',
+        'const width = kernel.width();',
+        'const pairs = kernel.lanes() / 2;',
+        'const gap = width / pairs;',
+        'const thread = nvvm.@"llvm.nvvm.read.ptx.sreg.ctaid.x"() * plan.block8_threads + nvvm.@"llvm.nvvm.read.ptx.sreg.tid.x"();',
+        'const per_row = width / kernel.lanes();',
+        'comptime { for (std.enums.values(plan.Block8Kernel)) |kernel| @export(&Block8(kernel).run, .{ .name = kernel.name() }); }',
     )
     _verify_device_entry(stencil, _STENCIL_SOURCE, "entry",
                          "input: [*]const f64, output: [*]f64, diagonal: [*]const f64, "
                          "coefficients: [*]const f64, correction: [*]const f64, nx: u32, ny: u32, "
                          "nz: u32, width: u32, order: u32, divisor: f64")
+    _verify_device_entry(stencil, _STENCIL_SOURCE, "run",
+                         "input: [*]align(16) const f64, output: [*]align(16) f64, "
+                         "diagonal: [*]const f64, coefficients: [*]const f64, correction: [*]const f64, "
+                         "offsets: [*]const u32, indices: [*]const u32, weights: [*]align(16) const f64, "
+                         "amplitudes: [*]align(16) const f64, previous: [*]align(16) const f64, "
+                         "nx: u32, ny: u32, nz: u32, columns: u32, entries: u32, divisor: f64")
     _require_device_forms(
-        _reviewed_text(root, _STENCIL_PLAN_SOURCE), _STENCIL_PLAN_SOURCE, 'pub const threads = 256;',
+        _reviewed_text(root, _STENCIL_PLAN_SOURCE), _STENCIL_PLAN_SOURCE,
+        'const csr = @import("csr.zig");',
+        'const scalar = @import("scalar.zig");',
+        'pub const threads = 256;',
+        'pub const fast_order = 6;',
+        'pub const max_order = 9;',
+        """
+        fn product(a: usize, b: usize) Error!usize {
+            return std.math.mul(usize, a, b) catch error.SizeOverflow;
+        }
+        """,
+        """
+        pub fn plan(s: Spec) Error!Launch {
+            const nx, const ny, const nz = s.shape;
+            if (@min(nx, ny, nz, s.width, s.order) == 0 or s.order > max_order) return error.InvalidShape;
+            if (!scalar.isPositiveFinite(s.divisor)) return error.InvalidCoefficient;
+            const rows = try product(try product(nx, ny), nz);
+            const values = try product(rows, s.width);
+            _ = try product(values, @sizeOf(f64));
+            const fast = s.order == fast_order and
+                @min(nx, ny, nz) >= fast_order and values <= std.math.maxInt(u32) and
+                @max(ny, nz) <= std.math.maxInt(u16);
+            const kernel: Kernel = switch (s.arithmetic) {
+                .separate => if (fast) .separate6 else .separate,
+                .fused_neighbors => if (fast) .fused_neighbors6 else .fused_neighbors,
+                .fused => if (fast) .fused6 else .fused,
+            };
+            const blocks = 1 + (values - 1) / threads;
+            return .{
+                .kernel = kernel,
+                .grid = if (fast)
+                    .{ 1 + (nx * s.width - 1) / threads, ny, nz }
+                else
+                    .{ @intCast(@min(blocks, max_blocks)), 1, 1 },
+                .elements = .{ values, values, rows, 3 * (s.order + 1), rows },
+            };
+        }
+        """,
         """
         pub const Kernel = enum {
             separate, fused_neighbors, fused, separate6, fused_neighbors6, fused6,
@@ -2340,6 +2564,115 @@ def _verify_gpu_catalog(root: Path) -> None:
                     inline else => |k| "zynum_stencil_f64_" ++ @tagName(k),
                 };
             }
+        """,
+        """
+        pub const block8_name = "zynum_stencil_f64_chebyshev_block8";
+        pub const block8_threads = 128;
+        pub const block8_width = 32;
+        pub const Block8Kernel = enum {
+            pair32, quad8, quad16, quad32,
+            pub fn name(self: Block8Kernel) [:0]const u8 {
+                return switch (self) {
+                    .pair32 => block8_name,
+                    .quad8 => block8_name ++ "_w8",
+                    .quad16 => block8_name ++ "_w16",
+                    .quad32 => block8_name ++ "_w32",
+                };
+            }
+            pub fn width(self: Block8Kernel) u32 {
+                return switch (self) {
+                    .quad8 => 8,
+                    .quad16 => 16,
+                    .pair32, .quad32 => block8_width,
+                };
+            }
+            pub fn lanes(self: Block8Kernel) u32 {
+                return if (self == .pair32) 2 else 4;
+            }
+        };
+        pub const block8_alignments: [10]u32 = .{ 16, 16, 8, 8, 8, 4, 4, 16, 16, 16 };
+
+        pub const Block8Spec = struct {
+            shape: [3]u32,
+            width: u32,
+            order: u32,
+            columns: u32,
+            entries: u32,
+            divisor: f64,
+        };
+
+        pub const Block8Launch = struct {
+            kernel: Block8Kernel,
+            grid: [3]u32,
+            bytes: [10]u64,
+        };
+
+        const Block8Error = Error || error{ Unsupported, InvalidCsr };
+
+        fn block8Layout(s: Block8Spec, kernel: Block8Kernel) Block8Error!Block8Launch {
+            if (s.width != kernel.width() or s.order != fast_order) return error.Unsupported;
+            if (s.columns < 8 or s.entries == 0) return error.InvalidShape;
+            const base = try plan(.{
+                .shape = s.shape,
+                .width = s.width,
+                .order = s.order,
+                .divisor = s.divisor,
+                .arithmetic = .fused,
+            });
+            if (base.kernel != .fused6) return error.Unsupported;
+            const panel_bytes: u64 = @as(u64, base.elements[0]) * @sizeOf(f64);
+            const rows: u64 = base.elements[2];
+            return .{
+                .kernel = kernel,
+                .grid = .{ 1 + (s.shape[0] * s.width - 1) / (block8_threads * kernel.lanes()), s.shape[1], s.shape[2] },
+                .bytes = .{
+                    panel_bytes, panel_bytes, rows * 8, 3 * (fast_order + 1) * 8, rows * 8,
+                    (rows + 1) * 4, @as(u64, s.entries) * 4, @as(u64, s.entries) * 8 * 8,
+                    @as(u64, s.columns) * s.width * 8, panel_bytes,
+                },
+            };
+        }
+
+        pub fn planBlock8(s: Block8Spec, offsets: []const u32, indices: []const u32) Block8Error!Block8Launch {
+            const kernel: Block8Kernel = switch (s.width) {
+                8 => .quad8, 16 => .quad16, 32 => .quad32, else => return error.Unsupported,
+            };
+            const layout = try block8Layout(s, kernel);
+            const sparse = try (csr.PanelShape{
+                .rows = @intCast(layout.bytes[2] / 8),
+                .columns = s.columns,
+                .entries = s.entries,
+                .width = s.width,
+                .group_rows = 1,
+                .operation = .chebyshev,
+                .block_columns = 8,
+            }).plan(offsets, indices);
+            std.debug.assert(sparse.kernel == .chebyshev_block8);
+            return layout;
+        }
+
+        pub fn validBlock8Launch(grid: [3]u32, args: anytype) bool {
+            return validBlock8KernelLaunch(.pair32, grid, args);
+        }
+        pub fn validBlock8KernelLaunch(kernel: Block8Kernel, grid: [3]u32, args: anytype) bool {
+            const p = block8Layout(.{
+                .shape = .{ args[10], args[11], args[12] },
+                .width = kernel.width(),
+                .order = fast_order,
+                .columns = args[13],
+                .entries = args[14],
+                .divisor = args[15],
+            }, kernel) catch return false;
+            if (!std.mem.eql(u32, &grid, &p.grid)) return false;
+            const output: u64 = args[1];
+            inline for (0..10) |i| {
+                const base: u64 = args[i];
+                const bytes = p.bytes[i];
+                if (base == 0 or base % block8_alignments[i] != 0 or base > std.math.maxInt(u64) - bytes) return false;
+                if (i != 1 and (if (base <= output) output - base < bytes else base - output < p.bytes[1])) return false;
+            }
+            return true;
+        }
         """,
     )
 
@@ -2668,12 +3001,71 @@ def _scan_stencil_planner(text: str, header: str, provider: str) -> list[dict[st
         }};
         """,
     )
+    _require_device_forms(text, source, """
+        const Block8Desc = c.zynum_device_stencil_block8_desc_v1;
+
+        export fn zynum_device_stencil_block8_f64_v1(
+            desc: ?*align(1) const Block8Desc,
+            row_offsets: ?[*]align(1) const u32,
+            offset_count: usize,
+            indices: ?[*]align(1) const u32,
+            index_count: usize,
+            manifest: ?*align(1) Manifest,
+            invocation: ?*align(1) Invocation,
+        ) Status {
+            const invalid = c.ZYNUM_DEVICE_STENCIL_INVALID_ARGUMENT;
+            const ranges = [_]abi.Range{
+                abi.Range.init(@intFromPtr(desc), Block8Desc, 1) orelse return invalid,
+                abi.Range.init(@intFromPtr(row_offsets), u32, offset_count) orelse return invalid,
+                abi.Range.init(@intFromPtr(indices), u32, index_count) orelse return invalid,
+                abi.Range.init(@intFromPtr(manifest), Manifest, 1) orelse return invalid,
+                abi.Range.init(@intFromPtr(invocation), Invocation, 1) orelse return invalid,
+            };
+            for (ranges, 0..) |range, i| {
+                for (ranges[0..i]) |other| if (range.overlaps(other)) return invalid;
+            }
+            if (offset_count == 0 or index_count == 0) return invalid;
+            const d = desc.?.*;
+            if (d.abi_version != c.ZYNUM_DEVICE_STENCIL_ABI_VERSION or d.struct_size != @sizeOf(Block8Desc) or d.reserved != 0) return invalid;
+
+            const p = plan.planBlock8(.{
+                .shape = .{ d.nx, d.ny, d.nz },
+                .width = d.width,
+                .order = d.order,
+                .columns = d.columns,
+                .entries = d.entries,
+                .divisor = d.divisor,
+            }, @alignCast(row_offsets.?[0..offset_count]), @alignCast(indices.?[0..index_count])) catch |err| return switch (err) {
+                error.SizeOverflow => c.ZYNUM_DEVICE_STENCIL_OVERFLOW,
+                error.InvalidShape, error.InvalidCoefficient, error.InvalidCsr => invalid,
+                error.Unsupported => c.ZYNUM_DEVICE_STENCIL_UNSUPPORTED,
+            };
+
+            const m: *Manifest = @alignCast(manifest.?);
+            const call: *Invocation = @alignCast(invocation.?);
+            switch (p.kernel) {
+                inline else => |kernel| abi.initManifest(m, kernel.name(), plan.block8_threads, c.ZYNUM_DEVICE_STENCIL_CHEBYSHEV_BLOCK8, 16),
+            }
+            abi.initInvocation(call, p.grid);
+            for (p.bytes, plan.block8_alignments, 0..) |bytes, alignment, i| {
+                m.params[i] = abi.param(if (i == 1) c.@PROVIDER_KERNEL@_OVERWRITE else c.@PROVIDER_KERNEL@_READ, alignment);
+                call.args[i] = abi.buffer(@intCast(i), 0, bytes);
+            }
+            for (m.params[10..15]) |*param| param.* = abi.param(c.@PROVIDER_KERNEL@_U32, 4);
+            m.params[15] = abi.param(c.@PROVIDER_KERNEL@_F64, 8);
+            call.args[10..16].* = .{
+                abi.value(d.nx), abi.value(d.ny), abi.value(d.nz), abi.value(d.columns), abi.value(d.entries), abi.value(@bitCast(d.divisor)),
+            };
+            return c.ZYNUM_DEVICE_STENCIL_OK;
+        }
+        """.replace("@PROVIDER_KERNEL@", constants))
     _verify_planner_header(
         header, _STENCIL_PLANNER_HEADER, "ZYNUM_DEVICE_STENCIL_H", provider,
         "#define ZYNUM_DEVICE_STENCIL_ABI_VERSION 1u",
         "#define ZYNUM_DEVICE_STENCIL_SEPARATE 1u",
         "#define ZYNUM_DEVICE_STENCIL_FUSED 2u",
         "#define ZYNUM_DEVICE_STENCIL_FUSED_NEIGHBORS 3u",
+        "#define ZYNUM_DEVICE_STENCIL_CHEBYSHEV_BLOCK8 4u",
         "typedef int32_t zynum_device_stencil_status;",
         """
         enum {
@@ -2692,9 +3084,19 @@ def _scan_stencil_planner(text: str, header: str, provider: str) -> list[dict[st
         zynum_device_stencil_status {_STENCIL_PLANNER_SYMBOL}(
             const zynum_device_stencil_desc_v1 *,
             {provider}_kernel_manifest_v1 *, {provider}_kernel_invocation_v1 *);
+        typedef struct zynum_device_stencil_block8_desc_v1 {{
+            uint32_t abi_version, struct_size, nx, ny, nz, width, order, columns, entries, reserved;
+            double divisor;
+        }} zynum_device_stencil_block8_desc_v1;
+        zynum_device_stencil_status {_STENCIL_BLOCK8_PLANNER_SYMBOL}(
+            const zynum_device_stencil_block8_desc_v1 *,
+            const uint32_t *row_offsets, size_t offset_count,
+            const uint32_t *indices, size_t index_count,
+            {provider}_kernel_manifest_v1 *, {provider}_kernel_invocation_v1 *);
         """,
+        system_headers=("stdint.h", "stddef.h"),
     )
-    return _observe_planner_exports(text, source, {_STENCIL_PLANNER_SYMBOL})
+    return _observe_planner_exports(text, source, {_STENCIL_PLANNER_SYMBOL, _STENCIL_BLOCK8_PLANNER_SYMBOL})
 
 
 
@@ -2913,6 +3315,7 @@ def _scan_products_planner(text: str, header: str, provider: str) -> list[dict[s
         const planned = switch (d.policy) {
             c.ZYNUM_DEVICE_PRODUCTS_STRIPED => products.plan(d.rows, d.width, d.fields, d.parts, d.weight),
             c.ZYNUM_DEVICE_PRODUCTS_CONTIGUOUS => products.planContiguous(d.rows, d.width, d.fields, d.parts, d.weight),
+            c.ZYNUM_DEVICE_PRODUCTS_HERMITIAN_STRIPED => products.planHermitian(d.rows, d.width, d.fields, d.parts, d.weight),
             else => return unsupported,
         };
         const plan = planned catch |err| return switch (err) {
@@ -2927,10 +3330,12 @@ def _scan_products_planner(text: str, header: str, provider: str) -> list[dict[s
             c.{constants}_OVERWRITE else c.{constants}_READ_WRITE;
         const m: [*]Manifest = @alignCast(manifests.?);
         const call: [*]Invocation = @alignCast(calls.?);
-        if (d.policy == c.ZYNUM_DEVICE_PRODUCTS_STRIPED)
-            abi.initManifest(&m[0], products.partial, products.threads, d.policy, 9)
-        else
-            abi.initManifest(&m[0], products.contiguous, products.threads, d.policy, 9);
+        switch (d.policy) {{
+            c.ZYNUM_DEVICE_PRODUCTS_STRIPED => abi.initManifest(&m[0], products.partial, products.threads, d.policy, 9),
+            c.ZYNUM_DEVICE_PRODUCTS_CONTIGUOUS => abi.initManifest(&m[0], products.contiguous, products.threads, d.policy, 9),
+            c.ZYNUM_DEVICE_PRODUCTS_HERMITIAN_STRIPED => abi.initManifest(&m[0], products.hermitian, products.threads, d.policy, 9),
+            else => unreachable,
+        }}
         abi.initInvocation(&call[0], .{{ plan.partial_blocks, 1, 1 }});
         for (0..3) |i| {{
             m[0].params[i] = abi.param(c.{constants}_READ, 8);
@@ -2965,6 +3370,7 @@ def _scan_products_planner(text: str, header: str, provider: str) -> list[dict[s
         "#define ZYNUM_DEVICE_PRODUCTS_TRIPLE 3u",
         "#define ZYNUM_DEVICE_PRODUCTS_STRIPED 1u",
         "#define ZYNUM_DEVICE_PRODUCTS_CONTIGUOUS 2u",
+        "#define ZYNUM_DEVICE_PRODUCTS_HERMITIAN_STRIPED 3u",
         "typedef int32_t zynum_device_products_status;",
         """
         enum {
@@ -3137,6 +3543,52 @@ def _scan_panel_planner(text: str, header: str, provider: str) -> list[dict[str,
         }
         """.replace("@PROVIDER_KERNEL@", constants),
     )
+    _require_device_forms(text, source, """
+const RademacherDesc = c.zynum_device_rademacher_desc_v1;
+
+export fn zynum_device_rademacher_f64_v1(
+    desc: ?*align(1) const RademacherDesc,
+    manifest: ?*align(1) Manifest,
+    invocation: ?*align(1) Invocation,
+) Status {
+    const ranges = [_]abi.Range{
+        abi.Range.init(@intFromPtr(desc), RademacherDesc, 1) orelse return invalid,
+        abi.Range.init(@intFromPtr(manifest), Manifest, 1) orelse return invalid,
+        abi.Range.init(@intFromPtr(invocation), Invocation, 1) orelse return invalid,
+    };
+    for (ranges, 0..) |a, i| {
+        for (ranges[0..i]) |other| if (a.overlaps(other)) return invalid;
+    }
+    const d = desc.?.*;
+    if (d.abi_version != c.ZYNUM_DEVICE_RADEMACHER_ABI_VERSION or d.struct_size != @sizeOf(RademacherDesc)) return invalid;
+    const p = panel.rademacherPlan(d.rows, d.width, d.first_index, d.magnitude) catch |err| return switch (err) {
+        error.InvalidShape => invalid,
+        error.Unsupported => unsupported,
+        error.SizeOverflow => overflow,
+    };
+    const m: *Manifest = @alignCast(manifest.?);
+    const call: *Invocation = @alignCast(invocation.?);
+    abi.initManifest(m, panel.rademacher_name, panel.threads, c.ZYNUM_DEVICE_RADEMACHER_ABI_VERSION, 10);
+    abi.initInvocation(call, .{ p.blocks, 1, 1 });
+    m.params[0] = abi.param(c.@PROVIDER_KERNEL@_OVERWRITE, 8);
+    m.params[1] = abi.param(c.@PROVIDER_KERNEL@_READ, 8);
+    call.args[0] = abi.buffer(0, 0, p.bytes);
+    call.args[1] = abi.buffer(1, 0, @as(u64, d.width) * @sizeOf(u64));
+    m.params[2] = abi.param(c.@PROVIDER_KERNEL@_U32, 4);
+    m.params[3] = m.params[2];
+    call.args[2] = abi.value(d.rows);
+    call.args[3] = abi.value(d.width);
+    m.params[4] = abi.param(c.@PROVIDER_KERNEL@_U64, 8);
+    call.args[4] = abi.value(d.first_index);
+    for (0..4) |i| {
+        m.params[5 + i] = m.params[4];
+        call.args[5 + i] = abi.value(d.round_xor[i]);
+    }
+    m.params[9] = m.params[4];
+    call.args[9] = abi.value(@bitCast(d.magnitude));
+    return c.ZYNUM_DEVICE_PANEL_OK;
+}
+    """.replace("@PROVIDER_KERNEL@", constants))
     _verify_planner_header(
         header, _PANEL_PLANNER_HEADER, "ZYNUM_DEVICE_PANEL_H", provider,
         "#define ZYNUM_DEVICE_PANEL_ABI_VERSION 1u",
@@ -3164,6 +3616,19 @@ def _scan_panel_planner(text: str, header: str, provider: str) -> list[dict[str,
             {provider}_kernel_manifest_v1 *, {provider}_kernel_invocation_v1 *);
         """,
         """
+        #define ZYNUM_DEVICE_RADEMACHER_ABI_VERSION 1u
+        typedef struct zynum_device_rademacher_desc_v1 {
+            uint32_t abi_version, struct_size, rows, width;
+            uint64_t first_index, round_xor[4];
+            double magnitude;
+        } zynum_device_rademacher_desc_v1;
+        """,
+        f"""
+        zynum_device_panel_status {_RADEMACHER_PLANNER_SYMBOL}(
+            const zynum_device_rademacher_desc_v1 *,
+            {provider}_kernel_manifest_v1 *, {provider}_kernel_invocation_v1 *);
+        """,
+        """
         #define ZYNUM_DEVICE_MIX_ABI_VERSION 1u
         #define ZYNUM_DEVICE_MIX_ASSIGN 1u
         #define ZYNUM_DEVICE_MIX_ADD 2u
@@ -3183,7 +3648,7 @@ def _scan_panel_planner(text: str, header: str, provider: str) -> list[dict[str,
             {provider}_kernel_manifest_v1 *, {provider}_kernel_invocation_v1 *);
         """,
     )
-    return _observe_planner_exports(text, source, {_PANEL_PLANNER_SYMBOL, _MIX_PLANNER_SYMBOL})
+    return _observe_planner_exports(text, source, {_PANEL_PLANNER_SYMBOL, _RADEMACHER_PLANNER_SYMBOL, _MIX_PLANNER_SYMBOL})
 
 
 def _observe_planner_exports(text: str, source: str, names: set[str]) -> list[dict[str, Any]]:

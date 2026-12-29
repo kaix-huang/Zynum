@@ -452,7 +452,7 @@ SOURCE_PROJECTION_FIELDS = (
     "conditional_link_guard_digests",
     "workflow_source_digests",
 )
-CURRENT_SOURCE_PROJECTION_SHA256 = '2095950053dd23ad08d9de0db736d2df5af748ef8049466b7cf9352ecabb7b81'
+CURRENT_SOURCE_PROJECTION_SHA256 = '6fbefc7989ecbbc7376ceea356c3325b6c1695fc520a2b1f0dc1b4030397656d'
 NEXT_SOURCE_PROJECTION_SHA256 = None
 REVIEWED_TEST_INVENTORY_LOADER_CONTRACT_SHA256 = '2523922e498ca248ca4534e3bdc798141f764061e2dc77366e46179357b57a39'
 REVIEWED_TEST_INVENTORY_BOOTSTRAP_SHA256 = '6b49306b5d886d51812f5e119a3c54f662c3668a81f6e0340cb33bce72cffc54'
@@ -6062,19 +6062,19 @@ INJECTION_SOURCE_SHA256.update({
     "include/zynum_device.h": "32050cad70ec1d161ea910680916b498ac8ba0038e76015821ff196cfe892901",
     "include/zynum_device_gemm.h": "705d8bc24ed0ed46c2adeffcab2ae719798cc73787b49676596b2fac8892e76d",
     "include/zynum_device_csr.h": "df13c5cda62544c3ea67d9d2bd6537339d15b04dba07ccfca51e7ef08bdab036",
-    "include/zynum_device_panel.h": "c8971bb8ff4ba0bd9616caacd460d5ba3b0fd71dbcda47541910af34113af5f3",
+    "include/zynum_device_panel.h": "7eb2b4e598886a9781cc6826428bd9c3dcbbe486056811b0a6cc4ef7774737fd",
     "include/zynum_device_vector.h": "fe11c242c004ff601cf7cad78caeff7bbb16a4aa737747a94309477a363be416",
     "interfaces/production/adapters/numerics/cuda/vector.zig": "9f9cb9cca7ef5caa706d751cca08427c081b9e36f472ca93a6d7270a5ee6ca5c",
-    "include/zynum_device_products.h": "78f5ce188c93c404661b0b07cab7d5ca0d425cb3ac2a76f4e9d1ad5d22fd3c98",
-    "include/zynum_device_stencil.h": "1ca59d2fcb6485460e1785532011e803d4cd8862efc69d4a8a697e1592f94901",
+    "include/zynum_device_products.h": "9219d90075c1cc6644e69dbbf9173d382ede017821cedd83fd492c02792afbd1",
+    "include/zynum_device_stencil.h": "17a924d397164cacf11b55ac2dd907faebb6e862a4dee3c9b4325c18a4d9b605",
     "interfaces/production/adapters/numerics/cuda/root.zig": "3bf7614f0dbd44238bbbb97d6e01b1ca4c295e3b9cab302717c627f09eceabb6",
     "interfaces/production/adapters/numerics/cuda/abi.zig": "e31b6ba9f88791235c28b72fe89761f1747c4aac0bf2dab9fe531363109f6fc5",
     "interfaces/production/adapters/numerics/cuda/gemm.zig": "5d5718a7fd871ffa4d812d166c0197845d75396054530904bdcd87a058608dbf",
     "interfaces/production/adapters/numerics/cuda/csr.zig": "59c717319a712a859696181d9cd7938af572a0444346e16bde993ecf6837bb2f",
-    "interfaces/production/adapters/numerics/cuda/panel.zig": "cea82b21e5dfef2de7903d9d75d2b34ab2d1773c914ef2eac28b3e63dbf6dc89",
-    "interfaces/production/adapters/numerics/cuda/products.zig": "c90c9dcb7de49ddba5e1bb8401ae105090d5454559f5c1cd25178485e91cb0a3",
-    "interfaces/production/adapters/numerics/cuda/stencil.zig": "3e4b8df8c656d4e6da2cc41ad64386c9ddd6b435a43d1825c4180f77d5df7eb3",
-    "integrations/heteris/tests/native_device_gemm.c": "45e489939a6cc77e8852951cdf83038f41cb55f210c1b9117e6ca0bf1067a94b",
+    "interfaces/production/adapters/numerics/cuda/panel.zig": "b34eb313d70d6cafa39a404fd4efeac4262f2bed5b55f21d1eecddbdd0b66c26",
+    "interfaces/production/adapters/numerics/cuda/products.zig": "bf2d1bfcc871f9fc13fa0b2f99bbb79dabce11025cec896dfcb8e366760e414c",
+    "interfaces/production/adapters/numerics/cuda/stencil.zig": "3f296da874c01b5ae23bd32267b4fa5042c295c0e24204d530cec7749ab0cfbc",
+    "integrations/heteris/tests/native_device_gemm.c": "a8081b10e9c4bb33328cb89fadc6d4449d4df908e061456cd1c4fa740b7030a4",
 })
 INJECTION_SOURCE_CLASSIFICATIONS += tuple(
     {"path": path, "kind": kind, "owner": owner, "class": "non-generated-source"}

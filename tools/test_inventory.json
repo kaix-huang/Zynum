@@ -8453,10 +8453,10 @@
             "include/zynum_device.h": "32050cad70ec1d161ea910680916b498ac8ba0038e76015821ff196cfe892901",
             "include/zynum_device_gemm.h": "705d8bc24ed0ed46c2adeffcab2ae719798cc73787b49676596b2fac8892e76d",
             "include/zynum_device_csr.h": "df13c5cda62544c3ea67d9d2bd6537339d15b04dba07ccfca51e7ef08bdab036",
-            "include/zynum_device_panel.h": "c8971bb8ff4ba0bd9616caacd460d5ba3b0fd71dbcda47541910af34113af5f3",
-            "include/zynum_device_products.h": "78f5ce188c93c404661b0b07cab7d5ca0d425cb3ac2a76f4e9d1ad5d22fd3c98",
+            "include/zynum_device_panel.h": "7eb2b4e598886a9781cc6826428bd9c3dcbbe486056811b0a6cc4ef7774737fd",
+            "include/zynum_device_products.h": "9219d90075c1cc6644e69dbbf9173d382ede017821cedd83fd492c02792afbd1",
             "include/zynum_device_vector.h": "fe11c242c004ff601cf7cad78caeff7bbb16a4aa737747a94309477a363be416",
-            "include/zynum_device_stencil.h": "1ca59d2fcb6485460e1785532011e803d4cd8862efc69d4a8a697e1592f94901"
+            "include/zynum_device_stencil.h": "17a924d397164cacf11b55ac2dd907faebb6e862a4dee3c9b4325c18a4d9b605"
           },
           "external_include_dependencies": [
             "heteris_device_kernel.h"
@@ -8468,7 +8468,7 @@
           "module": "device_plan",
           "attachment_owner": "device_adapter",
           "target": "requested-target",
-          "source_sha256": "ee9c24e84307442fc149ce9d96d6afa6939b2e12651d4a3663b7fe8876097d37",
+          "source_sha256": "2c1ccc8e14e2d111099037688b483ca93fedece6aea41cccc1e8ae81e3457a8e",
           "build_contract_sha256": "37cdb2ae055b469c7c915dcbc269e555876359ce4a5be98098f940ef0c3051dc"
         }
       ]
@@ -11040,6 +11040,12 @@
           "name": "fused scalar panel operations keep grants and reject unsupported swap",
           "ordinal": 5,
           "kind": "named"
+        },
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/panel.zig:6",
+          "name": "Rademacher planner binds whole output and caller-owned prefix, without altering scalar bits",
+          "ordinal": 6,
+          "kind": "named"
         }
       ],
       "reaching_root_ids": [
@@ -11069,6 +11075,12 @@
           "name": "contiguous column products preserve coverage and reject invalid plans atomically",
           "ordinal": 2,
           "kind": "named"
+        },
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/products.zig:3",
+          "name": "Hermitian stripe plans preserve direct byte spans and publish atomically",
+          "ordinal": 3,
+          "kind": "named"
         }
       ],
       "reaching_root_ids": [
@@ -11091,6 +11103,18 @@
           "id": "zig-decl:interfaces/production/adapters/numerics/cuda/stencil.zig:1",
           "name": "stencil validation leaves both host outputs untouched",
           "ordinal": 1,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/stencil.zig:2",
+          "name": "fused block8 stencil validates snapshot and emits exact bindings",
+          "ordinal": 2,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/stencil.zig:3",
+          "name": "fused block8 stencil rejects malformed inputs without changing outputs",
+          "ordinal": 3,
           "kind": "named"
         }
       ],
@@ -14140,6 +14164,24 @@
       "gap_id": null
     },
     {
+      "id": "zig-file:src/gpu/plan/csr.zig",
+      "path": "src/gpu/plan/csr.zig",
+      "classification": "permitted-source-local",
+      "declarations": [
+        {
+          "id": "zig-decl:src/gpu/plan/csr.zig:0",
+          "name": "long shared-index W32 products select the cooperative grid",
+          "ordinal": 0,
+          "kind": "named"
+        }
+      ],
+      "reaching_root_ids": [
+        "correctness-root:device-planners",
+        "correctness-root:standalone-gpu-host"
+      ],
+      "gap_id": null
+    },
+    {
       "id": "zig-file:src/gpu/plan/gemm.zig",
       "path": "src/gpu/plan/gemm.zig",
       "classification": "permitted-source-local",
@@ -14220,6 +14262,18 @@
           "id": "zig-decl:src/gpu/plan/panel.zig:7",
           "name": "explicit FMA retains ordered terms and positive-zero assignment",
           "ordinal": 7,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/gpu/plan/panel.zig:8",
+          "name": "Rademacher panel bit signs agree with independently generated answer masks",
+          "ordinal": 8,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/gpu/plan/panel.zig:9",
+          "name": "Rademacher launch handles every width and checks exact addresses",
+          "ordinal": 9,
           "kind": "named"
         }
       ],
@@ -14307,7 +14361,7 @@
         },
         {
           "id": "zig-decl:src/gpu/signature.zig:5",
-          "name": "raw CSR narrow row grids accept exactly the preferred and original dimensions",
+          "name": "raw CSR row and cooperative grids accept exactly the supported dimensions",
           "ordinal": 5,
           "kind": "named"
         },
@@ -14333,6 +14387,18 @@
           "id": "zig-decl:src/gpu/signature.zig:9",
           "name": "resident scalar vector raw launches reject invalid grids and overlapping buffers",
           "ordinal": 9,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/gpu/signature.zig:10",
+          "name": "fused block8 stencil checks every known span and the exact geometry",
+          "ordinal": 10,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/gpu/signature.zig:11",
+          "name": "raw Hermitian products require adjacent pairs and C bound to A",
+          "ordinal": 11,
           "kind": "named"
         }
       ],
@@ -69215,11 +69281,11 @@
     },
     "correctness_only_roots": {
       "count": 13,
-      "digest": "d5fe878c2f339f66bae77f6c459f4fea766d6b8ec387f3c2b343799e38cfdc7c"
+      "digest": "21fe74a7b99a0b7180ef37088e2d5f73aa54ce5e36e164c651ce8c17493d976c"
     },
     "zig_test_files": {
-      "count": 237,
-      "digest": "38755f80d02a7c29b20c438dfa95bc5cec8de94f5b0cbb85a691a4dd01b62fd9"
+      "count": 238,
+      "digest": "bb1e202d7be9f43470c0fcf418aa99c0a3184dec5efffc9259f1628b413efb3f"
     },
     "python_test_modules": {
       "count": 43,

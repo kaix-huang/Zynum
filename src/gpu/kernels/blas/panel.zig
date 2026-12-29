@@ -36,6 +36,18 @@ inline fn panelIndex() u64 {
     return @as(u64, block) * policy.threads + tid;
 }
 
+fn rademacher(noalias output: [*]u64, noalias prefixes: [*]const u64, rows: u32, width: u32, first_index: u64, round0: u64, round1: u64, round2: u64, round3: u64, magnitude_bits: u64) callconv(.nvptx_kernel) void {
+    const at = panelIndex();
+    if (at >= @as(u64, rows) * width) return;
+    const row = policy.rademacherRow(at, width);
+    const column: u32 = @intCast(at - row * width);
+    output[at] = policy.rademacherBits(prefixes[column], first_index + row, .{ round0, round1, round2, round3 }, magnitude_bits);
+}
+
+comptime {
+    @export(&rademacher, .{ .name = policy.rademacher_name });
+}
+
 fn FusedKernel(comptime operation: policy.Operation) type {
     return struct {
         fn fusedEntry(x: [*]const f64, y: [*]f64, rows: u32, width: u32, even: f64, odd: f64) callconv(.nvptx_kernel) void {

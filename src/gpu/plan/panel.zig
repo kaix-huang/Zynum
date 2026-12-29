@@ -3,6 +3,7 @@
 
 //! Packed row-major FP64 panel transformations with explicit column weights.
 const std = @import("std");
+const scalar = @import("scalar.zig");
 
 pub const threads = 256;
 pub const max_width = 32;
@@ -85,6 +86,46 @@ pub fn validLaunch(comptime operation: Operation, grid: [3]u32, args: anytype) b
         if (base == 0 or base % @alignOf(f64) != 0 or base > std.math.maxInt(u64) - p.bytes) return false;
     }
     return (if (x < y) y - x else x - y) >= p.bytes;
+}
+
+pub const rademacher_name = "zynum_rademacher_f64";
+
+pub fn rademacherPlan(rows: u32, width: u32, first_index: u64, magnitude: f64) error{ InvalidShape, Unsupported, SizeOverflow }!Plan {
+    if (!scalar.isPositiveFinite(magnitude)) return error.InvalidShape;
+    const p = try plan(rows, width, magnitude, magnitude);
+    if (first_index > std.math.maxInt(u64) - @as(u64, rows - 1)) return error.SizeOverflow;
+    return p;
+}
+
+inline fn splitMix64(value: u64) u64 {
+    var z = value +% 0x9e3779b97f4a7c15;
+    z = (z ^ (z >> 30)) *% 0xbf58476d1ce4e5b9;
+    z = (z ^ (z >> 27)) *% 0x94d049bb133111eb;
+    return z ^ (z >> 31);
+}
+
+/// Divide a valid packed linear index by the validated panel width. The
+/// power-of-two path covers the usual full random panels without division.
+pub inline fn rademacherRow(at: u64, width: u32) u64 {
+    if (width & (width - 1) == 0) return at >> @as(u6, @intCast(@ctz(width)));
+    return if (at <= std.math.maxInt(u32)) @as(u32, @intCast(at)) / width else at / width;
+}
+
+pub inline fn rademacherBits(prefix: u64, index: u64, rounds: [4]u64, magnitude_bits: u64) u64 {
+    var x = splitMix64(prefix ^ index);
+    inline for (rounds) |round| x = splitMix64(x ^ round);
+    return magnitude_bits ^ ((1 - (x & 1)) << 63);
+}
+
+pub fn validRademacherLaunch(grid: [3]u32, args: anytype) bool {
+    const p = rademacherPlan(args[2], args[3], args[4], @bitCast(args[9])) catch return false;
+    if (!std.mem.eql(u32, &grid, &.{ p.blocks, 1, 1 })) return false;
+    const output = args[0];
+    const prefix = args[1];
+    const prefix_bytes = @as(u64, args[3]) * @sizeOf(u64);
+    if (output == 0 or output % 8 != 0 or output > std.math.maxInt(u64) - p.bytes) return false;
+    if (prefix == 0 or prefix % 8 != 0 or prefix > std.math.maxInt(u64) - prefix_bytes) return false;
+    return if (output < prefix) prefix - output >= p.bytes else output - prefix >= prefix_bytes;
 }
 
 test "panel parity restarts at every row for all supported widths" {
@@ -431,4 +472,71 @@ test "explicit FMA retains ordered terms and positive-zero assignment" {
         sum = fusedMixTerm(sum, 1.0, term);
     }
     try std.testing.expectEqual(@as(f64, 1), sum);
+}
+
+test "Rademacher panel bit signs agree with independently generated answer masks" {
+    const prefixes = [_]u64{ 0, 0x0123456789abcdef, std.math.maxInt(u64) };
+    const rounds = [4]u64{ 0x1234567890abcdef, 9, 0x5555555555555555, 0xfedcba9876543210 };
+    const first_indices = [_]u64{ 0, 0x100000000, std.math.maxInt(u64) - 3 };
+    const sign_masks = [_][4]u3{ .{ 0, 5, 3, 7 }, .{ 0, 5, 7, 0 }, .{ 7, 6, 7, 0 } };
+    for (first_indices, sign_masks) |first, masks| {
+        for (masks, 0..) |mask, row| {
+            for (prefixes, 0..) |prefix, col| {
+                for ([_]u64{ 1, 0x3ff0000000000000, 0x7fefffffffffffff }) |bits| {
+                    const expected = bits | (if (mask & (@as(u3, 1) << @as(u2, @intCast(col))) == 0) @as(u64, 1) << 63 else 0);
+                    try std.testing.expectEqual(expected, rademacherBits(prefix, first + row, rounds, bits));
+                }
+            }
+        }
+    }
+}
+
+test "Rademacher launch handles every width and checks exact addresses" {
+    const expect = std.testing.expect;
+    const expectError = std.testing.expectError;
+    for (1..max_width + 1) |w| {
+        const width: u32 = @intCast(w);
+        const end = @as(u64, std.math.maxInt(u32)) * width;
+        for ([_]u64{ 0, width - 1, width, std.math.maxInt(u32) - 1, std.math.maxInt(u32), end - 1 }) |at| {
+            if (at < end) try std.testing.expectEqual(at / width, rademacherRow(at, width));
+        }
+        if (end > @as(u64, std.math.maxInt(u32)) + 1) {
+            const at = @as(u64, std.math.maxInt(u32)) + 1;
+            try std.testing.expectEqual(at / width, rademacherRow(at, width));
+        }
+        const p = try rademacherPlan(257, width, 0xfffffffffffffeff, @bitCast(@as(u64, 1)));
+        const grid: [3]u32 = .{ p.blocks, 1, 1 };
+        const Args = struct { u64, u64, u32, u32, u64, u64, u64, u64, u64, u64 };
+        const args: Args = .{ 8, 8 + p.bytes, 257, width, 0xfffffffffffffeff, 1, 2, 3, 4, 1 };
+        try expect(validRademacherLaunch(grid, args));
+        try expect(!validRademacherLaunch(.{ p.blocks + 1, 1, 1 }, args));
+        var different = args;
+        different[0] = args[1] + @as(u64, width) * 8;
+        try expect(validRademacherLaunch(grid, different));
+        different[0] -= 8;
+        try expect(!validRademacherLaunch(grid, different));
+        different = args;
+        different[1] -= 8;
+        try expect(!validRademacherLaunch(grid, different));
+        different = args;
+        different[4] += 1;
+        try expect(!validRademacherLaunch(grid, different));
+        different = args;
+        different[1] = std.math.maxInt(u64) - 7;
+        try expect(!validRademacherLaunch(grid, different));
+    }
+    const large = try rademacherPlan(std.math.maxInt(u32), max_width, 0xffffffff, 1.0);
+    try std.testing.expectEqual(@as(u32, 536870912), large.blocks);
+    try std.testing.expectEqual(@as(u64, std.math.maxInt(u32)) * max_width * 8, large.bytes);
+    try expectError(error.InvalidShape, rademacherPlan(0, 1, 0, 1));
+    try expectError(error.InvalidShape, rademacherPlan(1, 0, 0, 1));
+    try expectError(error.Unsupported, rademacherPlan(1, 33, 0, 1));
+    for ([_]f64{ 0, -0.0, -1, std.math.inf(f64), -std.math.inf(f64), std.math.nan(f64) }) |x|
+        try expectError(error.InvalidShape, rademacherPlan(1, 1, 0, x));
+    for ([_]u64{ 1, 0x000fffffffffffff, 0x0010000000000000, 0x7fefffffffffffff }) |bits| {
+        _ = try rademacherPlan(1, 1, 0, @bitCast(bits));
+        try expectError(error.InvalidShape, rademacherPlan(1, 1, 0, @bitCast(bits | (1 << 63))));
+    }
+    _ = try rademacherPlan(1, 1, std.math.maxInt(u64), 1);
+    try expectError(error.SizeOverflow, rademacherPlan(2, 1, std.math.maxInt(u64), 1));
 }

@@ -7,6 +7,7 @@ const std = @import("std");
 
 pub const partial = "zynum_column_products_f64";
 pub const contiguous = "zynum_column_products_contiguous_f64";
+pub const hermitian = "zynum_column_products_hermitian_f64";
 pub const finish = "zynum_column_products_reduce_f64";
 pub const threads = 256;
 pub const max_parts = 65536;
@@ -42,6 +43,15 @@ pub fn planContiguous(rows: u32, width: u32, fields: u32, parts: u32, weight: f6
     return p;
 }
 
+/// Each thread accumulates both components of one adjacent complex pair.
+pub fn planHermitian(rows: u32, width: u32, fields: u32, parts: u32, weight: f64) error{ InvalidShape, Unsupported }!Plan {
+    if (fields != 1) return error.Unsupported;
+    if (width % 2 != 0) return error.InvalidShape;
+    var p = try plan(rows, width, fields, parts, weight);
+    p.partial_blocks = (parts * (width / 2) + threads - 1) / threads;
+    return p;
+}
+
 fn validSpan(base: u64, bytes: u64) bool {
     return base != 0 and base % @alignOf(f64) == 0 and base <= std.math.maxInt(u64) - bytes;
 }
@@ -60,6 +70,11 @@ pub fn validPartialLaunch(grid: [3]u32, args: anytype) bool {
 pub fn validContiguousLaunch(grid: [3]u32, args: anytype) bool {
     const p = planContiguous(args[4], args[5], args[6], args[7], args[8]) catch return false;
     return validPartialSpans(p, grid, args);
+}
+
+pub fn validHermitianLaunch(grid: [3]u32, args: anytype) bool {
+    const p = planHermitian(args[4], args[5], args[6], args[7], args[8]) catch return false;
+    return args[2] == args[0] and validPartialSpans(p, grid, args);
 }
 
 fn validPartialSpans(p: Plan, grid: [3]u32, args: anytype) bool {

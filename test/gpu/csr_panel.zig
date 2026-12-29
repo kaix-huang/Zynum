@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-//! Ordered CSR panel device regression for both exact launch geometries.
+//! Ordered CSR panel device regression for supported launch geometries.
 const std = @import("std");
 const gpu = @import("zynum-gpu");
 const t = std.testing;
@@ -17,8 +17,10 @@ fn upload(comptime T: type, d: *Device, data: []const T) !gpu.Buffer(T) {
 pub fn run(d: *Device, borrowed: *gpu.cuda.Borrowed) !void {
     const live = (try d.info()).live_allocations;
     for ([_]u32{ 1, 2, 4, 7, 8, 16, 31, 32 }) |width| {
-        for ([_]Offset{ .aligned, .all, .previous, .output }) |mode| try checkPanel(d, borrowed, width, mode);
+        for ([_]Offset{ .aligned, .all, .previous, .output }) |mode| try checkPanel(d, borrowed, width, mode, false);
     }
+    for ([_]Offset{ .input, .weights, .auxiliary }) |mode| try checkPanel(d, borrowed, 32, mode, false);
+    for ([_]Offset{ .aligned, .all, .input, .weights, .auxiliary, .output }) |mode| try checkPanel(d, borrowed, 32, mode, true);
     for ([_]u32{ 1, 2, 4, 8, 16, 32 }) |width| {
         try checkBlock8(d, borrowed, 7, width);
         try checkBlock8(d, borrowed, 131, width);
@@ -26,16 +28,18 @@ pub fn run(d: *Device, borrowed: *gpu.cuda.Borrowed) !void {
     try t.expectEqual(live, (try d.info()).live_allocations);
 }
 
-const Offset = enum { aligned, all, previous, output };
+const Offset = enum { aligned, all, previous, output, input, weights, auxiliary };
 
 // The raw symbols preserve duplicate CSR entries and the minimum alignment.
-fn checkPanel(d: *Device, borrowed: *gpu.cuda.Borrowed, width: u32, mode: Offset) !void {
+fn checkPanel(d: *Device, borrowed: *gpu.cuda.Borrowed, width: u32, mode: Offset, comptime single_group: bool) !void {
     @setFloatMode(.strict);
-    const offset: usize = @intFromBool(mode == .all);
+    const input_offset: usize = @intFromBool(mode == .all or mode == .input);
+    const weight_offset: usize = @intFromBool(mode == .all or mode == .weights);
+    const aux_offset: usize = @intFromBool(mode == .all or mode == .auxiliary);
     const previous_offset: usize = @intFromBool(mode == .all or mode == .previous);
     const output_offset: usize = @intFromBool(mode == .all or mode == .output);
     // Nineteen groups distinguish old and expanded grids even at W1.
-    const offsets = [_]u32{ 0, 0, 1, 8, 16, 25, 42, 44, 53, 54, 63, 63, 64, 64, 72, 74, 91, 100, 101, 113 };
+    const offsets = if (single_group) [_]u32{ 0, 17 } else [_]u32{ 0, 0, 1, 8, 16, 25, 42, 44, 53, 54, 63, 63, 64, 64, 72, 74, 91, 100, 101, 113 };
     const groups: u32 = offsets.len - 1;
     const entries = offsets[offsets.len - 1];
     const columns: u32 = 13;
@@ -56,6 +60,7 @@ fn checkPanel(d: *Device, borrowed: *gpu.cuda.Borrowed, width: u32, mode: Offset
     const ci_addr = (try d.region(u32, ci, indices.len)).address;
 
     inline for (.{ 1, 8 }) |group| {
+        if (comptime single_group and group == 1) continue;
         const rows: u32 = groups * group;
         const count = rows * width;
         const input_count = columns * width;
@@ -65,9 +70,9 @@ fn checkPanel(d: *Device, borrowed: *gpu.cuda.Borrowed, width: u32, mode: Offset
         var aux_storage: [2 + rows * 32]f64 = @splat(guard);
         var previous_storage: [2 + rows * 32]f64 = @splat(guard);
         var result: [2 + rows * 32]f64 = @splat(guard);
-        const x = input_storage[offset..][0..input_count];
-        const weights = weight_storage[offset..][0 .. entries * group];
-        const aux = aux_storage[offset..][0..aux_count];
+        const x = input_storage[input_offset..][0..input_count];
+        const weights = weight_storage[weight_offset..][0 .. entries * group];
+        const aux = aux_storage[aux_offset..][0..aux_count];
         const previous = previous_storage[previous_offset..][0..count];
         for (x, 0..) |*v, i| v.* = @as(f64, @floatFromInt(i % 31)) / 29 - 0.51;
         for (weights, 0..) |*v, i| v.* = @as(f64, @floatFromInt(i % 23)) / 17 - 0.63;
@@ -84,25 +89,26 @@ fn checkPanel(d: *Device, borrowed: *gpu.cuda.Borrowed, width: u32, mode: Offset
             weights[8] = -1;
             weights[9] = 1.0 - 0x1p-27;
             @memset(weights[10..15], 0);
-            aux[2 * group] = 1;
+            if (!single_group) aux[2 * group] = 1;
         }
-        const ib = try upload(f64, d, input_storage[0 .. offset + input_count + 1]);
+        const ib = try upload(f64, d, input_storage[0 .. input_offset + input_count + 1]);
         defer d.free(ib) catch {};
-        const wb = try upload(f64, d, weight_storage[0 .. offset + weights.len + 1]);
+        const wb = try upload(f64, d, weight_storage[0 .. weight_offset + weights.len + 1]);
         defer d.free(wb) catch {};
-        const ab = try upload(f64, d, aux_storage[0 .. offset + aux_count + 1]);
+        const ab = try upload(f64, d, aux_storage[0 .. aux_offset + aux_count + 1]);
         defer d.free(ab) catch {};
         const pb = try upload(f64, d, previous_storage[0 .. previous_offset + count + 1]);
         defer d.free(pb) catch {};
         const ob = try d.alloc(f64, output_offset + count + 1);
         defer d.free(ob) catch {};
-        const x_addr = (try d.region(f64, try ib.slice(offset, offset + input_count), input_count)).address;
-        const w_addr = (try d.region(f64, try wb.slice(offset, offset + weights.len), weights.len)).address;
-        const aux_addr = (try d.region(f64, try ab.slice(offset, offset + aux_count), aux_count)).address;
+        const x_addr = (try d.region(f64, try ib.slice(input_offset, input_offset + input_count), input_count)).address;
+        const w_addr = (try d.region(f64, try wb.slice(weight_offset, weight_offset + weights.len), weights.len)).address;
+        const aux_addr = (try d.region(f64, try ab.slice(aux_offset, aux_offset + aux_count), aux_count)).address;
         const prev_addr = (try d.region(f64, try pb.slice(previous_offset, previous_offset + count), count)).address;
         const out_addr = (try d.region(f64, try ob.slice(output_offset, output_offset + count), count)).address;
-        for ([_]u64{ x_addr, w_addr, aux_addr }) |addr|
-            try t.expectEqual(@as(u64, offset * 8), addr % 16);
+        try t.expectEqual(@as(u64, input_offset * 8), x_addr % 16);
+        try t.expectEqual(@as(u64, weight_offset * 8), w_addr % 16);
+        try t.expectEqual(@as(u64, aux_offset * 8), aux_addr % 16);
         try t.expectEqual(@as(u64, previous_offset * 8), prev_addr % 16);
         try t.expectEqual(@as(u64, output_offset * 8), out_addr % 16);
         const prefix = .{ ro_addr, ci_addr, w_addr, x_addr, out_addr };
@@ -110,8 +116,10 @@ fn checkPanel(d: *Device, borrowed: *gpu.cuda.Borrowed, width: u32, mode: Offset
         const narrow = group == 8 and (width == 1 or width == 2 or width == 4);
         const preferred = if (narrow) (rows * width + 127) / 128 else original;
         const result_view = result[0 .. output_offset + count + 1];
-        for ([_]u32{ original, preferred }, 0..) |blocks, pass| {
+        const cooperative = if (group == 8 and width == 32) groups else original;
+        for ([_]u32{ original, preferred, cooperative }, 0..) |blocks, pass| {
             if (pass == 1 and blocks == original) continue;
+            if (pass == 2 and (blocks == original or blocks == preferred)) continue;
             const geometry: gpu.cuda.Launch = .{ .grid = .{ blocks, 1, 1 }, .threads = 128 };
             inline for (.{ false, true }) |extra| {
                 @memset(result_view, guard);
@@ -141,7 +149,7 @@ fn checkPanel(d: *Device, borrowed: *gpu.cuda.Borrowed, width: u32, mode: Offset
                     const expected = if (!extra) sum else if (group == 1) 2.0 * sum - previous[at] else (0.0 + sum) * aux[row];
                     try t.expectEqual(@as(u64, @bitCast(expected)), @as(u64, @bitCast(actual)));
                 }
-                if (!extra) {
+                if (!extra and !single_group) {
                     const sentinel = if (group == 1) width else 2 * group * width;
                     try t.expectEqual(@as(f64, -0x1p-54), result[output_offset + sentinel]);
                 }

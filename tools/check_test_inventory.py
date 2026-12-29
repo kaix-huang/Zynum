@@ -870,7 +870,7 @@ MAX_JSON_DEPTH = 128
 MAX_JSON_NODES = 262_144
 NATIVE_PROJECTION_SCHEMA_ID = "zynum-reviewed-native-test-projection-v1"
 NATIVE_PROJECTION_SCHEMA_VERSION = 1
-CURRENT_TEST_INVENTORY_SHA256 = 'e7f9183d19ee742cc8c7c0f33585e7f8603ff64b2d3175ad2b191c7034fe01c6'
+CURRENT_TEST_INVENTORY_SHA256 = 'f31a678643b5dce2fca9d02f3e0604efb092ca3db31e2d8da8701709490e207b'
 NEXT_TEST_INVENTORY_SHA256 = None
 CURRENT_NATIVE_PROJECTION_SHA256 = '20968da06237aae88f5509a4efb5224e1fe102b22e4eb79732d4e2fa7ac79d1c'
 NEXT_NATIVE_PROJECTION_SHA256: str | None = None
@@ -5714,6 +5714,21 @@ def _reviewed_architecture_source_refresh(
 # inventory and the independent discovery. Only the listed source facts can
 # differ when validating the old snapshot. Native evidence is checked separately.
 SOURCE_REFRESH_FIELDS = {
+    # Fused panel widths change the reviewed stencil header and
+    # raw launch planner. Native names and test declarations are unchanged.
+    ("654aa10d387eeb4baccfe5b0eaf061ad3c0ead66bc7cdbe913ac8f8ec22d2375", "3b521950196d5554ed47ccaba12ac8219e4bfcadfd4e18af060faa1881453988"): ("correctness_only_roots",),
+    # Hermitian products add paired C and raw planner checks and
+    # update planner dependencies. Native observations stay unchanged.
+    ("6e6c8e5c2dafe83e8974a383ba793157808fbd1fb295e03095460e2f68101e92", "d660b96abe5c23724aebfe4730142fd008a47ae81d3d34b9869cf7e3a290c9fa"): ("correctness_only_roots", "zig_test_files"),
+    # Block8 stencil composition adds two C planner tests and a raw
+    # launch test. The native observations stay unchanged.
+    ("62f203fee17327a6d4a029044e050bc9de06a0a1688b37ed8692b9a435130c1e", "e585423825c88a7740b2ef57e4520d2531cd9f9a414fbd5164c1bfee8ded025b"): ("correctness_only_roots", "zig_test_files"),
+    # Cooperative CSR grid selection changes one planner input and its
+    # static test declarations. Keep the recorded native suites unchanged.
+    ("1ced41060a68b13609376955fe77ee2e1a344735e538b7904ebdb698d743befc", "6a3b0a17c99531f2dcddbb405f9eebce3da34ac1f26b29fadaa16491a7228978"): ("correctness_only_roots", "zig_test_files"),
+    # The device Rademacher planner adds one header receipt and two source
+    # test files gain three named correctness declarations. Retain native namesets.
+    ("e7f9183d19ee742cc8c7c0f33585e7f8603ff64b2d3175ad2b191c7034fe01c6", "91cebca7e91f9c0c02cf28c83755ffc60e0ce2e7012814b3aee73b67bf187ce2"): ("correctness_only_roots", "zig_test_files"),
     # Device-scalar vector planner and raw launch tests; preserve historical native namesets.
     ("ef395e4b8207bc7363cc67b4a5fbca57dd3f62aebfa23406e9913139d2866860", "ec5354fde51b55919c3e1eff7355d36c5ec34b4a4dbab8addd45cbf6bd7b0f66"): ("correctness_only_roots", "zig_test_files"),
     # Reviewed 1-by-8 CSR device planner input and validation declaration.
