@@ -106,9 +106,49 @@ ctest --test-dir "$build" --output-on-failure
 
 Choose `ZynumBLAS` or `ZynumFFTW` for individual packages. Optionally
 set `ZYNUM_FORTRAN_PEER_LIBRARIES` to a semicolon-separated list of
-absolute library paths. The test relinks each client object unchanged.
+absolute library paths. The test relinks the numerical clients unchanged.
+The invalid-argument client runs only against Zynum.
 On GNU/Linux the static target supplies `-pthread` and the math library
 for GNU Fortran when no C or C++ compiler is enabled.
+
+### GNU Fortran LAPACK
+
+`ZynumStandard::shared` and `ZynumStandard::static` supply the following
+traditional LP64 subroutines. Existing Fortran code calls them by name.
+No module or C layout argument is needed.
+
+| Task | Calls |
+| --- | --- |
+| Solve a real linear system, factor a positive definite matrix | `DGESV`, `DPOTRF`, `ZPOTRF` |
+| Least squares and singular values | `DGELSD`, `DGESVD` |
+| Real tridiagonal or symmetric eigenproblem, complex Hermitian eigenproblem | `DSTEV`, `DSYEVD`, `ZHEEV` |
+
+Use GNU Fortran 8 or later with its [default calling conventions](https://gcc.gnu.org/onlinedocs/gfortran/Argument-passing-conventions.html),
+32-bit integers, column-major arrays and one-based pivot indices.
+Avoid `-fdefault-integer-8`, `-ff2c` and symbol-renaming flags. Passing
+64-bit pivot or `INFO` storage to an implicit LP64 interface can leave
+stale bits even when the floating-point answer looks correct.
+Link the same caller object with one provider at a time. The CMake target
+property `ZYNUM_LAPACK_FORTRAN_PROFILE` identifies `lapack.gnu.lp64-v1`.
+The installed ABI manifest lists the lowercase names with trailing
+underscores under `interfaces.fortran_lapack`.
+
+**Query workspace from the provider in use.** Pass `LWORK = -1` where
+supported. Check `INFO` before using `WORK(1)` and any corresponding
+`IWORK(1)`. Keep the other required buffers, such as `ZHEEV`'s
+`RWORK`, at their documented sizes. A fixed workspace calculated for
+another implementation can be too small. For example, a 64 by 64
+`DGELSD` with one right-hand side currently requires 33,025 doubles in
+Zynum. The 5,732 doubles accepted by OpenBLAS in the same test give
+`INFO = -12` here. The extra space holds higher-precision intermediates.
+See the [caller with workspace queries](../../bindings/fortran-consumer/lapack.f90).
+
+Zero `INFO` indicates success. A negative argument result identifies the
+one-based Fortran parameter. A positive value retains the driver's numerical
+meaning. The [LAPACKE subset](../../bindings/lapacke/README.md#contract)
+documents numerical limits and Zynum's additional `-1010` resource error.
+Zynum returns to the caller on invalid parameters. Other libraries' error
+handlers can stop the process. Avoid relying on a custom `XERBLA`.
 
 ### Selecting the Linux oneMKL interface
 

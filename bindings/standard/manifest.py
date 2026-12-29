@@ -20,10 +20,15 @@ def merge(blas, lapacke, fftw):
         "cblas": [item["name"] for item in blas["cblas"]["exports"]],
         "fortran_blas": [item["name"] for item in blas["fortran"]["exports"]],
         "lapacke": lapacke["public_exports"],
+        "fortran_lapack": sorted(
+            symbol.removeprefix("LAPACKE_").removesuffix("_work") + "_"
+            for symbol in lapacke["public_exports"]
+            if symbol.startswith("LAPACKE_") and symbol.endswith("_work")
+        ),
         "fftw3": fftw["symbols"],
     }
     names = set()
-    counts = {"cblas": 157, "fortran_blas": 161, "lapacke": 17, "fftw3": 48}
+    counts = {"cblas": 157, "fortran_blas": 161, "lapacke": 17, "fortran_lapack": 8, "fftw3": 48}
     if interfaces.keys() != counts.keys():
         raise ValueError("Unexpected standard interfaces")
     for name, group in interfaces.items():

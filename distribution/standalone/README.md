@@ -36,7 +36,7 @@ try dense.matrixMultiplyF64NN(&context, .{
 - Multiply matrices, factor a system or compute eigenpairs. [Linear algebra](docs/users/linear-algebra.md)
 - Reuse a transform plan or solve a periodic grid problem. [FFT and Poisson](docs/users/transforms.md)
 - Build a matrix-free filter, preconditioner or Krylov solve. [Operator patterns](docs/users/patterns.md)
-- Choose CBLAS, Fortran BLAS, LAPACKE, FFTW, Sparse BLAS or the checked CPU API. [C, C++ and Fortran](docs/users/c-interfaces.md)
+- Choose CBLAS, GNU Fortran BLAS and LAPACK, LAPACKE, FFTW, Sparse BLAS or the checked CPU API. [C, C++ and Fortran](docs/users/c-interfaces.md)
 - Run kernels on an NVIDIA GPU. [GPU guide](docs/users/gpu.md)
 - Verify a change or reproduce a measurement.
   [Documentation index](docs/README.md) · [Performance](docs/performance/README.md)

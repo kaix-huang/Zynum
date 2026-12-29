@@ -5,14 +5,15 @@ numerical interfaces. The C and C++ sources use the usual header and function
 names. Choose the provider at link time. All families in this library share
 a single Zynum Core with a one-thread limit.
 
-| Header | Implemented surface | Exports |
+| Interface | Implemented surface | Exports |
 | --- | --- | ---: |
 | `<cblas.h>` | LP64 CBLAS, including GEMMTR and the four AXPBY extensions | 157 |
 | `<blas.h>` | GNU Fortran BLAS calling convention and companion entries | 161 |
 | `<lapacke.h>` | Eight drivers, their work routines and the complex constructor | 17 |
+| [Traditional LAPACK](../../docs/users/fortran.md#gnu-fortran-lapack) | GNU Fortran LP64 subroutines | 8 |
 | `<fftw3.h>` | Serial double-precision complex, real and real-to-real FFTW3 | 48 |
 
-The installed `include/zynum/standard/abi_manifest.json` lists the 383 exported
+The installed `include/zynum/standard/abi_manifest.json` lists the 391 exported
 names and identifies the target. The supported producer targets are GNU/Linux
 x86-64 and macOS arm64. Only the documented subsets are interchangeable.
 A program using additional symbols, an ILP64 ABI or another Fortran calling
@@ -76,7 +77,8 @@ For a precise release check, compare `pkg-config --modversion zynum_standard`
 with the full version including its suffix. Pin the source revision for
 reproducible builds.
 
-For GNU Fortran, use the installed `blas.f90` and `fftw3.f03`.
+GNU Fortran clients can call the eight LAPACK drivers by name. Use the
+installed `blas.f90` for BLAS and `fftw3.f03` for FFTW.
 [Build a Fortran-only application](../../docs/users/fortran.md#cmake-with-fortran-only).
 
 ## Choose a CPU build
@@ -116,7 +118,7 @@ use `-Dtarget=aarch64-macos.15.0` for the library and
    Do not mix static and shared copies, separate Zynum compatibility libraries
    or another Core owner in that link. If using CMake, check the final
    [link target](#check-a-static-wrapper) as well as the direct dependencies.
-3. Query workspace sizes from the selected provider. Check LAPACKE INFO and
+3. Query workspace sizes from the selected provider. Check LAPACK or LAPACKE INFO and
    FFTW plan creation. Keep plans, buffers, allocation and destruction with
    the same provider. Keep the library loaded for the lifetime of the process.
    A provider change requires relinking or a compatible replacement at process

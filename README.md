@@ -25,7 +25,8 @@ development guide. [Source staging](docs/standalone.md#source-and-release-closur
 ### C and C++
 
 For an existing LP64 application, build [Zynum Standard](bindings/standard/README.md).
-It combines CBLAS, GNU Fortran BLAS and selected LAPACKE and FFTW3 routines.
+It combines CBLAS, GNU Fortran BLAS and selected GNU Fortran LAPACK,
+LAPACKE and FFTW3 routines.
 Check the supported routines and integer widths before switching libraries.
 Link a single provider for each symbol.
 

@@ -452,7 +452,7 @@ SOURCE_PROJECTION_FIELDS = (
     "conditional_link_guard_digests",
     "workflow_source_digests",
 )
-CURRENT_SOURCE_PROJECTION_SHA256 = '3d9e60e09fc20458cd10df2aefaced2856d5f8c502a522a656c1d1d3f7b23515'
+CURRENT_SOURCE_PROJECTION_SHA256 = '751724ba111782877595c816b4226d3c91ec34d74f57ce9ae6da260245381843'
 NEXT_SOURCE_PROJECTION_SHA256 = None
 REVIEWED_TEST_INVENTORY_LOADER_CONTRACT_SHA256 = '2523922e498ca248ca4534e3bdc798141f764061e2dc77366e46179357b57a39'
 REVIEWED_TEST_INVENTORY_BOOTSTRAP_SHA256 = '6b49306b5d886d51812f5e119a3c54f662c3668a81f6e0340cb33bce72cffc54'
@@ -8342,7 +8342,7 @@ REQUIRED_DERIVED_CANDIDATE_IDS = REQUIRED_DERIVED_CANDIDATE_IDS | {"derived:inte
 
 # Exact current B05 generated/classification facts; no historical observation edits.
 REQUIRED_SECTION_FACT_DIGESTS.update({'derived_candidates': '8277a456a4f2a62ba0b671398f0b45639d2d6eae81258e4471f7ff38e1cff6b9',
- 'repository_file_classifications': 'a1364992679b0cfe5a24cd73187d24e28297a832208a1eca4a65d14f769344fa'})
+ 'repository_file_classifications': '8a8e8b1dbc3f2b21f3f482dbc6d93b094c670624b1cab9e0cba314355bfece8f'})
 REQUIRED_DERIVED_FACT_DIGESTS.update({'derived:include/zynum/checked/abi_manifest.json': 'f046b083b83c28ef5d5e1ba37420276cecc839c5c167e8e948a55377ab2b71cd',
  'derived:include/zynum/checked/checked.f90': '3c781236a2c83fd5f6fb5edeab331fa4dcf64ec55391fe9dfc6231c2c86e67e2',
  'derived:include/zynum/checked/checked.h': 'd60f97259e0e56b99571fbd4c0023ebfd9572d977e0e6fdf3767bdb2f4abd9b7',
@@ -22606,9 +22606,11 @@ STANDARD_SDK_HELPER_SHA256 = "aefb2d8ceec784d18248200829f2d96667093a29c2c21c8284
 # The declaration digest generator, all package templates and the installed
 # consumer contract must remain bound to the reviewed SDK install graph.
 STANDARD_SDK_DECLARATION_SOURCE_SHA256 = {
+    "bindings/lapacke/generate.py": "b2db6589517452d1a6ba8ed530941e1d9585470067768e7b52e052b421b2f2ff",
+    "bindings/standard/manifest.py": "a652ac62cc1397d07ca05720f5821f49c9433a56142a75cec23591a69d0d3ad2",
     "build/sdk_version.cmake": "1e1816bd91a88e55fd9e875dd22db606998aa0ffa57995cd56e240b2162b216f",
     "bindings/fftw/generate.py": "4cdba5d2c3253a1acddaeb15e8fd121d62706e8e0d65c88b85b995422169a17a",
-    "bindings/fortran-consumer/CMakeLists.txt": "0248a8ff64329f87c9faf2c003e72da94a299c4c21ddab3aae17e39b73f29063",
+    "bindings/fortran-consumer/CMakeLists.txt": "563fa4dba84844f5785f1c9d8460610ba523315fff11a6831a6bd865c0db4877",
     "bindings/sparse/ZynumSparseConfig.cmake": "9d8704846422cd806c0f1e2059d566517075bc7cdeecd259f41b6472888b415a",
     "bindings/sparse/cmake-consumer/CMakeLists.txt": "a89cd7f7df5e16635a75e44e826f31f12cdbb2dcbb2dfa73b5684ab799f37d46",
     "bindings/sparse/generate.py": "17846b4bb0c068dd2d92f3fd7b94c31cb94fb120361f7128fcfd9e5b2127eaa3",
@@ -22618,8 +22620,8 @@ STANDARD_SDK_DECLARATION_SOURCE_SHA256 = {
     "bindings/fftw/cmake-consumer/CMakeLists.txt": "b9789b2c7e1abf58ab2ee21d89ca927071e179961a80f101b31e5121c767a09f",
     "bindings/lapacke/ZynumLAPACKEConfig.cmake": "b3af35eab4943d8a72565a39ec253dad6a267fba7f142d7c13520937f61a7ecd",
     "bindings/lapacke/cmake-consumer/CMakeLists.txt": "993ba038f9071fbaad2efdabaccb947933949bfce6a41f31d5e9b9d0a8ed20bd",
-    "bindings/standard/ZynumStandardConfig.cmake": "8d5526d6b768bb745274e6a88c8aed29107e7c4ec789c3ad13bf1e4b3178202a",
-    "bindings/standard/cmake-consumer/CMakeLists.txt": "6c7998f0af9ec06f553263721bbd63b123e9b62804dacf44975ad69e96149f16",
+    "bindings/standard/ZynumStandardConfig.cmake": "242e98fa79f064efe41b9342a15da2843783572e1a5250f30a8ddbd513e58692",
+    "bindings/standard/cmake-consumer/CMakeLists.txt": "2a8f985fcab00ca4fb813ed395e4ed211087037c398b4cfa369c0829fb14ac8c",
 }
 # These tools accept an explicit executable path for nm or CMake. Their
 # entire AST is reviewed alongside the single process call, including command
@@ -22698,11 +22700,14 @@ STANDARD_SDK_SOURCE_CLASSIFICATIONS = [
         ("bindings/sdk-check/CMakeLists.txt", "other-public-file", "test-infrastructure"),
         ("bindings/fortran-consumer/CMakeLists.txt", "other-public-file", "test-infrastructure"),
         ("bindings/fortran-consumer/dot.f90", "foreign-language-source", "test-infrastructure"),
+        ("bindings/fortran-consumer/lapack.f90", "foreign-language-source", "test-infrastructure"),
+        ("bindings/fortran-consumer/lapack_errors.f90", "foreign-language-source", "test-infrastructure"),
         ("bindings/fortran-consumer/transforms.f90", "foreign-language-source", "test-infrastructure"),
         ("bindings/sparse/README.md", "documentation", "documentation-maintainers"),
         ("bindings/sparse/generate.py", "python-source", "developer-tooling"),
         ("bindings/standard/manifest.py", "python-source", "package-metadata"),
         ("bindings/standard/README.md", "documentation", "documentation-maintainers"),
+        ("src/interop/lapack_fortran.zig", "zig-source", "library-source"),
         ("src/interop/standard_binding.zig", "zig-source", "library-source"),
         ("bindings/standard/cmake-consumer/origin.c", "foreign-language-source", "test-infrastructure"),
     )

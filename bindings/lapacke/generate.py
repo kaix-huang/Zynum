@@ -81,6 +81,9 @@ def render_exports(source, profile, target, expected):
         source = unique_replace(source, "}, defaults(context)) catch |err| terminal(@errorName(err));",
             '}, defaults(context)) catch |err| return @import("lapacke-diagnostics").workspaceInfo(err) orelse terminal(@errorName(err));')
     found = set()
+    # Keep Standard's native Fortran entry points bound to the same typed
+    # drivers as the C work routines without resolving public symbols.
+    work = {}
     output = []
     for line in source.splitlines():
         export = EXPORT.fullmatch(line)
@@ -93,9 +96,16 @@ def render_exports(source, profile, target, expected):
             if name in found:
                 raise ValueError(f"duplicate export: {name}")
             found.add(name)
+            if name.endswith("_work"):
+                driver = name.removeprefix("LAPACKE_").removesuffix("_work")
+                target_call = line.split("@export(&", 1)[1].split(", .{ .name", 1)[0]
+                if not re.fullmatch(r"[A-Za-z]+\((?:f64|Z), \.work\)\.call", target_call):
+                    raise ValueError(f"unexpected work routine: {target_call!r}")
+                work[driver] = target_call
         output.append(line)
     if found != expected:
         raise ValueError(f"source exports changed: {sorted(found ^ expected)}")
+    output.extend(f"pub const {key} = {target};" for key, target in sorted(work.items()))
     return "\n".join(output) + "\n"
 
 
@@ -140,9 +150,14 @@ def main():
     evd = render_exports(inputs[f"{EVD}/exports.zig"], "evd", args.target, expected_evd)
     (output / "base.zig").write_text(base)
     (output / "evd.zig").write_text(evd)
+    local_work = "".join(
+        f'    pub const {name} = @import("{file}.zig").{name};\n'
+        for file, drivers in (("base", BASE_ROUTINES), ("evd", EVD_ROUTINES))
+        for name in drivers
+    )
     (output / "root.zig").write_text(
-        """// Generated LP64 SDK entry point.
-comptime {
+        "// Generated LP64 SDK entry point.\npub const Work = struct {\n" + local_work + "};\n" +
+        """comptime {
     _ = @import("base.zig");
     _ = @import("evd.zig");
 }

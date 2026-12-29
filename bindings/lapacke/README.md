@@ -73,8 +73,9 @@ allocating work, including after a backend change. Invalid scalar arguments foll
 high-level functions perform the existing NaN checks. Resource or invariant
 faults outside the bridge's INFO contract can terminate the call after
 managed cleanup. GELSD and GESVD retain existing finite representability
-and convergence limits. ILP64, Fortran LAPACK exports and other LAPACKE
-drivers are outside this subset. The explicit provider API
+and convergence limits. ILP64 and other LAPACKE drivers are
+outside this subset. For traditional GNU Fortran calls, use the
+[Standard package](../../docs/users/fortran.md#gnu-fortran-lapack). The explicit provider API
 uses the separate native explicit-resource interfaces.
 
 ## Consumer verification

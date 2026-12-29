@@ -14,5 +14,6 @@ comptime {
     _ = BLAS.cblas;
     _ = BLAS.fortran;
     _ = @import("lapacke-exports");
+    _ = @import("lapack_fortran.zig");
     _ = @import("fftw-exports");
 }

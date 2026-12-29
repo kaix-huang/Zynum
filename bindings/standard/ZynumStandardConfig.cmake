@@ -13,4 +13,5 @@ _zynum_sdk_targets(ZynumStandard STANDARD
     TARGET_MANIFEST zynum/standard/abi_manifest.json
     PROPERTIES ZYNUM_BLAS_ABI 1 ZYNUM_BLAS_INTEGER_BITS 32 ZYNUM_CBLAS_INDEX_TYPE size_t
                ZYNUM_LAPACKE_ABI 1 ZYNUM_LAPACKE_INTEGER_BITS 32 ZYNUM_FFTW_ABI 1
+               ZYNUM_LAPACK_FORTRAN_PROFILE lapack.gnu.lp64-v1
                ZYNUM_FFTW_PROFILE fftw3.f64.serial-v1)

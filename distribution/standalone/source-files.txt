@@ -92,6 +92,8 @@ bindings/fftw/generate.py
 bindings/fftw/layout.c
 bindings/fortran-consumer/CMakeLists.txt
 bindings/fortran-consumer/dot.f90
+bindings/fortran-consumer/lapack.f90
+bindings/fortran-consumer/lapack_errors.f90
 bindings/fortran-consumer/transforms.f90
 bindings/lapacke/README.md
 bindings/lapacke/ZynumLAPACKEConfig.cmake
@@ -427,6 +429,7 @@ src/gpu/standalone/context.zig
 src/gpu/standalone/device.zig
 src/interop/fftw_binding.zig
 src/interop/fftw_scalar_binding.zig
+src/interop/lapack_fortran.zig
 src/interop/lapacke_access.zig
 src/interop/lapacke_binding.zig
 src/interop/lapacke_common.zig

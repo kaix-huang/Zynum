@@ -7818,7 +7818,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "815e63e59e1fa13dff6e00dc36a2a4d0b5977705b055e88cb602c1a8704e3338",
+      "source_digest": "911dd0884c52e36d9674e123ecd9aa07f9e52c738cbd0f34a81f97dacce5e9df",
       "source_only_sdk": true
     },
     {
@@ -11732,7 +11732,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "d41dee0dcb8c0b5cad617a9a4fd371d80e24f40de60ef92e5df11873002f08e0",
+      "source_digest": "e3054ffbe7e291d03cc67b6cee6082c8ae20b7190c60b22bf1bcb547d6564c29",
       "source_only_sdk": true
     },
     {
@@ -39356,6 +39356,18 @@
       "class": "non-generated-source"
     },
     {
+      "path": "bindings/fortran-consumer/lapack.f90",
+      "kind": "foreign-language-source",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "bindings/fortran-consumer/lapack_errors.f90",
+      "kind": "foreign-language-source",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
       "path": "bindings/fortran-consumer/transforms.f90",
       "kind": "foreign-language-source",
       "owner": "test-infrastructure",
@@ -48896,6 +48908,12 @@
       "class": "non-generated-source"
     },
     {
+      "path": "src/interop/lapack_fortran.zig",
+      "kind": "zig-source",
+      "owner": "library-source",
+      "class": "non-generated-source"
+    },
+    {
       "path": "src/interop/lapacke_access.zig",
       "kind": "zig-source",
       "class": "non-generated-source",
@@ -51566,7 +51584,7 @@
       "owner": "developer-tooling"
     }
   ],
-  "repository_file_classifications_digest": "a1364992679b0cfe5a24cd73187d24e28297a832208a1eca4a65d14f769344fa",
+  "repository_file_classifications_digest": "8a8e8b1dbc3f2b21f3f482dbc6d93b094c670624b1cab9e0cba314355bfece8f",
   "derived_candidates": [
     {
       "id": "derived:docs/assets/benchmarks/current/gemm-recheck.csv",
