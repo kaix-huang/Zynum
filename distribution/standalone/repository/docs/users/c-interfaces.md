@@ -6,7 +6,7 @@ CPU interfaces borrow the caller's input and output storage.
 | Requirement | CMake package and shared target | Header |
 | --- | --- | --- |
 | Conventional CBLAS and GNU Fortran BLAS | `ZynumBLAS::shared` | `<cblas.h>`, `<blas.h>` |
-| Seven real or complex LAPACKE drivers | [ZynumLAPACKE::shared](../../bindings/lapacke/README.md) | `<lapacke.h>` |
+| Eight real or complex LAPACKE drivers | [ZynumLAPACKE::shared](../../bindings/lapacke/README.md) | `<lapacke.h>` |
 | Serial double-precision transforms | [ZynumFFTW::shared](../../bindings/fftw/README.md) | `<fftw3.h>` |
 | Several of those conventional interfaces together | [ZynumStandard::shared](../../bindings/standard/README.md) | All four headers |
 | Versioned views, checked sparse products, grids and spectral operations | `ZynumCPU::shared` | `<zynum/cpu.h>` |

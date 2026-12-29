@@ -305,6 +305,74 @@ fn checkIeeeComplexNativeTrial() !void {
     try E.expectEqual(@as(C, .{ .re = 777, .im = -888 }), transformed[size]);
 }
 
+fn checkIeeeRealNativeTrial() !void {
+    const alloc = E.allocator;
+    for ([_]usize{ 16, 32, 64, 128, 4096 }) |n| {
+        const plan = try F.core.RealPlan.init(n);
+        const bins = plan.spectrumLength();
+        const input = try alloc.alloc(f64, n);
+        defer alloc.free(input);
+        const reference = try alloc.alloc(C, bins);
+        defer alloc.free(reference);
+        const actual = try alloc.alloc(C, bins + 1);
+        defer alloc.free(actual);
+        const work = try alloc.alloc(F.core.WorkspaceScalar(C), try plan.workspaceLength(C));
+        defer alloc.free(work);
+        for (input, 0..) |*value, j| {
+            const t: f64 = @floatFromInt(j + 1);
+            value.* = @sin(t * 0.731) + 0.31 * @cos(t * 0.37);
+        }
+        for ([_]bool{ false, true }) |mirrored| {
+            if (mirrored) {
+                for (1..n / 2) |j| input[n - j] = input[j];
+                input[1] = std.math.floatTrueMin(f64);
+                input[n - 1] = input[1];
+            }
+            actual[bins] = .{ .re = 777, .im = -888 };
+            try plan.forward(C, input, reference, work);
+            try plan.forwardPolicy(C, input, actual, work, .ieee);
+            var peak: f64 = 0;
+            for (reference) |z| peak = @max(peak, @max(@abs(z.re), @abs(z.im)));
+            for (reference, actual[0..bins]) |expected, observed| {
+                try E.expectApproxEqAbs(expected.re / peak, observed.re / peak, 2e-12);
+                try E.expectApproxEqAbs(expected.im / peak, observed.im / peak, 2e-12);
+            }
+            try E.expectEqual(@as(C, .{ .re = 777, .im = -888 }), actual[bins]);
+            try E.expectEqual(@as(f64, 0), actual[0].im);
+            try E.expectEqual(@as(f64, 0), actual[bins - 1].im);
+        }
+    }
+
+    const n = 64;
+    const plan = try F.core.RealPlan.init(n);
+    const bins = n / 2 + 1;
+    var input: [n]f64 = undefined;
+    var checked: [bins]C = undefined;
+    var actual: [bins]C = undefined;
+    var work: [n]F.core.WorkspaceScalar(C) = undefined;
+    for (0..4) |kind| {
+        @memset(&input, switch (kind) {
+            0 => 1,
+            1 => -0.0,
+            2 => std.math.floatTrueMin(f64),
+            else => 0,
+        });
+        if (kind == 3) {
+            input[0] = 1;
+            input[1] = 1e-100;
+            input[2] = -1;
+        }
+        try plan.forward(C, &input, &checked, &work);
+        try plan.forwardPolicy(C, &input, &actual, &work, .ieee);
+        try E.expectEqualSlices(u8, std.mem.sliceAsBytes(&checked), std.mem.sliceAsBytes(&actual));
+    }
+    // The public core requires separate real and complex spans; the
+    // compatibility binding stages its true in-place FFTW arrays.
+    var alias: [bins]C = undefined;
+    const real_alias = std.mem.bytesAsSlice(f64, std.mem.sliceAsBytes(&alias));
+    try E.expectError(error.AliasingNotAllowed, plan.forwardPolicy(C, real_alias[0..n], &alias, &work, .ieee));
+}
+
 test "FFTW finite final overflow propagates through IEEE while checked output is transactional" {
     var input: [2]C = @splat(.{ .re = std.math.floatMax(f64), .im = 0 });
     var output: [3]C = @splat(.{ .re = 777, .im = 777 });
@@ -316,6 +384,7 @@ test "FFTW finite final overflow propagates through IEEE while checked output is
     try E.expect(std.math.isPositiveInf(output[0].re));
     try E.expectEqual(@as(f64, 777), output[2].re);
     try checkIeeeComplexNativeTrial();
+    try checkIeeeRealNativeTrial();
 }
 test "FFTW same immutable plan concurrently executes on independent arrays through one Core" {
     var reference_owner: FixtureReferenceContext = undefined;
@@ -999,6 +1068,13 @@ test "Neutral strided complex batches preserve signed layouts holes and complete
 }
 test "Neutral strided complex rejects duplicate writes overflow short views and late nonfinite without touching holes" {
     try E.expectError(error.AliasingNotAllowed, F.core.StridedComplexPlan.init(.{ .shape = &.{ 2, 3 }, .input_strides = &.{ 3, 1 }, .output_strides = &.{ 2, 1 }, .batch_shape = &.{}, .input_batch_strides = &.{}, .output_batch_strides = &.{}, .direction = .forward }));
+    // Sorted spans are a sufficient proof only. This unusual legal layout
+    // requires the exact fallback: offsets 0, 2, 4 and 3, 5, 7 are distinct.
+    const unusual = try F.core.StridedComplexPlan.init(.{ .shape = &.{ 2, 3 }, .input_strides = &.{ 3, 1 }, .output_strides = &.{ 3, 2 }, .batch_shape = &.{}, .input_batch_strides = &.{}, .output_batch_strides = &.{}, .direction = .forward });
+    try E.expect(try unusual.outputInjective());
+    try E.expectError(error.AliasingNotAllowed, F.core.StridedComplexPlan.init(.{ .shape = &.{2}, .input_strides = &.{1}, .output_strides = &.{-2}, .batch_shape = &.{2}, .input_batch_strides = &.{2}, .output_batch_strides = &.{2}, .direction = .forward }));
+    const ordinary = try F.core.StridedComplexPlan.init(.{ .shape = &.{13}, .input_strides = &.{208}, .output_strides = &.{-208}, .batch_shape = &.{64}, .input_batch_strides = &.{1}, .output_batch_strides = &.{1}, .direction = .forward });
+    try E.expect(try ordinary.outputInjective());
     try E.expectError(error.SizeOverflow, F.core.StridedComplexPlan.init(.{ .shape = &.{3}, .input_strides = &.{std.math.maxInt(isize)}, .output_strides = &.{1}, .batch_shape = &.{}, .input_batch_strides = &.{}, .output_batch_strides = &.{}, .direction = .forward }));
     const p = try F.core.StridedComplexPlan.init(.{ .shape = &.{3}, .input_strides = &.{-2}, .output_strides = &.{2}, .batch_shape = &.{2}, .input_batch_strides = &.{8}, .output_batch_strides = &.{7}, .direction = .forward });
     var input: [16]C = @splat(.{ .re = 1, .im = 0 });
@@ -1276,6 +1352,153 @@ test "Neutral strided real rank zero identities and metadata work aliases fail w
     try E.expectEqualSlices(u8, std.mem.sliceAsBytes(&before), std.mem.sliceAsBytes(&output));
 }
 
+fn checkNativeHartleyTile() !void {
+    const n = 13;
+    const columns = 65;
+    const input_stride = 69;
+    const output_stride = 72;
+    const input_origin = 1;
+    const output_origin = 2;
+    const len = n * output_stride + 5;
+    const plan = try F.core.StridedRealPlan.init(.{ .mode = .transform, .shape = &.{n}, .kinds = &.{.hartley}, .input_strides = &.{input_stride}, .output_strides = &.{output_stride}, .batch_shape = &.{columns}, .input_batch_strides = &.{1}, .output_batch_strides = &.{1} });
+    const work = try E.allocator.alloc(F.core.WorkspaceScalar(C), try plan.workspaceLength(C));
+    defer E.allocator.free(work);
+    var input: [len]f64 = @splat(651);
+    var expected: [len]f64 = @splat(777);
+    var actual: [len]f64 = @splat(777);
+    for (0..n) |j| for (0..columns) |c| {
+        const angle = @as(f64, @floatFromInt(1 + j * 3 + c)) * 0.237;
+        const scale: f64 = if (c % 3 == 0) 1e100 else if (c % 3 == 1) 1e-100 else 1;
+        input[input_origin + j * input_stride + c] = scale * (@sin(angle) + 0.31 * @cos(2 * angle));
+    };
+    for (0..n) |j| {
+        input[input_origin + j * input_stride + 0] = 1;
+        input[input_origin + j * input_stride + 1] = std.math.floatTrueMin(f64);
+        input[input_origin + j * input_stride + 2] = if (j % 2 == 0) -0.0 else 0.0;
+        input[input_origin + j * input_stride + 4] = -0.0;
+        input[input_origin + j * input_stride + 5] = -2.5;
+        input[input_origin + j * input_stride + 7] = 0x1p700;
+    }
+    input[input_origin + 3] = 0x1p700;
+    input[input_origin + input_stride + 3] = 0x1p-700;
+    const before = input;
+    try plan.executePolicy(C, .transform, &input, input_origin, &expected, output_origin, work, .checked);
+    try plan.executePolicy(C, .transform, &input, input_origin, &actual, output_origin, work, .ieee);
+    try E.expectEqualSlices(u8, std.mem.sliceAsBytes(&before), std.mem.sliceAsBytes(&input));
+    for (0..columns) |c| {
+        var scale: f64 = 0;
+        for (0..n) |k| scale = @max(scale, @abs(expected[output_origin + k * output_stride + c]));
+        for (0..n) |k| {
+            const idx = output_origin + k * output_stride + c;
+            if (c == 0 or c == 2 or c == 4 or c == 5) {
+                const x = input[input_origin + c];
+                const exact: f64 = if (k == 0 and x != 0) @as(f64, @floatFromInt(n)) * x else 0;
+                try E.expectEqual(@as(u64, @bitCast(exact)), @as(u64, @bitCast(actual[idx])));
+            } else if (c == 1 or c == 3 or c == 7) {
+                try E.expectEqual(@as(u64, @bitCast(expected[idx])), @as(u64, @bitCast(actual[idx])));
+            } else {
+                try E.expectApproxEqAbs(expected[idx] / scale, actual[idx] / scale, 1e-12);
+            }
+        }
+    }
+    for (0..len) |i| {
+        const active = i >= output_origin and (i - output_origin) / output_stride < n and (i - output_origin) % output_stride < columns;
+        if (!active) try E.expectEqual(@as(f64, 777), actual[i]);
+    }
+
+    // Different input/output origins and strides can overlap. All reads must
+    // finish before any user output commits, including the second tile.
+    var overlapping = input;
+    try plan.executePolicy(C, .transform, &overlapping, input_origin, &overlapping, output_origin, work, .ieee);
+    for (0..len) |i| {
+        const active = i >= output_origin and (i - output_origin) / output_stride < n and (i - output_origin) % output_stride < columns;
+        const reference = if (active) actual[i] else input[i];
+        try E.expectEqual(@as(u64, @bitCast(reference)), @as(u64, @bitCast(overlapping[i])));
+    }
+
+    // An exceptional packed neighbor must not affect the other real line.
+    input[input_origin + 5] = std.math.nan(f64);
+    try plan.executePolicy(C, .transform, &input, input_origin, &actual, output_origin, work, .ieee);
+    for (0..n) |k| {
+        try E.expect(std.math.isNan(actual[output_origin + k * output_stride + 5]));
+        try E.expectApproxEqAbs(expected[output_origin + k * output_stride + 6] / 1e100, actual[output_origin + k * output_stride + 6] / 1e100, 1e-12);
+    }
+
+    // A native trial may lose a term across multiple exponent bands. The
+    // corrected output uses exact arithmetic before rounding to binary64.
+    // Test three axial weights, nearest-even ties and a non-axial weight.
+    const length = 128;
+    const width = 4;
+    const cancellation = try F.core.StridedRealPlan.init(.{ .mode = .transform, .shape = &.{length}, .kinds = &.{.hartley}, .input_strides = &.{width}, .output_strides = &.{width}, .batch_shape = &.{width}, .input_batch_strides = &.{1}, .output_batch_strides = &.{1} });
+    const scratch = try E.allocator.alloc(F.core.WorkspaceScalar(C), try cancellation.workspaceLength(C));
+    defer E.allocator.free(scratch);
+    var terms: [length * width]f64 = @splat(0);
+    var result: [length * width]f64 = undefined;
+    const bands = [_]f64{ 0x1p400, 0x1p300, 0x1p200, 0x1p100, 1, 0x1p-100, 0x1p-200, 0x1p-300, 0x1p-400 };
+    for (bands, 0..) |value, i| terms[4 * i * width] = value;
+    for (bands[0 .. bands.len - 1], 0..) |value, i| terms[4 * (i + bands.len) * width] = -value;
+    const ties = [_][4]f64{ .{ 0x1p400, -0x1p400, 1, 0x1p-53 }, .{ 0x1p400, -0x1p400, -1, -0x1p-53 } };
+    for (ties, 1..) |values, c| for (values, 0..) |value, i| {
+        terms[4 * i * width + c] = value;
+    };
+    // For odd k, equal samples a half-period apart have opposite cas weights.
+    // Preserve the tiny contribution with its non-axial weight.
+    for (bands[0 .. bands.len - 1], 0..) |value, j| {
+        terms[(j + 2) * width + 3] = value;
+        terms[(j + 2 + length / 2) * width + 3] = value;
+    }
+    terms[width + 3] = 0x1p-400;
+    try cancellation.executePolicy(C, .transform, &terms, 0, &result, 0, scratch, .ieee);
+    for ([_]usize{ 0, length / 4, length / 2 }) |k| {
+        try E.expectEqual(@as(f64, 0x1p-400), result[k * width]);
+        try E.expectEqual(@as(f64, 1), result[k * width + 1]);
+        try E.expectEqual(@as(f64, -1), result[k * width + 2]);
+    }
+    const theta = 2 * @as(f64, std.math.pi) * 3 / @as(f64, @floatFromInt(length));
+    const tiny = (@cos(theta) + @sin(theta)) * 0x1p-400;
+    try E.expectApproxEqRel(tiny, result[3 * width + 3], 1e-14);
+
+    // Finite ordinary constants take a linear exact path, including a
+    // negative-zero column. The large length exercises its nonquadratic
+    // staging while exceptional constant IEEE values retain the old leaf.
+    for (0..n) |j| {
+        input[input_origin + j * input_stride + 8] = std.math.inf(f64);
+        input[input_origin + j * input_stride + 9] = std.math.floatMax(f64) / 2;
+        input[input_origin + j * input_stride + 10] = std.math.nan(f64);
+    }
+    try plan.executePolicy(C, .transform, &input, input_origin, &actual, output_origin, work, .ieee);
+    const leaf = try F.core.RealTransformPlan.init(n, .hartley);
+    var leaf_work: [n]F.core.WorkspaceScalar(C) = undefined;
+    for ([_]usize{ 8, 9, 10 }) |c| {
+        var line: [n]f64 = undefined;
+        var reference: [n]f64 = undefined;
+        for (&line, 0..) |*value, j| value.* = input[input_origin + j * input_stride + c];
+        try leaf.executePolicy(C, &line, &reference, &leaf_work, .ieee);
+        for (reference, 0..) |value, k| {
+            const observed = actual[output_origin + k * output_stride + c];
+            if (std.math.isNan(value)) {
+                try E.expect(std.math.isNan(observed));
+            } else {
+                try E.expectEqual(@as(u64, @bitCast(value)), @as(u64, @bitCast(observed)));
+            }
+        }
+    }
+    const large = 4096;
+    const flat_plan = try F.core.StridedRealPlan.init(.{ .mode = .transform, .shape = &.{large}, .kinds = &.{.hartley}, .input_strides = &.{2}, .output_strides = &.{2}, .batch_shape = &.{2}, .input_batch_strides = &.{1}, .output_batch_strides = &.{1} });
+    const flat = try E.allocator.alloc(f64, 2 * large);
+    defer E.allocator.free(flat);
+    const flat_work = try E.allocator.alloc(F.core.WorkspaceScalar(C), try flat_plan.workspaceLength(C));
+    defer E.allocator.free(flat_work);
+    for (0..large) |i| {
+        flat[2 * i] = -0.0;
+        flat[2 * i + 1] = -2.5;
+    }
+    try flat_plan.executePolicy(C, .transform, flat, 0, flat, 0, flat_work, .ieee);
+    try E.expectEqual(@as(u64, 0), @as(u64, @bitCast(flat[0])));
+    try E.expectEqual(@as(f64, -2.5 * large), flat[1]);
+    for (flat[2..]) |value| try E.expectEqual(@as(u64, 0), @as(u64, @bitCast(value)));
+}
+
 test "FFTW strided real seam captures half shape strides kinds and exact Context cleanup" {
     inline for (.{ F.core.StridedRealPlan.Mode.forward, .backward, .transform }) |mode| {
         var probe: Probe = .{};
@@ -1322,6 +1545,7 @@ test "FFTW strided real seam captures half shape strides kinds and exact Context
         try finish(owner);
         try E.expectEqual(probe.backing.stats().accepted, probe.backing.stats().freed);
     }
+    try checkNativeHartleyTile();
 }
 
 test "FFTW real many guru and guru64 wire constructors share copied neutral modes" {

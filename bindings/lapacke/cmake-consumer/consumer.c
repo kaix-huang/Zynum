@@ -24,6 +24,8 @@ typedef lapack_int (*potrf_sig)(int,char,lapack_int,double*,lapack_int);
 typedef lapack_int (*zpotrf_sig)(int,char,lapack_int,lapack_complex_double*,lapack_int);
 typedef lapack_int (*gesvd_sig)(int,char,char,lapack_int,lapack_int,double*,lapack_int,double*,double*,lapack_int,double*,lapack_int,double*);
 typedef lapack_int (*gesvd_work_sig)(int,char,char,lapack_int,lapack_int,double*,lapack_int,double*,double*,lapack_int,double*,lapack_int,double*,lapack_int);
+typedef lapack_int (*heev_sig)(int,char,char,lapack_int,lapack_complex_double*,lapack_int,double*);
+typedef lapack_int (*heev_work_sig)(int,char,char,lapack_int,lapack_complex_double*,lapack_int,double*,lapack_complex_double*,lapack_int,double*);
 typedef lapack_int (*syevd_sig)(int,char,char,lapack_int,double*,lapack_int,double*);
 typedef lapack_int (*syevd_work_sig)(int,char,char,lapack_int,double*,lapack_int,double*,double*,lapack_int,lapack_int*,lapack_int);
 ABI_TYPE(LAPACKE_dgesv,gesv_sig);
@@ -38,6 +40,8 @@ ABI_TYPE(LAPACKE_zpotrf,zpotrf_sig);
 ABI_TYPE(LAPACKE_zpotrf_work,zpotrf_sig);
 ABI_TYPE(LAPACKE_dgesvd,gesvd_sig);
 ABI_TYPE(LAPACKE_dgesvd_work,gesvd_work_sig);
+ABI_TYPE(LAPACKE_zheev,heev_sig);
+ABI_TYPE(LAPACKE_zheev_work,heev_work_sig);
 ABI_TYPE(LAPACKE_dsyevd,syevd_sig);
 ABI_TYPE(LAPACKE_dsyevd_work,syevd_work_sig);
 
@@ -206,6 +210,54 @@ static void test_stev(int layout,int work,char jobz) {
     check_eigen(a,n,d,z,layout,ld,jobz=='V');
     if(jobz=='V') padding_unchanged(z,layout,ld,n,n);
 }
+static void test_zheev(int layout,int work,char jobz,char uplo) {
+    const int n=2,ld=padded_ld(layout,n,n);
+    const pair h[4]={{2,0},{1,2},{1,-2},{4,0}};
+    const pair pad={canary,-canary};
+    lapack_complex_double a[padded_capacity];
+    int used[padded_capacity]={0};
+    for(size_t k=0;k<padded_capacity;++k) a[k]=zwire(pad);
+    for(int i=0;i<n;++i) for(int j=0;j<n;++j) {
+        size_t k=index_at(layout,ld,i,j);
+        used[k]=1;
+        if(uplo=='U'?i<=j:i>=j) a[k]=zwire(h[i*n+j]);
+    }
+    double w[2]={canary,canary};
+    if(work) {
+        lapack_complex_double query;
+        double rwork[3*2-2];
+        CHECK(LAPACKE_zheev_work(layout,jobz,uplo,n,a,ld,w,&query,-1,rwork)==0);
+        double len=zread(query).re;
+        CHECK(isfinite(len) && len>=2*n-1 && len<INT32_MAX);
+        lapack_int lwork=(lapack_int)ceil(len);
+        lapack_complex_double* ws=(lapack_complex_double*)malloc((size_t)lwork*sizeof(*ws));
+        CHECK(ws);
+        CHECK(LAPACKE_zheev_work(layout,jobz,uplo,n,a,ld,w,ws,lwork,rwork)==0);
+        free(ws);
+    } else {
+        CHECK(LAPACKE_zheev(layout,jobz,uplo,n,a,ld,w)==0);
+    }
+    near(w[0],3-sqrt(6.0));
+    near(w[1],3+sqrt(6.0));
+    if(jobz=='V') for(int i=0;i<n;++i) for(int j=0;j<n;++j) {
+        pair hz={0,0},inner={0,0};
+        for(int k=0;k<n;++k) {
+            pair v=zat(a,layout,ld,k,j);
+            hz=zadd(hz,zmul(h[i*n+k],v));
+            inner=zadd(inner,zmul(zconj(zat(a,layout,ld,k,i)),v));
+        }
+        pair v=zat(a,layout,ld,i,j);
+        near(hz.re,w[j]*v.re);
+        near(hz.im,w[j]*v.im);
+        near(inner.re,i==j?1:0);
+        near(inner.im,0);
+    }
+    for(size_t k=0;k<padded_capacity;++k) if(!used[k]) {
+        pair v=zread(a[k]);
+        CHECK(v.re==pad.re && v.im==pad.im);
+    }
+}
+
 static void test_syevd(int layout,int work,char jobz,char uplo) {
     const double a[]={4,1,0.25, 1,3,0.5, 0.25,0.5,2};
     const int n=3,ld=padded_ld(layout,n,n);
@@ -301,6 +353,8 @@ static void test_invalid(void) {
     CHECK(LAPACKE_dpotrf(0,'L',2,a,2)==-1);
     CHECK(LAPACKE_dpotrf_work(0,'L',2,a,2)==-1);
     CHECK(LAPACKE_zpotrf(0,'L',2,c,2)==-1);
+    CHECK(LAPACKE_zheev(0,'V','U',2,c,2,a)==-1);
+    CHECK(LAPACKE_zheev_work(0,'V','U',2,c,2,a,c,4,b)==-1);
     CHECK(LAPACKE_zpotrf_work(0,'L',2,c,2)==-1);
     CHECK(LAPACKE_dstev(0,'V',2,a,b,z,2)==-1);
     CHECK(LAPACKE_dstev_work(0,'V',2,a,b,z,2,work)==-1);
@@ -403,6 +457,8 @@ int main(int argc, char **argv) {
             char uplo=upper?'U':'L';
             test_potrf(layout,work,uplo);
             test_zpotrf(layout,work,uplo);
+            test_zheev(layout,work,'V',uplo);
+            test_zheev(layout,work,'N',uplo);
             test_syevd(layout,work,'V',uplo);
             test_syevd(layout,work,'N',uplo);
         }
@@ -410,6 +466,6 @@ int main(int argc, char **argv) {
         test_stev(layout,work,'N');
     }
     test_invalid();
-    puts("LAPACKE LP64 seven drivers and work entries passed");
+    puts("LAPACKE LP64 eight drivers and work entries passed");
     return 0;
 }

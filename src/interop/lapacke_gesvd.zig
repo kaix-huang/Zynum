@@ -119,8 +119,9 @@ pub fn Adapter(comptime Core: type, comptime kind: common.access.Kind) type {
             const acount = std.math.mul(usize, m, if (uj == .all and m > k) m else n) catch return .{ .admission_fault = error.SizeOverflow };
             const vcols = if (vj == .all) n else k;
             const vcount = std.math.mul(usize, n, vcols) catch return .{ .admission_fault = error.SizeOverflow };
+            const compact = if (comptime Core.Scalar.isComplex(T)) false else Impl.prefersCompact(m, n, uj == .all, vj == .all);
             const complex_plan = if (comptime Core.Scalar.isComplex(T)) Impl.plan(T, m, n) catch return .{ .admission_fault = error.SizeOverflow } else {};
-            const wc = if (comptime Core.Scalar.isComplex(T)) complex_plan.complex_elements else Impl.workspaceLength(T, m, n) catch return .{ .admission_fault = error.SizeOverflow };
+            const wc = if (comptime Core.Scalar.isComplex(T)) complex_plan.complex_elements else (if (compact) Impl.compactWorkspaceLength(T, m, n) else Impl.workspaceLength(T, m, n)) catch return .{ .admission_fault = error.SizeOverflow };
             const tc: usize = if (comptime Core.Scalar.isComplex(T)) complex_plan.real_elements else 0;
             const max_steps = std.math.mul(usize, options.max_sweeps, k) catch return .{ .admission_fault = error.SizeOverflow };
             var aa = E.context.ContextScratch(T).acquire(op, acount) catch |err| {
@@ -159,11 +160,15 @@ pub fn Adapter(comptime Core: type, comptime kind: common.access.Kind) type {
             const numerical_options: Impl.Options = .{ .max_steps = max_steps, .relative_tolerance = options.relative_tolerance };
             const numerical = if (comptime Core.Scalar.isComplex(T))
                 Impl.decompose(T, .{ .values = adata, .row_count = m, .column_count = n, .leading_dimension = m }, sdata, .{ .values = vdata, .row_count = n, .column_count = k, .leading_dimension = n }, ws.lease.values, ts.lease.values, numerical_options) catch |err| return .{ .numerical_fault = err }
+            else if (compact)
+                Impl.decomposeCompactWithPartial(T, .{ .values = adata, .row_count = m, .column_count = n, .leading_dimension = m }, sdata, .{ .values = vdata, .row_count = n, .column_count = k, .leading_dimension = n }, ws.lease.values, .{ .max_steps = max_steps, .relative_tolerance = options.relative_tolerance }, if (uj == .none) 0 else k, if (vj == .none) 0 else k) catch |err| return .{ .numerical_fault = err }
             else
                 Impl.decompose(T, .{ .values = adata, .row_count = m, .column_count = n, .leading_dimension = m }, sdata, .{ .values = vdata, .row_count = n, .column_count = k, .leading_dimension = n }, ws.lease.values, numerical_options) catch |err| return .{ .numerical_fault = err };
             var partial_state: ?Impl.Factors(T) = null;
             var partial_info: i32 = 0;
-            if (numerical.status == .no_convergence) {
+            if (!Core.Scalar.isComplex(T) and compact and numerical.status == .no_convergence) {
+                partial_info = std.math.cast(i32, numerical.unconverged) orelse return .{ .admission_fault = error.SizeOverflow };
+            } else if (numerical.status == .no_convergence) {
                 var state = Impl.factors(T, m, n, ws.lease.values) catch |err| return .{ .numerical_fault = err };
                 const remaining = Impl.preparePartialUpper(T, &state) catch |err| return .{ .numerical_fault = err };
                 partial_info = std.math.cast(i32, remaining) orelse return .{ .admission_fault = error.SizeOverflow };
@@ -199,6 +204,12 @@ pub fn Adapter(comptime Core: type, comptime kind: common.access.Kind) type {
                 const basis = if (uj == .all and m > k) udata else vdata;
                 const completed = Core.OrthonormalCompletion.complete(T, .{ .values = basis, .row_count = dimension, .column_count = dimension, .leading_dimension = dimension }, k, basis_work.?.lease.values, .{ .relative_tolerance = options.relative_tolerance }) catch |err| return .{ .numerical_fault = err };
                 if (completed.status != .converged) return .{ .numerical_fault = error.RangeLimit };
+            }
+            if (comptime !Core.Scalar.isComplex(T)) {
+                if (compact and partial_info > 0) {
+                    const upper = Impl.compactBidiagonal(T, m, n, ws.lease.values) catch |err| return .{ .numerical_fault = err };
+                    for (0..k - 1) |i| w[i + 1] = realValue(T, upper.values[i + (i + 1) * upper.leading_dimension]);
+                }
             }
             @memcpy(sv, sdata);
             if (partial_state) |state| for (0..k - 1) |i| {

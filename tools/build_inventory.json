@@ -20808,6 +20808,28 @@
   },
   "python_launches": [
     {
+      "owner": "test-infrastructure",
+      "launch_class": "native-test-enumeration",
+      "detail_status": "process-lifecycle-out-of-scope",
+      "compile_for": "host",
+      "execute_on": "matching-native-workflow-runner",
+      "cwd_shape": "clean workflow checkout",
+      "argv_shape": [
+        "<reviewed git rev-parse/status, Zig version/build, or native Zig test inventory executable>",
+        "<explicit command and arguments bound by the complete capture script AST>"
+      ],
+      "id": "python-launch:.github/scripts/collect_native_inventory.py:run:subprocess.run:1",
+      "category": "python-launch",
+      "anchor": {
+        "file": ".github/scripts/collect_native_inventory.py",
+        "enclosing_function": "run",
+        "symbol": "subprocess.run",
+        "ordinal": 1
+      },
+      "call": "subprocess.run",
+      "call_semantics_digest": "cb590f41917b893f14b6e582d172838374fc1e98f7f733276785ce0d959066de"
+    },
+    {
       "argv_shape": [
         "<resolved installed compiler or provenance tool>",
         "<reviewed compile/link/header/symbol/provenance arguments>"
@@ -24264,7 +24286,7 @@
         "ordinal": 3
       },
       "call": "run",
-      "source_digest": "d5ef0b40fd99affcab3e68fcab6d53a9aecd9515f68f8058ea6a226aaa48be21",
+      "source_digest": "e919e8b5be9187ac3829481ff6e45fd5e8e1c4e0fed75b6a4df227dc146d78ce",
       "condition": "always",
       "shell": "/usr/bin/env BASH_ENV=/dev/null ENV=/dev/null GITHUB_ENV=/dev/null GITHUB_PATH=/dev/null /bin/bash --noprofile --norc -p -eo pipefail {0}",
       "argv_shape": [
@@ -24277,6 +24299,7 @@
         "BuildInventoryTests.test_unlisted_workflow_run_block_fails_closed",
         "BuildInventoryTests.test_standard_sdk_roots_are_exact_source_bound",
         "BuildInventoryTests.test_standard_sdk_cli_argv_changes_require_review",
+        "BuildInventoryTests.test_native_inventory_capture_commands_are_source_bound",
         "BuildInventoryTests.test_test_inventory_public_files_are_strictly_classified"
       ],
       "evidence_role": "terminal singleton build-inventory security run with GitHub command-file channels masked before repository execution and action post hooks",
@@ -24305,7 +24328,7 @@
         "ordinal": 4
       },
       "call": "run",
-      "source_digest": "a966a1123fc0c3f9ba1c9b40665b59ffe7961bc3cd1f21011d541fb0d9e2e8f6"
+      "source_digest": "b5ee21ff564aa243116d1e9a52e61d610b90747b62cd3559acbef6d2a3416561"
     },
     {
       "id": "workflow-launch:.github/workflows/ci.yml:capability-builds:build-target-capability",
@@ -24323,7 +24346,7 @@
       "compile_for": "host",
       "execute_on": "workflow-runner",
       "cwd_shape": "workflow checkout",
-      "source_digest": "ae1e3abfc3495ff3d143c960916357e03fb9c51989521a23754e80035d6d0e2f"
+      "source_digest": "99888ea54d425a46cb55334fe1393178e87783499f23ff0a757f05749ab468de"
     },
     {
       "owner": "release-validation",
@@ -24341,7 +24364,7 @@
         "ordinal": 6
       },
       "call": "run",
-      "source_digest": "4aa242c72a48c793e2ef3f664d34a3d16c5124368cbe0bb4c07212a97783e0d7"
+      "source_digest": "6c5cba1c1f697159ae0df38e24c8d8705f832a1487a6b308770e571fc4b16d1b"
     },
     {
       "owner": "release-validation",
@@ -24359,7 +24382,7 @@
         "ordinal": 1
       },
       "call": "run",
-      "source_digest": "e7f8ab397cd52ba6e1e11bfd08da29db8db7260d7d212ceb883a27b738b09c18"
+      "source_digest": "1784d66a89e9b36f0079329e5606e5bc9319117bade0831878bbc2725400b4bd"
     },
     {
       "owner": "release-validation",
@@ -24394,8 +24417,64 @@
         "ordinal": 4
       },
       "call": "run",
-      "source_digest": "6c8428f7da56c88941348f0d3bae3c9fd0b058b6cae16d6302bc7ebdc52f3faa",
+      "source_digest": "b21a3f8848f13ecda4f2545e9987ecb2830d63d0d5b9f038cac5a5de44dab17b",
       "shell": "/usr/bin/env BASH_ENV=/dev/null ENV=/dev/null GITHUB_ENV=/dev/null GITHUB_PATH=/dev/null /bin/bash --noprofile --norc -p -eo pipefail {0}"
+    },
+    {
+      "owner": "release-validation",
+      "launch_class": "workflow",
+      "detail_status": "process-lifecycle-out-of-scope",
+      "compile_for": "host",
+      "execute_on": "workflow-runner",
+      "cwd_shape": "workflow checkout",
+      "condition": "runner.os == 'Linux'",
+      "shell": "/usr/bin/env BASH_ENV=/dev/null ENV=/dev/null GITHUB_ENV=/dev/null GITHUB_PATH=/dev/null /bin/bash --noprofile --norc -p -eo pipefail {0}",
+      "argv_shape": [
+        "<verified absolute Python executable>",
+        "-I",
+        "-B",
+        ".github/scripts/collect_native_inventory.py"
+      ],
+      "evidence_role": "manual dispatch native Linux ARM64 baseline test-name enumeration and exact artifact capture",
+      "job_timeout_minutes": 250,
+      "id": "workflow-launch:.github/workflows/ci.yml:native-inventory:capture-native-test-name-protocols-on-linux-arm64",
+      "category": "workflow-launch",
+      "anchor": {
+        "file": ".github/workflows/ci.yml",
+        "enclosing_function": "native-inventory",
+        "symbol": "Capture native test-name protocols on Linux ARM64",
+        "ordinal": 3
+      },
+      "call": "run",
+      "source_digest": "8a65cc50b4a827ee92234668f290d457acfa4e61939704c91cd9de1fc5e6434d"
+    },
+    {
+      "owner": "release-validation",
+      "launch_class": "workflow",
+      "detail_status": "process-lifecycle-out-of-scope",
+      "compile_for": "host",
+      "execute_on": "workflow-runner",
+      "cwd_shape": "workflow checkout",
+      "condition": "runner.os == 'Windows'",
+      "shell": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoLogo -NoProfile -NonInteractive -Command \"$ErrorActionPreference = 'Stop'; $env:GITHUB_ENV = 'NUL'; $env:GITHUB_PATH = 'NUL'; & ([scriptblock]::Create([IO.File]::ReadAllText('{0}'))); if (Test-Path -LiteralPath variable:\\LASTEXITCODE) {{ exit $LASTEXITCODE }}\"",
+      "argv_shape": [
+        "<verified absolute Python executable>",
+        "-I",
+        "-B",
+        ".github/scripts/collect_native_inventory.py"
+      ],
+      "evidence_role": "manual dispatch native Windows x86-64 GNU baseline test-name enumeration and exact artifact capture",
+      "job_timeout_minutes": 250,
+      "id": "workflow-launch:.github/workflows/ci.yml:native-inventory:capture-native-test-name-protocols-on-windows-x86-64",
+      "category": "workflow-launch",
+      "anchor": {
+        "file": ".github/workflows/ci.yml",
+        "enclosing_function": "native-inventory",
+        "symbol": "Capture native test-name protocols on Windows x86-64",
+        "ordinal": 4
+      },
+      "call": "run",
+      "source_digest": "10884df20504e9b1563402e0419b70dd83afb319a456074d48aeb15e3e661d72"
     },
     {
       "owner": "release-validation",
@@ -24420,7 +24499,7 @@
         "ordinal": 4
       },
       "call": "run",
-      "source_digest": "a966a1123fc0c3f9ba1c9b40665b59ffe7961bc3cd1f21011d541fb0d9e2e8f6"
+      "source_digest": "b5ee21ff564aa243116d1e9a52e61d610b90747b62cd3559acbef6d2a3416561"
     },
     {
       "owner": "release-validation",
@@ -24438,7 +24517,7 @@
         "ordinal": 7
       },
       "call": "run",
-      "source_digest": "f32ea7786381ee9b0c8c79f2f0204624489fdaaf9c84ed1dc39ac59227610ee8"
+      "source_digest": "df69b34efd0dbe5971c3e37e83a8b87773e31618062ded24cec133f36af326ae"
     },
     {
       "id": "workflow-launch:.github/workflows/ci.yml:source-checks:check-formatting",
@@ -24456,7 +24535,7 @@
       "compile_for": "host",
       "execute_on": "workflow-runner",
       "cwd_shape": "workflow checkout",
-      "source_digest": "9ae17f262660263dcef3bfbe9763b2e0520a1571cb4d35385634551701c7ac81"
+      "source_digest": "2dc956ff5913dd903bf4df775b12a1e8f9e4a6f164d07cde0d19cf8b5fcc4bb8"
     },
     {
       "owner": "release-validation",
@@ -24480,7 +24559,7 @@
         "ordinal": 11
       },
       "call": "run",
-      "source_digest": "be8f086cfc090771c79c532d1fad55e00f8b2e98c8b4938562be5812a50ec2b4"
+      "source_digest": "fda00282f28adafcd33751e5b6dfed1fa62cd24c890a521e49bff45fccec8671"
     },
     {
       "id": "workflow-launch:.github/workflows/ci.yml:source-checks:check-package-paths",
@@ -24498,7 +24577,7 @@
       "compile_for": "host",
       "execute_on": "workflow-runner",
       "cwd_shape": "workflow checkout",
-      "source_digest": "1ba6d4b92c26d27f41430f1dc99c7e183db445da08a0525539febb3c7e58d898"
+      "source_digest": "4772310e8c9bd662226a031505a16d6271163ced6d7d9189a96eb7179a2e54f9"
     },
     {
       "id": "workflow-launch:.github/workflows/ci.yml:source-checks:check-python-tools-compile",
@@ -24516,7 +24595,7 @@
       "compile_for": "host",
       "execute_on": "workflow-runner",
       "cwd_shape": "workflow checkout",
-      "source_digest": "667265d39b958964442bf706820947f209cd09801c3c48cec5777e447424104f"
+      "source_digest": "e0b7e3c20ee2e2129f95f37b4c9be1c39dee961139f58cbf7175cd31caaecb20"
     },
     {
       "owner": "release-validation",
@@ -24534,7 +24613,7 @@
         "ordinal": 8
       },
       "call": "run",
-      "source_digest": "8c96c27ba80defd46f203ab94b3d9deffb1e45957341fa361708719d299e261d"
+      "source_digest": "903077c3e489f20408dc9ee43712be39ee9824e69c775e45160e3832dcfd4e48"
     },
     {
       "owner": "release-validation",
@@ -24561,7 +24640,7 @@
         "ordinal": 10
       },
       "call": "run",
-      "source_digest": "0098826a6f6677b862df1bf5c3d27a508fe4396d529013e2495c548ac54370e9"
+      "source_digest": "0fe06ff4d29f9de3ff08b566fe0432b02a36053f01f8612ee1378051d479ba08"
     },
     {
       "owner": "release-validation",
@@ -24586,7 +24665,7 @@
         "ordinal": 4
       },
       "call": "run",
-      "source_digest": "a1107e404ae346fa9279992a29664bf75a8a44a28fea7047b1dd8ecd4cb57709"
+      "source_digest": "6012d730ff0e6108685fb7266cbb490eee2bb76fcfc437938931400d7bb83f1d"
     },
     {
       "owner": "release-validation",
@@ -24611,7 +24690,7 @@
         "ordinal": 3
       },
       "call": "run",
-      "source_digest": "17d65d1e343a3aa817d6ef8063168b16957a120c3941a947219295bf8e55f788"
+      "source_digest": "ffa69e3233bec3d79ad1c546555ac85fbae1e924419f8c6e0e934d66d36141cf"
     },
     {
       "id": "workflow-launch:.github/workflows/ci.yml:target-tests:build-install-artifacts",
@@ -24629,7 +24708,7 @@
       "compile_for": "host",
       "execute_on": "workflow-runner",
       "cwd_shape": "workflow checkout",
-      "source_digest": "6ee5f823e3501cd7ac6619caab00f29117fa36ce0642cbfc759b8064921c8e9b"
+      "source_digest": "570f7368360c3494edd9e3bc94695f8f10415d26139257279e130295764d55aa"
     },
     {
       "owner": "release-validation",
@@ -24647,7 +24726,7 @@
         "ordinal": 5
       },
       "call": "run",
-      "source_digest": "4fd0180bcfdf10fd0b1efb44a6dfb29eb3135dea59787f161a124e71b60d3573"
+      "source_digest": "f3969c311f4123a61e92747e653d10f29ca37cb6b5ec797ea1734e30ff802983"
     },
     {
       "id": "workflow-launch:.github/workflows/ci.yml:target-tests:check-abi-symbols",
@@ -24665,7 +24744,7 @@
       "compile_for": "host",
       "execute_on": "workflow-runner",
       "cwd_shape": "workflow checkout",
-      "source_digest": "bd96fa6943e4d8f371e3f3b9777de0d2dede511a01697bac5b5181e0ea7eacdf"
+      "source_digest": "7ad1b1dbb2534875b64d999066621f558b0d6a7dfb2319792507cdfe7c50af36"
     },
     {
       "id": "workflow-launch:.github/workflows/ci.yml:target-tests:check-install-metadata",
@@ -24683,7 +24762,7 @@
       "compile_for": "host",
       "execute_on": "workflow-runner",
       "cwd_shape": "workflow checkout",
-      "source_digest": "52ae271103495fb5be48823426545becfd65fd1eadd3a1ffccd908cd6353ed11"
+      "source_digest": "b0fefe3eb4d9e194e555e61a2ae2be7ba2d452159c75cd210279f591e7eb3bf4"
     },
     {
       "owner": "release-validation",
@@ -24701,7 +24780,7 @@
         "ordinal": 6
       },
       "call": "run",
-      "source_digest": "b1e42680ea746fd87a731463c712d0e89246911a99a6476058c2b39a4ec9445a"
+      "source_digest": "ca28108fe052dc16080182be20a11474c2fe60e99495ccb6c021e96200a4569e"
     },
     {
       "owner": "release-validation",
@@ -24732,7 +24811,7 @@
         "ordinal": 23
       },
       "call": "run",
-      "source_digest": "b2830dfbd80fa4e28fb9ac16a993def95ef14ce0c6dad6d833fe1b4b7b345937"
+      "source_digest": "f5ccfc778726453d51f1d1a95b72c300bf92611e03a59eafbfc5bb68dfc32670"
     },
     {
       "owner": "release-validation",
@@ -24764,7 +24843,7 @@
         "ordinal": 25
       },
       "call": "run",
-      "source_digest": "faf41c142ed9caf4561bc23af70b297c0eeacc1a2062ab6dce2f391455be8f69"
+      "source_digest": "bf09846851911a34a56568ede67b8e72887b19a7c72a0080b24f230133a3a33f"
     },
     {
       "owner": "release-validation",
@@ -24796,7 +24875,7 @@
         "ordinal": 24
       },
       "call": "run",
-      "source_digest": "aa4a4554cad15a025bb26318d2973ab5c622172a8b7962056acd1616e534eb65"
+      "source_digest": "86f6798897791b78411f5b01a39e4fe5e1dbad2771e26b540ef8801aa9aee9db"
     },
     {
       "id": "workflow-launch:.github/workflows/ci.yml:target-tests:run-benchmark-executable-smoke-tests",
@@ -24814,7 +24893,7 @@
       "compile_for": "host",
       "execute_on": "workflow-runner",
       "cwd_shape": "workflow checkout",
-      "source_digest": "91e283338ec57e3206c51fa3f9ecd44d313c31e62ffde274a0cc06149530a825"
+      "source_digest": "cbdd85b92d1b814ae039d5f01eb94eee15d34cc057c928809b2b18dde6123893"
     },
     {
       "id": "workflow-launch:.github/workflows/ci.yml:target-tests:run-cblas-example",
@@ -24832,7 +24911,7 @@
       "compile_for": "host",
       "execute_on": "workflow-runner",
       "cwd_shape": "workflow checkout",
-      "source_digest": "5903a80f38ad51abed888c13135039f95c8bf7713b515f7fdcd1f1f33b6823bb"
+      "source_digest": "303eb38d6ccdc18464c3996f63a1b89ead36fc548af7d65f41cc0fa8dbc1960d"
     },
     {
       "owner": "release-validation",
@@ -24865,7 +24944,7 @@
         "ordinal": 11
       },
       "call": "run",
-      "source_digest": "20e10d95e4f01cf0fb90101bfaa7025d2fc8627ac57b578b842e8be88143dd02"
+      "source_digest": "9abcf047e71ddf49c35bee04939c607fd9f7dfa5988e1857e125888736d8ed48"
     },
     {
       "owner": "release-validation",
@@ -24899,7 +24978,7 @@
         "ordinal": 12
       },
       "call": "run",
-      "source_digest": "c73e7bd917834bac185c3052a1b7a76ef2f75b534e89d9a8076c1624e18f0e4b"
+      "source_digest": "74b1e352b67da32e6b3084cfc4216fda98bd9a9c0cd167f05b8f0aa7bc02a2ab"
     },
     {
       "id": "workflow-launch:.github/workflows/ci.yml:target-tests:run-fortran-example",
@@ -24917,7 +24996,7 @@
       "compile_for": "host",
       "execute_on": "workflow-runner",
       "cwd_shape": "workflow checkout",
-      "source_digest": "024e91a2a23987254bb030b0a10eaaa4198719ffbd78c3222b9b147dc7ef0bae"
+      "source_digest": "c14f3bbd487d082ebb643b9b841fbdb965cecebb9dbc03baf79ae19652d1d588"
     },
     {
       "owner": "release-validation",
@@ -24947,7 +25026,7 @@
         "ordinal": 8
       },
       "call": "run",
-      "source_digest": "44c12ec0cf56d11f8b6e5506438eec123d716c8629507188ee0152cec47824f4"
+      "source_digest": "8ab1e900801e3d815ba568a46432c345ea98dc12decc2e49531033e3d4a283c4"
     },
     {
       "id": "workflow-launch:.github/workflows/ci.yml:target-tests:run-probe-smoke-tests",
@@ -24965,7 +25044,7 @@
       "compile_for": "host",
       "execute_on": "workflow-runner",
       "cwd_shape": "workflow checkout",
-      "source_digest": "582ec75c43fd1da4571c4b7fe1ecba14029f9856e4934342b7d8c6c164b0a93e"
+      "source_digest": "1a8ede8dd69981e639b058f8e83d4d4650864dbfd4ca59b1f4e590382e1da0ed"
     },
     {
       "id": "workflow-launch:.github/workflows/ci.yml:target-tests:run-python-benchmark-tool-smoke-tests",
@@ -24983,7 +25062,7 @@
       "compile_for": "host",
       "execute_on": "workflow-runner",
       "cwd_shape": "workflow checkout",
-      "source_digest": "501208870b98eed3d601482f112bca32e2d4b98da7d37cfac9834ef500a559cf"
+      "source_digest": "c8b2e3ef76facff5b11a974b0d44e3b299684705f18742e772bf362664364698"
     },
     {
       "owner": "release-validation",
@@ -25008,7 +25087,7 @@
         "ordinal": 7
       },
       "call": "run",
-      "source_digest": "5e1664f84151177a13220dc7ababd62c0be75ea7f334d14ea121fce9cb3c97e0"
+      "source_digest": "7360dfabf2c4a5df11537dece77c45f0937f374032030b91e1770866a4ba9223"
     },
     {
       "id": "workflow-launch:.github/workflows/ci.yml:target-tests:run-zig-example",
@@ -25026,7 +25105,7 @@
       "compile_for": "host",
       "execute_on": "workflow-runner",
       "cwd_shape": "workflow checkout",
-      "source_digest": "ad74ea6f53ad6060114224f9ad38b09c9afed11a57f8dbba6c8d746b24584dc7"
+      "source_digest": "51761cd2b11bb979804047edd39c9a536baf6371045ede57d6a29d0a2d2de462"
     },
     {
       "id": "workflow-launch:.github/workflows/ci.yml:target-tests:test-debug-target",
@@ -25044,7 +25123,7 @@
       "compile_for": "host",
       "execute_on": "workflow-runner",
       "cwd_shape": "workflow checkout",
-      "source_digest": "d6881948d49f7a32320c41b926b1608d2d25791a86c793681bcf442ce3c0df83",
+      "source_digest": "c3a1ac83575eb4096f27cb85888c69997ac32b9a53ef1099a680d4f385c00e7d",
       "condition": "matrix.zig_gate == 'inventory-certified'",
       "argv_shape": [
         "zig",
@@ -25076,7 +25155,7 @@
       "compile_for": "host",
       "execute_on": "workflow-runner",
       "cwd_shape": "workflow checkout",
-      "source_digest": "1b50502fc7099cd91db0e6eee78fbb01409e60d1b0c2d83b2adcf06022808318",
+      "source_digest": "494d25a6b6747a1d1eb6bee2832bd93edbfb4a5526ed7c2a7f7fa84b4e089cee",
       "condition": "matrix.zig_gate == 'inventory-certified'",
       "argv_shape": [
         "zig",
@@ -25109,7 +25188,7 @@
       "compile_for": "host",
       "execute_on": "workflow-runner",
       "cwd_shape": "workflow checkout",
-      "source_digest": "e12f4cf71238ee45ab1b7aba5fed59671a5eaae49bf3d89066c9c35422863fe3",
+      "source_digest": "99504d2da63f5aa7712040e4d64af53ddaaa09d2cf1fbeea39ab90438f4ebd09",
       "condition": "matrix.zig_gate == 'inventory-certified'",
       "argv_shape": [
         "zig",
@@ -25156,7 +25235,7 @@
         "ordinal": 26
       },
       "call": "run",
-      "source_digest": "de8979efa8c2d945071e98050329f3ec43ffc15abaeabfbc6bdc583e5cfaca3b"
+      "source_digest": "d654e585861e0234743222cbb1fd01898f46405fac5823dcf93b877e39ffbbaa"
     },
     {
       "owner": "release-validation",
@@ -25189,7 +25268,7 @@
         "ordinal": 28
       },
       "call": "run",
-      "source_digest": "be5d2b05c5ee36c5bbe86cf5576514f35f766c4a81f13dcb46949b8715def2f1"
+      "source_digest": "d2146170a4010e286f3ef71f5c043810b1f5b664a95478aa17c3ca71158712fa"
     },
     {
       "owner": "release-validation",
@@ -25222,7 +25301,7 @@
         "ordinal": 27
       },
       "call": "run",
-      "source_digest": "441581cab15c7a8940423076b197b5125f32f2a614880dfbaedb4cf62af97d09"
+      "source_digest": "977fa6cd71c791b17121587c8bd4c4b25ebd81b8c1fe433d4eac73a961c41085"
     },
     {
       "owner": "release-validation",
@@ -25240,7 +25319,7 @@
         "ordinal": 3
       },
       "call": "run",
-      "source_digest": "755526351a286db0facdd4f625b2cd2f860a24e7ea71e8a0ab3df78d0cc1f7a7",
+      "source_digest": "03d017c4fec54a6b824e99dfe43300750c01e0ff98c703d25631a5c14d2fb38a",
       "condition": "always",
       "shell": "/usr/bin/env BASH_ENV=/dev/null ENV=/dev/null GITHUB_ENV=/dev/null GITHUB_PATH=/dev/null /bin/bash --noprofile --norc -p -eo pipefail {0}",
       "argv_shape": [
@@ -25715,47 +25794,49 @@
     }
   ],
   "workflow_source_digests": {
-    "workflow-launch:.github/workflows/ci.yml:build-inventory-security:run-build-inventory-security-suite": "d5ef0b40fd99affcab3e68fcab6d53a9aecd9515f68f8058ea6a226aaa48be21",
-    "workflow-launch:.github/workflows/ci.yml:capability-builds:bind-trusted-posix-toolchain-paths": "a966a1123fc0c3f9ba1c9b40665b59ffe7961bc3cd1f21011d541fb0d9e2e8f6",
-    "workflow-launch:.github/workflows/ci.yml:capability-builds:build-target-capability": "ae1e3abfc3495ff3d143c960916357e03fb9c51989521a23754e80035d6d0e2f",
-    "workflow-launch:.github/workflows/ci.yml:capability-builds:compile-enabled-level-2-width-production-artifact-probe": "4aa242c72a48c793e2ef3f664d34a3d16c5124368cbe0bb4c07212a97783e0d7",
-    "workflow-launch:.github/workflows/ci.yml:ci-gate:require-every-ci-gate-to-succeed": "e7f8ab397cd52ba6e1e11bfd08da29db8db7260d7d212ceb883a27b738b09c18",
-    "workflow-launch:.github/workflows/ci.yml:feature-compile:run-matrix-gate": "6c8428f7da56c88941348f0d3bae3c9fd0b058b6cae16d6302bc7ebdc52f3faa",
-    "workflow-launch:.github/workflows/ci.yml:source-checks:bind-trusted-posix-toolchain-paths": "a966a1123fc0c3f9ba1c9b40665b59ffe7961bc3cd1f21011d541fb0d9e2e8f6",
-    "workflow-launch:.github/workflows/ci.yml:source-checks:check-build-inventory": "f32ea7786381ee9b0c8c79f2f0204624489fdaaf9c84ed1dc39ac59227610ee8",
-    "workflow-launch:.github/workflows/ci.yml:source-checks:check-formatting": "9ae17f262660263dcef3bfbe9763b2e0520a1571cb4d35385634551701c7ac81",
-    "workflow-launch:.github/workflows/ci.yml:source-checks:check-generated-files-are-up-to-date": "be8f086cfc090771c79c532d1fad55e00f8b2e98c8b4938562be5812a50ec2b4",
-    "workflow-launch:.github/workflows/ci.yml:source-checks:check-package-paths": "1ba6d4b92c26d27f41430f1dc99c7e183db445da08a0525539febb3c7e58d898",
-    "workflow-launch:.github/workflows/ci.yml:source-checks:check-python-tools-compile": "667265d39b958964442bf706820947f209cd09801c3c48cec5777e447424104f",
-    "workflow-launch:.github/workflows/ci.yml:source-checks:check-test-inventory-structure": "8c96c27ba80defd46f203ab94b3d9deffb1e45957341fa361708719d299e261d",
-    "workflow-launch:.github/workflows/ci.yml:source-checks:regenerate-compatibility-headers-and-kernel-coverage": "0098826a6f6677b862df1bf5c3d27a508fe4396d529013e2495c548ac54370e9",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:bind-trusted-posix-toolchain-paths-and-require-fortran-for-full-smoke": "a1107e404ae346fa9279992a29664bf75a8a44a28fea7047b1dd8ecd4cb57709",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:bind-trusted-windows-toolchain-paths": "17d65d1e343a3aa817d6ef8063168b16957a120c3941a947219295bf8e55f788",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:build-install-artifacts": "6ee5f823e3501cd7ac6619caab00f29117fa36ce0642cbfc759b8064921c8e9b",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:build-windows-python-tooling-executable-fixtures-and-libraries": "4fd0180bcfdf10fd0b1efb44a6dfb29eb3135dea59787f161a124e71b60d3573",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:check-abi-symbols": "bd96fa6943e4d8f371e3f3b9777de0d2dede511a01697bac5b5181e0ea7eacdf",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:check-install-metadata": "52ae271103495fb5be48823426545becfd65fd1eadd3a1ffccd908cd6353ed11",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:check-windows-library-layout-and-tooling-fixture-boundary": "b1e42680ea746fd87a731463c712d0e89246911a99a6476058c2b39a4ec9445a",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:link-test-inventory-for-debug-target-posix-structure-gated": "b2830dfbd80fa4e28fb9ac16a993def95ef14ce0c6dad6d833fe1b4b7b345937",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:link-test-inventory-for-releasefast-target-posix-structure-gated": "faf41c142ed9caf4561bc23af70b297c0eeacc1a2062ab6dce2f391455be8f69",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:link-test-inventory-for-releasesafe-target-posix-structure-gated": "aa4a4554cad15a025bb26318d2973ab5c622172a8b7962056acd1616e534eb65",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:run-benchmark-executable-smoke-tests": "91e283338ec57e3206c51fa3f9ecd44d313c31e62ffde274a0cc06149530a825",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:run-cblas-example": "5903a80f38ad51abed888c13135039f95c8bf7713b515f7fdcd1f1f33b6823bb",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:run-checked-c-and-c-consumers": "20e10d95e4f01cf0fb90101bfaa7025d2fc8627ac57b578b842e8be88143dd02",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:run-checked-fortran-consumer": "c73e7bd917834bac185c3052a1b7a76ef2f75b534e89d9a8076c1624e18f0e4b",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:run-fortran-example": "024e91a2a23987254bb030b0a10eaaa4198719ffbd78c3222b9b147dc7ef0bae",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:run-host-tool-smoke-once": "44c12ec0cf56d11f8b6e5506438eec123d716c8629507188ee0152cec47824f4",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:run-probe-smoke-tests": "582ec75c43fd1da4571c4b7fe1ecba14029f9856e4934342b7d8c6c164b0a93e",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:run-python-benchmark-tool-smoke-tests": "501208870b98eed3d601482f112bca32e2d4b98da7d37cfac9834ef500a559cf",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:run-windows-dll-abi-and-cblas-l1-l3-compatibility-smoke-not-inventory-evidence": "5e1664f84151177a13220dc7ababd62c0be75ea7f334d14ea121fce9cb3c97e0",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:run-zig-example": "ad74ea6f53ad6060114224f9ad38b09c9afed11a57f8dbba6c8d746b24584dc7",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:test-debug-target": "d6881948d49f7a32320c41b926b1608d2d25791a86c793681bcf442ce3c0df83",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:test-releasefast-target": "1b50502fc7099cd91db0e6eee78fbb01409e60d1b0c2d83b2adcf06022808318",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:test-releasesafe-target": "e12f4cf71238ee45ab1b7aba5fed59671a5eaae49bf3d89066c9c35422863fe3",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:windows-native-compile-link-smoke-for-debug-compatibility-only-not-inventory-evidence": "de8979efa8c2d945071e98050329f3ec43ffc15abaeabfbc6bdc583e5cfaca3b",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:windows-native-compile-link-smoke-for-releasefast-compatibility-only-not-inventory-evidence": "be5d2b05c5ee36c5bbe86cf5576514f35f766c4a81f13dcb46949b8715def2f1",
-    "workflow-launch:.github/workflows/ci.yml:target-tests:windows-native-compile-link-smoke-for-releasesafe-compatibility-only-not-inventory-evidence": "441581cab15c7a8940423076b197b5125f32f2a614880dfbaedb4cf62af97d09",
-    "workflow-launch:.github/workflows/ci.yml:test-inventory-security:run-test-inventory-security-suite": "755526351a286db0facdd4f625b2cd2f860a24e7ea71e8a0ab3df78d0cc1f7a7",
+    "workflow-launch:.github/workflows/ci.yml:build-inventory-security:run-build-inventory-security-suite": "e919e8b5be9187ac3829481ff6e45fd5e8e1c4e0fed75b6a4df227dc146d78ce",
+    "workflow-launch:.github/workflows/ci.yml:capability-builds:bind-trusted-posix-toolchain-paths": "b5ee21ff564aa243116d1e9a52e61d610b90747b62cd3559acbef6d2a3416561",
+    "workflow-launch:.github/workflows/ci.yml:capability-builds:build-target-capability": "99888ea54d425a46cb55334fe1393178e87783499f23ff0a757f05749ab468de",
+    "workflow-launch:.github/workflows/ci.yml:capability-builds:compile-enabled-level-2-width-production-artifact-probe": "6c5cba1c1f697159ae0df38e24c8d8705f832a1487a6b308770e571fc4b16d1b",
+    "workflow-launch:.github/workflows/ci.yml:ci-gate:require-every-ci-gate-to-succeed": "1784d66a89e9b36f0079329e5606e5bc9319117bade0831878bbc2725400b4bd",
+    "workflow-launch:.github/workflows/ci.yml:feature-compile:run-matrix-gate": "b21a3f8848f13ecda4f2545e9987ecb2830d63d0d5b9f038cac5a5de44dab17b",
+    "workflow-launch:.github/workflows/ci.yml:native-inventory:capture-native-test-name-protocols-on-linux-arm64": "8a65cc50b4a827ee92234668f290d457acfa4e61939704c91cd9de1fc5e6434d",
+    "workflow-launch:.github/workflows/ci.yml:native-inventory:capture-native-test-name-protocols-on-windows-x86-64": "10884df20504e9b1563402e0419b70dd83afb319a456074d48aeb15e3e661d72",
+    "workflow-launch:.github/workflows/ci.yml:source-checks:bind-trusted-posix-toolchain-paths": "b5ee21ff564aa243116d1e9a52e61d610b90747b62cd3559acbef6d2a3416561",
+    "workflow-launch:.github/workflows/ci.yml:source-checks:check-build-inventory": "df69b34efd0dbe5971c3e37e83a8b87773e31618062ded24cec133f36af326ae",
+    "workflow-launch:.github/workflows/ci.yml:source-checks:check-formatting": "2dc956ff5913dd903bf4df775b12a1e8f9e4a6f164d07cde0d19cf8b5fcc4bb8",
+    "workflow-launch:.github/workflows/ci.yml:source-checks:check-generated-files-are-up-to-date": "fda00282f28adafcd33751e5b6dfed1fa62cd24c890a521e49bff45fccec8671",
+    "workflow-launch:.github/workflows/ci.yml:source-checks:check-package-paths": "4772310e8c9bd662226a031505a16d6271163ced6d7d9189a96eb7179a2e54f9",
+    "workflow-launch:.github/workflows/ci.yml:source-checks:check-python-tools-compile": "e0b7e3c20ee2e2129f95f37b4c9be1c39dee961139f58cbf7175cd31caaecb20",
+    "workflow-launch:.github/workflows/ci.yml:source-checks:check-test-inventory-structure": "903077c3e489f20408dc9ee43712be39ee9824e69c775e45160e3832dcfd4e48",
+    "workflow-launch:.github/workflows/ci.yml:source-checks:regenerate-compatibility-headers-and-kernel-coverage": "0fe06ff4d29f9de3ff08b566fe0432b02a36053f01f8612ee1378051d479ba08",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:bind-trusted-posix-toolchain-paths-and-require-fortran-for-full-smoke": "6012d730ff0e6108685fb7266cbb490eee2bb76fcfc437938931400d7bb83f1d",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:bind-trusted-windows-toolchain-paths": "ffa69e3233bec3d79ad1c546555ac85fbae1e924419f8c6e0e934d66d36141cf",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:build-install-artifacts": "570f7368360c3494edd9e3bc94695f8f10415d26139257279e130295764d55aa",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:build-windows-python-tooling-executable-fixtures-and-libraries": "f3969c311f4123a61e92747e653d10f29ca37cb6b5ec797ea1734e30ff802983",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:check-abi-symbols": "7ad1b1dbb2534875b64d999066621f558b0d6a7dfb2319792507cdfe7c50af36",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:check-install-metadata": "b0fefe3eb4d9e194e555e61a2ae2be7ba2d452159c75cd210279f591e7eb3bf4",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:check-windows-library-layout-and-tooling-fixture-boundary": "ca28108fe052dc16080182be20a11474c2fe60e99495ccb6c021e96200a4569e",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:link-test-inventory-for-debug-target-posix-structure-gated": "f5ccfc778726453d51f1d1a95b72c300bf92611e03a59eafbfc5bb68dfc32670",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:link-test-inventory-for-releasefast-target-posix-structure-gated": "bf09846851911a34a56568ede67b8e72887b19a7c72a0080b24f230133a3a33f",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:link-test-inventory-for-releasesafe-target-posix-structure-gated": "86f6798897791b78411f5b01a39e4fe5e1dbad2771e26b540ef8801aa9aee9db",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:run-benchmark-executable-smoke-tests": "cbdd85b92d1b814ae039d5f01eb94eee15d34cc057c928809b2b18dde6123893",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:run-cblas-example": "303eb38d6ccdc18464c3996f63a1b89ead36fc548af7d65f41cc0fa8dbc1960d",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:run-checked-c-and-c-consumers": "9abcf047e71ddf49c35bee04939c607fd9f7dfa5988e1857e125888736d8ed48",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:run-checked-fortran-consumer": "74b1e352b67da32e6b3084cfc4216fda98bd9a9c0cd167f05b8f0aa7bc02a2ab",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:run-fortran-example": "c14f3bbd487d082ebb643b9b841fbdb965cecebb9dbc03baf79ae19652d1d588",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:run-host-tool-smoke-once": "8ab1e900801e3d815ba568a46432c345ea98dc12decc2e49531033e3d4a283c4",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:run-probe-smoke-tests": "1a8ede8dd69981e639b058f8e83d4d4650864dbfd4ca59b1f4e590382e1da0ed",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:run-python-benchmark-tool-smoke-tests": "c8b2e3ef76facff5b11a974b0d44e3b299684705f18742e772bf362664364698",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:run-windows-dll-abi-and-cblas-l1-l3-compatibility-smoke-not-inventory-evidence": "7360dfabf2c4a5df11537dece77c45f0937f374032030b91e1770866a4ba9223",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:run-zig-example": "51761cd2b11bb979804047edd39c9a536baf6371045ede57d6a29d0a2d2de462",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:test-debug-target": "c3a1ac83575eb4096f27cb85888c69997ac32b9a53ef1099a680d4f385c00e7d",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:test-releasefast-target": "494d25a6b6747a1d1eb6bee2832bd93edbfb4a5526ed7c2a7f7fa84b4e089cee",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:test-releasesafe-target": "99504d2da63f5aa7712040e4d64af53ddaaa09d2cf1fbeea39ab90438f4ebd09",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:windows-native-compile-link-smoke-for-debug-compatibility-only-not-inventory-evidence": "d654e585861e0234743222cbb1fd01898f46405fac5823dcf93b877e39ffbbaa",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:windows-native-compile-link-smoke-for-releasefast-compatibility-only-not-inventory-evidence": "d2146170a4010e286f3ef71f5c043810b1f5b664a95478aa17c3ca71158712fa",
+    "workflow-launch:.github/workflows/ci.yml:target-tests:windows-native-compile-link-smoke-for-releasesafe-compatibility-only-not-inventory-evidence": "977fa6cd71c791b17121587c8bd4c4b25ebd81b8c1fe433d4eac73a961c41085",
+    "workflow-launch:.github/workflows/ci.yml:test-inventory-security:run-test-inventory-security-suite": "03d017c4fec54a6b824e99dfe43300750c01e0ff98c703d25631a5c14d2fb38a",
     "workflow-launch:.github/workflows/release.yml:artifacts:bind-trusted-posix-toolchain-paths-and-require-fortran-on-linux": "8360f7af6b36c897385b1ef9834815b0d0bf81d47f21abfb3a8093658c5c907b",
     "workflow-launch:.github/workflows/release.yml:artifacts:build-install-tree": "73fee63c299e8f1a070b9a529e9dd904c88716dc91b60ec551aa33985cc1c160",
     "workflow-launch:.github/workflows/release.yml:artifacts:check-abi-manifest": "4fb800f8b76fc06e02e1f060f95f7fe31ccfa9e900e1417eb6fa1cd35fbf57fd",
@@ -37419,6 +37500,12 @@
       "owner": "workflow-maintainers"
     },
     {
+      "path": ".github/scripts/collect_native_inventory.py",
+      "kind": "python-source",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
       "path": ".github/workflows/ci.yml",
       "kind": "workflow-definition",
       "class": "non-generated-source",
@@ -47937,6 +48024,12 @@
       "class": "non-generated-source"
     },
     {
+      "path": "src/lapack/core/real_tall_qr.zig",
+      "kind": "zig-source",
+      "owner": "library-source",
+      "class": "non-generated-source"
+    },
+    {
       "path": "src/lapack/core/svd.zig",
       "kind": "zig-source",
       "class": "non-generated-source",
@@ -50139,7 +50232,7 @@
       "owner": "developer-tooling"
     }
   ],
-  "repository_file_classifications_digest": "1176406ed19811c5e5ac4a8f96a42ebc19e8102e2d6746d9e2cd86885f6a16c4",
+  "repository_file_classifications_digest": "3fdaa2ced01755b9a404152c9c047f91597dce992e62be35b2bd4e5518e5a58f",
   "derived_candidates": [
     {
       "id": "derived:docs/assets/benchmarks/current/gemm-recheck.csv",
@@ -50951,6 +51044,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -51207,6 +51301,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -51463,6 +51558,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -51719,6 +51815,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -51975,6 +52072,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -52231,6 +52329,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -52481,6 +52580,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -52731,6 +52831,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -52981,6 +53082,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -53231,6 +53333,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -53481,6 +53584,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -53738,6 +53842,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -53995,6 +54100,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -54252,6 +54358,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -54509,6 +54616,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -54766,6 +54874,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -55023,6 +55132,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -55280,6 +55390,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -55537,6 +55648,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -55794,6 +55906,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -56051,6 +56164,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -56308,6 +56422,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -56565,6 +56680,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -56822,6 +56938,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -57079,6 +57196,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -57336,6 +57454,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -57593,6 +57712,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -57850,6 +57970,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -58107,6 +58228,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -58364,6 +58486,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -58621,6 +58744,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -58878,6 +59002,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -59135,6 +59260,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -59392,6 +59518,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -59649,6 +59776,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -59906,6 +60034,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -60157,6 +60286,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -60408,6 +60538,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -60659,6 +60790,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -60910,6 +61042,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -61161,6 +61294,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -61420,6 +61554,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -61679,6 +61814,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -61938,6 +62074,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -62197,6 +62334,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -62456,6 +62594,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -62715,6 +62854,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -62974,6 +63114,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -63233,6 +63374,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -63492,6 +63634,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/triangular_substitute.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
@@ -64625,6 +64768,7 @@
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -64682,6 +64826,7 @@
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -64739,6 +64884,7 @@
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -64796,6 +64942,7 @@
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -73779,6 +73926,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -73851,6 +73999,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -73923,6 +74072,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -73995,6 +74145,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -74678,6 +74829,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -74743,6 +74895,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -74808,6 +74961,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -74873,6 +75027,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -75151,6 +75306,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -75218,6 +75374,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -75285,6 +75442,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -75352,6 +75510,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -76447,6 +76606,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -76508,6 +76668,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -76569,6 +76730,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -76630,6 +76792,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -77519,6 +77682,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -77579,6 +77743,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -77639,6 +77804,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -77699,6 +77865,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -78383,6 +78550,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -78450,6 +78618,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -78517,6 +78686,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -78584,6 +78754,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -79894,6 +80065,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -79974,6 +80146,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -80054,6 +80227,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -80134,6 +80308,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -83335,6 +83510,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -83411,6 +83587,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -83487,6 +83664,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -83563,6 +83741,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -86754,6 +86933,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -86819,6 +86999,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -86884,6 +87065,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -86949,6 +87131,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -87250,6 +87433,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -87330,6 +87514,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -87410,6 +87595,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -87490,6 +87676,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -90691,6 +90878,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -90767,6 +90955,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -90843,6 +91032,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -90919,6 +91109,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -94115,6 +94306,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -94187,6 +94379,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -94259,6 +94452,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -94331,6 +94525,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -97523,6 +97718,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -97590,6 +97786,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -97657,6 +97854,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -97724,6 +97922,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -101347,6 +101546,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -101412,6 +101612,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -101477,6 +101678,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -101542,6 +101744,7 @@
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/orthonormal_completion.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -104727,6 +104930,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -104787,6 +104991,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -104847,6 +105052,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -104907,6 +105113,7 @@
         "src/lapack/core/hermitian_tridiagonal.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -107865,6 +108072,7 @@
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -107922,6 +108130,7 @@
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -107979,6 +108188,7 @@
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",
@@ -108036,6 +108246,7 @@
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/minimum_norm.zig",
         "src/lapack/core/rank_least_squares.zig",
+        "src/lapack/core/real_tall_qr.zig",
         "src/lapack/core/svd.zig",
         "src/lapack/core/tridiagonal_eigen.zig",
         "src/lapack/full_rank_least_squares.zig",

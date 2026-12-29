@@ -1051,3 +1051,76 @@ test "tall rank least squares preserves outputs on overflow nonfinite input and 
         for (tail) |value| try std.testing.expectEqual(@as(T, 99), value);
     }
 }
+
+test "compact bidiagonal SVD bounds workspace and preserves outputs on numerical faults" {
+    const numerics = @import("zynum-core").internal.numerics;
+    const core = numerics.BidiagonalSvd;
+    try std.testing.expect(core.prefersCompact(140608, 7, false, true));
+    try std.testing.expect(core.prefersCompact(7, 140608, true, false));
+    try std.testing.expect(!core.prefersCompact(140608, 7, true, false));
+    try std.testing.expect(!core.prefersCompact(7, 140608, false, true));
+    try std.testing.expect(!core.prefersCompact(0, 1, false, false));
+    try std.testing.expectEqual(@as(usize, 2 * 140608 * 7 + 3 * 7 * 7 + 7), try core.compactWorkspaceLength(f64, 140608, 7));
+    try std.testing.expectError(error.SizeOverflow, core.compactWorkspaceLength(f64, std.math.maxInt(usize), 2));
+    inline for (.{ f32, f64 }) |T| {
+        const m = 12;
+        const n = 3;
+        const W = core.WorkspaceScalar(T);
+        const count = try core.compactWorkspaceLength(T, m, n);
+        const work = try std.testing.allocator.alloc(W, count + 1);
+        defer std.testing.allocator.free(work);
+        @memset(work, 91);
+        var a: [m * n]T = @splat(0);
+        var s: [n + 1]T = @splat(66);
+        var v: [n * n + 1]T = @splat(77);
+        const input: numerics.Dense.Matrix(T) = .{ .values = &a, .row_count = m, .column_count = n, .leading_dimension = m };
+        const right: numerics.Dense.Matrix(T) = .{ .values = &v, .row_count = n, .column_count = n, .leading_dimension = n };
+        a[0] = std.math.inf(T);
+        try std.testing.expectError(error.NonFiniteInput, core.decomposeCompactWithPartial(T, input, &s, right, work, .{}, n, n));
+        try std.testing.expect(std.math.isInf(a[0]));
+        for (s) |value| try std.testing.expectEqual(@as(T, 66), value);
+        for (v) |value| try std.testing.expectEqual(@as(T, 77), value);
+        a[0] = std.math.floatMax(T);
+        a[1] = std.math.floatMax(T);
+        const before = a;
+        const too_large = try core.decomposeCompactWithPartial(T, input, &s, right, work, .{}, n, n);
+        try std.testing.expectEqual(.non_finite_result, too_large.status);
+        try std.testing.expectEqualSlices(T, &before, &a);
+        for (s) |value| try std.testing.expectEqual(@as(T, 66), value);
+        for (v) |value| try std.testing.expectEqual(@as(T, 77), value);
+        @memset(&a, 0);
+        const big: T = if (T == f64) 1e245 else 1e35;
+        const tiny: T = if (T == f64) 1e-175 else 1e-35;
+        a[0] = big;
+        a[m + 3] = tiny;
+        const result = try core.decomposeCompactWithPartial(T, input, &s, right, work, .{}, n, n);
+        try std.testing.expectEqual(.converged, result.status);
+        try std.testing.expectApproxEqRel(big, s[0], std.math.floatEps(T) * 4);
+        try std.testing.expectApproxEqRel(tiny, s[1], std.math.floatEps(T) * 4);
+        try std.testing.expectEqual(@as(T, 0), s[2]);
+        try std.testing.expectEqual(@as(T, 66), s[3]);
+        try std.testing.expectEqual(@as(T, 77), v[n * n]);
+        try std.testing.expectEqual(@as(W, 91), work[count]);
+
+        // The first row is genuinely empty. Even a tiny leaked coordinate
+        // would corrupt a pseudoinverse when that observation is very large.
+        @memset(&a, 0);
+        for (1..m) |i| {
+            const x: T = @floatFromInt(i);
+            a[i] = 1;
+            a[m + i] = x;
+            a[2 * m + i] = x * x;
+        }
+        var transposed: [n * m]T = undefined;
+        for (0..m) |i| for (0..n) |j| {
+            transposed[j + i * n] = a[i + j * m];
+        };
+        const tall = try core.decomposeCompactWithPartial(T, input, &s, right, work, .{}, n, n);
+        try std.testing.expectEqual(.converged, tall.status);
+        for (0..n) |j| try std.testing.expectEqual(@as(T, 0), a[j * m]);
+        const wide_input: numerics.Dense.Matrix(T) = .{ .values = &transposed, .row_count = n, .column_count = m, .leading_dimension = n };
+        const wide = try core.decomposeCompactWithPartial(T, wide_input, &s, input, work, .{}, n, n);
+        try std.testing.expectEqual(.converged, wide.status);
+        for (0..n) |j| try std.testing.expectEqual(@as(T, 0), a[j * m]);
+    }
+}

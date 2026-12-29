@@ -98,10 +98,46 @@ pub const StridedComplexPlan = struct {
         const b = try coordinates(logical / n, self.batch_shape, if (output) self.output_batch_strides else self.input_batch_strides);
         return std.math.add(isize, a, b) catch error.SizeOverflow;
     }
-    /// Exact validation retains uncommon legal layouts whose strides do not
-    /// satisfy simple sorted-span rules. No additional mutable table is owned.
+    /// Prove nonoverlap for ordinary layouts by ordering nontrivial axes by
+    /// absolute stride. If a later stride exceeds the full span of its
+    /// preceding axes, no change in the latter can cancel its displacement.
+    /// Keep exact validation for uncommon legal layouts without this proof.
     pub fn outputInjective(self: StridedComplexPlan) Error!bool {
         const total = try self.totalCount();
+        if (total <= 1) return true;
+        _ = self.outputBounds() catch return self.outputInjectiveExact(total);
+
+        var previous: usize = 0;
+        var span: usize = 0;
+        while (true) {
+            var next: usize = 0;
+            var extent: usize = 0;
+            var repeated = false;
+            inline for (.{ self.shape, self.batch_shape }, .{ self.output_strides, self.output_batch_strides }) |shape, strides| {
+                for (shape, strides) |length, signed_stride| {
+                    if (length <= 1) continue;
+                    const stride = @abs(signed_stride);
+                    if (stride == 0) return false;
+                    if (stride <= previous) continue;
+                    if (next == 0 or stride < next) {
+                        next = stride;
+                        extent = length;
+                        repeated = false;
+                    } else if (stride == next) repeated = true;
+                }
+            }
+            if (next == 0) return true;
+            // Two active axes with identical stride magnitudes share a cell,
+            // even if their directions have different signs.
+            if (repeated) return false;
+            if (next <= span) break;
+            const axis_span = std.math.mul(usize, next, extent - 1) catch return error.SizeOverflow;
+            span = std.math.add(usize, span, axis_span) catch return error.SizeOverflow;
+            previous = next;
+        }
+        return self.outputInjectiveExact(total);
+    }
+    fn outputInjectiveExact(self: StridedComplexPlan, total: usize) Error!bool {
         for (0..total) |i| for (0..i) |j| {
             if (try self.offset(i, true) == try self.offset(j, true)) return false;
         };
@@ -336,6 +372,9 @@ pub const StridedRealPlan = struct {
         try noOverlap(O, output, WorkspaceScalar(C), work[0..used]);
         if (ni == 0) return;
         const prefix = try self.reserved(C);
+        if (comptime C == NativeComplex and mode == .transform and policy == .ieee) {
+            if (tryNativeHartley(self, input, input_origin, output, output_origin, work[0..used], prefix)) return;
+        }
         const raw = std.mem.sliceAsBytes(work[0..prefix]);
         const ib = try storage.byteLength(ni, @sizeOf(I));
         const ob = try storage.byteLength(no, @sizeOf(O));
@@ -1060,6 +1099,62 @@ pub const ComplexPlan = struct {
     }
 };
 
+// An ordinary real transform needs only one half-length complex FFT.
+// Stage the packed input and all candidate bins in the caller's wide
+// scratch. The checked interface and difficult IEEE inputs retain the
+// original widened arithmetic.
+fn tryNativeReal(input: []const f64, output: []NativeComplex, work: []WorkspaceScalar(NativeComplex)) bool {
+    const n = input.len;
+    if (n < 16 or n > (1 << 20) or !powerOfTwo(n)) return false;
+    if (!@import("../numerics/floating_point.zig").defaultControls()) return false;
+    var largest: f64 = 0;
+    var norm: f64 = 0;
+    var symmetric = true;
+    for (input, 0..) |value, j| {
+        if (!std.math.isFinite(value) or @abs(value) > 0x1p400) return false;
+        largest = @max(largest, @abs(value));
+        norm += @abs(value);
+        if (j != 0 and value != input[n - j]) symmetric = false;
+    }
+    // Subnormal tails are benign at an ordinary input scale. A deeply
+    // cancelling result, including one affected by such tails, rejects
+    // the trial below. All-small transforms retain gradual wide arithmetic.
+    if (largest < 0x1p-400) return false;
+
+    const m = n / 2;
+    const scratch = std.mem.bytesAsSlice(NativeComplex, std.mem.sliceAsBytes(work));
+    const packed_input = scratch[0..m];
+    const data = scratch[m..][0..m];
+    const roots = scratch[2 * m ..][0 .. m - 1];
+    const candidate = scratch[3 * m - 1 ..][0 .. m + 1];
+    for (packed_input, 0..) |*z, j| z.* = .{ .re = input[2 * j], .im = input[2 * j + 1] };
+    const native = @import("native.zig");
+    const plan = native.Plan(NativeComplex).init(m, roots) catch return false;
+    native.run(NativeComplex, .forward, packed_input, data, plan.roots);
+
+    // For Y=FFT(x_even + i*x_odd), E=(Y_k+conj(Y_-k))/2
+    // and O=(Y_k-conj(Y_-k))/(2i). X_k=E+W_k O.
+    candidate[0] = .{ .re = data[0].re + data[0].im, .im = 0 };
+    candidate[m] = .{ .re = data[0].re - data[0].im, .im = 0 };
+    for (1..m) |k| {
+        const a = data[k];
+        const b = data[m - k];
+        const even: NativeComplex = .{ .re = (a.re + b.re) * 0.5, .im = (a.im - b.im) * 0.5 };
+        const odd: NativeComplex = .{ .re = (a.im + b.im) * 0.5, .im = (b.re - a.re) * 0.5 };
+        const shifted = nativeProduct(nativePhase(k, n, .forward), odd);
+        candidate[k] = .{ .re = even.re + shifted.re, .im = if (symmetric) 0 else even.im + shifted.im };
+    }
+    // A real even sequence has exactly zero imaginary spectrum. For other
+    // inputs guard both components, not merely their complex magnitude.
+    const floor = norm * 0x1p-40;
+    for (candidate, 0..) |z, k| {
+        if (!complex.finite(NativeComplex, z) or @abs(z.re) < floor) return false;
+        if (!symmetric and k != 0 and k != m and @abs(z.im) < floor) return false;
+    }
+    @memcpy(output, candidate);
+    return true;
+}
+
 pub const RealPlan = struct {
     length: usize,
     pub fn init(length: usize) Error!RealPlan {
@@ -1085,6 +1180,9 @@ pub const RealPlan = struct {
         try noOverlap(R, input, WorkspaceScalar(C), work);
         try noOverlap(C, output, WorkspaceScalar(C), work);
         if (comptime value_policy == .checked) for (input[0..n]) |x| if (!std.math.isFinite(x)) return error.NonFiniteInput;
+        if (comptime C == NativeComplex and value_policy == .ieee) {
+            if (tryNativeReal(input[0..n], output[0..k], work[0..used])) return;
+        }
         const data = work[0..n];
         for (data, input[0..n]) |*d, x| d.* = .{ .re = x, .im = 0 };
         try transform(C, data, .forward, work[n..used]);
@@ -1302,6 +1400,331 @@ pub const RealTransform = enum(u8) {
     sine_ii,
     sine_iv,
 };
+fn hartleyWeight(j: f64, k: f64, n: f64) f64 {
+    const angle = 2 * std.math.pi * j * k / n;
+    return @cos(angle) + @sin(angle);
+}
+
+fn widenedHartleyElement(input: []const f64, origin: usize, stride: usize, n: usize, k: usize) f64 {
+    const nf: f64 = @floatFromInt(n);
+    const kf: f64 = @floatFromInt(k);
+    var sum: f128 = 0;
+    for (0..n) |j| {
+        const weight = hartleyWeight(@floatFromInt(j), kf, nf);
+        sum += @as(f128, input[origin + j * stride]) * weight;
+    }
+    return @floatCast(sum);
+}
+
+// Accurate roots shared by the rare near-cancellation corrections. Reduce
+// arguments modulo the length and keep axial and zero cas weights exact.
+// For an even length, opposite roots are exact negatives of each other.
+fn fillHartleyCorrectionWeights(weights: []f64) void {
+    const n = weights.len;
+    const limit = if (n % 2 == 0) n / 2 else n;
+    for (0..limit) |r| {
+        const root = nativePhase(r, n, .backward);
+        const weight = if (8 * r == 3 * n or 8 * r == 7 * n) 0 else root.re + root.im;
+        weights[r] = weight;
+        if (n % 2 == 0) weights[r + limit] = -weight;
+    }
+}
+
+const HartleyWideSum = struct {
+    sum: f128 = 0,
+    correction: f128 = 0,
+
+    fn add(self: *HartleyWideSum, term: f128) void {
+        const next = self.sum + term;
+        self.correction += if (@abs(self.sum) >= @abs(term)) (self.sum - next) + term else (term - next) + self.sum;
+        self.sum = next;
+    }
+
+    fn rounded(self: HartleyWideSum) f64 {
+        return @floatCast(self.sum + self.correction);
+    }
+};
+
+// A finite binary64 product is an integer times a power of two. The
+// admitted input exponents and modulo-reduced cas weights fit this fixed
+// binary-point accumulator, including up to 2^20 terms. Use it to round the
+// short exact expansion or when that expansion exhausts its storage.
+const HartleyIntegerSum = struct {
+    const Signed = i1152;
+    const Unsigned = u1152;
+    const base_exponent = -600;
+    const fraction_mask: u64 = (1 << 52) - 1;
+    const exponent_mask: u64 = 0x7ff;
+    total: Signed = 0,
+
+    fn addProduct(self: *HartleyIntegerSum, x: f64, y: f64) bool {
+        const xb: u64 = @bitCast(x);
+        const yb: u64 = @bitCast(y);
+        const xexp: i32 = @intCast((xb >> 52) & exponent_mask);
+        const yexp: i32 = @intCast((yb >> 52) & exponent_mask);
+        if (xb << 1 == 0 or yb << 1 == 0) return true;
+        if (xexp == 0 or yexp == 0 or xexp == 2047 or yexp == 2047) return false;
+        const xm = (xb & fraction_mask) | (1 << 52);
+        const ym = (yb & fraction_mask) | (1 << 52);
+        var product: u128 = @as(u128, xm) * ym;
+        var shift = xexp + yexp - 2 * (1023 + 52) - base_exponent;
+        if (shift < 0) {
+            // An expansion component can have a small nominal exponent but
+            // trailing significand zeros still make its product representable.
+            const right: usize = @intCast(-shift);
+            if (right >= 128 or right > @ctz(product)) return false;
+            product >>= @intCast(right);
+            shift = 0;
+        }
+        if (shift > @bitSizeOf(Signed) - 107) return false;
+        const magnitude: Unsigned = @as(Unsigned, product) << @intCast(shift);
+        const term: Signed = @intCast(magnitude);
+        const signed = if ((xb ^ yb) >> 63 != 0) -term else term;
+        const result = @addWithOverflow(self.total, signed);
+        if (result[1] != 0) return false;
+        self.total = result[0];
+        return true;
+    }
+
+    fn rounded(self: HartleyIntegerSum) f64 {
+        const magnitude = @abs(self.total);
+        if (magnitude == 0) return 0;
+        const bits: usize = @bitSizeOf(Unsigned) - @as(usize, @clz(magnitude));
+        const shift = bits -| 53;
+        var high: u64 = @intCast(magnitude >> @intCast(shift));
+        if (shift != 0) {
+            const discarded = magnitude - (@as(Unsigned, high) << @intCast(shift));
+            const midpoint = @as(Unsigned, 1) << @intCast(shift - 1);
+            if (discarded > midpoint or (discarded == midpoint and high & 1 != 0)) high += 1;
+        }
+        // Round once to binary64, then apply an exactly representable power
+        // of two. The admitted sum bounds keep the output normal.
+        const exponent = @as(i32, @intCast(shift)) + base_exponent;
+        const biased: u64 = @intCast(exponent + 1023);
+        const scale: f64 = @bitCast(biased << 52);
+        const result = @as(f64, @floatFromInt(high)) * scale;
+        return if (self.total < 0) -result else result;
+    }
+};
+
+// Error-free binary64 addition under the default FP controls tested before
+// native dispatch. Keep a tiny expansion and reject rather than discard any
+// nonzero residual that would exceed its storage.
+const HartleyExactSum = struct {
+    terms: [4]f64 = @splat(0),
+
+    inline fn add(self: *HartleyExactSum, term: f64) bool {
+        @setFloatMode(.strict);
+        var carry = term;
+        inline for (&self.terms) |*partial| {
+            if (carry == 0) return true;
+            const next = partial.* + carry;
+            const b = next - partial.*;
+            carry = (partial.* - (next - b)) + (carry - b);
+            partial.* = next;
+        }
+        return carry == 0;
+    }
+
+    fn rounded(self: HartleyExactSum) ?f64 {
+        var integer: HartleyIntegerSum = .{};
+        for (self.terms) |term| {
+            if (!integer.addProduct(term, 1)) return null;
+        }
+        return integer.rounded();
+    }
+};
+
+inline fn hartleyProductTail(x: f64, y: f64, product: f64) f64 {
+    @setFloatMode(.strict);
+    const target = @import("builtin").target;
+    if (comptime target.cpu.arch.isAarch64() or
+        (target.cpu.arch == .x86_64 and std.Target.x86.featureSetHas(target.cpu.features, .fma)))
+        return @mulAdd(f64, x, y, -product);
+    // Dekker splitting is error-free for the exponent range admitted by
+    // tryNativeHartley, including the products with its finite cas weights.
+    const split = 134217729.0;
+    const cx = split * x;
+    const xh = cx - (cx - x);
+    const xl = x - xh;
+    const cy = split * y;
+    const yh = cy - (cy - y);
+    const yl = y - yh;
+    const err1 = product - xh * yh;
+    const err2 = err1 - xl * yh;
+    const err3 = err2 - xh * yl;
+    return xl * yl - err3;
+}
+
+fn tryExactHartleyElement(input: []const f64, origin: usize, stride: usize, weights: []const f64, k: usize) ?f64 {
+    @setFloatMode(.strict);
+    var total: HartleyExactSum = .{};
+    var residue: usize = 0;
+    for (0..weights.len) |j| {
+        const x = input[origin + j * stride];
+        const y = weights[residue];
+        const high = x * y;
+        const low = hartleyProductTail(x, y, high);
+        if (!total.add(high) or !total.add(low)) return null;
+        residue += k;
+        if (residue >= weights.len) residue -= weights.len;
+    }
+    return total.rounded();
+}
+
+fn tryIntegerHartleyElement(input: []const f64, origin: usize, stride: usize, weights: []const f64, k: usize) ?f64 {
+    var integer: HartleyIntegerSum = .{};
+    var residue: usize = 0;
+    for (0..weights.len) |j| {
+        if (!integer.addProduct(input[origin + j * stride], weights[residue])) return null;
+        residue += k;
+        if (residue >= weights.len) residue -= weights.len;
+    }
+    return integer.rounded();
+}
+
+fn correctedHartleyElement(input: []const f64, origin: usize, stride: usize, weights: []const f64, k: usize) f64 {
+    if (tryExactHartleyElement(input, origin, stride, weights, k)) |value| return value;
+    // A short expansion may exhaust its storage when many separated
+    // exponent bands cancel. Try exact integer accumulation directly.
+    if (tryIntegerHartleyElement(input, origin, stride, weights, k)) |value| return value;
+    var total: HartleyWideSum = .{};
+    var residue: usize = 0;
+    for (0..weights.len) |j| {
+        total.add(@as(f128, input[origin + j * stride]) * weights[residue]);
+        residue += k;
+        if (residue >= weights.len) residue -= weights.len;
+    }
+    return total.rounded();
+}
+
+// Reuse the existing packed native Hartley axis for ordinary rank-one
+// FFTW batches. Each tile is staged in the caller's existing borrowed
+// workspace. Leave the input untouched until every output has been staged,
+// including for overlapping or in-place input/output views.
+fn tryNativeHartley(self: StridedRealPlan, input: []const f64, input_origin: usize, output: []f64, output_origin: usize, work: []WorkspaceScalar(NativeComplex), prefix: usize) bool {
+    if (self.shape.len != 1 or self.kinds[0] != .hartley or self.batch_shape.len != 1) return false;
+    const n = self.shape[0];
+    const columns = self.batch_shape[0];
+    if (n < 2 or n > (1 << 20) or self.input_batch_strides[0] != 1 or self.output_batch_strides[0] != 1) return false;
+    if (self.input_strides[0] <= 0 or self.output_strides[0] <= 0) return false;
+    const input_stride: usize = @intCast(self.input_strides[0]);
+    const output_stride: usize = @intCast(self.output_strides[0]);
+    if (input_stride < columns or output_stride < columns) return false;
+    if (!@import("../numerics/floating_point.zig").defaultControls()) return false;
+
+    const native = @import("native.zig");
+    const axis = @import("hartley_axis.zig");
+    const count = native.Plan(NativeComplex).tableLength(n) catch return false;
+    const scratch = std.mem.bytesAsSlice(NativeComplex, std.mem.sliceAsBytes(work[prefix..]));
+    const correction_count = (n + 1) / 2;
+    if (scratch.len < count + 2 * n + correction_count) return false;
+    const plan = native.Plan(NativeComplex).init(n, scratch[0..count]) catch return false;
+    const lines = scratch[count .. scratch.len - correction_count];
+    const correction_weights = std.mem.bytesAsSlice(f64, std.mem.sliceAsBytes(scratch[scratch.len - correction_count ..]))[0..n];
+    var correction_ready = false;
+    const staging = std.mem.bytesAsSlice(f64, std.mem.sliceAsBytes(work[0..prefix]))[0 .. n * columns];
+
+    const tile_width = 64;
+    var first: usize = 0;
+    while (first < columns) {
+        const width = @min(tile_width, columns - first);
+        const tile = staging[first * n ..][0 .. n * width];
+        var norm: [tile_width]f64 = @splat(0);
+        var safe: [tile_width]bool = @splat(true);
+        var constant_mask: u64 = if (width == tile_width) std.math.maxInt(u64) else (@as(u64, 1) << @intCast(width)) - 1;
+        const first_row = input[input_origin + first ..][0..width];
+        for (0..n) |j| {
+            const source = input[input_origin + j * input_stride + first ..][0..width];
+            // Ordinary random columns cease being constant after a few
+            // rows. Do not recheck them at every subsequent input element.
+            if (j != 0) {
+                var remaining = constant_mask;
+                while (remaining != 0) {
+                    const c: usize = @intCast(@ctz(remaining));
+                    const bit = @as(u64, 1) << @intCast(c);
+                    if (source[c] != first_row[c]) constant_mask &= ~bit;
+                    remaining &= remaining - 1;
+                }
+            }
+            for (source, 0..) |value, c| {
+                const magnitude = @abs(value);
+                if (!std.math.isFinite(value) or magnitude > 0x1p400 or (magnitude != 0 and magnitude < 0x1p-400)) {
+                    safe[c] = false;
+                    continue;
+                }
+                norm[c] += magnitude;
+            }
+        }
+
+        // The packed complex FFT carries two independent real columns.
+        // Normalize each column by its own L1 exponent before packing so
+        // unrelated large and small columns cannot obscure one another.
+        // These powers of two are exact, and exponent bounds above ensure
+        // normalization and ordinary convolution remain within FP64 range.
+        var scale: [tile_width]f64 = undefined;
+        var restore: [tile_width]f64 = undefined;
+        var any_safe = false;
+        var constant: [tile_width]bool = @splat(false);
+        for (0..width) |c| {
+            constant[c] = safe[c] and (constant_mask & (@as(u64, 1) << @intCast(c))) != 0;
+            // All finite ordinary constant columns, including mixed signed
+            // zeros, have only a DC component. Keep them out of the packed
+            // transform and the quadratic cancellation corrections.
+            if (constant[c] or norm[c] == 0) safe[c] = false;
+            if (!safe[c]) continue;
+            const exponent = (@as(u64, @bitCast(norm[c])) >> 52) & 0x7ff;
+            scale[c] = @bitCast((2046 - exponent) << 52);
+            restore[c] = @bitCast(exponent << 52);
+            norm[c] *= scale[c];
+            any_safe = true;
+        }
+        if (any_safe) {
+            for (0..n) |j| {
+                const source = input[input_origin + j * input_stride + first ..][0..width];
+                const dest = tile[j * width ..][0..width];
+                for (dest, source, 0..) |*value, x, c| value.* = if (safe[c]) x * scale[c] else 0;
+            }
+            axis.run(tile, lines, plan.roots, width);
+        }
+        // Keep the legacy IEEE leaf for exceptional absolute ranges and
+        // non-finite inputs. Ordinary columns may contain very small terms:
+        // their native trial is acceptable unless an output approaches
+        // cancellation. Correct those individual outputs in widened,
+        // compensated arithmetic with reduced-phase weights. This avoids
+        // spreading spurious axial residuals into subsequent Hartley axes.
+        for (0..n) |k| for (tile[k * width ..][0..width], 0..) |*value, c| {
+            const origin = input_origin + first + c;
+            if (constant[c]) {
+                // The widened zero-column sum starts at positive zero under
+                // the required default FP controls. Keep that sign at DC
+                // even when the original constant consists of negative zeros.
+                value.* = if (k == 0 and first_row[c] != 0) @as(f64, @floatFromInt(n)) * first_row[c] else 0;
+            } else if (!safe[c]) {
+                value.* = widenedHartleyElement(input, origin, input_stride, n, k);
+            } else if (std.math.isFinite(value.*) and @abs(value.*) >= norm[c] * 0x1p-40) {
+                value.* *= restore[c];
+            } else {
+                if (!correction_ready) {
+                    fillHartleyCorrectionWeights(correction_weights);
+                    correction_ready = true;
+                }
+                value.* = correctedHartleyElement(input, origin, input_stride, correction_weights, k);
+            }
+        };
+        first += width;
+    }
+    first = 0;
+    while (first < columns) {
+        const width = @min(tile_width, columns - first);
+        const tile = staging[first * n ..][0 .. n * width];
+        for (0..n) |k|
+            @memcpy(output[output_origin + k * output_stride + first ..][0..width], tile[k * width ..][0..width]);
+        first += width;
+    }
+    return true;
+}
+
 pub const RealTransformPlan = struct {
     length: usize,
     transform_kind: RealTransform,
@@ -1359,10 +1782,7 @@ pub const RealTransformPlan = struct {
                     const jf: f64 = @floatFromInt(j);
                     const weight: f64 = switch (self.transform_kind) {
                         .halfcomplex_forward => if (k <= n / 2) @cos(2 * std.math.pi * jf * kf / nf) else -@sin(2 * std.math.pi * jf * @as(f64, @floatFromInt(n - k)) / nf),
-                        .hartley => blk: {
-                            const angle = 2 * std.math.pi * jf * kf / nf;
-                            break :blk @cos(angle) + @sin(angle);
-                        },
+                        .hartley => hartleyWeight(jf, kf, nf),
                         .cosine_iii => if (j == 0) 1 else 2 * @cos(std.math.pi * jf * (kf + 0.5) / nf),
                         .cosine_ii => 2 * @cos(std.math.pi * (jf + 0.5) * kf / nf),
                         .cosine_iv => 2 * @cos(std.math.pi * (jf + 0.5) * (kf + 0.5) / nf),

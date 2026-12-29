@@ -1,6 +1,6 @@
 # Zynum LAPACKE compatibility SDK
 
-This CPU SDK provides seven LAPACKE LP64 drivers and their `_work` entries.
+This CPU SDK provides eight LAPACKE LP64 drivers and their `_work` entries.
 
 | Driver | Operation |
 | --- | --- |
@@ -9,7 +9,7 @@ This CPU SDK provides seven LAPACKE LP64 drivers and their `_work` entries.
 | `LAPACKE_dstev` | Real symmetric tridiagonal eigenproblem |
 | `LAPACKE_dgelsd` | Real rank-revealing least squares |
 | `LAPACKE_dgesvd` | Real singular value decomposition |
-| `LAPACKE_dsyevd` | Real symmetric eigenproblem |
+| `LAPACKE_dsyevd`, `LAPACKE_zheev` | Real symmetric and complex Hermitian eigenproblems |
 
 Supports Apple arm64 and GNU Linux x86-64. Scalars use signed 32-bit
 LAPACKE integers and signed C char. Complex matrices contain adjacent

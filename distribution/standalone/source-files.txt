@@ -469,6 +469,7 @@ src/lapack/core/minimum_norm.zig
 src/lapack/core/orthonormal_completion.zig
 src/lapack/core/rank_least_squares.zig
 src/lapack/core/real_solve_panel.zig
+src/lapack/core/real_tall_qr.zig
 src/lapack/core/svd.zig
 src/lapack/core/symmetric_tridiagonal.zig
 src/lapack/core/triangular_substitute.zig

@@ -7,6 +7,7 @@ const dense = @import("../../numerics/dense.zig");
 const storage = @import("../../numerics/storage.zig");
 const svd = @import("bidiagonal_svd.zig");
 const bidiagonal = @import("bidiagonal.zig");
+const qr = @import("real_tall_qr.zig");
 const Status = @import("svd.zig").Status;
 const reconstruction = @import("minimum_norm.zig");
 pub const Error = svd.Error || reconstruction.Error;
@@ -162,46 +163,6 @@ fn tallWorkspaceLength(comptime T: type, m: usize, n: usize, rhs: usize, include
     return std.math.add(usize, panels, factor) catch error.SizeOverflow;
 }
 
-fn addTerm(comptime W: type, sum: *W, correction: *W, value: W) void {
-    const term = value - correction.*;
-    const next = sum.* + term;
-    correction.* = (next - sum.*) - term;
-    sum.* = next;
-}
-
-fn applyReflector(comptime W: type, vector: []const W, tau: W, target: []W) void {
-    var dot = target[0];
-    var correction: W = 0;
-    for (vector, target[1..]) |v, value| addTerm(W, &dot, &correction, v * value);
-    const multiplier = tau * dot;
-    target[0] -= multiplier;
-    for (vector, target[1..]) |v, *value| value.* -= multiplier * v;
-}
-
-// Upper-triangular QR in widened storage. Store each Householder vector
-// below the diagonal and apply it immediately to the remaining columns.
-fn compressTall(comptime W: type, a: []W, taus: []W, m: usize, n: usize) void {
-    for (0..n) |j| {
-        const column = a[j * m ..][0..m];
-        const alpha = column[j];
-        const tail = column[j + 1 ..];
-        var squared: W = 0;
-        var correction: W = 0;
-        for (tail) |value| addTerm(W, &squared, &correction, value * value);
-        if (squared == 0) {
-            taus[j] = 0;
-            continue;
-        }
-        const beta = -std.math.copysign(@sqrt(alpha * alpha + squared), alpha);
-        const tau = (beta - alpha) / beta;
-        const divisor = alpha - beta;
-        for (tail) |*value| value.* /= divisor;
-        for (j + 1..n) |k| applyReflector(W, tail, tau, a[k * m + j ..][0 .. m - j]);
-        taus[j] = tau;
-        column[j] = beta;
-    }
-}
-
 // Match the existing bidiagonal SVD postcondition on rounded factors.
 // Householder reflectors are orthogonal by construction, so only the small
 // factors need the explicit column check.
@@ -214,7 +175,7 @@ fn roundedOrthogonality(comptime T: type, matrix: dense.Matrix(WorkspaceScalar(T
         for (0..matrix.row_count) |r| {
             const lhs: T = @floatCast(matrix.values[r + i * matrix.leading_dimension]);
             const rhs: T = @floatCast(matrix.values[r + j * matrix.leading_dimension]);
-            addTerm(W, &dot, &correction, @as(W, lhs) * @as(W, rhs));
+            qr.addTerm(W, &dot, &correction, @as(W, lhs) * @as(W, rhs));
         }
         worst = @max(worst, @abs(dot - @as(W, if (i == j) 1 else 0)));
     };
@@ -254,7 +215,7 @@ fn solveTall(comptime T: type, a: dense.ConstMatrix(T), b: dense.ConstMatrix(T),
     for (0..n) |j| for (a.values[j * a.leading_dimension ..][0..m], packed_a[j * m ..][0..m]) |value, *out| {
         out.* = @as(W, value) / scale;
     };
-    compressTall(W, packed_a, taus, m, n);
+    qr.compressTall(W, packed_a, taus, m, n);
     for (0..n) |j| for (0..n) |i| {
         r.values[i + j * n] = if (i <= j) packed_a[i + j * m] else 0;
     };
@@ -301,25 +262,12 @@ fn solveTall(comptime T: type, a: dense.ConstMatrix(T), b: dense.ConstMatrix(T),
             out.* = @as(W, value);
         }
         for (taus, 0..) |tau, k| {
-            if (tau != 0) applyReflector(W, packed_a[k * m + k + 1 ..][0 .. m - k - 1], tau, column[k..]);
+            if (tau != 0) qr.applyReflector(W, packed_a[k * m + k + 1 ..][0 .. m - k - 1], tau, column[k..]);
         }
         for (column[n..]) |value| {
             if ((finite_input and !nonfinite_rhs and !std.math.isFinite(value)) or (options.output_policy == .finite and !std.math.isFinite(@as(T, @floatCast(value))))) return failure;
         }
     };
-
-    // A zero row is orthogonal to every retained left singular vector. QR
-    // can leave roundoff in the first n entries when it reverses a reflector.
-    // A large residual in such a row would then contaminate the solution.
-    // Below n the reflectors preserve a structural zero exactly. Reuse the
-    // solution scratch until all projections are complete.
-    const row_support = solution;
-    if (finite_input) {
-        @memset(row_support, 0);
-        for (0..n) |j| for (a.values[j * a.leading_dimension ..][0..n], row_support) |entry, *present| {
-            if (entry != 0) present.* = 1;
-        };
-    }
 
     // Form one thin left singular vector at a time by reversing the compact
     // reflectors. Project the original B rather than its successively modified
@@ -328,21 +276,12 @@ fn solveTall(comptime T: type, a: dense.ConstMatrix(T), b: dense.ConstMatrix(T),
     for (values, 0..) |value, q| {
         const keep = if (options.cutoff_policy == .unordered) !(value <= cutoff) else value > cutoff;
         if (!keep) continue;
-        @memcpy(left_vector[0..n], u.values[q * n ..][0..n]);
-        @memset(left_vector[n..], 0);
-        var k = n;
-        while (k != 0) {
-            k -= 1;
-            const tau = taus[k];
-            if (tau != 0) applyReflector(W, packed_a[k * m + k + 1 ..][0 .. m - k - 1], tau, left_vector[k..]);
-        }
-        if (finite_input) for (left_vector[0..n], row_support) |*entry, present| {
-            if (present == 0) entry.* = 0;
-        };
+        qr.expand(W, packed_a, taus, u.values[q * n ..][0..n], left_vector);
+        if (finite_input) qr.restoreStructuralZeros(W, a, left_vector, null);
         for (0..rhs) |j| {
             var dot: W = 0;
             var correction: W = 0;
-            for (left_vector, b.values[j * b.leading_dimension ..][0..m]) |coefficient, entry| addTerm(W, &dot, &correction, coefficient * @as(W, entry));
+            for (left_vector, b.values[j * b.leading_dimension ..][0..m]) |coefficient, entry| qr.addTerm(W, &dot, &correction, coefficient * @as(W, entry));
             transformed_b[q + j * b_rows] = dot / value;
         }
     }
@@ -357,7 +296,7 @@ fn solveTall(comptime T: type, a: dense.ConstMatrix(T), b: dense.ConstMatrix(T),
             var correction: W = 0;
             for (0..n) |q| {
                 const keep = if (options.cutoff_policy == .unordered) !(values[q] <= cutoff) else values[q] > cutoff;
-                if (keep) addTerm(W, &sum, &correction, v.values[i + q * n] * column[q]);
+                if (keep) qr.addTerm(W, &sum, &correction, v.values[i + q * n] * column[q]);
             }
             if ((!nonfinite_factors and !nonfinite_rhs and !std.math.isNan(rcond) and !std.math.isFinite(sum)) or (options.output_policy == .finite and !std.math.isFinite(@as(T, @floatCast(sum))))) return failure;
             solution[i] = sum;

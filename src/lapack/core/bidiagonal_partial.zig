@@ -53,7 +53,7 @@ pub fn prepare(comptime T: type, comptime R: type, b: dense.Matrix(T), left: den
         adjoint.* = false;
         return 0;
     }
-    if (left.column_count != m or right.column_count != n or (adjoint.* and m >= n)) return error.DimensionMismatch;
+    if (left.column_count != m or right.column_count != n or (adjoint.* and m > n)) return error.DimensionMismatch;
     const spans = [_]storage.ByteRange{ try range(T, b.values[0..bs]), try range(T, left.values[0..ls]), try range(T, right.values[0..rs]) };
     for (spans, 0..) |one, i| for (spans[i + 1 ..]) |other| {
         if (storage.overlaps(one, other)) return error.AliasingNotAllowed;

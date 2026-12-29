@@ -924,8 +924,24 @@ fn trsvWithResources(comptime T: type, resources: CallResources, uplo: Uplo, tra
     }
 }
 
+// Forming inverse pivots first can turn x / d into x * inf even
+// when x and d are identical. Use the direct solve leaf for the whole
+// packed diagonal block if any pivot is outside a safe reciprocal range.
+fn panelReciprocalsSafe(comptime T: type, diag: Diag, block: []const T, n: usize) bool {
+    if (diag == .unit) return true;
+    const R = scalar.Real(T);
+    const lo = comptime @sqrt(std.math.floatMin(R));
+    const hi = comptime @sqrt(std.math.floatMax(R));
+    for (0..n) |i| {
+        const d = block[i * (n + 1)];
+        const magnitude = if (comptime scalar.isComplex(T)) @max(@abs(d.re), @abs(d.im)) else @abs(d);
+        if (!(magnitude >= lo and magnitude <= hi)) return false;
+    }
+    return true;
+}
+
 fn solvePackedLeft(comptime T: type, resources: CallResources, triangle: packing.Triangle, diag: Diag, rows: usize, cols: usize, diagonal_block: []const T, b: [*]T, ldb: BlasInt, row0: usize, col0: usize) void {
-    if (comptime builtin.target.cpu.arch == .x86_64) {
+    if (builtin.target.cpu.arch == .x86_64 and panelReciprocalsSafe(T, diag, diagonal_block, rows)) {
         var reciprocal: [256]T = undefined;
         for (0..rows) |i| reciprocal[i] = if (diag == .unit) scalar.one(T) else scalar.divv(T, scalar.one(T), diagonal_block[i + i * rows]);
         const columns = if (comptime scalar.isComplex(T)) 2 else 4;
@@ -938,7 +954,7 @@ fn solvePackedLeft(comptime T: type, resources: CallResources, triangle: packing
 }
 
 fn solvePackedRight(comptime T: type, resources: CallResources, triangle: packing.Triangle, diag: Diag, rows: usize, cols: usize, diagonal_block: []const T, b: [*]T, ldb: BlasInt, row0: usize, col0: usize) void {
-    if (comptime builtin.target.cpu.arch == .x86_64) {
+    if (builtin.target.cpu.arch == .x86_64 and panelReciprocalsSafe(T, diag, diagonal_block, cols)) {
         const columns = if (comptime scalar.isComplex(T)) 2 else 4;
         for (0..cols) |step| {
             const p = if (triangle == .upper) step else cols - 1 - step;

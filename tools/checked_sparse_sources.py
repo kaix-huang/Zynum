@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REVIEWED_SOURCES = {
     'include/zynum/checked/checked.h': '6d6ca6c9259d3b56612c1ed741c1b9deab3d3881f4f7147c1675107cc1a94c54',
     'src/blas/fp_environment.zig': 'c0827545b7b225367b2e2014b500a4ba11e571c203aac54b2608e900c4cdf8a7',
-    'src/blas/scalar.zig': 'ac38488eed31e01e9f26e3a2b024243e64b882f357abbcdfff17b60a03addafe',
+    'src/blas/scalar.zig': '9d45c332e25b284b0e848c66b62643abfa3821afcc5088ca03e4ac5624c3319d',
     'src/blas/types.zig': 'a005dba016020d8dd55bb5e9d9bdf364912ab1c0108751b6d6275746e1c8c975',
     'src/checked/abi_types.zig': 'd80b207134bc498e83f8bafa35b3024d810a81c07e46897a1218fa6e2b7adec7',
     'src/checked/implementation.zig': 'd2311082d31bcbda0165ceec8f31b99dec6cf8fc08c5cb7e1b6569ecf66a72d5',
@@ -28,7 +28,7 @@ REVIEWED_SOURCES = {
     'src/sparse/plan.zig': 'cae39ef17e6cb3d7b3d9011aabcac3e5651a29fe9017d205aa3cd0e3702d3363',
     'src/sparse/scalar.zig': '38fbcd9ee593950826d640d58eaa537335531dfeefea3dc3ad7777dacbc5aedd',
     'src/sparse/views.zig': 'd77e6a9cf6ff8027f81876afd23812b43367ac6a6107c91a6a16fc1ad7fe26af',
-    'tools/checked_abi_schema.py': 'a0b73d5340f70237b7abec3b8ef8e861389e283019cbf6430378e3afe8ecef8b',
+    'tools/checked_abi_schema.py': 'e65f27169250b3c289acc22a718a59feb24ae668d9a876b910976a2970ba6355',
     'tools/checked_complex_wire.py': '8aabb44c94f1f0f6fce466af19d26cde86616b9855e63b7c8b030e520f1ed730',
     'tools/checked_sparse_profile.py': 'a8484cbc9963c6c14c1c7baaf02bc411902af51acd936c1faf7ebf80165dc280',
     'tools/checked_sparse_schema.py': '48d1236432d37c1a27115df9eb4afb6d3238b826192775d0225472c5f2ad7f0a',

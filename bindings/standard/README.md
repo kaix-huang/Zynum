@@ -9,10 +9,10 @@ a single Zynum Core with a one-thread limit.
 | --- | --- | ---: |
 | `<cblas.h>` | LP64 CBLAS, including GEMMTR and the four AXPBY extensions | 157 |
 | `<blas.h>` | GNU Fortran BLAS calling convention and companion entries | 161 |
-| `<lapacke.h>` | Seven drivers, their work routines and the complex constructor | 15 |
+| `<lapacke.h>` | Eight drivers, their work routines and the complex constructor | 17 |
 | `<fftw3.h>` | Serial double-precision complex, real and real-to-real FFTW3 | 48 |
 
-The installed `include/zynum/standard/abi_manifest.json` lists the 381 exported
+The installed `include/zynum/standard/abi_manifest.json` lists the 383 exported
 names and identifies the target. The supported producer targets are GNU/Linux
 x86-64 and macOS arm64. Only the documented subsets are interchangeable.
 A program using additional symbols, an ILP64 ABI or another Fortran calling

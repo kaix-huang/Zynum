@@ -186,7 +186,7 @@ jobs:
             -Dexplicit-core=true -Doptimize=ReleaseFast --prefix "$scratch/install"
           mv "$scratch/install" "$prefix"
           mkdir "$scratch/consumer"
-          cp "$interface/consumer.c" "$interface/cmake-consumer/CMakeLists.txt" "$scratch/consumer/"
+          cp "$interface/consumer.c" "$interface/sparse_consumer.c" "$interface/cmake-consumer/CMakeLists.txt" "$scratch/consumer/"
           cmake -S "$scratch/consumer" -B "$scratch/consumer-build" -G Ninja \
             "-DCMAKE_PREFIX_PATH=$prefix" "-DCMAKE_OSX_DEPLOYMENT_TARGET=$(sw_vers -productVersion)"
           cmake --build "$scratch/consumer-build"
@@ -224,7 +224,7 @@ jobs:
           [IO.Directory]::Move($original, $prefix)
           $consumer = (New-Item -ItemType Directory -Path (Join-Path $scratch 'consumer')).FullName
           $consumerBuild = Join-Path $scratch 'consumer-build'
-          Copy-Item -LiteralPath "$interface/consumer.c","$interface/cmake-consumer/CMakeLists.txt" -Destination $consumer
+          Copy-Item -LiteralPath "$interface/consumer.c","$interface/sparse_consumer.c","$interface/cmake-consumer/CMakeLists.txt" -Destination $consumer
           $zig = (Get-Command zig -CommandType Application).Source
           cmake -S $consumer -B $consumerBuild -G Ninja "-DCMAKE_PREFIX_PATH=$prefix" `
             "-DCMAKE_C_COMPILER=$zig;cc;-target;x86_64-windows-gnu" "-DCMAKE_CXX_COMPILER=$zig;c++;-target;x86_64-windows-gnu"

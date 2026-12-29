@@ -668,3 +668,89 @@ fn fixtureProgressClose(ctx: *@import("zynum-execution").Context) @import("zynum
     var report: @import("zynum-execution").CallReport = .{};
     return ctx.tryProgressClose(&report);
 }
+
+test "GESVD compact tall and wide job modes preserve layout, overwrite and upper partial payload" {
+    @setEvalBranchQuota(50000);
+    inline for (.{ f32, f64 }) |T| inline for (.{ false, true }) |raw| {
+        for ([_]bool{ false, true }) |tall| for ([_]c_int{ 101, 102 }) |layout| {
+            const m: usize = if (tall) 12 else 3;
+            const n: usize = if (tall) 3 else 12;
+            const ld: usize = 14;
+            for ([_]u8{ 'A', 'S', 'O', 'N' }) |uj| for ([_]u8{ 'A', 'S', 'O', 'N' }) |vj| {
+                if (uj == 'O' and vj == 'O') continue;
+                const uc: usize = if (uj == 'A') m else if (uj == 'N') 0 else 3;
+                const vr: usize = if (vj == 'A') n else if (vj == 'N') 0 else 3;
+                for ([_]owner.common.Level{ .high, .work }) |level| for ([_]usize{ 0, 64 }) |sweeps| {
+                    var r: h.Rig = .{};
+                    r.init();
+                    var a: [196]T = @splat(71);
+                    var u: [196]T = @splat(72);
+                    var vt: [196]T = @splat(73);
+                    var singular: [4]T = @splat(74);
+                    var superb: [3]T = @splat(75);
+                    var work: [100]T = @splat(77);
+                    for (0..m) |i| for (0..n) |j| {
+                        // Known triangular factor with two active edges and
+                        // a nontrivial compact QR in the tall orientation.
+                        const p = if (tall) i else j;
+                        const q = if (tall) j else i;
+                        const value: T = if (p == q) @floatFromInt(4 - q) else if (p + 1 == q) 1 else if (p == 8 and q == 0) 0.5 else 0;
+                        a[pos(layout, i, j, ld)] = value;
+                    };
+                    const saved = a;
+                    const result = try adapter(raw).callManaged(true, T, level, r.context, &r.services, .{
+                        .layout = layout,
+                        .jobu = uj,
+                        .jobvt = vj,
+                        .m = @intCast(m),
+                        .n = @intCast(n),
+                        .lda = ld,
+                        .ldu = ld,
+                        .ldvt = ld,
+                        .a = operand(T, raw, &a),
+                        .u = operand(T, raw, &u),
+                        .vt = operand(T, raw, &vt),
+                        .singular = operand(T, raw, &singular),
+                        .superb = operand(T, raw, &superb),
+                        .work = operand(T, raw, &work),
+                        .lwork = 100,
+                    }, .{ .max_sweeps = sweeps });
+                    try std.testing.expect(result == .lapacke_info);
+                    const got_info = result.lapacke_info;
+                    if (sweeps == 0) try std.testing.expect(got_info > 0) else try std.testing.expectEqual(@as(i32, 0), got_info);
+                    const edges = if (got_info == 0) [_]T{ 0, 0 } else if (level == .high) [_]T{ superb[0], superb[1] } else [_]T{ work[1], work[2] };
+                    if (got_info > 0) try std.testing.expectEqual(@as(i32, @intFromBool(edges[0] != 0)) + @as(i32, @intFromBool(edges[1] != 0)), got_info);
+                    const l = if (uj == 'O') &a else &u;
+                    const v = if (vj == 'O') &a else &vt;
+                    const tol: f64 = if (T == f32) 1e-4 else 4e-12;
+                    for (0..uc) |i| for (0..uc) |j| {
+                        var dot: f64 = 0;
+                        for (0..m) |p| dot += @as(f64, l[pos(layout, p, i, ld)]) * @as(f64, l[pos(layout, p, j, ld)]);
+                        try std.testing.expectApproxEqAbs(@as(f64, if (i == j) 1 else 0), dot, tol);
+                    };
+                    for (0..vr) |i| for (0..vr) |j| {
+                        var dot: f64 = 0;
+                        for (0..n) |p| dot += @as(f64, v[pos(layout, i, p, ld)]) * @as(f64, v[pos(layout, j, p, ld)]);
+                        try std.testing.expectApproxEqAbs(@as(f64, if (i == j) 1 else 0), dot, tol);
+                    };
+                    if (uc != 0 and vr != 0) for (0..m) |i| for (0..n) |j| {
+                        var value: f64 = 0;
+                        for (0..3) |q| value += @as(f64, l[pos(layout, i, q, ld)]) * @as(f64, singular[q]) * @as(f64, v[pos(layout, q, j, ld)]);
+                        for (0..2) |q| value += @as(f64, l[pos(layout, i, q, ld)]) * @as(f64, edges[q]) * @as(f64, v[pos(layout, q + 1, j, ld)]);
+                        try std.testing.expectApproxEqAbs(@as(f64, saved[pos(layout, i, j, ld)]), value, tol);
+                    };
+                    for (0..ld) |i| for (0..ld) |j| {
+                        const p = pos(layout, i, j, ld);
+                        if (!(if (uj == 'O') i < m and j < 3 else if (vj == 'O') i < 3 and j < n else false)) try std.testing.expectEqual(saved[p], a[p]);
+                        if (uj == 'O' or i >= m or j >= uc) try std.testing.expectEqual(@as(T, 72), u[p]);
+                        if (vj == 'O' or i >= vr or j >= n) try std.testing.expectEqual(@as(T, 73), vt[p]);
+                    };
+                    try std.testing.expectEqual(@as(T, 74), singular[3]);
+                    try std.testing.expectEqual(@as(T, 75), superb[2]);
+                    try std.testing.expectEqual(r.x.attempts, r.x.frees);
+                    try r.done();
+                };
+            };
+        };
+    };
+}

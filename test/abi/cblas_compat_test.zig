@@ -2022,3 +2022,76 @@ test "cblas CABS1 returns the sum of absolute real and imaginary components" {
         }
     }
 }
+
+test "Givens rotations preserve the BLAS signs and phases at extreme scales" {
+    inline for (.{ f32, f64 }) |R| {
+        const C = if (R == f32) cblas.ComplexF32 else cblas.ComplexF64;
+        const real_rotg = if (R == f32) cblas.cblas_srotg else cblas.cblas_drotg;
+        const complex_rotg = if (R == f32) cblas.cblas_crotg else cblas.cblas_zrotg;
+        const tol = 8 * std.math.floatEps(R);
+        const k: R = 1 / @sqrt(@as(R, 2));
+        for ([_]R{ std.math.floatTrueMin(R), std.math.floatMin(R), 1, std.math.floatMax(R) * 0.625 }) |scale| {
+            var a = scale;
+            var b = -scale;
+            var c: R = undefined;
+            var s: R = undefined;
+            real_rotg(&a, &b, &c, &s);
+            try std.testing.expectApproxEqAbs(-k, c, tol);
+            try std.testing.expectApproxEqAbs(k, s, tol);
+            try std.testing.expectApproxEqAbs(-1 / k, b, tol);
+            try std.testing.expect(std.math.isFinite(a) and a < 0);
+
+            var ca = C{ .re = 0, .im = scale };
+            var cb = C{ .re = -scale, .im = 0 };
+            const saved = cb;
+            var cs: C = undefined;
+            complex_rotg(&ca, &cb, &c, &cs);
+            try std.testing.expectEqual(saved, cb);
+            try std.testing.expectApproxEqAbs(k, c, tol);
+            try std.testing.expectEqual(@as(R, 0), cs.re);
+            try std.testing.expectApproxEqAbs(-k, cs.im, tol);
+            try std.testing.expectEqual(@as(R, 0), ca.re);
+            try std.testing.expect(std.math.isFinite(ca.im) and ca.im > 0);
+            if (scale >= std.math.floatMin(R)) try std.testing.expectApproxEqAbs(1 / k, ca.im / scale, tol);
+        }
+
+        var a = C{ .re = 0, .im = 0 };
+        var b = C{ .re = 3, .im = -4 };
+        var c: R = undefined;
+        var s: C = undefined;
+        complex_rotg(&a, &b, &c, &s);
+        try std.testing.expectEqual(@as(R, 0), c);
+        try std.testing.expectEqual(C{ .re = 5, .im = 0 }, a);
+        try std.testing.expectApproxEqAbs(@as(R, 0.6), s.re, tol);
+        try std.testing.expectApproxEqAbs(@as(R, 0.8), s.im, tol);
+        a = .{ .re = 0, .im = 0 };
+        b = a;
+        complex_rotg(&a, &b, &c, &s);
+        try std.testing.expectEqual(@as(R, 1), c);
+        try std.testing.expectEqual(a, s);
+    }
+}
+
+test "Complex triangular solves retain a well conditioned solution at extreme scales" {
+    inline for (.{ f32, f64 }) |R| {
+        const C = if (R == f32) cblas.ComplexF32 else cblas.ComplexF64;
+        const trsv = if (R == f32) cblas.cblas_ctrsv else cblas.cblas_ztrsv;
+        const tpsv = if (R == f32) cblas.cblas_ctpsv else cblas.cblas_ztpsv;
+        const tbsv = if (R == f32) cblas.cblas_ctbsv else cblas.cblas_ztbsv;
+        const trsm = if (R == f32) cblas.cblas_ctrsm else cblas.cblas_ztrsm;
+        const one = C{ .re = 1, .im = 0 };
+        const zero = C{ .re = 0, .im = 0 };
+        for ([_]R{ std.math.floatTrueMin(R), std.math.floatMin(R), 1, std.math.floatMax(R) }) |scale| {
+            const d = C{ .re = scale, .im = scale };
+            const a = [_]C{ d, zero, zero, d };
+            const ap = [_]C{ d, zero, d };
+            const ab = [_]C{ d, d };
+            var x: [4][2]C = @splat(ab);
+            trsv(cblas.CblasColMajor, cblas.CblasUpper, cblas.CblasNoTrans, cblas.CblasNonUnit, 2, &a, 2, &x[0], 1);
+            tpsv(cblas.CblasColMajor, cblas.CblasUpper, cblas.CblasNoTrans, cblas.CblasNonUnit, 2, &ap, &x[1], 1);
+            tbsv(cblas.CblasColMajor, cblas.CblasUpper, cblas.CblasNoTrans, cblas.CblasNonUnit, 2, 0, &ab, 1, &x[2], 1);
+            trsm(cblas.CblasColMajor, cblas.CblasLeft, cblas.CblasUpper, cblas.CblasNoTrans, cblas.CblasNonUnit, 2, 1, &one, &a, 2, &x[3], 2);
+            for (x) |solution| try std.testing.expectEqual([_]C{ one, one }, solution);
+        }
+    }
+}

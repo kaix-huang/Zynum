@@ -23,7 +23,7 @@ def merge(blas, lapacke, fftw):
         "fftw3": fftw["symbols"],
     }
     names = set()
-    counts = {"cblas": 157, "fortran_blas": 161, "lapacke": 15, "fftw3": 48}
+    counts = {"cblas": 157, "fortran_blas": 161, "lapacke": 17, "fftw3": 48}
     if interfaces.keys() != counts.keys():
         raise ValueError("Unexpected standard interfaces")
     for name, group in interfaces.items():

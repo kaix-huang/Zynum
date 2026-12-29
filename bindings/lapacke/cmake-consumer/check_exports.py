@@ -9,7 +9,7 @@ import subprocess
 
 EXPECTED = {
     f"LAPACKE_{driver}{suffix}"
-    for driver in ("dgesv", "dstev", "dgelsd", "dpotrf", "zpotrf", "dgesvd", "dsyevd")
+    for driver in ("dgesv", "dstev", "dgelsd", "dpotrf", "zpotrf", "dgesvd", "dsyevd", "zheev")
     for suffix in ("", "_work")
 } | {"lapack_make_complex_double"}
 

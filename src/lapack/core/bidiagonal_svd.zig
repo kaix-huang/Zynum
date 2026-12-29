@@ -8,6 +8,7 @@ const storage = @import("../../numerics/storage.zig");
 const bidiagonal = @import("bidiagonal.zig");
 const legacy = @import("svd.zig");
 const partial = @import("bidiagonal_partial.zig");
+const qr = @import("real_tall_qr.zig");
 pub const WorkspaceScalar = legacy.WorkspaceScalar;
 pub const Error = bidiagonal.Error || partial.Error || error{ NotBidiagonal, InvalidTolerance };
 pub const NumericalPolicy = bidiagonal.NumericalPolicy;
@@ -154,4 +155,136 @@ pub fn factors(comptime T: type, m: usize, n: usize, workspace: []WorkspaceScala
     const u: dense.Matrix(WorkspaceScalar(T)) = .{ .values = workspace[p * k ..][0 .. p * p], .row_count = p, .column_count = p, .leading_dimension = p };
     const v: dense.Matrix(WorkspaceScalar(T)) = .{ .values = workspace[p * k + p * p ..][0 .. k * k], .row_count = k, .column_count = k, .leading_dimension = k };
     return .{ .b_tall = b, .left = if (m >= n) u else v, .right = if (m >= n) v else u, .adjoint_reduction = m < n };
+}
+
+/// Select compact real SVD when the complete long-side basis is unnecessary.
+pub fn prefersCompact(m: usize, n: usize, full_left: bool, full_right: bool) bool {
+    const k = @min(m, n);
+    return k != 0 and @max(m, n) / k >= 4 and !(if (m >= n) full_left else full_right);
+}
+
+pub fn compactWorkspaceLength(comptime T: type, m: usize, n: usize) Error!usize {
+    const p = @max(m, n);
+    const k = @min(m, n);
+    if (k == 0) return 0;
+    const panel = std.math.mul(usize, p, k) catch return error.SizeOverflow;
+    const panels = std.math.mul(usize, panel, 2) catch return error.SizeOverflow;
+    const square = try workspaceLength(T, k, k);
+    const factors_count = std.math.add(usize, square, k) catch return error.SizeOverflow;
+    const total = std.math.add(usize, panels, factors_count) catch return error.SizeOverflow;
+    _ = try storage.byteLength(total, @sizeOf(WorkspaceScalar(T)));
+    return total;
+}
+
+fn CompactFactors(comptime T: type) type {
+    const W = WorkspaceScalar(T);
+    return struct {
+        panel: []W,
+        expanded: dense.Matrix(W),
+        b: dense.Matrix(W),
+        u: dense.Matrix(W),
+        v: dense.Matrix(W),
+        taus: []W,
+    };
+}
+
+fn compactFactors(comptime T: type, m: usize, n: usize, workspace: []WorkspaceScalar(T)) Error!CompactFactors(T) {
+    const used = try compactWorkspaceLength(T, m, n);
+    if (workspace.len < used) return error.BufferTooSmall;
+    const p = @max(m, n);
+    const k = @min(m, n);
+    const span = p * k;
+    const square = k * k;
+    return .{
+        .panel = workspace[0..span],
+        .expanded = .{ .values = workspace[span..][0..span], .row_count = p, .column_count = k, .leading_dimension = p },
+        .b = .{ .values = workspace[2 * span ..][0..square], .row_count = k, .column_count = k, .leading_dimension = k },
+        .u = .{ .values = workspace[2 * span + square ..][0..square], .row_count = k, .column_count = k, .leading_dimension = k },
+        .v = .{ .values = workspace[2 * span + 2 * square ..][0..square], .row_count = k, .column_count = k, .leading_dimension = k },
+        .taus = workspace[2 * span + 3 * square ..][0..k],
+    };
+}
+
+/// Retained upper bidiagonal in physical units, after successful
+/// decomposeCompactWithPartial or a validated nonconvergence.
+pub fn compactBidiagonal(comptime T: type, m: usize, n: usize, workspace: []WorkspaceScalar(T)) Error!dense.Matrix(WorkspaceScalar(T)) {
+    return (try compactFactors(T, m, n, workspace)).b;
+}
+
+/// Economy SVD with a validated partial upper bidiagonal on positive INFO.
+/// Commits thin native A/right and singular only after range and orthogonality
+/// checks. A distinct widened panel stages the expanded long-side factors.
+/// Used by finite-input GESVD.
+pub const CompactOptions = struct { max_steps: usize = 4096, relative_tolerance: ?f64 = null };
+
+pub fn decomposeCompactWithPartial(comptime T: type, a: dense.Matrix(T), singular: []T, right: dense.Matrix(T), workspace: []WorkspaceScalar(T), options: CompactOptions, left_columns: usize, right_columns: usize) Error!Result {
+    const W = WorkspaceScalar(T);
+    const aspan = try a.check();
+    const vspan = try right.check();
+    const m = a.row_count;
+    const n = a.column_count;
+    const p = @max(m, n);
+    const k = @min(m, n);
+    if (right.row_count != n or right.column_count != k or left_columns > k or right_columns > k) return error.DimensionMismatch;
+    const used = try compactWorkspaceLength(T, m, n);
+    if (singular.len < k or workspace.len < used) return error.BufferTooSmall;
+    const tolerance = options.relative_tolerance orelse 32 * @as(f64, std.math.floatEps(T));
+    if (!std.math.isFinite(tolerance) or tolerance <= 0 or tolerance >= 1) return error.InvalidTolerance;
+    const ranges = [_]storage.ByteRange{ try range(T, a.values[0..aspan]), try range(T, right.values[0..vspan]), try range(T, singular[0..k]), try range(W, workspace[0..used]) };
+    for (ranges, 0..) |one, i| for (ranges[i + 1 ..]) |other| {
+        if (storage.overlaps(one, other)) return error.AliasingNotAllowed;
+    };
+    if (k == 0) return .{ .status = .converged, .steps = 0 };
+    var scale: W = 0;
+    for (0..n) |j| for (a.values[j * a.leading_dimension ..][0..m]) |value| {
+        if (!std.math.isFinite(value)) return error.NonFiniteInput;
+        scale = @max(scale, @abs(@as(W, value)));
+    };
+    if (scale == 0) scale = 1;
+    const state = try compactFactors(T, m, n, workspace);
+    for (0..n) |j| for (0..m) |i| {
+        state.panel[if (m >= n) i + j * p else j + i * p] = @as(W, a.values[i + j * a.leading_dimension]) / scale;
+    };
+    qr.compressTall(W, state.panel, state.taus, p, k);
+    for (0..k) |j| for (0..k) |i| {
+        state.b.values[i + j * k] = if (i <= j) state.panel[i + j * p] else 0;
+    };
+    try bidiagonal.reduceWithPolicy(W, state.b, state.u, state.v, .finite);
+    const result = try bidiagonal.diagonalize(W, state.b, state.u, state.v, .{ .max_steps = options.max_steps });
+    for (state.b.values) |*value| value.* *= scale;
+    const small_left = if (m >= n) state.u else state.v;
+    const small_right = if (m >= n) state.v else state.u;
+    var remaining: usize = 0;
+    if (!result.converged) {
+        // For a wide original matrix, transpose the compact bidiagonal to
+        // upper orientation while rotating the small original-left basis.
+        var adjoint = m < n;
+        remaining = try partial.prepare(W, W, state.b, small_left, small_right, &adjoint);
+        try partial.checkNative(T, W, W, state.b, small_left, small_right, left_columns, right_columns, tolerance);
+    } else {
+        for (0..k) |i| {
+            if (!std.math.isFinite(@as(T, @floatCast(state.b.values[i + i * k])))) return .{ .status = .non_finite_result, .steps = result.steps };
+        }
+    }
+    // Q multiplies the original tall-left factor (or wide-right factor).
+    // Zero singular directions still require legitimate orthogonal vectors.
+    for (0..k) |j| {
+        const column = state.expanded.values[j * p ..][0..p];
+        qr.expand(W, state.panel, state.taus, state.u.values[j * k ..][0..k], column);
+        if (result.converged and state.b.values[j + j * k] != 0) {
+            qr.restoreStructuralZeros(W, a, column, 8 * std.math.floatEps(T));
+        }
+        for (column) |value| if (!std.math.isFinite(@as(T, @floatCast(value)))) return .{ .status = .non_finite_result, .steps = result.steps };
+    }
+    const left = if (m >= n) state.expanded else state.v;
+    const right_factor = if (m >= n) state.v else state.expanded;
+    const lc = if (remaining == 0) k else left_columns;
+    const rc = if (remaining == 0) k else right_columns;
+    if (roundedOrthogonality(T, left, lc) > tolerance or roundedOrthogonality(T, right_factor, rc) > tolerance) return .{ .status = .range_limit, .steps = result.steps };
+    for (0..k) |j| {
+        singular[j] = @floatCast(state.b.values[j + j * k]);
+        for (0..m) |i| a.values[i + j * a.leading_dimension] = @floatCast(left.values[i + j * left.leading_dimension]);
+        for (0..n) |i| right.values[i + j * right.leading_dimension] = @floatCast(right_factor.values[i + j * right_factor.leading_dimension]);
+    }
+    return .{ .status = if (remaining == 0) .converged else .no_convergence, .steps = result.steps, .unconverged = remaining };
 }

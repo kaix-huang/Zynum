@@ -2883,6 +2883,31 @@ class BuildInventoryTests(unittest.TestCase):
         finally:
             path.write_text(original, encoding="utf-8")
 
+    def test_native_inventory_capture_commands_are_source_bound(self) -> None:
+        path = self.root / CHECKER.NATIVE_INVENTORY_CAPTURE_PATH
+        original = path.read_text(encoding="utf-8")
+        context = CHECKER._make_discovery_context(self.root, self.inventory_path)
+        launches = CHECKER._discover_python_launches(
+            self.root, context, _python_files_override=[path]
+        )
+        self.assertEqual(
+            [CHECKER.NATIVE_INVENTORY_CAPTURE_LAUNCH_ID],
+            [launch["id"] for launch in launches],
+        )
+        old = '"-Dcpu=baseline"'
+        self.assertIn(old, original)
+        path.write_text(original.replace(old, '"-Dcpu=native"', 1), encoding="utf-8")
+        try:
+            context = CHECKER._make_discovery_context(self.root, self.inventory_path)
+            with self.assertRaisesRegex(
+                CHECKER.InventoryError, "reviewed native inventory capture contract changed"
+            ):
+                CHECKER._discover_python_launches(
+                    self.root, context, _python_files_override=[path]
+                )
+        finally:
+            path.write_text(original, encoding="utf-8")
+
     def test_unlisted_build_launch_fails_closed(self) -> None:
         self._append_to_build(
             'const fixture_launch = b.addSystemCommand(&.{ "python3", "-V" });'
@@ -18815,7 +18840,7 @@ class DevelopmentManifestTests(unittest.TestCase):
                 self.assertEqual((REPOSITORY_ROOT / path).read_bytes(), reference.encode())
                 digest.update(path.encode() + b"\0" + hashlib.sha256(text.encode()).digest())
         # The v1 digest covers the selected plans and their reviewed source files.
-        self.assertEqual(digest.hexdigest(), "7c3d04ff77da55a288bd21cbac5bd25cb947d9d408020342a48bd9105b4ece36")
+        self.assertEqual(digest.hexdigest(), "9bd6fc6f121ff41eb1feadf5cb32bf9ac3426dfd8ba7e746044309a6710d5f14")
 
     def test_package_manifests_have_live_producers_and_install_edges(self):
         inventory = json.loads((REPOSITORY_ROOT / "tools/build_inventory.json").read_bytes())

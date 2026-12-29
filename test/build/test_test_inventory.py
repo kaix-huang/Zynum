@@ -2424,42 +2424,39 @@ class TestInventoryTests(unittest.TestCase):
                     ),
                     binding,
                 )
-        self.assertEqual(
-            72,
-            sum(
-                row["environment_id"] == "env:aarch64-macos-baseline"
+        expected_counts = {
+            _LINUX_ARM64: 72,
+            "env:aarch64-macos-baseline": 72,
+            "env:x86-64-linux-gnu-baseline": 75,
+            "env:x86-64-windows-gnu-baseline": 75,
+        }
+        expected_gaps = {}
+        for environment, count in expected_counts.items():
+            native_rows = [
+                row for row in rows
+                if row["environment_id"] == environment
                 and row["root_id"].startswith("zig-root:")
-                and row["expectation_state"] == CHECKER.FROZEN_STATE
-                for row in rows
-            ),
-        )
-        for environment in ("env:x86-64-linux-gnu-baseline", "env:x86-64-windows-gnu-baseline"):
-            self.assertEqual(
-                75,
-                sum(
-                    row["environment_id"] == environment
-                    and row["root_id"].startswith("zig-root:")
-                    and row["expectation_state"] == CHECKER.FROZEN_STATE
-                    for row in rows
-                ),
-            )
-        arm_rows = [
-            row for row in rows
-            if row["environment_id"] == _LINUX_ARM64
-            and row["root_id"].startswith("zig-root:")
-            and row["disposition"] == "execute"
-        ]
-        self.assertEqual(72, len(arm_rows))
-        self.assertTrue(all(row["expectation_state"] in {CHECKER.PENDING_STATE, CHECKER.FROZEN_STATE}
-                            for row in arm_rows))
-        arm_pending = [row["id"] for row in arm_rows if row["expectation_state"] == CHECKER.PENDING_STATE]
+                and row["disposition"] == "execute"
+            ]
+            self.assertEqual(count, len(native_rows))
+            self.assertTrue(all(
+                row["expectation_state"] in {CHECKER.PENDING_STATE, CHECKER.FROZEN_STATE}
+                for row in native_rows
+            ))
+            pending = [
+                row["id"] for row in native_rows
+                if row["expectation_state"] == CHECKER.PENDING_STATE
+            ]
+            if pending:
+                for row_id in pending:
+                    self.assertIsNone(rows_by_id[row_id]["expected_test_set_id"])
+                expected_gaps[f"gap:native-test-enumeration:{CHECKER._slug(environment)}"] = pending
         pending_gaps = {
             gap["id"]: gap["subject_ids"]
             for gap in self.inventory["known_gaps"]
             if gap["kind"] == "native-test-enumeration-required"
         }
-        gap_id = "gap:native-test-enumeration:env-aarch64-linux-gnu-baseline"
-        self.assertEqual({gap_id: arm_pending} if arm_pending else {}, pending_gaps)
+        self.assertEqual(expected_gaps, pending_gaps)
         numerics_rows = [row for row in rows if row["root_id"] == "zig-root:numerics-contract-tests"]
         compiler_counts = {
             _LINUX_ARM64: 220,

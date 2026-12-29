@@ -87,10 +87,39 @@ pub fn mul(comptime T: type, a: T, b: T) T {
         a * b;
 }
 
+// Squaring these components and adding up to four products is safe in R.
+// Restrict the test to nonzero components so a purely real diagonal stays
+// on the same inexpensive path. Extreme finite operands fit exactly in the
+// wider product format, including subnormal inputs and cancellation terms.
+fn ordinaryProductComponent(comptime R: type, x: R) bool {
+    const lo = comptime @sqrt(std.math.floatMin(R));
+    const hi = comptime @sqrt(std.math.floatMax(R)) / 4;
+    return x == 0 or (@abs(x) >= lo and @abs(x) <= hi);
+}
+
+pub fn ordinaryComplexProducts(comptime T: type, a: T, b: T) bool {
+    const R = Real(T);
+    return ordinaryProductComponent(R, a.re) and ordinaryProductComponent(R, a.im) and
+        ordinaryProductComponent(R, b.re) and ordinaryProductComponent(R, b.im);
+}
+
+fn divideComponents(comptime T: type, comptime W: type, a: T, b: T) T {
+    const ar: W = a.re;
+    const ai: W = a.im;
+    const br: W = b.re;
+    const bi: W = b.im;
+    const den = br * br + bi * bi;
+    return .{
+        .re = @floatCast((ar * br + ai * bi) / den),
+        .im = @floatCast((ai * br - ar * bi) / den),
+    };
+}
+
 pub fn divv(comptime T: type, a: T, b: T) T {
     if (T == ComplexF32 or T == ComplexF64) {
-        const den = b.re * b.re + b.im * b.im;
-        return .{ .re = (a.re * b.re + a.im * b.im) / den, .im = (a.im * b.re - a.re * b.im) / den };
+        if (ordinaryComplexProducts(T, a, b))
+            return divideComponents(T, Real(T), a, b);
+        return divideComponents(T, if (T == ComplexF32) f64 else f128, a, b);
     }
     return a / b;
 }

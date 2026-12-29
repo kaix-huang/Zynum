@@ -871,9 +871,9 @@ MAX_JSON_DEPTH = 128
 MAX_JSON_NODES = 262_144
 NATIVE_PROJECTION_SCHEMA_ID = "zynum-reviewed-native-test-projection-v1"
 NATIVE_PROJECTION_SCHEMA_VERSION = 1
-CURRENT_TEST_INVENTORY_SHA256 = '0ffb22c11f9f99662bb64c72fc74b3bee0afa18ffa81172b5f88eb30a52e5732'
+CURRENT_TEST_INVENTORY_SHA256 = '65f499a918ec5f74f708c6e305dd1f1e75d8e7a7f6bce49da47c51b9b0999047'
 NEXT_TEST_INVENTORY_SHA256 = None
-CURRENT_NATIVE_PROJECTION_SHA256 = 'a47e9ecf6e4785060e008377e13810219e278cf95b6d5071e11fa807862d80c9'
+CURRENT_NATIVE_PROJECTION_SHA256 = '0b3e27aa497f0183fc7ff92100b4f288a0c63f1b1ec396953c623448d30853d8'
 NEXT_NATIVE_PROJECTION_SHA256: str | None = None
 RETIRED_NATIVE_SECTION = "retired_native_observations"
 TOP_LEVEL_KEYS = {
@@ -5719,6 +5719,12 @@ def _reviewed_architecture_source_refresh(
 # inventory and the independent discovery. Only the listed source facts can
 # differ when validating the old snapshot. Native evidence is checked separately.
 SOURCE_REFRESH_FIELDS = {
+    # Compact tall SVD, FFT reachability, scale-safe BLAS declarations and
+    # native capture source-bound negative control. Preserve prior native namesets.
+    ("0ffb22c11f9f99662bb64c72fc74b3bee0afa18ffa81172b5f88eb30a52e5732",
+     "bec33c041cef7bca431b07a09c4e881084ca47fa33f3d283a4ed15c316d66bd5"):
+        ("test_roots", "correctness_only_roots", "zig_test_files",
+         "python_test_modules", "expected_test_sets", "test_mode_rows"),
     # Public CBLAS compatibility and rectangular least-squares declarations,
     # plus SDK build-inventory negative controls. Retain the prior native
     # namesets; affected target rows require separate compiler enumeration.

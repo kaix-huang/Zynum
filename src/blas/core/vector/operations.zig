@@ -3561,42 +3561,62 @@ pub fn rotWithResources(comptime T: type, resources: CallResources, n_: BlasInt,
 pub fn rotgReal(comptime T: type, a: *T, b: *T, c: *T, s: *T) void {
     const aa = a.*;
     const bb = b.*;
-    const roe = if (@abs(bb) > @abs(aa)) bb else aa;
-    const scale = @abs(aa) + @abs(bb);
-    if (scale == 0) {
+    if (bb == 0) {
         c.* = 1;
         s.* = 0;
-        a.* = 0;
         b.* = 0;
         return;
     }
-    var r = scale * @sqrt((aa / scale) * (aa / scale) + (bb / scale) * (bb / scale));
-    r = std.math.copysign(r, roe);
-    c.* = aa / r;
-    s.* = bb / r;
-    var z: T = 1;
-    if (@abs(aa) > @abs(bb)) z = s.*;
-    if (@abs(bb) >= @abs(aa) and c.* != 0) z = 1 / c.*;
-    a.* = r;
-    b.* = z;
+    if (aa == 0) {
+        a.* = bb;
+        b.* = 1;
+        c.* = 0;
+        s.* = 1;
+        return;
+    }
+    // BLAS takes the sign of b on ties. Compute the rotation before
+    // rounding r, which can be subnormal or exceed the output range.
+    const use_a = @abs(aa) > @abs(bb);
+    const dominant = if (use_a) aa else bb;
+    const ratio = (if (use_a) bb else aa) / dominant;
+    const length = @sqrt(1 + ratio * ratio);
+    const major = 1 / length;
+    const minor = ratio / length;
+    c.* = if (use_a) major else minor;
+    s.* = if (use_a) minor else major;
+    a.* = dominant * length;
+    b.* = if (use_a) minor else if (minor == 0) 1 else 1 / minor;
+}
+
+fn complexRotation(comptime T: type, comptime W: type, ca: *T, b: T, c: *Real(T), s: *T) void {
+    const ar: W = ca.re;
+    const ai: W = ca.im;
+    const br: W = b.re;
+    const bi: W = b.im;
+    const a2 = ar * ar + ai * ai;
+    const norm = @sqrt(a2 + (br * br + bi * bi));
+    const mag = @sqrt(a2);
+    // With a = 0 the reference BLAS chooses a real, nonnegative r.
+    const pr = if (mag == 0) 1 else ar / mag;
+    const pi = if (mag == 0) 0 else ai / mag;
+    c.* = @floatCast(mag / norm);
+    s.* = .{
+        .re = @floatCast((pr * br + pi * bi) / norm),
+        .im = @floatCast((pi * br - pr * bi) / norm),
+    };
+    ca.* = .{ .re = @floatCast(pr * norm), .im = @floatCast(pi * norm) };
 }
 
 pub fn rotgComplex(comptime T: type, ca: *T, cb: *T, c: *Real(T), s: *T) void {
-    const a = ca.*;
     const b = cb.*;
-    const abs_a = abs2(T, a);
-    if (abs_a == 0) {
-        c.* = 0;
-        s.* = one(T);
-        ca.* = b;
+    if (b.re == 0 and b.im == 0) {
+        c.* = 1;
+        s.* = zero(T);
         return;
     }
-    const scale = abs_a + abs2(T, b);
-    const norm = scale * @sqrt((abs_a / scale) * (abs_a / scale) + (abs2(T, b) / scale) * (abs2(T, b) / scale));
-    const alpha = divv(T, a, realScalar(T, abs_a));
-    c.* = abs_a / norm;
-    s.* = divv(T, mul(T, alpha, conj(T, b)), realScalar(T, norm));
-    ca.* = mul(T, alpha, realScalar(T, norm));
+    if (@import("../../scalar.zig").ordinaryComplexProducts(T, ca.*, b))
+        return complexRotation(T, Real(T), ca, b, c, s);
+    return complexRotation(T, if (T == ComplexF32) f64 else f128, ca, b, c, s);
 }
 
 pub fn rotm(comptime T: type, n_: BlasInt, x: [*]T, incx_: BlasInt, y: [*]T, incy_: BlasInt, param: [*]const T) void {
