@@ -112,7 +112,123 @@ pub fn Plan(comptime T: type) type {
     };
 }
 
+fn checkHostValidationBatches() !void {
+    // One u32 of padding makes each borrowed slice unaligned to typical
+    // vector widths. Invalid sentinels outside the slice must be ignored.
+    var index_storage: [99]u32 align(64) = @splat(std.math.maxInt(u32));
+    var offset_storage: [100]u32 align(64) = @splat(std.math.maxInt(u32));
+    for (1..97) |count| {
+        const row_offsets = offset_storage[1..][0 .. count + 1];
+        const indices = index_storage[1..][0..count];
+        for (row_offsets, 0..) |*v, i| v.* = @intCast(i);
+        for (indices, 0..) |*v, i| v.* = @intCast(i % 5);
+        inline for (.{
+            policy.PanelShape{ .rows = 1, .columns = 5, .entries = 1, .width = 32, .group_rows = 1, .operation = .chebyshev },
+            policy.PanelShape{ .rows = 8, .columns = 5, .entries = 1, .width = 4, .group_rows = 8, .operation = .scaled },
+            policy.PanelShape{ .rows = 1, .columns = 47, .entries = 1, .width = 32, .group_rows = 1, .operation = .chebyshev, .block_columns = 8 },
+        }) |template| {
+            var shape = template;
+            shape.entries = @intCast(count);
+            shape.rows = @as(u32, @intCast(count)) * template.group_rows;
+            const launch = try shape.plan(row_offsets, indices);
+            try std.testing.expectEqual(@as(u64, count) * 4, launch.bytes[1]);
+            for (indices) |*column| {
+                const saved = column.*;
+                for ([_]u32{ 5, std.math.maxInt(u32) }) |bad_column| {
+                    column.* = bad_column;
+                    try std.testing.expectError(error.InvalidCsr, shape.plan(row_offsets, indices));
+                }
+                column.* = saved;
+            }
+            for (row_offsets[1..count]) |*offset| {
+                const saved = offset.*;
+                offset.* = std.math.maxInt(u32);
+                try std.testing.expectError(error.InvalidCsr, shape.plan(row_offsets, indices));
+                offset.* = saved;
+            }
+            if (count > 1) {
+                row_offsets[1] = 0;
+                _ = try shape.plan(row_offsets, indices); // An empty row is legal.
+                row_offsets[1] = 1;
+            }
+            try std.testing.expectError(error.InvalidCsr, shape.plan(row_offsets[1..], indices));
+            try std.testing.expectError(error.InvalidCsr, shape.plan(row_offsets, indices[1..]));
+        }
+        @memset(offset_storage[1..][0 .. count + 1], std.math.maxInt(u32));
+        @memset(index_storage[1..][0..count], std.math.maxInt(u32));
+    }
+}
+
+fn checkHostStructuralErrorPrecedence() !void {
+    const row_offsets = [_]u32{ 0, 1 };
+    var indices = [_]u32{std.math.maxInt(u32) - 1};
+    var shape = policy.PanelShape{
+        .rows = 1,
+        .columns = std.math.maxInt(u32),
+        .entries = 1,
+        .width = 1,
+        .group_rows = 1,
+        .operation = .product,
+    };
+    _ = try shape.plan(&row_offsets, &indices);
+    indices[0] = std.math.maxInt(u32);
+    try std.testing.expectError(error.InvalidCsr, shape.plan(&row_offsets, &indices));
+    shape.width = 33;
+    try std.testing.expectError(error.Unsupported, shape.plan(&.{}, &indices));
+    shape.rows = 0;
+    try std.testing.expectError(error.InvalidShape, shape.plan(&.{}, &indices));
+}
+
+fn checkHostUnsignedBatchBounds() !void {
+    const size = 128;
+    var row_offsets: [size + 1]u32 = undefined;
+    var indices: [size]u32 = undefined;
+    for (&row_offsets, 0..) |*offset, i| offset.* = @intCast(i);
+    for ([_]u32{ 1, 0x8000_0000, 0x8000_0001, std.math.maxInt(u32) }) |bound| {
+        const shape = policy.PanelShape{
+            .rows = size,
+            .columns = bound,
+            .entries = size,
+            .width = 1,
+            .group_rows = 1,
+            .operation = .product,
+        };
+        @memset(&indices, bound - 1);
+        _ = try shape.plan(&row_offsets, &indices);
+        for (&indices) |*index| {
+            index.* = bound;
+            try std.testing.expectError(error.InvalidCsr, shape.plan(&row_offsets, &indices));
+            index.* = bound - 1;
+        }
+    }
+    var blocked = policy.PanelShape{
+        .rows = size,
+        .columns = std.math.maxInt(u32),
+        .entries = size,
+        .width = 8,
+        .group_rows = 1,
+        .operation = .add,
+        .block_columns = 8,
+    };
+    const largest_block_count = blocked.columns / 8;
+    @memset(&indices, largest_block_count - 1);
+    _ = try blocked.plan(&row_offsets, &indices);
+    for (&indices) |*index| {
+        index.* = largest_block_count;
+        try std.testing.expectError(error.InvalidCsr, blocked.plan(&row_offsets, &indices));
+        index.* = largest_block_count - 1;
+    }
+    blocked.columns = 7;
+    @memset(&indices, 0);
+    try std.testing.expectError(error.InvalidCsr, blocked.plan(&row_offsets, &indices));
+}
+
 test "prepared CSR validates every row before any upload" {
+    // The shared resident-panel planner uses the same host CSR admission
+    // boundary, including grouped rows and compressed complete columns.
+    try checkHostValidationBatches();
+    try checkHostStructuralErrorPrecedence();
+    try checkHostUnsignedBatchBounds();
     const t = std.testing;
     var a = Csr(f64){ .columns = 4, .row_offsets = &.{ 0, 0, 2, 2 }, .column_indices = &.{ 1, 3 }, .values = &.{ 1, 2 } };
     const g = try a.inspect();

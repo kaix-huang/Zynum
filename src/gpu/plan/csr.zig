@@ -203,14 +203,10 @@ pub const PanelShape = struct {
         const groups = self.rows / k.group();
         if (offsets.len != @as(u64, groups) + 1 or columns.len != self.entries or
             offsets[0] != 0 or offsets[groups] != self.entries) return error.InvalidCsr;
-        for (offsets[1..], offsets[0..groups]) |end, start| {
-            if (end < start) return error.InvalidCsr;
-        }
+        if (!nondecreasingOffsets(offsets)) return error.InvalidCsr;
         // Divide the bound so even UINT32_MAX as a block ID cannot wrap.
         const complete_columns = self.columns / k.blockColumns();
-        for (columns) |column| {
-            if (column >= complete_columns) return error.InvalidCsr;
-        }
+        try validateColumns(columns, complete_columns);
         const elements = @as(u64, self.rows) * self.width;
         const blocks = k.blocks(self.rows, self.width) orelse return error.InvalidShape;
         // Each dimension is bounded by u32. Width <= 32 and group <= 8
@@ -234,6 +230,53 @@ pub const PanelShape = struct {
         };
     }
 };
+
+// Bounded native vectors amortize the rejection branch and the reduction.
+// Slices carry only their natural u32 alignment, and every vector load
+// below is contained in the original slice.
+const validation_lanes = @min(16, std.simd.suggestVectorLength(u32) orelse 1);
+const ValidationVector = @Vector(validation_lanes, u32);
+
+fn nondecreasingOffsets(offsets: []const u32) bool {
+    const count = offsets.len - 1;
+    const block = validation_lanes * 4;
+    var i: usize = 0;
+    if (validation_lanes > 1) {
+        while (count - i >= block) : (i += block) {
+            var invalid: @Vector(validation_lanes, bool) = @splat(false);
+            inline for (0..4) |part| {
+                const j = i + part * validation_lanes;
+                const start: ValidationVector = offsets[j..][0..validation_lanes].*;
+                const end: ValidationVector = offsets[j + 1 ..][0..validation_lanes].*;
+                invalid |= end < start;
+            }
+            if (@reduce(.Or, invalid)) return false;
+        }
+    }
+    for (offsets[i + 1 ..], offsets[i..count]) |end, start| {
+        if (end < start) return false;
+    }
+    return true;
+}
+
+fn validateColumns(columns: []const u32, complete_columns: u32) error{InvalidCsr}!void {
+    const block = validation_lanes * 4;
+    var i: usize = 0;
+    if (validation_lanes > 1) {
+        const bound: ValidationVector = @splat(complete_columns);
+        while (columns.len - i >= block) : (i += block) {
+            var invalid: @Vector(validation_lanes, bool) = @splat(false);
+            inline for (0..4) |part| {
+                const v: ValidationVector = columns[i + part * validation_lanes ..][0..validation_lanes].*;
+                invalid |= v >= bound;
+            }
+            if (@reduce(.Or, invalid)) return error.InvalidCsr;
+        }
+    }
+    for (columns[i..]) |column| {
+        if (column >= complete_columns) return error.InvalidCsr;
+    }
+}
 
 pub const PanelLaunch = struct {
     kernel: PanelKernel,
