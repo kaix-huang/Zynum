@@ -138,8 +138,45 @@ fn checkPreparedOwnership() !void {
     }
 }
 
+fn checkPreparedHartleyOwnership() !void {
+    for ([_]usize{ 64, 127 }) |length| {
+        const required: usize = if (length == 127) 3 else 2;
+        for (0..required + 1) |budget| {
+            var probe: Probe = .{ .backing = .{ .budget = budget } };
+            var reference_owner: FixtureReferenceContext = undefined;
+            reference_owner.initInPlace(probe.allocator(), fixture.policy, .owned_closable, @import("zynum-execution").reference.defaultCacheDomain());
+            const owner = reference_owner.borrowedContext();
+            probe.owner = owner;
+            var input: [127]f64 = @splat(0);
+            input[0] = 1;
+            var output: [128]f64 = @splat(777);
+            const handle = B.createWithContext(owner, .real_transform, .{ length, 1, 1 }, &input, &output, 2, 64);
+            if (budget < required) {
+                try E.expect(handle == null);
+            } else {
+                try E.expect(handle != null);
+                try E.expectEqual(@as(usize, 2), owner.snapshot().resource_pins);
+                try E.expectError(error.OutOfMemory, B.executeWithArrays(handle.?, &input, &output));
+                for (output) |y| try E.expectEqual(@as(f64, 777), y);
+                probe.backing.budget += 1;
+                var op = try owner.begin();
+                _ = owner.requestClose();
+                try E.expectError(error.Closing, B.executeWithArrays(handle.?, &input, &output));
+                try B.executeWithArraysAdmitted(handle.?, &op, &input, &output);
+                for (output[0..length]) |y| try E.expectApproxEqAbs(@as(f64, 1), y, 1e-12);
+                B.destroy(handle);
+                op.end();
+            }
+            try E.expectEqual(@as(f64, 777), output[length]);
+            try E.expectEqual(probe.backing.stats().accepted, probe.backing.stats().freed);
+            try finish(owner);
+        }
+    }
+}
+
 test "FFTW failed planning execution allocation and capacity retain output and pins" {
     try checkPreparedOwnership();
+    try checkPreparedHartleyOwnership();
     inline for (.{ @as(usize, 0), 1 }) |budget| {
         var probe: Probe = .{ .backing = .{ .budget = budget } };
         var reference_owner: FixtureReferenceContext = undefined;
@@ -1957,6 +1994,150 @@ fn checkNativeHartleyTile() !void {
     for (flat[2..]) |value| try E.expectEqual(@as(u64, 0), @as(u64, @bitCast(value)));
 }
 
+fn checkFullRangeHartley() !void {
+    inline for (.{ C, Core.internal.numerics.Scalar.ComplexF32 }) |T| {
+        const R = @FieldType(T, "re");
+        const large: R = if (R == f64) 0x1p600 else 0x1p100;
+        const smallest = std.math.floatTrueMin(R);
+        for ([_]usize{ 64, 65, 127, 128 }) |n| {
+            const plan = try F.core.RealTransformPlan.init(n, .hartley);
+            const work = try E.allocator.alloc(F.core.WorkspaceScalar(T), try plan.workspaceLength(T));
+            defer E.allocator.free(work);
+            var input: [128]R = @splat(0);
+            var output: [128]R = @splat(777);
+            input[0] = large;
+            input[1] = -large;
+            input[2] = smallest;
+            inline for (.{ .checked, .ieee }) |policy| {
+                try plan.executePolicy(T, input[0..n], output[0..n], work, policy);
+                try E.expectEqual(smallest, output[0]);
+            }
+            @memset(input[0..n], 0);
+            if (n % 2 == 0) {
+                input[0] = if (R == f64) 0x1p500 else 0x1p61;
+                input[1] = if (R == f64) 0x1p1023 else 0x1p127;
+                input[2] = 1;
+                for (0..3) |j| input[j + n / 2] = -input[j];
+                try plan.executePolicy(T, input[0..n], output[0..n], work, .ieee);
+                try E.expectEqual(@as(R, 0), output[0]);
+                if (n % 4 == 0) try E.expectEqual(@as(R, 0), output[n / 2]);
+            }
+            @memset(input[0..n], 0);
+            input[n / 2] = std.math.floatMax(R);
+            if (n % 2 == 0) {
+                inline for (.{ .checked, .ieee }) |policy| {
+                    try plan.executePolicy(T, input[0..n], output[0..n], work, policy);
+                    for (output[0..n], 0..) |x, k| {
+                        const exact = if (k % 2 == 0) std.math.floatMax(R) else -std.math.floatMax(R);
+                        try E.expectEqual(exact, x);
+                    }
+                }
+            }
+        }
+    }
+    // A finite DC sum just below the overflow tie must not be rounded twice.
+    const n = 65;
+    const plan = try F.core.RealTransformPlan.init(n, .hartley);
+    const work = try E.allocator.alloc(F.core.WorkspaceScalar(C), try plan.workspaceLength(C));
+    defer E.allocator.free(work);
+    var input: [n]f64 = @splat(0x1p964);
+    input[0] = std.math.floatMax(f64);
+    input[n - 1] = @bitCast(@as(u64, @bitCast(@as(f64, 0x1p964))) - 1);
+    var output: [n]f64 = undefined;
+    try plan.execute(C, &input, &output, work);
+    try E.expectEqual(std.math.floatMax(f64), output[0]);
+    for (output) |x| try E.expect(std.math.isFinite(x));
+
+    // The same just-finite result can occur at a non-endpoint frequency
+    // whose sparse input samples have exact signed axial root weights.
+    const length = 168;
+    const sparse_plan = try F.core.RealTransformPlan.init(length, .hartley);
+    const scratch = try E.allocator.alloc(F.core.WorkspaceScalar(C), try sparse_plan.workspaceLength(C));
+    defer E.allocator.free(scratch);
+    var sparse: [length]f64 = @splat(0);
+    sparse[0] = std.math.floatMax(f64);
+    for (1..65) |j| sparse[2 * j] = if (j % 4 < 2) 0x1p964 else -0x1p964;
+    sparse[128] = input[n - 1];
+    var transformed: [length]f64 = undefined;
+    try sparse_plan.execute(C, &sparse, &transformed, scratch);
+    try E.expectEqual(std.math.floatMax(f64), transformed[105]);
+    for (transformed) |x| try E.expect(std.math.isFinite(x));
+    // Move across the rounding tie and check strict staging and IEEE inf.
+    sparse[128] = 0x1p964;
+    @memset(transformed[0..], 777);
+    try E.expectError(error.NonFiniteResult, sparse_plan.execute(C, &sparse, &transformed, scratch));
+    for (transformed) |x| try E.expectEqual(@as(f64, 777), x);
+    try sparse_plan.executePolicy(C, &sparse, &transformed, scratch, .ieee);
+    try E.expectEqual(std.math.inf(f64), transformed[105]);
+}
+
+fn checkLongHartley() !void {
+    for ([_]usize{ 10239, 16384 }) |n| {
+        const plan = try F.core.RealTransformPlan.init(n, .hartley);
+        const work = try E.allocator.alloc(F.core.WorkspaceScalar(C), try plan.workspaceLength(C));
+        defer E.allocator.free(work);
+        const phase_size = try F.core.hartleyPhaseStorage(plan);
+        const phases = try E.allocator.alloc(C, phase_size.retained);
+        defer E.allocator.free(phases);
+        const temporary = try E.allocator.alloc(C, phase_size.temporary);
+        defer E.allocator.free(temporary);
+        try F.core.fillHartleyPhases(plan, phases, temporary);
+        const input = try E.allocator.alloc(f64, n);
+        defer E.allocator.free(input);
+        const output = try E.allocator.alloc(f64, n);
+        defer E.allocator.free(output);
+        // The last sample is an impulse. Its phase reduces modulo n,
+        // independent of any FFT decomposition or accumulated roots.
+        @memset(input, 0);
+        input[n - 1] = 1;
+        try F.core.executePreparedHartley(plan, input, output, work, phases);
+        const nf: f64 = @floatFromInt(n);
+        for (output, 0..) |x, k| {
+            const angle = 2 * std.math.pi * @as(f64, @floatFromInt((n - k) % n)) / nf;
+            try E.expectApproxEqAbs(@cos(angle) + @sin(angle), x, 5e-14);
+        }
+        // A Hartley transform is its own inverse up to n. Exercise the
+        // immutable phase table on distinct arrays, then in place.
+        for (input, 0..) |*x, j| {
+            x.* = @as(f64, @floatFromInt((j * 269 + 19) % 997)) / 997 - 0.5;
+        }
+        try F.core.executePreparedHartley(plan, input, output, work, phases);
+        try F.core.executePreparedHartley(plan, output, output, work, phases);
+        for (input, output) |x, y| try E.expectApproxEqAbs(x, y / nf, 2e-14);
+        @memset(output, 777);
+        try E.expectError(error.BufferTooSmall, F.core.executePreparedHartley(plan, input, output, work, phases[0 .. phases.len - 1]));
+        try E.expectError(error.BufferTooSmall, plan.executePolicy(C, input, output, work[0 .. work.len - 1], .ieee));
+        for (output) |x| try E.expectEqual(@as(f64, 777), x);
+    }
+    const n = 128;
+    const plan = try F.core.RealTransformPlan.init(n, .hartley);
+    const work = try E.allocator.alloc(F.core.WorkspaceScalar(C), try plan.workspaceLength(C));
+    defer E.allocator.free(work);
+    var input: [n]f64 = @splat(0);
+    var output: [n]f64 = @splat(777);
+    // Exact cancellation across multiple exponent bands, including a
+    // non-axial bin where a tiny term survives the large paired samples.
+    const bands = [_]f64{ 0x1p400, 0x1p300, 0x1p200, 0x1p100, 1, 0x1p-100, 0x1p-200, 0x1p-300 };
+    for (bands, 0..) |value, j| {
+        input[j + 2] = value;
+        input[j + 2 + n / 2] = value;
+    }
+    input[1] = 0x1p-400;
+    try plan.executePolicy(C, &input, &output, work, .ieee);
+    const theta = 2 * @as(f64, std.math.pi) * 3 / n;
+    try E.expectApproxEqRel((@cos(theta) + @sin(theta)) * 0x1p-400, output[3], 1e-14);
+    @memset(input[0..], -0.0);
+    try plan.executePolicy(C, &input, &output, work, .ieee);
+    for (output) |x| try E.expectEqual(@as(u64, 0), @as(u64, @bitCast(x)));
+    @memset(input[0..], std.math.floatMax(f64));
+    @memset(output[0..], 777);
+    try E.expectError(error.NonFiniteResult, plan.execute(C, &input, &output, work));
+    for (output) |x| try E.expectEqual(@as(f64, 777), x);
+    input[0] = std.math.nan(f64);
+    try E.expectError(error.NonFiniteInput, plan.execute(C, &input, &output, work));
+    for (output) |x| try E.expectEqual(@as(f64, 777), x);
+}
+
 test "FFTW strided real seam captures half shape strides kinds and exact Context cleanup" {
     inline for (.{ F.core.StridedRealPlan.Mode.forward, .backward, .transform }) |mode| {
         var probe: Probe = .{};
@@ -2004,6 +2185,8 @@ test "FFTW strided real seam captures half shape strides kinds and exact Context
         try E.expectEqual(probe.backing.stats().accepted, probe.backing.stats().freed);
     }
     try checkNativeHartleyTile();
+    try checkLongHartley();
+    try checkFullRangeHartley();
 }
 
 test "FFTW real many guru and guru64 wire constructors share copied neutral modes" {

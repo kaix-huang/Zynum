@@ -128,6 +128,10 @@ pub fn Managed(comptime Execution: type) type {
             _ = operation.borrowedContext();
             return core.executePreparedComplex(plan, input, output, work, phases);
         }
+        pub fn runPreparedHartleyBorrowedAdmitted(comptime C: type, operation: *const context.Operation, plan: core.RealTransformPlan, input: []const complex.scalar.Real(C), output: []complex.scalar.Real(C), work: []core.WorkspaceScalar(C), phases: []const C) Error!void {
+            _ = operation.borrowedContext();
+            return core.executePreparedHartley(plan, input, output, work, phases);
+        }
         /// IEEE arithmetic is an internal semantic policy, not a new runtime.
         /// Buffer, alias and workspace validation still precede output writes.
         pub fn runBorrowedIEEEAdmitted(comptime action: Action, comptime C: type, operation: *const context.Operation, plan: Plan(action), input: []const Input(action, C), output: []Output(action, C), work: []core.WorkspaceScalar(C)) Error!void {

@@ -55,8 +55,10 @@ operator, contour and FEAST outputs on demand.
 The combined example below requires the selected profiles to pass their
 source checks first. For the standalone C API, follow the [CPU SDK guide](../standalone.md#cpu-c-interface).
 
-The default install provides BLAS. Select LP64 or ILP64 at link time.
-Match the headers and integer width to the library. This example uses LP64.
+The default BLAS package and the combined example below use LP64.
+Some separate finite LAPACKE and Sparse profiles also offer ILP64.
+Select the matching declarations and library when compiling and linking.
+Changing a preprocessor macro cannot change the integer width of a binary.
 
 ```sh
 zig build install-abplas-lp64 -Dcpu=baseline -Doptimize=ReleaseFast \

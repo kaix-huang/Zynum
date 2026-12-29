@@ -18,6 +18,25 @@ x86-64 and macOS arm64. Only the documented subsets are interchangeable.
 A program using additional symbols, an ILP64 ABI or another Fortran calling
 convention needs a corresponding provider.
 
+## Before changing providers
+
+Use the manifest as a list of what this package exports. To relink a
+client, restrict its dependencies to the intersection of its providers.
+For example, a macOS arm64 check against OpenBLAS 0.3.34 and FFTW 3
+found no peer definition of `cblas_scabs1`, `cblas_dcabs1`, the four
+`cdot[cu]_sub_` and `zdot[cu]_sub_` helpers, or the two Zynum shutdown
+hooks. An identical spelling does not establish the calling convention
+of a [Fortran error hook](../../docs/users/fortran.md#invalid-parameters).
+
+In C, including `<complex.h>` first can change `fftw_complex` from a pair
+of doubles to a native complex value. A LAPACKE header can include that
+header indirectly. If your code indexes `v[i][0]` and `v[i][1]`, define
+`FFTW_NO_Complex` before the FFTW header. See the
+[FFTW complex number convention](https://www.fftw.org/fftw3_doc/Complex-numbers.html).
+A compatible declaration permits compilation. Never pass a plan to
+another FFTW implementation or link a second provider to supply missing
+plan operations.
+
 ## Install and link
 
 From the source root with Zig 0.17.1, Python 3 and platform build tools
@@ -52,6 +71,10 @@ CMake verifies that the installed declaration files and ABI manifest
 match this build before publishing either target. Keep them together when
 relocating or upgrading an installation. This detects mixed development
 files. Check the linked library and exported symbols separately.
+CMake version requests use the numeric part of this beta's version.
+For a precise release check, compare `pkg-config --modversion zynum_standard`
+with the full version including its suffix. Pin the source revision for
+reproducible builds.
 
 ## Choose a CPU build
 
@@ -80,6 +103,8 @@ use `-Dtarget=aarch64-macos.15.0` for the library and
 
 1. Compile against one consistent set of LP64 headers. CBLAS dimensions and
    LAPACKE integers are signed 32-bit. CBLAS index returns use `size_t`.
+   Recompile callers of the earlier 32-bit CBLAS index preview against the
+   current headers and update foreign declarations and function pointers.
    Match complex representation, enum size and Fortran string conventions.
    For Linux oneMKL, a native GNU Fortran caller requires the
    [GNU LP64 interface](../../docs/users/fortran.md#selecting-the-linux-onemkl-interface).

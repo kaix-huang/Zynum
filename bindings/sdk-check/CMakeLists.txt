@@ -3,6 +3,17 @@
 cmake_minimum_required(VERSION 3.22)
 project(ZynumDeclarationCheck LANGUAGES NONE)
 
+set(selection OLD)
+if(POLICY CMP0200)
+    # Exercise current imported-target semantics by default. A caller may
+    # request the historical behavior using CMAKE_POLICY_DEFAULT_CMP0200=OLD.
+    cmake_policy(GET CMP0200 selection)
+    if(selection STREQUAL "")
+        cmake_policy(SET CMP0200 NEW)
+        set(selection NEW)
+    endif()
+endif()
+
 # Probe a private SDK prefix. No files in the installation are changed.
 get_filename_component(root "${PACKAGE_DIR}/../../.." REALPATH)
 string(REGEX REPLACE "^Zynum" "" family "${PACKAGE}")
@@ -82,6 +93,41 @@ reject("Unavailable")
 # Failed discovery must not reserve the partial prefix. A valid SDK remains
 # usable in the same directory and a later change of include path is rejected.
 set(${PACKAGE}_DIR "${PACKAGE_DIR}")
+get_property(multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(multi_config)
+    list(APPEND CMAKE_CONFIGURATION_TYPES ZynumProbe)
+    list(REMOVE_DUPLICATES CMAKE_CONFIGURATION_TYPES)
+    set(configs "${CMAKE_CONFIGURATION_TYPES}")
+else()
+    set(CMAKE_BUILD_TYPE ZynumProbe)
+    set(configs ZynumProbe)
+endif()
+
+# A consumer-supplied map is inherited by newly created imported targets.
+# An unavailable map must fail quietly, before claiming or creating targets.
+set(CMAKE_MAP_IMPORTED_CONFIG_ZYNUMPROBE ZynumMissing)
+if(selection STREQUAL "OLD")
+    reject("mapped configuration")
+    set(CMAKE_MAP_IMPORTED_CONFIG_ZYNUMPROBE "ZynumMissing;")
+endif()
+find_package(${PACKAGE} CONFIG REQUIRED COMPONENTS shared)
+unset(CMAKE_MAP_IMPORTED_CONFIG_ZYNUMPROBE)
+set_property(TARGET ${PACKAGE}::shared PROPERTY MAP_IMPORTED_CONFIG_ZYNUMPROBE)
+# A global map changed after shared target creation only affects a newly
+# requested static target. An unusable optional component must not invalidate
+# the already valid shared target or accidentally be published.
+if(selection STREQUAL "OLD")
+    set(CMAKE_MAP_IMPORTED_CONFIG_ZYNUMPROBE ZynumMissing)
+    find_package(${PACKAGE} CONFIG REQUIRED COMPONENTS shared OPTIONAL_COMPONENTS static)
+    if(NOT ${PACKAGE}_shared_FOUND OR ${PACKAGE}_static_FOUND OR TARGET ${PACKAGE}::static)
+        message(FATAL_ERROR "Accepted an unavailable optional mapped component")
+    endif()
+    find_package(${PACKAGE} CONFIG QUIET COMPONENTS static)
+    if(${PACKAGE}_FOUND OR ${PACKAGE}_static_FOUND OR TARGET ${PACKAGE}::static)
+        message(FATAL_ERROR "Accepted an unavailable required mapped component")
+    endif()
+    unset(CMAKE_MAP_IMPORTED_CONFIG_ZYNUMPROBE)
+endif()
 find_package(${PACKAGE} CONFIG REQUIRED COMPONENTS shared)
 get_target_property(original ${PACKAGE}::shared INTERFACE_INCLUDE_DIRECTORIES)
 set_property(TARGET ${PACKAGE}::shared PROPERTY INTERFACE_INCLUDE_DIRECTORIES "${headers}")
@@ -91,3 +137,95 @@ if(${PACKAGE}_FOUND OR NOT "${${PACKAGE}_NOT_FOUND_MESSAGE}" MATCHES "include pa
 endif()
 set_property(TARGET ${PACKAGE}::shared PROPERTY INTERFACE_INCLUDE_DIRECTORIES "${original}")
 find_package(${PACKAGE} CONFIG REQUIRED COMPONENTS shared)
+
+
+# A generic SDK location may remain correct while a consumer config redirects
+# the actual file selected by CMake. Check direct and mapped overrides as well
+# as recovery after a failed repeated lookup.
+function(reject_reuse pattern)
+    find_package(${PACKAGE} CONFIG QUIET COMPONENTS shared)
+    if(${PACKAGE}_FOUND OR ${PACKAGE}_shared_FOUND OR ${PACKAGE}_static_FOUND
+       OR NOT "${${PACKAGE}_NOT_FOUND_MESSAGE}" MATCHES "${pattern}")
+        message(FATAL_ERROR "Invalid ${PACKAGE} reuse, expected ${pattern}")
+    endif()
+endfunction()
+
+set(target ${PACKAGE}::shared)
+get_target_property(location ${target} IMPORTED_LOCATION)
+file(COPY_FILE "${SHARED_LIBRARY}" "${copy}")
+foreach(config IN LISTS configs)
+    string(TOUPPER "${config}" config)
+    set_property(TARGET ${target} PROPERTY IMPORTED_LOCATION_${config} "${copy}")
+    reject_reuse("different SDK artifact")
+    set_property(TARGET ${target} PROPERTY IMPORTED_LOCATION_${config} "")
+    reject_reuse("different SDK artifact")
+    set_property(TARGET ${target} PROPERTY IMPORTED_LOCATION_${config} "${location}")
+    find_package(${PACKAGE} CONFIG REQUIRED COMPONENTS shared)
+endforeach()
+
+# A custom variant may be selected via a map even if it isn't one of the
+# project's configuration names. A matching SDK path remains usable.
+set_property(TARGET ${target} PROPERTY IMPORTED_CONFIGURATIONS ZynumVariant)
+set_property(TARGET ${target} PROPERTY MAP_IMPORTED_CONFIG_ZYNUMPROBE "ZynumMissing;ZynumVariant")
+if(selection STREQUAL "NEW")
+    # A named advertised configuration may use the generic SDK location.
+    find_package(${PACKAGE} CONFIG REQUIRED COMPONENTS shared)
+    cmake_policy(PUSH)
+    cmake_policy(SET CMP0200 OLD)
+    find_package(${PACKAGE} CONFIG REQUIRED COMPONENTS shared)
+    cmake_policy(POP)
+    set_property(TARGET ${target} PROPERTY MAP_IMPORTED_CONFIG_ZYNUMPROBE "ZynumMissing;")
+    reject_reuse("mapped configuration")
+    set_property(TARGET ${target} PROPERTY MAP_IMPORTED_CONFIG_ZYNUMPROBE "ZynumMissing;ZynumVariant")
+elseif(POLICY CMP0200)
+    # A repeated lookup may take place under a different policy from the
+    # policy used when the imported target was created.
+    set_property(TARGET ${target} PROPERTY MAP_IMPORTED_CONFIG_ZYNUMPROBE "ZynumMissing;")
+    cmake_policy(PUSH)
+    cmake_policy(SET CMP0200 NEW)
+    find_package(${PACKAGE} CONFIG REQUIRED COMPONENTS shared)
+    cmake_policy(POP)
+    set_property(TARGET ${target} PROPERTY MAP_IMPORTED_CONFIG_ZYNUMPROBE "ZynumMissing;ZynumVariant")
+endif()
+set_property(TARGET ${target} PROPERTY IMPORTED_LOCATION_ZYNUMVARIANT "${copy}")
+reject_reuse("different SDK artifact")
+set_property(TARGET ${target} PROPERTY IMPORTED_LOCATION_ZYNUMVARIANT "${location}")
+find_package(${PACKAGE} CONFIG REQUIRED COMPONENTS shared)
+set_property(TARGET ${target} PROPERTY MAP_IMPORTED_CONFIG_ZYNUMPROBE ZynumMissing)
+reject_reuse("mapped configuration")
+set_property(TARGET ${target} PROPERTY MAP_IMPORTED_CONFIG_ZYNUMPROBE "ZynumMissing;ZynumVariant")
+find_package(${PACKAGE} CONFIG REQUIRED COMPONENTS shared)
+
+# Linker artifacts can be overridden independently of the runtime file.
+# On Windows a matching import-library-only variant can even hide the DLL.
+set_property(TARGET ${target} PROPERTY IMPORTED_IMPLIB_ZYNUMVARIANT "${copy}")
+reject_reuse("different SDK artifact")
+if(WIN32)
+    get_target_property(implib ${target} IMPORTED_IMPLIB)
+    set_property(TARGET ${target} PROPERTY IMPORTED_IMPLIB_ZYNUMVARIANT "${implib}")
+    find_package(${PACKAGE} CONFIG REQUIRED COMPONENTS shared)
+    set_property(TARGET ${target} PROPERTY IMPORTED_LOCATION_ZYNUMVARIANT)
+    if(selection STREQUAL "NEW")
+        find_package(${PACKAGE} CONFIG REQUIRED COMPONENTS shared)
+    else()
+        reject_reuse("different SDK location")
+    endif()
+    set_property(TARGET ${target} PROPERTY IMPORTED_LOCATION_ZYNUMVARIANT "${location}")
+else()
+    set_property(TARGET ${target} PROPERTY IMPORTED_IMPLIB_ZYNUMVARIANT)
+endif()
+find_package(${PACKAGE} CONFIG REQUIRED COMPONENTS shared)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set_property(TARGET ${target} PROPERTY IMPORTED_NO_SONAME TRUE)
+    reject_reuse("linker search")
+    set_property(TARGET ${target} PROPERTY IMPORTED_NO_SONAME FALSE)
+    set_property(TARGET ${target} PROPERTY IMPORTED_NO_SONAME_ZYNUMVARIANT TRUE)
+    reject_reuse("linker search")
+    set_property(TARGET ${target} PROPERTY IMPORTED_NO_SONAME_ZYNUMVARIANT FALSE)
+    find_package(${PACKAGE} CONFIG REQUIRED COMPONENTS shared)
+endif()
+
+# Explicitly check generation as well as quiet discovery. Both expressions
+# must resolve to the expected producer paths for every active configuration.
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/resolved-$<CONFIG>.txt"
+    CONTENT "$<TARGET_FILE:${target}>\n$<TARGET_LINKER_FILE:${target}>\n")

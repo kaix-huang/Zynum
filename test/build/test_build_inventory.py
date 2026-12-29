@@ -18964,7 +18964,7 @@ class DevelopmentManifestTests(unittest.TestCase):
                 self.assertEqual((REPOSITORY_ROOT / path).read_bytes(), reference.encode())
                 digest.update(path.encode() + b"\0" + hashlib.sha256(text.encode()).digest())
         # The v1 digest covers the selected plans and their reviewed source files.
-        self.assertEqual(digest.hexdigest(), "1af98a1d93dfe220609b901a2c5ed27c25fd7f8be8afdaa25ef6cbc3d0367027")
+        self.assertEqual(digest.hexdigest(), "c990aae326f64b170c08c2e372625655ff9160db2ff6bcb2a21a70cc4c2873df")
 
     def test_package_manifests_have_live_producers_and_install_edges(self):
         inventory = json.loads((REPOSITORY_ROOT / "tools/build_inventory.json").read_bytes())

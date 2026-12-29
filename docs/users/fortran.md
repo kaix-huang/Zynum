@@ -89,7 +89,9 @@ The Fortran kinds map to `c_float_complex` and `c_double_complex`. Check
 the compiler ABI before using legacy `complex` or `double complex`
 declarations. For complex dot products from C, prefer a subroutine such
 as `cdotc_sub_` with an explicit output pointer to avoid compiler-specific
-return conventions.
+return conventions. Check these helper symbols before relinking. For a
+portable C client, prefer the [CBLAS](c-interfaces.md#cblas-and-fortran-blas)
+entries `cblas_cdotc_sub` and `cblas_zdotc_sub` when available.
 
 Older names remain available. C provides `zynum_blas_complexF32` and
 `zynum_blas_complexF64`. Fortran provides `blas_int`, `blas_complex_f32`
@@ -98,6 +100,10 @@ and `blas_complex_f64`.
 ## Invalid parameters
 
 Classic BLAS reports invalid scalar parameters through `xerbla_`.
+Treat direct calls to this error hook as provider-specific. Zynum's C
+declaration returns `void` and accepts two pointers. Other providers
+may use an integer return type and an extra string length. A successful
+link alone cannot distinguish those declarations.
 An invalid CBLAS enum or layout leaves output unchanged and returns
 without calling `xerbla_`. Callers must supply valid storage in either ABI.
 

@@ -23,7 +23,11 @@ and ABI manifest it provides match the declarations from that build. This
 check covers misplaced development files. A nonempty import library or
 archive still needs a real link and execution test with the selected provider.
 When cross-compiling, use a compiler target that identifies the intended OS
-and ABI. Keep C, C++, and Fortran targets consistent.
+and ABI. Keep C, C++, and Fortran targets consistent. On macOS select
+an explicit minimum deployment version for redistributable builds, for
+example `-Dtarget=aarch64-macos.15.0` with
+`-DCMAKE_OSX_DEPLOYMENT_TARGET=15.0` for the consumer. A host-native
+build may inherit the current OS patch level.
 
 ## Relink a conventional application
 
@@ -33,7 +37,9 @@ use the selected provider's headers and query the selected implementation
 for workspace sizes. A vendor extension is portable only if the other
 provider implements it with the same calling convention. The
 [consumer verification](../../bindings/standard/README.md#verify-a-consumer)
-relinks C11 and C++20 objects without recompilation.
+relinks C11 and C++20 objects without recompilation. Review
+[provider-specific symbols and FFTW plans](../../bindings/standard/README.md#before-changing-providers)
+before using the same object with a new library.
 
 ```cmake
 find_package(ZynumStandard 0.0.1 CONFIG REQUIRED COMPONENTS shared)

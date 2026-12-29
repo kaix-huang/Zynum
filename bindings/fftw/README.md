@@ -75,7 +75,7 @@ shared numerical libraries.
   owns a process-lifetime execution context. Explicit resource providers
   are available through the native Zynum interfaces.
 
-## Reusing a one-dimensional plan
+## Reusing a complex one-dimensional plan
 
 Create one `fftw_plan_dft_1d` per length, sign and in-place layout. Use
 `fftw_execute_dft` for replacement arrays. Concurrent calls may share
@@ -95,6 +95,23 @@ The planner can select a smaller convolution for trailing zeros. A change
 of algorithm can alter rounding. Compare a spectrum against a trusted
 reference with a normwise bound and check small observables with a
 separate absolute tolerance.
+
+## Reusing a Hartley plan
+
+Use `fftw_plan_r2r_1d` with `FFTW_DHT` and run it with
+`fftw_execute_r2r`. The Hartley transform uses the sum of the cosine and
+sine terms. For a forward DFT of real input, bin `k` equals
+`real(X[k]) − imag(X[k])`. Two Hartley transforms return `n` times the
+original samples.
+
+At lengths 64 through 2²⁰ the contiguous double-precision plan keeps a
+read-only FFT table. Even lengths use a half-length complex transform,
+odd lengths a full one. Follow the same lifetime and concurrency rules
+as for a complex plan. Planning does not depend on sample values.
+Cancellation or a risk of overflow can require wider arithmetic or
+direct summation. Allow for quadratic work in these exceptional cases.
+This selection applies to the one-dimensional routine. Batched and
+strided plans have separate implementations.
 
 The package's installed consumer checks compare against direct DFT and
 Hartley formulas and verify normalization, plan reuse and concurrent

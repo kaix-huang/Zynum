@@ -171,13 +171,18 @@ pub fn Binding(comptime R: type) type {
                 }
             } else if (Storage.overlaps(in_range, out_range)) return error.AliasingNotAllowed;
         }
-        fn preparePhases(operation: *const Ctx.Operation, plan: F.core.ComplexPlan, size: F.core.PhaseStorage) Error!?Ctx.ContextScratch(C) {
+        fn preparePhases(operation: *const Ctx.Operation, compiled: Compiled, size: F.core.PhaseStorage) Error!?Ctx.ContextScratch(C) {
             if (size.retained == 0) return null;
             var table = try Ctx.ContextScratch(C).acquire(operation, size.retained);
             errdefer table.deinit();
             var work: ?Ctx.ContextScratch(C) = if (size.temporary == 0) null else try Ctx.ContextScratch(C).acquire(operation, size.temporary);
             defer if (work) |*w| w.deinit();
-            try F.core.fillPhases(plan, table.lease.values, if (work) |w| w.lease.values else &.{});
+            const temporary: []C = if (work) |w| w.lease.values else &.{};
+            switch (compiled) {
+                .complex => |plan| try F.core.fillPhases(plan, table.lease.values, temporary),
+                .real_transform => |plan| try F.core.fillHartleyPhases(plan, table.lease.values, temporary),
+                else => unreachable,
+            }
             return table;
         }
         /// All metadata/work byte arithmetic is validated before resource acquisition.
@@ -211,17 +216,18 @@ pub fn Binding(comptime R: type) type {
             const rounded = std.math.add(usize, extra_bytes, @sizeOf(W) - 1) catch return null;
             const total_work = std.math.add(usize, n.work, rounded / @sizeOf(W)) catch return null;
             _ = bytes(total_work, @sizeOf(W)) catch return null;
-            const size: F.core.PhaseStorage = if (R == f64 and compiled == .complex)
-                F.core.phaseStorage(compiled.complex) catch return null
-            else
-                .{};
+            const size: F.core.PhaseStorage = if (R == f64) switch (compiled) {
+                .complex => |p| F.core.phaseStorage(p) catch return null,
+                .real_transform => |p| F.core.hartleyPhaseStorage(p) catch return null,
+                else => .{},
+            } else .{};
             _ = bytes(size.retained, @sizeOf(C)) catch return null;
             _ = bytes(size.temporary, @sizeOf(C)) catch return null;
             var operation = owner.begin() catch return null;
             defer operation.end();
             var resource = Ctx.ContextScratch(State).acquire(&operation, 1) catch return null;
-            const phases = if (R == f64 and compiled == .complex)
-                preparePhases(&operation, compiled.complex, size) catch {
+            const phases = if (R == f64 and size.retained != 0)
+                preparePhases(&operation, compiled, size) catch {
                     resource.deinit();
                     return null;
                 }
@@ -308,13 +314,17 @@ pub fn Binding(comptime R: type) type {
                 return F.Managed(E).runStridedBorrowedAdmitted(C, operation, p, i.values, i.origin, o.values, o.origin, workspace.lease.values, .ieee);
             }
             const n = try sizes(s.compiled);
-            // This contiguous complex plan validates identical or disjoint
-            // arrays and commits from scratch only after the transform. No
-            // padded real rows or type-changing views need staging here.
+            // Prepared contiguous complex and Hartley plans validate
+            // identical or disjoint arrays and commit from explicit scratch.
+            // Neither has padded rows or type-changing views.
             if (R == f64) if (s.phases) |table| {
                 var workspace = try Ctx.ContextScratch(W).acquire(operation, n.work);
                 defer workspace.deinit();
-                return F.Managed(E).runPreparedComplexBorrowedAdmitted(C, operation, s.compiled.complex, try span(C, input, n.input), try span(C, output, n.output), workspace.lease.values, table.lease.values);
+                return switch (s.compiled) {
+                    .complex => |p| F.Managed(E).runPreparedComplexBorrowedAdmitted(C, operation, p, try span(C, input, n.input), try span(C, output, n.output), workspace.lease.values, table.lease.values),
+                    .real_transform => |p| F.Managed(E).runPreparedHartleyBorrowedAdmitted(C, operation, p, try span(R, input, n.input), try span(R, output, n.output), workspace.lease.values, table.lease.values),
+                    else => unreachable,
+                };
             };
             var scratch = try Ctx.ContextScratch(W).acquire(operation, s.work_count);
             defer scratch.deinit();

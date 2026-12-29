@@ -10,7 +10,7 @@ stencils and user callbacks into polynomial filters and iterative solvers.
 
 This is the full development component. It contains the standalone source
 templates, generated compatibility interfaces, execution-provider integration,
-and private test and release tooling.
+and tools for testing and release preparation.
 
 ## Quick start
 

@@ -984,6 +984,24 @@ fn LineTransform(comptime C: type) type {
         }
 
         fn execute(self: *Self, data: []WorkspaceScalar(C)) void {
+            self.executeImpl(data, false);
+        }
+
+        fn executeRational(self: *Self, data: []WorkspaceScalar(C)) void {
+            self.executeImpl(data, true);
+        }
+
+        fn rootsRadix(data: []WorkspaceScalar(C), direction: Direction, comptime rational: bool) void {
+            if (rational) radixPhase(C, data, direction, .rational, &.{}) else radix(C, data, direction);
+        }
+
+        fn chirpPhase(j: usize, n: usize, direction: Direction, comptime rational: bool) WorkspaceScalar(C) {
+            if (!rational) return chirp(C, j, n, direction);
+            const square = @as(u128, j) * j % (@as(u128, n) * 2);
+            return wideRationalPhase(C, @intCast(square), 2 * n, direction);
+        }
+
+        fn executeImpl(self: *Self, data: []WorkspaceScalar(C), comptime rational: bool) void {
             const n = data.len;
             std.debug.assert(n == self.length);
             const m = self.convolution;
@@ -1011,32 +1029,32 @@ fn LineTransform(comptime C: type) type {
                 self.kernel_ready = false;
             }
             if (m == 0) {
-                radix(C, data, direction);
+                rootsRadix(data, direction, rational);
                 return;
             }
             const a = self.scratch[0..m];
             const b = self.scratch[m..][0..m];
             @memset(a[n..], .{ .re = 0, .im = 0 });
             if (self.kernel_ready) {
-                for (data, 0..) |x, j| a[j] = mul(C, x, chirp(C, j, n, direction));
-                radix(C, a, .forward);
+                for (data, 0..) |x, j| a[j] = mul(C, x, chirpPhase(j, n, direction, rational));
+                rootsRadix(a, .forward, rational);
             } else {
                 @memset(b, .{ .re = 0, .im = 0 });
                 for (data, 0..) |x, j| {
-                    const c = chirp(C, j, n, direction);
+                    const c = chirpPhase(j, n, direction, rational);
                     a[j] = mul(C, x, c);
                     b[j] = .{ .re = c.re, .im = -c.im };
                     if (j != 0) b[m - j] = b[j];
                 }
-                radix(C, a, .forward);
-                radix(C, b, .forward);
+                rootsRadix(a, .forward, rational);
+                rootsRadix(b, .forward, rational);
                 self.kernel_ready = true;
             }
             for (a, b) |*x, y| x.* = mul(C, x.*, y);
-            radix(C, a, .backward);
+            rootsRadix(a, .backward, rational);
             const scale: complex.Wide(C) = @floatFromInt(m);
             for (data, 0..) |*x, j| {
-                const v = mul(C, a[j], chirp(C, j, n, direction));
+                const v = mul(C, a[j], chirpPhase(j, n, direction, rational));
                 x.* = .{ .re = v.re / scale, .im = v.im / scale };
             }
             if (self.smooth or short_dft) self.kernel_ready = false;
@@ -1930,9 +1948,17 @@ const HartleyWideSum = struct {
 // A carry out of the highest retained bit is intentionally preserved.
 const RoundedMagnitude = struct { high: u64, shift: usize };
 fn roundedMagnitude(magnitude: anytype) RoundedMagnitude {
+    return roundedMagnitudeBits(magnitude, 53);
+}
+
+fn roundedMagnitudeBits(magnitude: anytype, comptime precision: usize) RoundedMagnitude {
+    return roundedMagnitudeAtLeast(magnitude, precision, 0);
+}
+
+fn roundedMagnitudeAtLeast(magnitude: anytype, comptime precision: usize, min_shift: usize) RoundedMagnitude {
     const Unsigned = @TypeOf(magnitude);
     const bits = @bitSizeOf(Unsigned) - @as(usize, @clz(magnitude));
-    const shift = bits -| 53;
+    const shift = @max(bits -| precision, min_shift);
     var high: u64 = @intCast(magnitude >> @intCast(shift));
     if (shift != 0) {
         const discarded = magnitude - (@as(Unsigned, high) << @intCast(shift));
@@ -1943,40 +1969,54 @@ fn roundedMagnitude(magnitude: anytype) RoundedMagnitude {
 }
 
 // Axial coefficients have only unit real or imaginary weights. Accumulate
-// each component exactly in units of the smallest binary64 value.
-// All guarded callers admit at most 2^20 terms of magnitude <= 2^400.
-// Each 48-bit exponent bin needs at most 53 + 47 + 20 magnitude bits.
-// Only the final reduction and rounding require a wide integer.
-const RealEndpointSum = struct {
-    const width = 48;
-    const Total = i1536;
-    bins: [30]i128 = @splat(0),
+// each component exactly in units of the smallest value of its scalar type.
+// Each 48-bit exponent bin needs at most 53 + 47 + 20 magnitude bits for at
+// most 2^20 terms. Only the final reduction and rounding need a wide integer.
+fn ExactRealEndpointSum(comptime R: type, comptime Integer: type, comptime bin_count: usize) type {
+    return struct {
+        const Self = @This();
+        const Total = Integer;
+        const Scalar = R;
+        const Bits = if (R == f64) u64 else u32;
+        const fraction_bits = if (R == f64) 52 else 23;
+        const exponent_mask = if (R == f64) 0x7ff else 0xff;
+        const width = 48;
+        bins: [bin_count]i128 = @splat(0),
 
-    fn add(self: *RealEndpointSum, value: f64) void {
-        const bits: u64 = @bitCast(value);
-        const exponent = (bits >> 52) & 0x7ff;
-        const implicit: u64 = if (exponent == 0) 0 else 1 << 52;
-        const mantissa = (bits & ((1 << 52) - 1)) | implicit;
-        const shift = exponent -| 1;
-        const term = @as(i128, mantissa) << @intCast(shift % width);
-        self.bins[@intCast(shift / width)] += if (bits >> 63 != 0) -term else term;
-    }
+        fn add(self: *Self, value: R) void {
+            const bits: Bits = @bitCast(value);
+            const exponent = (bits >> fraction_bits) & exponent_mask;
+            const implicit: Bits = if (exponent == 0) 0 else 1 << fraction_bits;
+            const mantissa = (bits & ((1 << fraction_bits) - 1)) | implicit;
+            const shift = exponent -| 1;
+            const term = @as(i128, mantissa) << @intCast(shift % width);
+            self.bins[@intCast(shift / width)] += if (bits >> (@bitSizeOf(Bits) - 1) != 0) -term else term;
+        }
 
-    fn total(self: *const RealEndpointSum) Total {
-        var result: Total = 0;
-        for (self.bins, 0..) |bin, i| result += @as(Total, bin) << @intCast(i * width);
-        return result;
-    }
+        fn total(self: *const Self) Total {
+            var result: Total = 0;
+            for (self.bins, 0..) |bin, i| result += @as(Total, bin) << @intCast(i * width);
+            return result;
+        }
 
-    fn rounded(value: Total) f64 {
-        const part = roundedMagnitude(@abs(value));
-        // The implicit bit supplies the first exponent unit. When the
-        // result is subnormal, shift is zero and there is no implicit bit.
-        const magnitude = (@as(u64, part.shift) << 52) + part.high;
-        const sign: u64 = if (value < 0) 1 << 63 else 0;
-        return @bitCast(sign | magnitude);
-    }
-};
+        fn rounded(value: Total) R {
+            const part = roundedMagnitudeBits(@abs(value), fraction_bits + 1);
+            // The implicit bit supplies the first exponent unit. When the
+            // result is subnormal, shift is zero and there is no implicit bit.
+            const magnitude = (@as(u64, part.shift) << fraction_bits) + part.high;
+            const infinity: Bits = @bitCast(std.math.inf(R));
+            const sign: Bits = if (value < 0) 1 << (@bitSizeOf(Bits) - 1) else 0;
+            return @bitCast(sign | @as(Bits, @intCast(@min(magnitude, infinity))));
+        }
+    };
+}
+
+// Ordinary native transforms admit magnitudes through 2^400. A Hartley
+// widened fallback also admits the entire finite binary64 range; its rare
+// exact endpoints need bins through exponent 2046 and room for 2^20 terms.
+const RealEndpointSum = ExactRealEndpointSum(f64, i1536, 30);
+const FullHartleyEndpointSum = ExactRealEndpointSum(f64, i2176, 43);
+const FloatHartleyEndpointSum = ExactRealEndpointSum(f32, i320, 6);
 
 fn realEndpoints(input: []const f64) struct { dc: f64, nyquist: f64 } {
     var sums: [2]RealEndpointSum = .{ .{}, .{} };
@@ -2131,7 +2171,12 @@ fn tryNativeHartley(self: StridedRealPlan, input: []const f64, input_origin: usi
     const native = @import("native.zig");
     const axis = @import("hartley_axis.zig");
     const count = native.Plan(NativeComplex).tableLength(n) catch return false;
-    const scratch = std.mem.bytesAsSlice(NativeComplex, std.mem.sliceAsBytes(work[prefix..]));
+    // The original one-axis tensor borrow was four widened lines.
+    // Keep its tile width/dispatch independent of the longer scalar FFT
+    // workspace that is available when this specialized batch falls back.
+    const legacy_end = prefix + 4 * n;
+    if (work.len < legacy_end) return false;
+    const scratch = std.mem.bytesAsSlice(NativeComplex, std.mem.sliceAsBytes(work[prefix..legacy_end]));
     const correction_count = (n + 1) / 2;
     if (scratch.len < count + 2 * n + correction_count) return false;
     const plan = native.Plan(NativeComplex).init(n, scratch[0..count]) catch return false;
@@ -2423,6 +2468,460 @@ fn wideCosineII(comptime C: type, input: []const complex.scalar.Real(C), work: [
     return true;
 }
 
+// Keep the short direct leaves (including the existing packed Hartley
+// axis) and bound all integer phase arithmetic and native FFT workspace.
+const hartley_fft_min: usize = 64;
+const hartley_fft_max: usize = 1 << 20;
+
+fn longHartley(n: usize) bool {
+    return n >= hartley_fft_min and n <= hartley_fft_max;
+}
+
+fn hartleyFftLength(n: usize) usize {
+    return if (n % 2 == 0) n / 2 else n;
+}
+
+fn hartleyWorkspaceLength(n: usize, comptime C: type) Error!usize {
+    const wide = try (ComplexPlan{ .length = n, .direction = .forward }).workspaceLength(C);
+    if (C != NativeComplex) return wide;
+    const length = hartleyFftLength(n);
+    const m = try nativePadding(length);
+    // Native input plus the same explicit convolution scratch used by the
+    // complex trial. For smooth axes, the trial needs a destination and roots.
+    const native_count = if (m == 0) 3 * length - 1 else 4 * m + 2 * length;
+    const native_wide = (native_count + 1) / 2;
+    const count = @max(wide, native_wide);
+    _ = try storage.byteLength(count, @sizeOf(WorkspaceScalar(C)));
+    return count;
+}
+
+const HartleyAdmission = struct {
+    norm: f64 = 0,
+    largest: f64 = 0,
+    smallest: f64 = std.math.inf(f64),
+    constant: bool = true,
+
+    fn inspect(input: []const f64) ?HartleyAdmission {
+        const lanes = @max(2, @min(8, std.simd.suggestVectorLength(f64) orelse 2));
+        const V = @Vector(lanes, f64);
+        const upper: V = @splat(0x1p400);
+        const lower: V = @splat(0x1p-400);
+        const zero: V = @splat(0);
+        const infinity: V = @splat(std.math.inf(f64));
+        const first: V = @splat(input[0]);
+        var sums: [4]V = @splat(zero);
+        var maxima: V = zero;
+        var minima: V = infinity;
+        var a: HartleyAdmission = .{};
+        var i: usize = 0;
+        while (i + 4 * lanes <= input.len) : (i += 4 * lanes) {
+            inline for (0..4) |group| {
+                const values: V = input[i + group * lanes ..][0..lanes].*;
+                const magnitude = @abs(values);
+                const is_zero = magnitude == zero;
+                // A NaN or infinite lane fails the finite upper bound.
+                if (!@reduce(.And, (magnitude <= upper) & (is_zero | (magnitude >= lower)))) return null;
+                sums[group] += magnitude;
+                maxima = @max(maxima, magnitude);
+                minima = @min(minima, @select(f64, is_zero, infinity, magnitude));
+                a.constant = a.constant and @reduce(.And, values == first);
+            }
+        }
+        a.norm = @reduce(.Add, (sums[0] + sums[1]) + (sums[2] + sums[3]));
+        a.largest = @reduce(.Max, maxima);
+        a.smallest = @reduce(.Min, minima);
+        for (input[i..]) |x| {
+            const magnitude = @abs(x);
+            if (!std.math.isFinite(x) or magnitude > 0x1p400 or (magnitude != 0 and magnitude < 0x1p-400)) return null;
+            a.norm += magnitude;
+            a.largest = @max(a.largest, magnitude);
+            if (magnitude != 0) a.smallest = @min(a.smallest, magnitude);
+            a.constant = a.constant and x == input[0];
+        }
+        return a;
+    }
+};
+
+fn hartleyAxial(n: usize, k: usize) bool {
+    return k == 0 or (n % 2 == 0 and k == n / 2) or (n % 4 == 0 and (k == n / 4 or k == 3 * (n / 4)));
+}
+
+// Exact signed weights at these four frequencies can be accumulated with
+// the same fixed-bin binary64 sum used by the ordinary complex transforms.
+// A common exact integer scale is enough for ordinary exponent bands.
+// 53 significand bits + at most 48 exponent bits + 20 terms' count bits
+// fit a signed i128, including the four-way reduction.
+fn hartleySmallTerm(x: f64, origin: u64) i128 {
+    if (x == 0) return 0;
+    const bits: u64 = @bitCast(x);
+    const exponent = (bits >> 52) & 0x7ff;
+    const mantissa = (bits & ((1 << 52) - 1)) | (1 << 52);
+    // The caller admits an exponent span of at most 48 bits.
+    const shift: u6 = @intCast(exponent - origin);
+    // Split the 128-bit shift explicitly. The upper limb shift is
+    // (64 - shift), including the all-zero upper limb at shift zero.
+    const high = (mantissa >> 1) >> ~shift;
+    const term: i128 = @intCast((@as(u128, high) << 64) | (mantissa << shift));
+    return if (bits >> 63 != 0) -term else term;
+}
+
+fn hartleyRoundSmall(value: i128, origin: u64) f64 {
+    const part = roundedMagnitude(@abs(value));
+    // Admission bounds are ordinary binary64 magnitudes. The scale
+    // 2^(origin-1075 + shift) is itself normal and exactly representable.
+    const exponent = @as(i32, @intCast(origin)) - 52 + @as(i32, @intCast(part.shift));
+    const scale: f64 = @bitCast(@as(u64, @intCast(exponent)) << 52);
+    const rounded = @as(f64, @floatFromInt(part.high)) * scale;
+    return if (value < 0) -rounded else rounded;
+}
+
+fn hartleyEndpoints(input: []const f64, admission: HartleyAdmission) [4]f64 {
+    const low = (@as(u64, @bitCast(admission.smallest)) >> 52) & 0x7ff;
+    const high = (@as(u64, @bitCast(admission.largest)) >> 52) & 0x7ff;
+    if (admission.largest == 0) return @splat(0);
+    if (high - low <= 48) {
+        var sums: [4]i128 = @splat(0);
+        var j: usize = 0;
+        while (j + 4 <= input.len) : (j += 4) {
+            inline for (0..4) |k| sums[k] += hartleySmallTerm(input[j + k], low);
+        }
+        for (input[j..], 0..) |x, k| sums[k] += hartleySmallTerm(x, low);
+        const a = sums[0];
+        const b = sums[1];
+        const c = sums[2];
+        const d = sums[3];
+        return .{
+            hartleyRoundSmall(a + b + c + d, low),
+            hartleyRoundSmall(a - b + c - d, low),
+            hartleyRoundSmall(a + b - c - d, low),
+            hartleyRoundSmall(a - b - c + d, low),
+        };
+    }
+    return hartleyWideEndpoints(RealEndpointSum, input);
+}
+
+// Keep the large fixed-bin accumulators out of the ordinary-band stack.
+noinline fn hartleyWideEndpoints(comptime Sum: type, input: []const Sum.Scalar) [4]Sum.Scalar {
+    var parts: [4]Sum = .{ .{}, .{}, .{}, .{} };
+    for (input, 0..) |x, j| parts[j & 3].add(x);
+    const a = parts[0].total();
+    const b = parts[1].total();
+    const c = parts[2].total();
+    const d = parts[3].total();
+    return .{
+        Sum.rounded(a + b + c + d),
+        Sum.rounded(a - b + c - d),
+        Sum.rounded(a + b - c - d),
+        Sum.rounded(a - b - c + d),
+    };
+}
+
+fn tryIeeeHartley(input: []const f64, output: []f64, work: []WorkspaceScalar(NativeComplex), prepared: ?[]const NativeComplex) Error!bool {
+    if (!@import("../numerics/floating_point.zig").defaultControls()) return false;
+    const info = HartleyAdmission.inspect(input) orelse return false;
+    const n = input.len;
+    if (info.constant) {
+        const first = input[0];
+        const dc: f64 = if (first == 0) 0 else @as(f64, @floatFromInt(n)) * first;
+        @memset(output, 0);
+        output[0] = dc;
+        return true;
+    }
+    const scratch = std.mem.bytesAsSlice(NativeComplex, std.mem.sliceAsBytes(work));
+    const length = hartleyFftLength(n);
+    const packed_input = scratch[0..length];
+    const even_length = length != n;
+    if (even_length) {
+        for (packed_input, 0..) |*z, j| z.* = .{ .re = input[2 * j], .im = input[2 * j + 1] };
+    } else {
+        for (packed_input, input) |*z, x| z.* = .{ .re = x, .im = 0 };
+    }
+    const projections = if (even_length) (length + 1) / 2 else 0;
+    const fft_phases = if (prepared) |table| table[0 .. table.len - projections] else null;
+    const spectrum = try nativeTransform(packed_input, .forward, scratch[length..], fft_phases);
+    // The input staging is dead. It holds every real Hartley output, while
+    // the complex result remains disjoint until the paired frequencies
+    // have been projected.
+    const candidate = std.mem.bytesAsSlice(f64, std.mem.sliceAsBytes(packed_input))[0..n];
+    if (even_length) {
+        candidate[0] = spectrum[0].re + spectrum[0].im;
+        candidate[length] = spectrum[0].re - spectrum[0].im;
+        const rotations = if (prepared) |table| table[table.len - projections ..] else null;
+        // X[k]=E+W*O and X[k+length]=E-W*O. Their conjugates give
+        // the other two frequencies. Admission keeps all packed values
+        // well below overflow, so the ordinary half-sums are safe.
+        for (1..projections) |k| {
+            const a = spectrum[k];
+            const b = spectrum[length - k];
+            const e: NativeComplex = .{ .re = (a.re + b.re) * 0.5, .im = (a.im - b.im) * 0.5 };
+            const o: NativeComplex = .{ .re = (a.im + b.im) * 0.5, .im = (b.re - a.re) * 0.5 };
+            const shifted = nativeProduct(if (rotations) |roots| roots[k] else nativePhase(k, n, .forward), o);
+            const plus_real = e.re + shifted.re;
+            const plus_imag = e.im + shifted.im;
+            const minus_real = e.re - shifted.re;
+            const minus_imag = e.im - shifted.im;
+            candidate[k] = plus_real - plus_imag;
+            candidate[n - k] = plus_real + plus_imag;
+            candidate[length - k] = minus_real + minus_imag;
+            candidate[length + k] = minus_real - minus_imag;
+        }
+        if (length % 2 == 0) {
+            // Both exact quarter-period sums are replaced below.
+            candidate[length / 2] = 0;
+            candidate[3 * (length / 2)] = 0;
+        }
+    } else {
+        candidate[0] = spectrum[0].re;
+        for (1..(n + 1) / 2) |k| {
+            const z = spectrum[k];
+            candidate[k] = z.re - z.im;
+            candidate[n - k] = z.re + z.im;
+        }
+    }
+    const floor = info.norm * 0x1p-40;
+    const lanes = @max(2, @min(8, std.simd.suggestVectorLength(f64) orelse 2));
+    const V = @Vector(lanes, f64);
+    const threshold: V = @splat(floor);
+    const maximum: V = @splat(std.math.floatMax(f64));
+    var small: @Vector(lanes, usize) = @splat(0);
+    var scan: usize = 0;
+    while (scan + lanes <= n) : (scan += lanes) {
+        const values: V = candidate[scan..][0..lanes].*;
+        const magnitude = @abs(values);
+        if (!@reduce(.And, magnitude <= maximum)) return false;
+        small += @intFromBool(magnitude < threshold);
+    }
+    var corrections: usize = @reduce(.Add, small);
+    for (candidate[scan..]) |h| {
+        if (!std.math.isFinite(h)) return false;
+        corrections += @intFromBool(@abs(h) < floor);
+    }
+    // The four exact endpoints are accumulated separately regardless of
+    // whether their provisional native FFT output falls below the floor.
+    corrections -= @intFromBool(@abs(candidate[0]) < floor);
+    if (even_length) corrections -= @intFromBool(@abs(candidate[length]) < floor);
+    if (n % 4 == 0) {
+        corrections -= @intFromBool(@abs(candidate[n / 4]) < floor);
+        corrections -= @intFromBool(@abs(candidate[3 * (n / 4)]) < floor);
+    }
+    // Most finite lines have no near-cancelling bins. For dense cancellation
+    // at an ordinary dynamic range a widened O(n log n) transform is more
+    // efficient than many independent sums. The highly graded case retains
+    // the existing exact-weight correction to preserve isolated tiny terms.
+    if (corrections > 16 and info.smallest >= info.largest * 0x1p-80) return false;
+    if (corrections != 0) {
+        // The complex FFT result is now dead and stores reduced cas weights.
+        const weights = std.mem.bytesAsSlice(f64, std.mem.sliceAsBytes(spectrum))[0..n];
+        fillHartleyCorrectionWeights(weights);
+        for (candidate, 0..) |*h, k| {
+            if (!hartleyAxial(n, k) and @abs(h.*) < floor)
+                h.* = correctedHartleyElement(input, 0, 1, weights, k);
+        }
+    }
+    const endpoints = hartleyEndpoints(input, info);
+    candidate[0] = endpoints[0];
+    if (even_length) candidate[length] = endpoints[1];
+    if (n % 4 == 0) {
+        candidate[n / 4] = endpoints[2];
+        candidate[3 * (n / 4)] = endpoints[3];
+    }
+    @memcpy(output, candidate);
+    return true;
+}
+
+// A reduced cas weight is at most sqrt(2), and a nonzero weight at one
+// of at most 2^20 rational phases has magnitude greater than 2^-22. In the
+// rare overflow-borderline case, accumulate the binary products exactly so
+// rounding the widened sum cannot change a finite destination into infinity.
+// The integer scale leaves room for the full input range and 2^20 terms.
+fn OverflowHartleySum(comptime C: type) type {
+    const R = complex.scalar.Real(C);
+    const W = complex.Wide(C);
+    return struct {
+        const Self = @This();
+        const XBits = if (R == f64) u64 else u32;
+        const WBits = if (R == f64) u128 else u64;
+        const Product = if (R == f64) u192 else u128;
+        const Signed = if (R == f64) i2432 else i448;
+        const Unsigned = if (R == f64) u2432 else u448;
+        const x_fraction = if (R == f64) 52 else 23;
+        const w_fraction = if (R == f64) 112 else 52;
+        const x_bias = if (R == f64) 1023 else 127;
+        const w_bias = if (R == f64) 16383 else 1023;
+        const x_mask = if (R == f64) 0x7ff else 0xff;
+        const w_mask = if (R == f64) 0x7fff else 0x7ff;
+        const base: i32 = if (R == f64) -1300 else -256;
+        const min_shift: usize = @intCast(1 - @as(i32, x_bias) - @as(i32, x_fraction) - base);
+        total: Signed = 0,
+
+        fn add(self: *Self, x: R, w: W) bool {
+            if (x == 0 or w == 0) return true;
+            const xb: XBits = @bitCast(x);
+            const wb: WBits = @bitCast(w);
+            const xe: i32 = @intCast((xb >> x_fraction) & x_mask);
+            const we: i32 = @intCast((wb >> w_fraction) & w_mask);
+            const xm = (xb & ((1 << x_fraction) - 1)) | @as(XBits, if (xe == 0) 0 else 1 << x_fraction);
+            const wm = (wb & ((1 << w_fraction) - 1)) | @as(WBits, if (we == 0) 0 else 1 << w_fraction);
+            const offset: i32 = x_bias + w_bias + x_fraction + w_fraction + base;
+            const shift = @as(i32, @max(xe, 1)) + @as(i32, @max(we, 1)) - offset;
+            if (shift < 0 or shift > @bitSizeOf(Signed) - x_fraction - w_fraction - 3) return false;
+            const product = @as(Product, xm) * wm;
+            const magnitude: Unsigned = @as(Unsigned, product) << @intCast(shift);
+            const term: Signed = @intCast(magnitude);
+            const negative = (xb >> (@bitSizeOf(XBits) - 1) != 0) != (wb >> (@bitSizeOf(WBits) - 1) != 0);
+            self.total += if (negative) -term else term;
+            return true;
+        }
+
+        fn rounded(self: Self) R {
+            const part = roundedMagnitudeAtLeast(@abs(self.total), x_fraction + 1, min_shift);
+            const magnitude = (@as(u64, part.shift - min_shift) << x_fraction) + part.high;
+            const infinity: XBits = @bitCast(std.math.inf(R));
+            const sign: XBits = if (self.total < 0) 1 << (@bitSizeOf(XBits) - 1) else 0;
+            return @bitCast(sign | @as(XBits, @intCast(@min(magnitude, infinity))));
+        }
+    };
+}
+
+// Use accurate reduced phases for rare full-range inputs that threaten
+// overflow. Reuse the imaginary members of the output scratch for a single
+// phase table. Exact axial coefficients and exact rounding near the finite
+// boundary are independent of FFT roundoff or destination double rounding.
+fn overflowHartley(comptime C: type, input: []const complex.scalar.Real(C), data: []WorkspaceScalar(C)) void {
+    const R = complex.scalar.Real(C);
+    const W = complex.Wide(C);
+    const n = input.len;
+    const limit = if (n % 2 == 0) n / 2 else n;
+    for (0..limit) |r| {
+        const root = wideRationalPhase(C, r, n, .backward);
+        const weight = if (8 * r == 3 * n or 8 * r == 7 * n) 0 else root.re + root.im;
+        data[r].im = weight;
+        if (n % 2 == 0) data[r + limit].im = -weight;
+    }
+    const midpoint = @as(W, std.math.floatMax(R)) + (if (R == f64) 0x1p970 else 0x1p103);
+    // Wide phase and sum roundoff in at most 2^20 terms is comfortably
+    // below this band. Re-evaluate it with exact products and one rounding.
+    const guard = midpoint * (if (R == f64) 0x1p-86 else 0x1p-26);
+    for (0..n) |k| {
+        var sum: W = 0;
+        var correction: W = 0;
+        var axial = true;
+        var residue: usize = 0;
+        for (input) |x| {
+            const weight = data[residue].im;
+            const term = @as(W, x) * weight;
+            const next = sum + term;
+            correction += if (@abs(sum) >= @abs(term)) (sum - next) + term else (term - next) + sum;
+            sum = next;
+            axial = axial and (x == 0 or weight == 0 or @abs(weight) == 1);
+            residue += k;
+            if (residue >= n) residue -= n;
+        }
+        const estimate = sum + correction;
+        data[k].re = estimate;
+        if (axial) {
+            // Exact signed sums independently preserve all exponent bands,
+            // including non-endpoint bins with only signed axial weights.
+            const Sum = if (R == f64) FullHartleyEndpointSum else FloatHartleyEndpointSum;
+            var exact: Sum = .{};
+            residue = 0;
+            for (input) |x| {
+                const weight = data[residue].im;
+                if (weight == 1) exact.add(x) else if (weight == -1) exact.add(-x);
+                residue += k;
+                if (residue >= n) residue -= n;
+            }
+            data[k].re = Sum.rounded(exact.total());
+            continue;
+        }
+        if (@abs(@abs(estimate) - midpoint) > guard) continue;
+        var exact: OverflowHartleySum(C) = .{};
+        residue = 0;
+        for (input) |x| {
+            if (!exact.add(x, data[residue].im)) break;
+            residue += k;
+            if (residue >= n) residue -= n;
+        } else {
+            data[k].re = exact.rounded();
+        }
+    }
+}
+
+fn wideHartley(comptime C: type, input: []const complex.scalar.Real(C), work: []WorkspaceScalar(C)) Error!bool {
+    const R = complex.scalar.Real(C);
+    const n = input.len;
+    var constant = true;
+    var largest: R = 0;
+    for (input) |x| {
+        if (!std.math.isFinite(x)) return false;
+        constant = constant and x == input[0];
+        largest = @max(largest, @abs(x));
+    }
+    const data = work[0..n];
+    if (constant) {
+        @memset(data, .{ .re = 0, .im = 0 });
+        if (input[0] != 0) data[0].re = @as(complex.Wide(C), @floatFromInt(n)) * input[0];
+        return true;
+    }
+    // FFT roundoff near the destination overflow limit can turn a
+    // just-finite frequency into infinity. Keep a rare direct reduced path.
+    const near_overflow = largest > std.math.floatMax(R) / @as(R, @floatFromInt(2 * n));
+    if (near_overflow) {
+        if (!@import("../numerics/floating_point.zig").defaultControls()) return false;
+        overflowHartley(C, input, data);
+    } else {
+        for (data, input) |*z, x| z.* = .{ .re = x, .im = 0 };
+        var fft: LineTransform(C) = .{ .direction = .forward, .scratch = work[n..] };
+        try fft.selectLength(n);
+        fft.executeRational(data);
+        for (data) |*z| z.re -= z.im;
+    }
+    if (@import("../numerics/floating_point.zig").defaultControls()) {
+        const endpoints = if (C == NativeComplex)
+            if (HartleyAdmission.inspect(input)) |info|
+                hartleyEndpoints(input, info)
+            else
+                hartleyWideEndpoints(FullHartleyEndpointSum, input)
+        else
+            hartleyWideEndpoints(FloatHartleyEndpointSum, input);
+        data[0].re = endpoints[0];
+        if (n % 2 == 0) data[n / 2].re = endpoints[1];
+        if (n % 4 == 0) {
+            data[n / 4].re = endpoints[2];
+            data[3 * (n / 4)].re = endpoints[3];
+        }
+    }
+    return true;
+}
+
+/// Execute the immutable phase table borrowed by a 1D FFTW Hartley plan.
+pub fn executePreparedHartley(plan: RealTransformPlan, input: []const f64, output: []f64, work: []WorkspaceScalar(NativeComplex), phases: []const NativeComplex) Error!void {
+    const size = try hartleyPhaseStorage(plan);
+    if (phases.len == 0 or phases.len != size.retained) return error.BufferTooSmall;
+    try noOverlap(NativeComplex, phases, f64, input);
+    try noOverlap(NativeComplex, phases, f64, output);
+    try noOverlap(NativeComplex, phases, WorkspaceScalar(NativeComplex), work);
+    return plan.executeImpl(NativeComplex, input, output, work, .ieee, phases);
+}
+
+pub fn hartleyPhaseStorage(plan: RealTransformPlan) Error!PhaseStorage {
+    const fft_plan = plan.hartleyPhasePlan() orelse return .{};
+    const size = try phaseStorage(fft_plan);
+    const extra = if (fft_plan.length != plan.length) (fft_plan.length + 1) / 2 else 0;
+    return .{ .retained = size.retained + extra, .temporary = size.temporary };
+}
+
+pub fn fillHartleyPhases(plan: RealTransformPlan, phases: []NativeComplex, work: []NativeComplex) Error!void {
+    const fft_plan = plan.hartleyPhasePlan() orelse return error.InvalidLength;
+    const size = try hartleyPhaseStorage(plan);
+    if (phases.len != size.retained or work.len != size.temporary) return error.BufferTooSmall;
+    try noOverlap(NativeComplex, phases, NativeComplex, work);
+    const base = (try phaseStorage(fft_plan)).retained;
+    try fillPhases(fft_plan, phases[0..base], work);
+    // A packed real transform also needs W_n[k] for its final projection.
+    for (phases[base..], 0..) |*root, k| root.* = nativePhase(k, plan.length, .forward);
+}
+
 pub const RealTransformPlan = struct {
     length: usize,
     transform_kind: RealTransform,
@@ -2441,8 +2940,13 @@ pub const RealTransformPlan = struct {
             else => std.math.mul(usize, self.length, 2) catch error.SizeOverflow,
         };
     }
+    pub fn hartleyPhasePlan(self: RealTransformPlan) ?ComplexPlan {
+        if (self.transform_kind != .hartley or !longHartley(self.length)) return null;
+        return .{ .length = hartleyFftLength(self.length), .direction = .forward };
+    }
     pub fn workspaceLength(self: RealTransformPlan, comptime C: type) Error!usize {
         if (self.transform_kind == .cosine_i) return (try CosinePlan.init(self.length)).workspaceLength(C);
+        if (self.transform_kind == .hartley and longHartley(self.length)) return hartleyWorkspaceLength(self.length, C);
         _ = try storage.byteLength(self.length, @sizeOf(WorkspaceScalar(C)));
         return self.length;
     }
@@ -2450,6 +2954,9 @@ pub const RealTransformPlan = struct {
         return self.executePolicy(C, input, output, work, .checked);
     }
     pub fn executePolicy(self: RealTransformPlan, comptime C: type, input: []const complex.scalar.Real(C), output: []complex.scalar.Real(C), work: []WorkspaceScalar(C), comptime policy: ValuePolicy) Error!void {
+        return self.executeImpl(C, input, output, work, policy, null);
+    }
+    fn executeImpl(self: RealTransformPlan, comptime C: type, input: []const complex.scalar.Real(C), output: []complex.scalar.Real(C), work: []WorkspaceScalar(C), comptime policy: ValuePolicy, prepared: ?[]const NativeComplex) Error!void {
         if (self.transform_kind == .cosine_i) return (try CosinePlan.init(self.length)).executePolicy(C, input, output, work, policy);
         const R = complex.scalar.Real(C);
         const n = self.length;
@@ -2465,6 +2972,15 @@ pub const RealTransformPlan = struct {
         if (comptime policy == .checked) for (input[0..n]) |x| if (!std.math.isFinite(x)) return error.NonFiniteInput;
         if (comptime C == NativeComplex and policy == .ieee) {
             if (self.transform_kind == .cosine_ii and tryIeeeCosineII(input[0..n], output[0..n], work[0..n])) return;
+            if (self.transform_kind == .hartley and longHartley(n) and try tryIeeeHartley(input[0..n], output[0..n], work[0..used], prepared)) return;
+        }
+        if (self.transform_kind == .hartley and longHartley(n) and
+            (policy == .checked or @import("../numerics/floating_point.zig").defaultControls()) and
+            try wideHartley(C, input[0..n], work[0..used]))
+        {
+            if (comptime policy == .checked) for (work[0..n]) |x| if (!std.math.isFinite(@as(R, @floatCast(x.re)))) return error.NonFiniteResult;
+            for (output[0..n], work[0..n]) |*out, x| out.* = @floatCast(x.re);
+            return;
         }
         if (self.transform_kind == .cosine_ii and wideCosineII(C, input[0..n], work[0..n])) {
             if (comptime policy == .checked) for (work[0..n]) |x| if (!std.math.isFinite(@as(R, @floatCast(x.re)))) return error.NonFiniteResult;

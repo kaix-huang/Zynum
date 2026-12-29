@@ -6608,7 +6608,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "ce07e7f40dc447bb8480719aea9e145646e2a9edde25d95fb4a2e9ed70fcfc8f"
+      "source_digest": "d3f2042911d027a9d4729619a2a736444e5e9ee48790f663125af3edad45ea40"
     },
     {
       "owner": "build-composition",
@@ -7965,7 +7965,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "8c225afe0fa17f500118dff99886022ad28e49fe2daca7aee8cfea6303678393"
+      "source_digest": "44cb930e5e540c8f233fd7d2eaf9ad8fa1da777b2b049bcb9a57cf5ffb92d009"
     },
     {
       "owner": "build-composition",
