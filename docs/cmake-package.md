@@ -7,8 +7,10 @@ Use `Zynum::core` here for an explicit execution context and the Heteris
 contract. Applications using conventional CBLAS, LAPACKE or FFTW symbols
 can install the separate [Zynum Standard SDK](../bindings/standard/README.md)
 from Zig. That serial compatibility library owns its reference context.
-CMake checks `ZYNUM_EXECUTION_OWNER` to prevent combining it with the explicit
-provider in one link. The versioned C CPU SDK and other conventional
+CMake checks `ZYNUM_EXECUTION_OWNER` on public dependencies. If a static
+wrapper links either implementation privately, use the
+[final link check](../bindings/standard/README.md#check-a-static-wrapper)
+with CMake 3.30 or later. The versioned C CPU SDK and other conventional
 packages are listed in the [foreign-language guide](users/c-interfaces.md).
 
 ```sh

@@ -452,7 +452,7 @@ SOURCE_PROJECTION_FIELDS = (
     "conditional_link_guard_digests",
     "workflow_source_digests",
 )
-CURRENT_SOURCE_PROJECTION_SHA256 = '03ec2351a2f60036ce92e8acf59d6a8989d6b00b1cc4be06593e174db1716539'
+CURRENT_SOURCE_PROJECTION_SHA256 = 'ed4000c7aae7960d65f7ddc9768bd386db7e13c50a80d666bd5358b005498033'
 NEXT_SOURCE_PROJECTION_SHA256 = None
 REVIEWED_TEST_INVENTORY_LOADER_CONTRACT_SHA256 = '2523922e498ca248ca4534e3bdc798141f764061e2dc77366e46179357b57a39'
 REVIEWED_TEST_INVENTORY_BOOTSTRAP_SHA256 = '6b49306b5d886d51812f5e119a3c54f662c3668a81f6e0340cb33bce72cffc54'
@@ -6139,7 +6139,7 @@ INJECTION_SOURCE_SHA256.update(_PANEL_SOURCES)
 INJECTION_SOURCE_SHA256.update({
     "integrations/heteris/CMakeLists.txt": "705369149989e4e1d3953a0b13200d131e0ce175441d45a796cb305273396689",
     "interfaces/production/build/cmake/ZynumConfig.cmake.in": "9903bfac342a1335bdbd50f2d23b0b9e6a5ba5f2065629297e191a3cf0ba4f3d",
-    "interfaces/production/build/cmake/ZynumTargetABI.cmake": "dd1b1cee1b921ad9237b549d0e48260b632ddadc6aacc90fc250a464bf9b2f2f",
+    "interfaces/production/build/cmake/ZynumTargetABI.cmake": "e7ed1830e4b8e3744634d3ee6f58442c74cc997667ae59b1c964e31d4c9a9635",
     "integrations/heteris/tests/installed/check_package.py": "42e69320fa06e93875aec151e072e52516e0ef800d55519613e4ae16d43da7a2",
 })
 INJECTION_SOURCE_CLASSIFICATIONS += tuple(
@@ -8448,7 +8448,7 @@ COMMON_CORE_SOURCE_SHA256["build/blas_install.zig"] = "7fddb2e4e9d5fe3ce3e09aa3d
 PORTABLE_SDK_METADATA_SOURCE_SHA256 = {
     "bindings/blas/ZynumBLASConfig.cmake": "f1abf23105d373fb97c6a018999f8de16aab6d02be2ffd571c2c7b128aa7b6c3",
     "bindings/cpu/ZynumCPUConfig.cmake": "295a01b625fa8c9da89c5403f4cf5c3102a1bc0b29881ae83502836599af1b24",
-    "build/sdk_targets.cmake": "022c2766542b851d261fa46e50a5584e01d219f754c499e848ed9461acac8bbb",
+    "build/sdk_targets.cmake": "cb18426c73d5861b78011bee25b5d567aa1a41d4d60eabb2d2aa1916c601b0b5",
 }
 COMMON_CORE_SOURCE_SHA256.update(PORTABLE_SDK_METADATA_SOURCE_SHA256)
 # These checked-in declarations are the actual portable package digest inputs.
@@ -22610,7 +22610,7 @@ STANDARD_SDK_DECLARATION_SOURCE_SHA256 = {
     "bindings/lapacke/ZynumLAPACKEConfig.cmake": "b3af35eab4943d8a72565a39ec253dad6a267fba7f142d7c13520937f61a7ecd",
     "bindings/lapacke/cmake-consumer/CMakeLists.txt": "993ba038f9071fbaad2efdabaccb947933949bfce6a41f31d5e9b9d0a8ed20bd",
     "bindings/standard/ZynumStandardConfig.cmake": "73e6536d2c78da1d034a24b09204d3a6e10bf9107e3e07da40e471ad9d7e0a10",
-    "bindings/standard/cmake-consumer/CMakeLists.txt": "74fb6d7bbe1754f6cb81b6a8f0a52b1614bfd48e32fdcfc6621d31b864035264",
+    "bindings/standard/cmake-consumer/CMakeLists.txt": "6c7998f0af9ec06f553263721bbd63b123e9b62804dacf44975ad69e96149f16",
 }
 # These tools accept an explicit executable path for nm or CMake. Their
 # entire AST is reviewed alongside the single process call, including command

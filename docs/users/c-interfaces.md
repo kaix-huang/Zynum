@@ -16,7 +16,8 @@ and the corresponding `::static` target for archive linkage. The LAPACKE,
 FFTW and combined Standard packages target GNU/Linux x86-64 and macOS arm64.
 BLAS and CPU also support Windows x86-64 GNU. Install separate builds in
 separate prefixes. Select one provider for each numerical symbol and keep
-a single execution owner in a process.
+a single execution owner in a process. For private dependencies of static
+libraries, [check the final link target](../../bindings/standard/README.md#check-a-static-wrapper).
 
 Each installed CMake package verifies that the SDK headers, Fortran source
 and ABI manifest it provides match the declarations from that build. This

@@ -111,9 +111,8 @@ use `-Dtarget=aarch64-macos.15.0` for the library and
 2. Select a single definition of each symbol in a process. Use this combined
    library on its own, or link the program to the required external providers.
    Do not mix static and shared copies, separate Zynum compatibility libraries
-   or another Core owner in that link. The CMake targets check declared
-   interface properties. Raw library paths and transitive vendor dependencies
-   require a separate link and loader audit.
+   or another Core owner in that link. If using CMake, check the final
+   [link target](#check-a-static-wrapper) as well as the direct dependencies.
 3. Query workspace sizes from the selected provider. Check LAPACKE INFO and
    FFTW plan creation. Keep plans, buffers, allocation and destruction with
    the same provider. Keep the library loaded for the lifetime of the process.
@@ -124,6 +123,34 @@ The [LAPACKE](../lapacke/README.md) and [FFTW](../fftw/README.md) contracts
 describe matrix storage, work queries, supported flags, normalization and
 failure modes. For applications that need explicit execution grants, checked
 spans or device storage use the corresponding native APIs separately.
+
+## Check a static wrapper
+
+For an application that includes Zynum headers through a library's public
+API, link the library to its provider with `PUBLIC`. That propagates the
+headers and the usual compatible interface checks. A static library may
+also hide its implementation with `PRIVATE`. In that case, CMake passes
+the link dependency on to the final executable but can skip the interface
+check. With CMake 3.30 or newer, add the following check in the directory
+that defines the executable or shared library.
+
+```cmake
+find_package(ZynumStandard CONFIG REQUIRED COMPONENTS shared)
+add_library(solver STATIC solver.c)
+target_link_libraries(solver PRIVATE ZynumStandard::shared)
+add_executable(app main.c)
+target_link_libraries(app PRIVATE solver)
+zynum_require_single_owner(app)
+```
+
+Before linking each configuration, the check requires exactly one distinct
+execution owner from participating Zynum targets. Reusing the same owner
+through several archives is fine. Two different ones, or none, stop the
+link. The check uses CMake's [transitive link properties](https://cmake.org/cmake/help/latest/prop_tgt/TRANSITIVE_LINK_PROPERTIES.html).
+A runtime-loaded library, an opaque shared object, an older package without
+this metadata or a raw library path can hide additional definitions. Inspect
+the final link line and loaded libraries when using those or an older CMake.
+The check does not compare a third-party numerical library's ABI.
 
 ## Verify a consumer
 

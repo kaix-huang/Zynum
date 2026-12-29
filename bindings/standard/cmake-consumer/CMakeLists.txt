@@ -65,6 +65,32 @@ foreach(client IN ITEMS c11 cxx20)
         add_test(NAME ${app} COMMAND ${app})
     endforeach()
 endforeach()
+# Compatible interface strings alone do not traverse private archives.
+# Exercise two levels, a repeated owner and a real conflicting link.
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.30)
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/wrapper.c" "typedef int archive_member;\n")
+    foreach(wrapper IN ITEMS inner outer second other)
+        add_library(${wrapper} STATIC "${CMAKE_CURRENT_BINARY_DIR}/wrapper.c")
+    endforeach()
+    target_link_libraries(inner PRIVATE ZynumStandard::shared)
+    target_link_libraries(outer PRIVATE inner)
+    target_link_libraries(second PRIVATE ZynumStandard::shared)
+    target_link_libraries(other PRIVATE ZynumStandard::static)
+
+    add_executable(repeated $<TARGET_OBJECTS:c11>)
+    target_link_libraries(repeated PRIVATE outer second m)
+    zynum_require_single_owner(repeated)
+    add_test(NAME repeated-owner COMMAND repeated)
+
+    add_executable(conflict EXCLUDE_FROM_ALL $<TARGET_OBJECTS:c11>)
+    target_link_libraries(conflict PRIVATE outer other m)
+    zynum_require_single_owner(conflict)
+    add_test(NAME reject-mixed-owners COMMAND "${CMAKE_COMMAND}" --build
+        "${CMAKE_CURRENT_BINARY_DIR}" --target conflict --config "$<CONFIG>")
+    set_tests_properties(reject-mixed-owners PROPERTIES
+        PASS_REGULAR_EXPRESSION "Expected one Zynum execution owner for conflict, found 2")
+endif()
+
 add_executable(origin origin.c)
 target_link_libraries(origin PRIVATE ${CMAKE_DL_LIBS})
 get_target_property(prefix ZynumStandard::shared ZYNUM_STANDARD_INSTALL_PREFIX)

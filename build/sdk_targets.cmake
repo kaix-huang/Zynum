@@ -1,6 +1,44 @@
 # Copyright (C) 2026 Zynum contributors
 # SPDX-License-Identifier: LGPL-3.0-or-later
 
+# A PRIVATE edge of a static wrapper is link-only. Compatible interface
+# strings cannot see through that edge. Check the actual configuration's
+# link closure just before linking, including a list from each wrapper.
+if(CMAKE_SCRIPT_MODE_FILE STREQUAL CMAKE_CURRENT_LIST_FILE)
+    cmake_minimum_required(VERSION 3.30)
+    list(REMOVE_DUPLICATES ZYNUM_EXECUTION_OWNERS)
+    list(LENGTH ZYNUM_EXECUTION_OWNERS count)
+    if(NOT count EQUAL 1)
+        message(FATAL_ERROR
+            "Expected one Zynum execution owner for ${ZYNUM_LINK_TARGET}, found ${count}: "
+            "${ZYNUM_EXECUTION_OWNERS}")
+    endif()
+    return()
+endif()
+
+function(_zynum_publish_link_owner target)
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.30)
+        get_target_property(owner ${target} INTERFACE_ZYNUM_EXECUTION_OWNER)
+        set_property(TARGET ${target} APPEND PROPERTY TRANSITIVE_LINK_PROPERTIES ZYNUM_EXECUTION_OWNERS)
+        set_property(TARGET ${target} PROPERTY INTERFACE_ZYNUM_EXECUTION_OWNERS "${owner}")
+    endif()
+endfunction()
+
+function(zynum_require_single_owner target)
+    if(CMAKE_VERSION VERSION_LESS 3.30)
+        message(FATAL_ERROR "zynum_require_single_owner requires CMake 3.30 or later")
+    endif()
+    get_target_property(kind ${target} TYPE)
+    if(NOT kind MATCHES "^(EXECUTABLE|SHARED_LIBRARY|MODULE_LIBRARY)$")
+        message(FATAL_ERROR "Check a final link target, got ${target} (${kind})")
+    endif()
+    add_custom_command(TARGET ${target} PRE_LINK
+        COMMAND "${CMAKE_COMMAND}" "-DZYNUM_LINK_TARGET=${target}"
+            "-DZYNUM_EXECUTION_OWNERS=$<TARGET_PROPERTY:${target},ZYNUM_EXECUTION_OWNERS>"
+            -P "${CMAKE_CURRENT_FUNCTION_LIST_FILE}"
+        VERBATIM)
+endfunction()
+
 # CMake normalizes several spelling variants in processor and compiler metadata.
 function(_zynum_sdk_architecture value out)
     string(TOLOWER "${value}" arch)
@@ -539,6 +577,9 @@ function(_zynum_sdk_targets package family)
             ZYNUM_${family}_INSTALL_PREFIX "${root}"
             COMPATIBLE_INTERFACE_STRING "${keys_${kind}}"
             ${metadata_${kind}})
+        if(NOT spec_EXPLICIT)
+            _zynum_publish_link_owner(${name})
+        endif()
         if(kind STREQUAL "shared")
             if(WIN32)
                 set_property(TARGET ${name} PROPERTY IMPORTED_IMPLIB "${implib}")
