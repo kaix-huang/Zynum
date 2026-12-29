@@ -41425,135 +41425,6 @@
       "enumeration_source": "zig-0.17-builtin-test-functions"
     },
     {
-      "id": "set:zig-root:execution-contract-tests:fa8ae4a5b1a50d1762ab9d623a4839f41548356ec8852bceae018a74ac4e3c4a",
-      "root_id": "zig-root:execution-contract-tests",
-      "tests": [
-        {
-          "id": "test:zig-root-execution-contract-tests:0",
-          "name": "owner.test.queued jobs execute exactly once and refusal leaves output untouched",
-          "ordinal": 0
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:1",
-          "name": "owner.test.runLowLatency refuses partial execution when helpers cannot cover tasks",
-          "ordinal": 1
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:2",
-          "name": "owner.test.real persistent zero and partial submissions release captured allocator and restart",
-          "ordinal": 2
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:3",
-          "name": "owner.test.ordinary real zero and partial submission execute all indices exactly once",
-          "ordinal": 3
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:4",
-          "name": "owner.test.simultaneous caller refusal and reset preserve synchronous borrowed lifetime",
-          "ordinal": 4
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:5",
-          "name": "owner.test.persistent domains same different null subset release on their own worker",
-          "ordinal": 5
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:6",
-          "name": "owner.test.ordinary helper cleanup excludes caller and real inline allocation fallbacks",
-          "ordinal": 6
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:7",
-          "name": "context_scratch_test.test.ContextScratch captures original allocator and pins before real allocation",
-          "ordinal": 7
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:8",
-          "name": "context_scratch_test.test.ContextScratch real allocation rejection rolls back pin without ending operation",
-          "ordinal": 8
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:9",
-          "name": "context_scratch_test.test.ContextScratch byte extent overflow rolls back pin before allocator entry",
-          "ordinal": 9
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:10",
-          "name": "context_scratch_test.test.ContextScratch resource counter overflow refuses positive and zero counts before allocation",
-          "ordinal": 10
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:11",
-          "name": "context_scratch_test.test.ContextScratch zero length and zero-sized elements preserve allocator semantics and lifetime",
-          "ordinal": 11
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:12",
-          "name": "context_scratch_test.test.ContextScratch acquired after close request survives operation end until lease release",
-          "ordinal": 12
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:13",
-          "name": "context_scratch_test.test.ContextScratch paused real free and callback reentry cannot publish closed",
-          "ordinal": 13
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:14",
-          "name": "context_scratch_test.test.ContextScratch worker-held last lease is released by drain before closed",
-          "ordinal": 14
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:15",
-          "name": "context_test.test.reference operation cannot enter integrated typed route even for empty work",
-          "ordinal": 15
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:16",
-          "name": "context_test.test.Context admission and pins allocate nothing and immortal reset stays restartable",
-          "ordinal": 16
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:17",
-          "name": "context_test.test.Context checked counter limit rejects without wrapping or losing existing lifetimes",
-          "ordinal": 17
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:18",
-          "name": "context_test.test.Context admitted operation may acquire its cleanup pin after close request",
-          "ordinal": 18
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:19",
-          "name": "context_test.test.Context close before admission refuses the real body without output mutation",
-          "ordinal": 19
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:20",
-          "name": "context_test.test.Context simultaneous callers keep executor refusal numeric fallback alive through close",
-          "ordinal": 20
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:21",
-          "name": "context_test.test.Context callback close is Busy without waiting for its own real operation",
-          "ordinal": 21
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:22",
-          "name": "context_test.test.Context resource pin survives actual captured allocator free and cleanup reentry",
-          "ordinal": 22
-        },
-        {
-          "id": "test:zig-root-execution-contract-tests:23",
-          "name": "context_test.test.Context drains persistent worker holding last resource pin before waiting on resources",
-          "ordinal": 23
-        }
-      ],
-      "count": 24,
-      "digest": "fa8ae4a5b1a50d1762ab9d623a4839f41548356ec8852bceae018a74ac4e3c4a",
-      "enumeration_source": "zig-0.17-builtin-test-functions"
-    },
-    {
       "id": "set:zig-root:fortran-tests:829426720be933eae15d86ef5f43385622446f9d748b802ac21131ff89b7ab93",
       "root_id": "zig-root:fortran-tests",
       "tests": [
@@ -44744,1110 +44615,6 @@
       ],
       "count": 220,
       "digest": "2c6c98827316a7171d80c80c8b0940550d7637294652a1e21065f820598760fd",
-      "enumeration_source": "zig-0.17-builtin-test-functions"
-    },
-    {
-      "id": "set:zig-root:numerics-contract-tests:a530b043e24076da4b1e55157fda93f1374593b0ba01e6eaca4ce112b13ed5a0",
-      "root_id": "zig-root:numerics-contract-tests",
-      "tests": [
-        {
-          "id": "test:zig-root-numerics-contract-tests:0",
-          "name": "numerics_contract_test.test.complex Cholesky core computes actual one-element factors and solves with native-width strides",
-          "ordinal": 0
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:1",
-          "name": "numerics_contract_test.test.complex checked factor preserves geometry finite and real-diagonal preflight precedence",
-          "ordinal": 1
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:2",
-          "name": "numerics_contract_test.test.complex checked solve preserves adapter preflight and zero-RHS positivity policy",
-          "ordinal": 2
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:3",
-          "name": "numerics_contract_test.test.complex Cholesky core and checked factor retain exactly the successful prefix before narrowing failure",
-          "ordinal": 3
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:4",
-          "name": "numerics_contract_test.test.complex Cholesky core substitution retains earlier columns and failing-assignment prefix",
-          "ordinal": 4
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:5",
-          "name": "numerics_contract_test.test.complex core numerical failure is distinct from checked full-input rejection",
-          "ordinal": 5
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:6",
-          "name": "numerics_contract_test.test.LU core computes native-width single-element systems and empty shapes with every pivot encoding",
-          "ordinal": 6
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:7",
-          "name": "numerics_contract_test.test.LU core zero and one based encodings solve the same independent pivoted real and complex systems",
-          "ordinal": 7
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:8",
-          "name": "numerics_contract_test.test.LU numeric info retains an earlier singularity while both completed pivots are immediately encoded",
-          "ordinal": 8
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:9",
-          "name": "numerics_contract_test.test.LU core diagonal preflight and arithmetic failure distinguish untouched RHS from completed permutation",
-          "ordinal": 9
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:10",
-          "name": "numerics_contract_test.test.LU checked wrappers preserve pivot alias finite and empty RHS preflight ordering",
-          "ordinal": 10
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:11",
-          "name": "numerics_contract_test.test.compressed product independent dense reference covers mixed widths bases axes transforms and physical gaps",
-          "ordinal": 11
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:12",
-          "name": "numerics_contract_test.test.compressed product empty ranges beyond values and zero scales do not use numerical inputs",
-          "ordinal": 12
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:13",
-          "name": "numerics_contract_test.test.compressed product preserves duplicate accumulation order and gathered empty-major arithmetic",
-          "ordinal": 13
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:14",
-          "name": "numerics_contract_test.test.compressed product conjugation and signed zero obey scalar expression order",
-          "ordinal": 14
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:15",
-          "name": "numerics_contract_test.test.compressed product borrowed metadata is revalidated before each execution",
-          "ordinal": 15
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:16",
-          "name": "numerics_contract_test.test.checked SpMV preserves structural dimensions and alias precedence even with zero alpha",
-          "ordinal": 16
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:17",
-          "name": "numerics_contract_test.test.real factor contracts preserve exact Gram factors opposite triangle and padded storage",
-          "ordinal": 17
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:18",
-          "name": "numerics_contract_test.test.real factor policies satisfy independent Gram residuals across scalar and vector update sizes",
-          "ordinal": 18
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:19",
-          "name": "numerics_contract_test.test.real factor policies distinguish positive infinity and reject NaN signed zero and negative pivots",
-          "ordinal": 19
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:20",
-          "name": "numerics_contract_test.test.real POTRF policy reports negative Schur pivot without a POTF2 residue store",
-          "ordinal": 20
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:21",
-          "name": "numerics_contract_test.test.real POTRF policy propagates nonfinite offdiagonal values to the later failing pivot",
-          "ordinal": 21
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:22",
-          "name": "numerics_contract_test.test.real POTRF policy stores finite-input division overflow while checked retains the failing assignment",
-          "ordinal": 22
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:23",
-          "name": "numerics_contract_test.test.real checked default retains lower update mutation before an overflowing second column division",
-          "ordinal": 23
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:24",
-          "name": "numerics_contract_test.test.real checked frontend retains nonfinite preflight and geometry error precedence under the new core policy",
-          "ordinal": 24
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:25",
-          "name": "numerics_contract_test.test.complex factor contracts reconstruct independent Hermitian products and preserve inactive bytes",
-          "ordinal": 25
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:26",
-          "name": "numerics_contract_test.test.complex factor pivot policies normalize imaginary bytes only after acceptance and allow native width empties",
-          "ordinal": 26
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:27",
-          "name": "numerics_contract_test.test.complex factor contracts retain failed Schur pivot and later storage without POTF2 residue assignment",
-          "ordinal": 27
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:28",
-          "name": "numerics_contract_test.test.complex POTRF policy stores offdiagonal IEEE results and permits positive infinite pivots",
-          "ordinal": 28
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:29",
-          "name": "numerics_contract_test.test.complex finite narrowing overflow retains checked completed prefix while POTRF stores and continues",
-          "ordinal": 29
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:30",
-          "name": "numerics_contract_test.test.complex checked frontend keeps geometry finite and diagonal errors before mutation with explicit core policies",
-          "ordinal": 30
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:31",
-          "name": "numerics_contract_test.test.solve contracts share scalar identity and distinguish status from finite void result",
-          "ordinal": 31
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:32",
-          "name": "numerics_contract_test.test.finite full complex diagonals satisfy exact independent one element oracles",
-          "ordinal": 32
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:33",
-          "name": "numerics_contract_test.test.finite solve scaled complex diagonal avoids squared denominator overflow and underflow",
-          "ordinal": 33
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:34",
-          "name": "numerics_contract_test.test.finite complex solve matches frozen rational two RHS factors with padded poison",
-          "ordinal": 34
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:35",
-          "name": "numerics_contract_test.test.finite solve independent dense products and residuals cover real complex tails and multiple RHS",
-          "ordinal": 35
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:36",
-          "name": "numerics_contract_test.test.finite solve computes native-width strides and empty shapes without reading numerical inputs",
-          "ordinal": 36
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:37",
-          "name": "numerics_contract_test.test.finite normal substitution skips signed zero before division instead of after it",
-          "ordinal": 37
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:38",
-          "name": "numerics_contract_test.test.IEEE solve contract remains void with the same scalar and factor policy identities",
-          "ordinal": 38
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:39",
-          "name": "numerics_contract_test.test.IEEE complex quotient follows the independent explicit classification table",
-          "ordinal": 39
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:40",
-          "name": "numerics_contract_test.test.IEEE complex quotient retains the unchanged finite scaled leaf bytes",
-          "ordinal": 40
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:41",
-          "name": "numerics_contract_test.test.IEEE complex complete solves retain full diagonal conjugation one times seed and zero gates",
-          "ordinal": 41
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:42",
-          "name": "numerics_contract_test.test.IEEE real complete solves continue division and scatter even when a quotient becomes zero",
-          "ordinal": 42
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:43",
-          "name": "numerics_contract_test.test.IEEE solves continue across range failure and later RHS with exact inactive preservation",
-          "ordinal": 43
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:44",
-          "name": "numerics_contract_test.test.IEEE empty and native-width solves keep borrowed geometry separate from numerical classification",
-          "ordinal": 44
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:45",
-          "name": "numerics_contract_test.test.structured product independent dense oracle covers all scalars mixed index widths bases axes halves and operations",
-          "ordinal": 45
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:46",
-          "name": "numerics_contract_test.test.structured complex products distinguish symmetric Hermitian triangular and diagonal literal oracles",
-          "ordinal": 46
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:47",
-          "name": "numerics_contract_test.test.structured unit identity survives empty physical storage and zero scales avoid numerical reads",
-          "ordinal": 47
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:48",
-          "name": "numerics_contract_test.test.structured Hermitian imaginary diagonal and ignored stored unit values have no numerical dependency",
-          "ordinal": 48
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:49",
-          "name": "numerics_contract_test.test.structured overlapping nonmonotone ranges preserve per-reference coordinates and unit-first duplicate order",
-          "ordinal": 49
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:50",
-          "name": "numerics_contract_test.test.structured general delegation retains complete output bytes and native empty shape contracts",
-          "ordinal": 50
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:51",
-          "name": "numerics_contract_test.test.structured duplicate diagonals preserve stored order and unit ignores every stored diagonal reference",
-          "ordinal": 51
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:52",
-          "name": "numerics_contract_test.test.structured implicit complex identity avoids synthetic one times input and specifies signed zero addition",
-          "ordinal": 52
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:53",
-          "name": "numerics_contract_test.test.regular dense panels retain Matrix policy and check layout capacity empty offsets and overflow",
-          "ordinal": 53
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:54",
-          "name": "numerics_contract_test.test.panel general products match independent rectangular dense oracle across layouts lanes axes bases and mixed widths",
-          "ordinal": 54
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:55",
-          "name": "numerics_contract_test.test.panel structured products use independent dense expectations for both halves unit modes and transforms",
-          "ordinal": 55
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:56",
-          "name": "numerics_contract_test.test.panel implicit unit and zero scale paths preserve nonreads and unused padding",
-          "ordinal": 56
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:57",
-          "name": "numerics_contract_test.test.panel empty K and empty output never derive unused huge column offsets",
-          "ordinal": 57
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:58",
-          "name": "numerics_contract_test.test.panel gathered empty majors and split repeated references preserve stored arithmetic order",
-          "ordinal": 58
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:59",
-          "name": "numerics_contract_test.test.panel Hermitian literal complex oracle ignores imaginary diagonal and opposite triangle poison",
-          "ordinal": 59
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:60",
-          "name": "numerics_contract_test.test.panel implicit complex identity retains infinity and signed zero expression choices in two lanes and tail",
-          "ordinal": 60
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:61",
-          "name": "sparse.pattern.test.all independent offset ordinal types bases and orientations preserve contiguous physical order",
-          "ordinal": 61
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:62",
-          "name": "sparse.pattern.test.rectangular column-compressed geometry keeps major and minor dimensions distinct",
-          "ordinal": 62
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:63",
-          "name": "sparse.pattern.test.split gaps are not nonzeros and physical value locations stay explicit for every type pair",
-          "ordinal": 63
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:64",
-          "name": "sparse.pattern.test.internal overlapping nonmonotonic split intervals preserve logical references and duplicates",
-          "ordinal": 64
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:65",
-          "name": "sparse.pattern.test.empty contiguous and gapped shapes ignore all unused numerical storage",
-          "ordinal": 65
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:66",
-          "name": "sparse.pattern.test.geometry rejects negative reversed out of bounds and malformed metadata before ordinal reads",
-          "ordinal": 66
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:67",
-          "name": "sparse.pattern.test.dimensions beyond narrow ordinal range and one based ordinal endpoints remain valid",
-          "ordinal": 67
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:68",
-          "name": "sparse.pattern.test.borrowed metadata is revalidated on every check including after successful construction",
-          "ordinal": 68
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:69",
-          "name": "sparse.pattern.test.local accessors bound metadata and retain physical coordinates",
-          "ordinal": 69
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:70",
-          "name": "sparse.pattern.test.real and complex operands separate values operation and active physical capacity",
-          "ordinal": 70
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:71",
-          "name": "numerics.dense.test.native width descriptors validate dimensions beyond i32 without allocation",
-          "ordinal": 71
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:72",
-          "name": "numerics.dense.test.descriptor checks distinguish stride capacity overflow and physical padding",
-          "ordinal": 72
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:73",
-          "name": "lapack.core.cholesky.test.real Cholesky core computes with valid native width strides and empty dimensions",
-          "ordinal": 73
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:74",
-          "name": "lapack.core.cholesky.test.computational core has numerical failure policy without strict full input scan",
-          "ordinal": 74
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:75",
-          "name": "lapack.core.lu.test.LU IEEE isolated unit lower leg does not read the U-owned diagonal or upper triangle",
-          "ordinal": 75
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:76",
-          "name": "numerics.pivot.test.all encodings share logical swaps and write the caller buffer immediately without a copy",
-          "ordinal": 76
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:77",
-          "name": "numerics.pivot.test.signedness base and complete-sequence semantic checks remain distinct",
-          "ordinal": 77
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:78",
-          "name": "numerics.pivot.test.row encoding is not restricted by i32 geometry or numerical info representation",
-          "ordinal": 78
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:79",
-          "name": "numerics.pivot.test.mutating borrowed pivots invalidates an earlier check and must be revalidated",
-          "ordinal": 79
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:80",
-          "name": "numerics.pivot.test.wide pivot encodings normalize before target-width conversion and preserve maximum native rows",
-          "ordinal": 80
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:81",
-          "name": "lapack.core.lu_policy_test.test.LU GETRF policy reconstructs independent rectangular real complex matrices and preserves all padding",
-          "ordinal": 81
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:82",
-          "name": "lapack.core.lu_policy_test.test.LU GETRS policies solve known factors with noncommuting swaps and independent dense N T H right hand sides",
-          "ordinal": 82
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:83",
-          "name": "lapack.core.lu_policy_test.test.LU GETRF IEEE continues every trailing column after overflow while checked retains its original partial state",
-          "ordinal": 83
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:84",
-          "name": "lapack.core.lu_policy_test.test.LU GETRF IEEE completes vector update tails rather than ignoring a finite-update failure",
-          "ordinal": 84
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:85",
-          "name": "lapack.core.lu_policy_test.test.LU GETRF IEEE preserves first singular info but completes pivots after later overflow and nonfinite selected pivots",
-          "ordinal": 85
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:86",
-          "name": "lapack.core.lu_policy_test.test.LU GETRS IEEE normal zero skips and transpose dot evaluation have distinct nonfinite semantics",
-          "ordinal": 86
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:87",
-          "name": "lapack.core.lu_policy_test.test.LU GETRS IEEE stores overflow and continues later RHS instead of returning checked failure information",
-          "ordinal": 87
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:88",
-          "name": "lapack.core.lu_policy_test.test.LU IEEE empty shapes and single element native strides avoid unused factors and pivot access",
-          "ordinal": 88
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:89",
-          "name": "numerics.residual_filter_test.test.Residual contour filter two precisions independent triangular resolvent all layouts",
-          "ordinal": 89
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:90",
-          "name": "numerics.residual_filter_test.test.Residual contour filter full input basis output overlap late failures retry and original close",
-          "ordinal": 90
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:91",
-          "name": "numerics.residual_filter_test.test.Residual contour filter correction geometry shifts byte aliases finite policy and scratch tails",
-          "ordinal": 91
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:92",
-          "name": "numerics.residual_filter_test.test.Residual contour filter widens opposite extreme shift and Ritz values before division",
-          "ordinal": 92
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:93",
-          "name": "numerics.pattern_operator_test.test.Pattern operator mixed indices two bases CSR CSC half Hermitian transforms and both panels",
-          "ordinal": 93
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:94",
-          "name": "numerics.pattern_operator_test.test.Pattern operator revalidates metadata byte aliases and borrowed closing operation",
-          "ordinal": 94
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:95",
-          "name": "interop.feast_test.test.FEAST typed LP64 parameter initialization defaults and reviewed error boundaries",
-          "ordinal": 95
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:96",
-          "name": "interop.feast_test.test.FEAST typed LP64 full lower upper CSR random and supplied starts recover Hermitian spectrum",
-          "ordinal": 96
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:97",
-          "name": "interop.feast_test.test.FEAST typed LP64 trace stopping finite budget capacity warning and empty interval",
-          "ordinal": 97
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:98",
-          "name": "interop.feast_test.test.FEAST typed LP64 invalid CSR finite values capacity and byte aliases are transactional",
-          "ordinal": 98
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:99",
-          "name": "interop.feast_test.test.FEAST typed LP64 seven scratch allocation rollback and captured closing operation",
-          "ordinal": 99
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:100",
-          "name": "numerics.contour_eigensolver_test.test.Contour eigensolver two precisions both panels recover complex independent projectors",
-          "ordinal": 100
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:101",
-          "name": "numerics.contour_eigensolver_test.test.Contour eigensolver overlapping initial output publishes only selected columns",
-          "ordinal": 101
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:102",
-          "name": "numerics.contour_eigensolver_test.test.Contour eigensolver capacity warning and closed endpoint multiplicity preserve semantics",
-          "ordinal": 102
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:103",
-          "name": "numerics.contour_eigensolver_test.test.Contour eigensolver zero space absent interval and zero budget never certify missing spectrum",
-          "ordinal": 103
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:104",
-          "name": "numerics.contour_eigensolver_test.test.Contour eigensolver linear and reduced solver stops retain full output and diagnostics",
-          "ordinal": 104
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:105",
-          "name": "numerics.contour_eigensolver_test.test.Contour eigensolver late action failure nonfinite final action and retry are transactional",
-          "ordinal": 105
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:106",
-          "name": "numerics.contour_eigensolver_test.test.Contour eigensolver borrowed capacity aliases options overflow and scratch tails",
-          "ordinal": 106
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:107",
-          "name": "numerics.contour_eigensolver_test.test.Contour eigensolver allocation rollback closing operation and synchronization rejection",
-          "ordinal": 107
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:108",
-          "name": "numerics.contour_eigensolver_test.test.Contour eigensolver twelve dimensional Fourier oracle resolves interior zero multiplicity",
-          "ordinal": 108
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:109",
-          "name": "numerics.contour_eigensolver_test.test.Contour eigensolver empty local shard replays global reductions and all backend participation",
-          "ordinal": 109
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:110",
-          "name": "numerics.contour_eigensolver_test.test.Contour eigensolver globally empty geometry and zero iterations use no scratch allocation",
-          "ordinal": 110
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:111",
-          "name": "numerics.contour_eigensolver_test.test.Contour eigensolver all Ritz candidates place selected pairs first and preserve unused tails",
-          "ordinal": 111
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:112",
-          "name": "numerics.contour_eigensolver_test.test.Contour eigensolver explicit finite stop publication retains error rollback and capacity diagnostics",
-          "ordinal": 112
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:113",
-          "name": "numerics.contour_eigensolver_test.test.Contour eigensolver inexact residual scaled solves converge through finite inner limits",
-          "ordinal": 113
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:114",
-          "name": "numerics.contour_eigensolver_test.test.Contour eigensolver residual inverse two precisions converge with one step inner budgets",
-          "ordinal": 114
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:115",
-          "name": "numerics.rank_reduced_ritz_test.test.Rank reduced Ritz two precisions redundant complex basis recovers independent physical projectors",
-          "ordinal": 115
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:116",
-          "name": "numerics.rank_reduced_ritz_test.test.Rank reduced Ritz input output overlap stages the entire projected problem",
-          "ordinal": 116
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:117",
-          "name": "numerics.rank_reduced_ritz_test.test.Rank reduced Ritz zero rank indefinite metric and controlled eigensolver stops preserve all output",
-          "ordinal": 117
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:118",
-          "name": "numerics.rank_reduced_ritz_test.test.Rank reduced Ritz tiny metric scales and final range failure remain transactional",
-          "ordinal": 118
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:119",
-          "name": "numerics.rank_reduced_ritz_test.test.Rank reduced Ritz borrowed capacity byte aliases options and overflow fail before publication",
-          "ordinal": 119
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:120",
-          "name": "numerics.rank_reduced_ritz_test.test.Rank reduced Ritz allocation rollback and closing captured operation retain common ownership",
-          "ordinal": 120
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:121",
-          "name": "numerics.contour_quadrature_test.test.Contour quadrature two precisions two rules satisfy Cauchy projector and Laurent moments",
-          "ordinal": 121
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:122",
-          "name": "numerics.contour_quadrature_test.test.Contour quadrature conjugate pairs and tails are exact and caller buffers stay separate",
-          "ordinal": 122
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:123",
-          "name": "numerics.contour_quadrature_test.test.Contour quadrature widened geometry accepts opposite extreme endpoints without overflow",
-          "ordinal": 123
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:124",
-          "name": "numerics.contour_quadrature_test.test.Contour quadrature options capacity aliases overflow and iteration failure preserve outputs",
-          "ordinal": 124
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:125",
-          "name": "numerics.contour_quadrature_test.test.Contour quadrature late range failure rolls back both arrays and tiny imaginary geometry rejects",
-          "ordinal": 125
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:126",
-          "name": "numerics.contour_quadrature_test.test.Contour quadrature both rules feed shared rational solver and recover analytic complex projector",
-          "ordinal": 126
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:127",
-          "name": "numerics.rational_filter_test.test.Rational filter explicit inexact iteration limit matches independent one step oracle",
-          "ordinal": 127
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:128",
-          "name": "numerics.rational_filter_test.test.Rational filter complex two precisions multi-RHS independent triangular oracle all layouts",
-          "ordinal": 128
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:129",
-          "name": "numerics.rational_filter_test.test.Rational filter input output alias stages every RHS before publication",
-          "ordinal": 129
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:130",
-          "name": "numerics.rational_filter_test.test.Rational filter widened sums cancel individually overflowing weighted solutions",
-          "ordinal": 130
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:131",
-          "name": "numerics.rational_filter_test.test.Rational filter zero coefficients empty sum and empty geometry ignore unused values and callbacks",
-          "ordinal": 131
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:132",
-          "name": "numerics.rational_filter_test.test.Rational filter controlled stops after earlier systems preserve the entire output",
-          "ordinal": 132
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:133",
-          "name": "numerics.rational_filter_test.test.Rational filter late action nonfinite and final narrowing errors roll back and retry",
-          "ordinal": 133
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:134",
-          "name": "numerics.rational_filter_test.test.Rational filter remote final commit rejection preserves all systems and shares admission",
-          "ordinal": 134
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:135",
-          "name": "numerics.rational_filter_test.test.Rational filter closing owner continues all admitted nodes and RHS",
-          "ordinal": 135
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:136",
-          "name": "numerics.rational_filter_test.test.Rational filter allocation failures release earlier leases before retry",
-          "ordinal": 136
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:137",
-          "name": "numerics.rational_filter_test.test.Rational filter borrowed workspace capacities byte aliases options and overflow reject before callbacks",
-          "ordinal": 137
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:138",
-          "name": "numerics.rational_filter_test.test.Rational filter shared reductions and preconditioner errors preserve output and diagnostics count real calls",
-          "ordinal": 138
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:139",
-          "name": "numerics.rational_filter_test.test.Rational filter empty local shard participates in global solves and cannot infer convergence",
-          "ordinal": 139
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:140",
-          "name": "numerics.rational_filter_test.test.Rational filter full circular contour recovers complex Hermitian spectral projector",
-          "ordinal": 140
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:141",
-          "name": "numerics.bicgstab_test.test.BiCGStab four scalar nonsymmetric solves and nonzero initial states",
-          "ordinal": 141
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:142",
-          "name": "numerics.bicgstab_test.test.BiCGStab tiny RHS and widened alpha avoid false underflow breakdown",
-          "ordinal": 142
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:143",
-          "name": "numerics.bicgstab_test.test.BiCGStab controlled alpha and omega breakdowns return verified finite candidates",
-          "ordinal": 143
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:144",
-          "name": "numerics.bicgstab_test.test.BiCGStab optional right preconditioning and aliased initial output",
-          "ordinal": 144
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:145",
-          "name": "numerics.bicgstab_test.test.BiCGStab zero budget and empty systems retain explicit stop semantics",
-          "ordinal": 145
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:146",
-          "name": "numerics.bicgstab_test.test.BiCGStab rho breakdown returns independently verified physical residual",
-          "ordinal": 146
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:147",
-          "name": "numerics.bicgstab_test.test.BiCGStab preflight rejects aliases geometry flags and short scratch before callbacks",
-          "ordinal": 147
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:148",
-          "name": "numerics.bicgstab_test.test.BiCGStab final verification and preconditioner callback failures roll back and retry",
-          "ordinal": 148
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:149",
-          "name": "numerics.bicgstab_test.test.BiCGStab final phase rejection preserves candidate and retry releases leases",
-          "ordinal": 149
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:150",
-          "name": "numerics.bicgstab_test.test.BiCGStab closing owner completes admitted work and allocation failure leaves output",
-          "ordinal": 150
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:151",
-          "name": "numerics.bicgstab_test.test.BiCGStab borrowed scalar reduction errors are transactional",
-          "ordinal": 151
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:152",
-          "name": "numerics.bicgstab_test.test.BiCGStab underestimated recurrence residual forces true verification and budgeted restart",
-          "ordinal": 152
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:153",
-          "name": "numerics.bicgstab_test.test.BiCGStab empty local shard participates and cannot infer global convergence",
-          "ordinal": 153
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:154",
-          "name": "numerics.bicgstab_test.test.BiCGStab native affine system covers complex contour shifts and zero action scale",
-          "ordinal": 154
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:155",
-          "name": "numerics.exact_f64_summary_test.test.reject malformed arguments and every class of nonfinite sample",
-          "ordinal": 155
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:156",
-          "name": "numerics.exact_f64_summary_test.test.signed zero samples have zero width and canonical positive zero reports",
-          "ordinal": 156
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:157",
-          "name": "numerics.exact_f64_summary_test.test.subnormal sample half-width and underflowing scaled signed sum remain enclosed",
-          "ordinal": 157
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:158",
-          "name": "numerics.exact_f64_summary_test.test.strict quantization boundary, interior, and zero contributing no width",
-          "ordinal": 158
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:159",
-          "name": "numerics.exact_f64_summary_test.test.normal binade edge uses the half-spacing toward zero",
-          "ordinal": 159
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:160",
-          "name": "numerics.exact_f64_summary_test.test.sum and directional width survive cancellation and permutation",
-          "ordinal": 160
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:161",
-          "name": "numerics.exact_f64_summary_test.test.budget ties and values just above an exact limit",
-          "ordinal": 161
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:162",
-          "name": "numerics.exact_f64_summary_test.test.large exact sum with small scale and finite endpoint failures",
-          "ordinal": 162
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:163",
-          "name": "numerics.exact_f64_summary_test.test.mean bounds use exact rational division and reverse on sign change",
-          "ordinal": 163
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:164",
-          "name": "numerics.subspace_projection_test.test.subspace projection four scalars all layouts match exact weighted complex Gram oracle",
-          "ordinal": 164
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:165",
-          "name": "numerics.subspace_projection_test.test.subspace projection one packed reduction serves both matrices and fails transactionally with retry",
-          "ordinal": 165
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:166",
-          "name": "numerics.subspace_projection_test.test.subspace projection invalid shape metric finite inputs alias and short scratch fail before reduction",
-          "ordinal": 166
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:167",
-          "name": "numerics.subspace_projection_test.test.subspace projection arithmetic overflow preserves both outputs and releases the operation",
-          "ordinal": 167
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:168",
-          "name": "numerics.subspace_projection_test.test.subspace projection final and local remote rejection preserves both matrices",
-          "ordinal": 168
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:169",
-          "name": "numerics.subspace_projection_test.test.subspace projection closing callback and OOM preserve shared owner lifetime",
-          "ordinal": 169
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:170",
-          "name": "numerics.subspace_projection_test.test.subspace projection empty column set is no-op while empty shard still participates in reduction",
-          "ordinal": 170
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:171",
-          "name": "numerics.subspace_projection_test.test.subspace projection stable Hermitian average avoids overflowing equal finite entries",
-          "ordinal": 171
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:172",
-          "name": "numerics.series_set_test.test.series set four scalars ragged coefficients and both panel layouts match independent cosine oracle",
-          "ordinal": 172
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:173",
-          "name": "numerics.series_set_test.test.series set packs aliased input before committing every output column",
-          "ordinal": 173
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:174",
-          "name": "numerics.series_set_test.test.series set validates counts finite prefixes geometry scratch aliases and overflow before actions",
-          "ordinal": 174
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:175",
-          "name": "numerics.series_set_test.test.series set callback failures and nonfinite arithmetic preserve all output columns then permit retry",
-          "ordinal": 175
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:176",
-          "name": "numerics.series_set_test.test.series set remote coefficient arithmetic and final commit failures preserve every output",
-          "ordinal": 176
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:177",
-          "name": "numerics.series_set_test.test.series set allocation failure and closing owner release the same operation and scratch",
-          "ordinal": 177
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:178",
-          "name": "numerics.series_set_test.test.series set empty output and empty participating shard retain callback and padding contracts",
-          "ordinal": 178
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:179",
-          "name": "numerics.series_set_test.test.series set widened accumulation retains finite values beyond native intermediate range",
-          "ordinal": 179
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:180",
-          "name": "numerics.series_set_test.test.series set non diagonal real and complex Hermitian actions match spectral projectors",
-          "ordinal": 180
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:181",
-          "name": "numerics.normalized_chebyshev_test.test.normalized Chebyshev four scalar families match independent polynomial ratios through degree 512",
-          "ordinal": 181
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:182",
-          "name": "numerics.normalized_chebyshev_test.test.normalized Chebyshev in-place row-major panels preserve padding and share fused or column fallback semantics",
-          "ordinal": 182
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:183",
-          "name": "numerics.normalized_chebyshev_test.test.normalized Chebyshev rejects bad bounds geometry capacity alias and nonfinite input before callbacks",
-          "ordinal": 183
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:184",
-          "name": "numerics.normalized_chebyshev_test.test.normalized Chebyshev callback failure nonfinite result and close retain transactional output and release shared resources",
-          "ordinal": 184
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:185",
-          "name": "numerics.normalized_chebyshev_test.test.normalized Chebyshev lower-bound normalization survives subnormal and full finite-range spectral intervals",
-          "ordinal": 185
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:186",
-          "name": "numerics.normalized_chebyshev_test.test.normalized Chebyshev remote configuration arithmetic and commit failures converge before final publication",
-          "ordinal": 186
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:187",
-          "name": "numerics.normalized_chebyshev_test.test.normalized Chebyshev empty distributed panels retain callbacks while workspace arithmetic stays native width",
-          "ordinal": 187
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:188",
-          "name": "numerics.normalized_chebyshev_test.test.normalized Chebyshev shared scratch allocation failure never invokes the operator",
-          "ordinal": 188
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:189",
-          "name": "numerics.normalized_chebyshev_test.test.normalized Chebyshev acts on non-diagonal Hermitian operators against independent spectral projectors",
-          "ordinal": 189
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:190",
-          "name": "numerics.normalized_chebyshev_test.test.normalized Chebyshev reports final arithmetic overflow after a finite callback without publishing",
-          "ordinal": 190
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:191",
-          "name": "fft.core_test.test.FFT complex arbitrary lengths match direct DFT and unnormalized inverse",
-          "ordinal": 191
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:192",
-          "name": "fft.core_test.test.FFT real half spectrum and DCT-I match analytic definitions",
-          "ordinal": 192
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:193",
-          "name": "fft.core_test.test.FFT errors preserve output and reject overflow alias and nonfinite inputs",
-          "ordinal": 193
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:194",
-          "name": "fft.core_test.test.FFT volumes match direct DFT and Hermitian real inverse across odd axes",
-          "ordinal": 194
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:195",
-          "name": "fft.core_test.test.FFT real and volume failures preserve all output and workspace tails",
-          "ordinal": 195
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:196",
-          "name": "numerics.triangular_ieee_test.test.shared triangular independently assembled N T H equations cover 432 scalar triangle diagonal shape combinations",
-          "ordinal": 196
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:197",
-          "name": "numerics.triangular_ieee_test.test.shared triangular first exact zero rejects before RHS mutation even with zero RHS columns",
-          "ordinal": 197
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:198",
-          "name": "numerics.triangular_ieee_test.test.shared triangular unit empty native-width calls and normal IEEE zero skips retain nonreads",
-          "ordinal": 198
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:199",
-          "name": "numerics.triangular_inverse_test.test.triangular inverse matches independent f128 finite series and both identity products in 864 configurations",
-          "ordinal": 199
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:200",
-          "name": "numerics.triangular_inverse_test.test.triangular inverse rejects every first exact zero before any store and ignores earlier NaNs in the preflight",
-          "ordinal": 200
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:201",
-          "name": "numerics.triangular_inverse_test.test.triangular inverse unit empty singleton and clipped strict-triangle views do not access unused storage",
-          "ordinal": 201
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:202",
-          "name": "numerics.triangular_inverse_test.test.triangular inverse finite reciprocal covers signed phases large tiny and subnormal output",
-          "ordinal": 202
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:203",
-          "name": "numerics.triangular_inverse_test.test.triangular inverse ordinary NaN Inf and purely imaginary nonzero diagonals retain own IEEE classification",
-          "ordinal": 203
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:204",
-          "name": "numerics.triangular_inverse_test.test.triangular inverse short and exact borrowed workspaces preserve matrices and workspace guards in 48 configurations",
-          "ordinal": 204
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:205",
-          "name": "numerics.triangular_inverse_range_test.test.triangular inverse retains representable cross-column entries despite earlier rounded underflow and intermediate overflow",
-          "ordinal": 205
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:206",
-          "name": "numerics.lu_inverse_test.test.LU inverse matches independent nilpotent products and explicit permutations in 216 configurations",
-          "ordinal": 206
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:207",
-          "name": "numerics.lu_inverse_test.test.LU inverse rejects short and overflowing workspace before stores and pivot reads",
-          "ordinal": 207
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:208",
-          "name": "numerics.lu_inverse_test.test.LU inverse first exact zero precedes all mutation and pivot or workspace access",
-          "ordinal": 208
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:209",
-          "name": "numerics.lu_inverse_test.test.LU inverse empty and singleton use no workspace or pivot and retain ordinary IEEE classification",
-          "ordinal": 209
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:210",
-          "name": "numerics.lu_inverse_range_test.test.LU inverse retains representable lower-chain entries after an underflowing intermediate in eight extreme-scale cases",
-          "ordinal": 210
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:211",
-          "name": "numerics.cholesky_inverse_test.test.Cholesky inverse matches independent f128 full-matrix elimination and both identities in 432 configurations",
-          "ordinal": 211
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:212",
-          "name": "numerics.cholesky_inverse_test.test.wide triangular inverse reuses both scalar diagonal policies without factor mutation in 48 configurations",
-          "ordinal": 212
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:213",
-          "name": "numerics.cholesky_inverse_test.test.Cholesky inverse rejects short overflow and first-zero cases before stores and keeps singleton work untouched",
-          "ordinal": 213
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:214",
-          "name": "numerics.cholesky_inverse_test.test.Cholesky inverse ordinary nonfinite singletons keep IEEE classes and exact-real complex diagonals",
-          "ordinal": 214
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:215",
-          "name": "numerics.cholesky_inverse_range_test.test.Cholesky inverse retains Hermitian couplings from inverse-factor entries below storage range in sixteen cases",
-          "ordinal": 215
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:216",
-          "name": "numerics.cholesky_inverse_range_test.test.Cholesky inverse cancels individually overflowing Gram products before narrowing in eight cases",
-          "ordinal": 216
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:217",
-          "name": "blas.core.execution.thread_pool.test.BLAS wrappers and neutral default share admission and policy",
-          "ordinal": 217
-        },
-        {
-          "id": "test:zig-root-numerics-contract-tests:218",
-          "name": "blas.core.execution.thread_pool.test.BLAS typed adapters preserve function types and exactly-once task slices",
-          "ordinal": 218
-        }
-      ],
-      "count": 219,
-      "digest": "a530b043e24076da4b1e55157fda93f1374593b0ba01e6eaca4ce112b13ed5a0",
       "enumeration_source": "zig-0.17-builtin-test-functions"
     },
     {
@@ -49765,16 +48532,6 @@
       "digest": "2b9967ebb6a375c44c2fa3f9c9e839bc0a9fa0ff7ec04d65d7129308e65e11a1"
     },
     {
-      "id": "native-observation:2c6f4586c1ab67960845ac2fdba50fcf51b1a73bb14895a780e971d52640a4ae",
-      "row_id": "row:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:fast",
-      "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:fast",
-      "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
-      "optimize_mode_id": "mode:fast",
-      "expected_test_set_id": "set:zig-root:execution-contract-tests:fa8ae4a5b1a50d1762ab9d623a4839f41548356ec8852bceae018a74ac4e3c4a",
-      "enumeration_source": "zig-0.17-builtin-test-functions",
-      "digest": "2c6f4586c1ab67960845ac2fdba50fcf51b1a73bb14895a780e971d52640a4ae"
-    },
-    {
       "id": "native-observation:2dc1432f62052a50e788e6359fbcfe9ec05022095370eee9d34e79fbf7e3b16e",
       "row_id": "row:env-aarch64-macos-baseline:zig-root-triangular-packed-unit-tests:safe",
       "evidence_slot_id": "evidence-slot:env-aarch64-macos-baseline:zig-root-triangular-packed-unit-tests:safe",
@@ -49955,16 +48712,6 @@
       "digest": "3efb00eef01f16991f7184bb0947c8687463cd945c4441fd0679bcf1f5b7f111"
     },
     {
-      "id": "native-observation:3f47243d97980ef82d240794033821931a92fe6e80d29f0dc4876139069c665e",
-      "row_id": "row:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:debug",
-      "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:debug",
-      "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
-      "optimize_mode_id": "mode:debug",
-      "expected_test_set_id": "set:zig-root:execution-contract-tests:fa8ae4a5b1a50d1762ab9d623a4839f41548356ec8852bceae018a74ac4e3c4a",
-      "enumeration_source": "zig-0.17-builtin-test-functions",
-      "digest": "3f47243d97980ef82d240794033821931a92fe6e80d29f0dc4876139069c665e"
-    },
-    {
       "id": "native-observation:4057523f96defb30f452d2bb99747b5ef4ee81ea89fe281d40eb8805c10d9ecc",
       "row_id": "row:env-x86-64-linux-gnu-baseline:zig-root-level1-registry-tests:debug",
       "evidence_slot_id": "evidence-slot:env-x86-64-linux-gnu-baseline:zig-root-level1-registry-tests:debug",
@@ -50063,16 +48810,6 @@
       "expected_test_set_id": "set:zig-root:packed-parallel-tests:aef976c481301e2892de9eab87ed065678822dc564964e129d504f1db33b3c86",
       "enumeration_source": "zig-0.17-builtin-test-functions",
       "digest": "4a6ac92a3590f3dfb7801ae08f9ce42f53d1c7accf29db792f12e76c103fc044"
-    },
-    {
-      "id": "native-observation:4a9ac09ed4d4be1f2dd75c0d67a6972224c4fe5e0f557503a71cb8cd4a496cfd",
-      "row_id": "row:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:safe",
-      "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:safe",
-      "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
-      "optimize_mode_id": "mode:safe",
-      "expected_test_set_id": "set:zig-root:execution-contract-tests:fa8ae4a5b1a50d1762ab9d623a4839f41548356ec8852bceae018a74ac4e3c4a",
-      "enumeration_source": "zig-0.17-builtin-test-functions",
-      "digest": "4a9ac09ed4d4be1f2dd75c0d67a6972224c4fe5e0f557503a71cb8cd4a496cfd"
     },
     {
       "id": "native-observation:4b520ae0b9aee862ae035bb8940cc8d0fc7fb82846c799b9e3cdf522b51adf99",
@@ -50665,16 +49402,6 @@
       "digest": "92caa9234d5114eecc09c9baf94e4e51c2c24462141f933931be6a049a6883f7"
     },
     {
-      "id": "native-observation:92cb7da1b0c7811b5d2ee8d74c9087b05282f4bc4daa5b44f911fbb9be3ffb19",
-      "row_id": "row:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:debug",
-      "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:debug",
-      "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
-      "optimize_mode_id": "mode:debug",
-      "expected_test_set_id": "set:zig-root:numerics-contract-tests:a530b043e24076da4b1e55157fda93f1374593b0ba01e6eaca4ce112b13ed5a0",
-      "enumeration_source": "zig-0.17-builtin-test-functions",
-      "digest": "92cb7da1b0c7811b5d2ee8d74c9087b05282f4bc4daa5b44f911fbb9be3ffb19"
-    },
-    {
       "id": "native-observation:92f4ff259a6210085ae9765d2b33640dfeeed72807a1028b47c34f5142ab3655",
       "row_id": "row:env-aarch64-macos-baseline:zig-root-triangular-band-solve-tests:fast",
       "evidence_slot_id": "evidence-slot:env-aarch64-macos-baseline:zig-root-triangular-band-solve-tests:fast",
@@ -50723,16 +49450,6 @@
       "expected_test_set_id": "set:zig-root:zynum-public-surface-contract-tests:ad69ce2999c4a69ac2520962cff49197e70bd566925d2389b6174d4faaa1278c",
       "enumeration_source": "zig-0.17-builtin-test-functions",
       "digest": "99697e513561c30d71b66a9e9c227af20b942b12113aa267c9e91f94b1772b44"
-    },
-    {
-      "id": "native-observation:99a9915712208e6cec350a354d36dbef86888312604fea26cf5474a5df2ea20e",
-      "row_id": "row:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:safe",
-      "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:safe",
-      "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
-      "optimize_mode_id": "mode:safe",
-      "expected_test_set_id": "set:zig-root:numerics-contract-tests:a530b043e24076da4b1e55157fda93f1374593b0ba01e6eaca4ce112b13ed5a0",
-      "enumeration_source": "zig-0.17-builtin-test-functions",
-      "digest": "99a9915712208e6cec350a354d36dbef86888312604fea26cf5474a5df2ea20e"
     },
     {
       "id": "native-observation:9c3842d7bd60bb4e3cbe5ced5b02c374a8e1a7c60a829ac16b0df3bf35913833",
@@ -51523,16 +50240,6 @@
       "expected_test_set_id": "set:zig-root:structured-blocked-tests:83ca58bc6c4844cef49a6dacf5740da69b96b3c20bdae0115cda2e617c933b8f",
       "enumeration_source": "zig-0.17-builtin-test-functions",
       "digest": "f5d97656e1ac9aa01000d81e1c3047848040b8706e5da27a291e1d811e76d725"
-    },
-    {
-      "id": "native-observation:f5e18f9d1bb4b1aa2aef77c4bdd67391a74af74985f16d607347b27f068e5146",
-      "row_id": "row:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:fast",
-      "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:fast",
-      "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
-      "optimize_mode_id": "mode:fast",
-      "expected_test_set_id": "set:zig-root:numerics-contract-tests:a530b043e24076da4b1e55157fda93f1374593b0ba01e6eaca4ce112b13ed5a0",
-      "enumeration_source": "zig-0.17-builtin-test-functions",
-      "digest": "f5e18f9d1bb4b1aa2aef77c4bdd67391a74af74985f16d607347b27f068e5146"
     },
     {
       "id": "native-observation:f614716ddc4f1f398600b8f4fc4b7608c6bef4367d980c76c615b09cf9a2ee8f",
@@ -59698,8 +58405,8 @@
       "expected_actual_module_optimize": "debug",
       "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:debug",
       "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
-      "expected_test_set_id": "set:zig-root:execution-contract-tests:fa8ae4a5b1a50d1762ab9d623a4839f41548356ec8852bceae018a74ac4e3c4a",
-      "expectation_state": "frozen-compiler-enumeration"
+      "expected_test_set_id": null,
+      "expectation_state": "requires-native-enumeration"
     },
     {
       "id": "row:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:fast",
@@ -59713,8 +58420,8 @@
       "expected_actual_module_optimize": "fast",
       "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:fast",
       "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
-      "expected_test_set_id": "set:zig-root:execution-contract-tests:fa8ae4a5b1a50d1762ab9d623a4839f41548356ec8852bceae018a74ac4e3c4a",
-      "expectation_state": "frozen-compiler-enumeration"
+      "expected_test_set_id": null,
+      "expectation_state": "requires-native-enumeration"
     },
     {
       "id": "row:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:safe",
@@ -59728,8 +58435,8 @@
       "expected_actual_module_optimize": "safe",
       "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:safe",
       "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
-      "expected_test_set_id": "set:zig-root:execution-contract-tests:fa8ae4a5b1a50d1762ab9d623a4839f41548356ec8852bceae018a74ac4e3c4a",
-      "expectation_state": "frozen-compiler-enumeration"
+      "expected_test_set_id": null,
+      "expectation_state": "requires-native-enumeration"
     },
     {
       "id": "row:env-x86-64-windows-gnu-baseline:zig-root-fortran-tests:debug",
@@ -60103,8 +58810,8 @@
       "expected_actual_module_optimize": "debug",
       "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:debug",
       "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
-      "expected_test_set_id": "set:zig-root:numerics-contract-tests:a530b043e24076da4b1e55157fda93f1374593b0ba01e6eaca4ce112b13ed5a0",
-      "expectation_state": "frozen-compiler-enumeration"
+      "expected_test_set_id": null,
+      "expectation_state": "requires-native-enumeration"
     },
     {
       "id": "row:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:fast",
@@ -60118,8 +58825,8 @@
       "expected_actual_module_optimize": "fast",
       "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:fast",
       "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
-      "expected_test_set_id": "set:zig-root:numerics-contract-tests:a530b043e24076da4b1e55157fda93f1374593b0ba01e6eaca4ce112b13ed5a0",
-      "expectation_state": "frozen-compiler-enumeration"
+      "expected_test_set_id": null,
+      "expectation_state": "requires-native-enumeration"
     },
     {
       "id": "row:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:safe",
@@ -60133,8 +58840,8 @@
       "expected_actual_module_optimize": "safe",
       "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:safe",
       "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
-      "expected_test_set_id": "set:zig-root:numerics-contract-tests:a530b043e24076da4b1e55157fda93f1374593b0ba01e6eaca4ce112b13ed5a0",
-      "expectation_state": "frozen-compiler-enumeration"
+      "expected_test_set_id": null,
+      "expectation_state": "requires-native-enumeration"
     },
     {
       "id": "row:env-x86-64-windows-gnu-baseline:zig-root-packed-parallel-tests:debug",
@@ -60774,12 +59481,18 @@
         "row:env-x86-64-windows-gnu-baseline:zig-root-cblas-tests:debug",
         "row:env-x86-64-windows-gnu-baseline:zig-root-cblas-tests:fast",
         "row:env-x86-64-windows-gnu-baseline:zig-root-cblas-tests:safe",
+        "row:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:debug",
+        "row:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:fast",
+        "row:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:safe",
         "row:env-x86-64-windows-gnu-baseline:zig-root-gemm-registry-tests:debug",
         "row:env-x86-64-windows-gnu-baseline:zig-root-gemm-registry-tests:fast",
         "row:env-x86-64-windows-gnu-baseline:zig-root-gemm-registry-tests:safe",
         "row:env-x86-64-windows-gnu-baseline:zig-root-lapack-tests:debug",
         "row:env-x86-64-windows-gnu-baseline:zig-root-lapack-tests:fast",
         "row:env-x86-64-windows-gnu-baseline:zig-root-lapack-tests:safe",
+        "row:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:debug",
+        "row:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:fast",
+        "row:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:safe",
         "row:env-x86-64-windows-gnu-baseline:zig-root-structured-blocked-tests:debug",
         "row:env-x86-64-windows-gnu-baseline:zig-root-structured-blocked-tests:fast",
         "row:env-x86-64-windows-gnu-baseline:zig-root-structured-blocked-tests:safe",
@@ -61487,16 +60200,16 @@
       "digest": "66cd1e4795dff73c10952ce9247863919196d61cc19675acadb5ef062f569330"
     },
     "expected_test_sets": {
-      "count": 60,
-      "digest": "81700d4ef1357e53dfca7dbc233977ffea4b36250541f6c6c134fd4672fa9c98"
+      "count": 58,
+      "digest": "62abe5672262b799e9962eb1217f5fafab794dbf9833852e0b295c1147011130"
     },
     "native_observation_bindings": {
-      "count": 228,
-      "digest": "0c5eb80291f63c864599ae642a1a0c6caa2a049cea496927417746af595cef9a"
+      "count": 222,
+      "digest": "aed035a696abe751fb6620f2a504164de7cea410aadc593c9aa2067ebb90f81c"
     },
     "test_mode_rows": {
       "count": 600,
-      "digest": "9016352adcbb914f22bc314f54dd8f9f96bdbb4d823282cfab9415f8115fee16"
+      "digest": "e3c80c59769ddd2f1d422edbd6588b0573148c3c44d60e57f1795301491f88d4"
     },
     "workflow_mode_bindings": {
       "count": 4,
@@ -61504,11 +60217,11 @@
     },
     "known_gaps": {
       "count": 13,
-      "digest": "a7c6279d07dc231237bb339ae468db01f0856957079892d47d69e0aafc2d28cc"
+      "digest": "a4c9902286416ddb46cfd68f9bf20ddc8cf98142b8c6196a3005de219ef786f7"
     },
     "retired_native_observations": {
-      "count": 7,
-      "digest": "55e444ae7c0ea00510e03703e8d25a5007ad9a0ac1aebc26943f802c8b898b29"
+      "count": 8,
+      "digest": "f831a2a9453f598b1796a6279cfa8906a002ece5d46df5813b04151cf621d5e7"
     }
   },
   "retired_native_observations": [
@@ -77099,6 +75812,1398 @@
           "expected_test_set_id": "set:zig-root:cblas-tests:ff32b4a37a9cf951f1eb63363f763ac9c5ce55a34f79cd1ad5eda9c49b446b8d",
           "enumeration_source": "zig-0.17-builtin-test-functions",
           "digest": "f85f14bde3f32199c49f485259658848b9b9ca75b49c012b11b364af590ea612"
+        }
+      ]
+    },
+    {
+      "previous_inventory_sha256": "65f499a918ec5f74f708c6e305dd1f1e75d8e7a7f6bce49da47c51b9b0999047",
+      "test_mode_rows": [
+        {
+          "id": "row:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:debug",
+          "environment_id": "env:x86-64-windows-gnu-baseline",
+          "root_id": "zig-root:execution-contract-tests",
+          "optimize_mode_id": "mode:debug",
+          "disposition": "execute",
+          "predicate_id": "predicate:always",
+          "command_template": "zig build test -Dtarget=x86_64-windows-gnu -Dcpu=baseline -Dtest-optimize=debug -Dhost-tool-smoke=false --summary failures",
+          "mode_effect": "test-module-optimize",
+          "expected_actual_module_optimize": "debug",
+          "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:debug",
+          "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
+          "expected_test_set_id": "set:zig-root:execution-contract-tests:fa8ae4a5b1a50d1762ab9d623a4839f41548356ec8852bceae018a74ac4e3c4a",
+          "expectation_state": "frozen-compiler-enumeration"
+        },
+        {
+          "id": "row:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:fast",
+          "environment_id": "env:x86-64-windows-gnu-baseline",
+          "root_id": "zig-root:execution-contract-tests",
+          "optimize_mode_id": "mode:fast",
+          "disposition": "execute",
+          "predicate_id": "predicate:always",
+          "command_template": "zig build --release=fast test -Dtarget=x86_64-windows-gnu -Dcpu=baseline -Dtest-optimize=fast -Dhost-tool-smoke=false --summary failures",
+          "mode_effect": "test-module-optimize",
+          "expected_actual_module_optimize": "fast",
+          "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:fast",
+          "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
+          "expected_test_set_id": "set:zig-root:execution-contract-tests:fa8ae4a5b1a50d1762ab9d623a4839f41548356ec8852bceae018a74ac4e3c4a",
+          "expectation_state": "frozen-compiler-enumeration"
+        },
+        {
+          "id": "row:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:safe",
+          "environment_id": "env:x86-64-windows-gnu-baseline",
+          "root_id": "zig-root:execution-contract-tests",
+          "optimize_mode_id": "mode:safe",
+          "disposition": "execute",
+          "predicate_id": "predicate:always",
+          "command_template": "zig build --release=safe test -Dtarget=x86_64-windows-gnu -Dcpu=baseline -Dtest-optimize=safe -Dhost-tool-smoke=false --summary failures",
+          "mode_effect": "test-module-optimize",
+          "expected_actual_module_optimize": "safe",
+          "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:safe",
+          "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
+          "expected_test_set_id": "set:zig-root:execution-contract-tests:fa8ae4a5b1a50d1762ab9d623a4839f41548356ec8852bceae018a74ac4e3c4a",
+          "expectation_state": "frozen-compiler-enumeration"
+        },
+        {
+          "id": "row:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:debug",
+          "environment_id": "env:x86-64-windows-gnu-baseline",
+          "root_id": "zig-root:numerics-contract-tests",
+          "optimize_mode_id": "mode:debug",
+          "disposition": "execute",
+          "predicate_id": "predicate:always",
+          "command_template": "zig build test -Dtarget=x86_64-windows-gnu -Dcpu=baseline -Dtest-optimize=debug -Dhost-tool-smoke=false --summary failures",
+          "mode_effect": "test-module-optimize",
+          "expected_actual_module_optimize": "debug",
+          "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:debug",
+          "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
+          "expected_test_set_id": "set:zig-root:numerics-contract-tests:a530b043e24076da4b1e55157fda93f1374593b0ba01e6eaca4ce112b13ed5a0",
+          "expectation_state": "frozen-compiler-enumeration"
+        },
+        {
+          "id": "row:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:fast",
+          "environment_id": "env:x86-64-windows-gnu-baseline",
+          "root_id": "zig-root:numerics-contract-tests",
+          "optimize_mode_id": "mode:fast",
+          "disposition": "execute",
+          "predicate_id": "predicate:always",
+          "command_template": "zig build --release=fast test -Dtarget=x86_64-windows-gnu -Dcpu=baseline -Dtest-optimize=fast -Dhost-tool-smoke=false --summary failures",
+          "mode_effect": "test-module-optimize",
+          "expected_actual_module_optimize": "fast",
+          "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:fast",
+          "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
+          "expected_test_set_id": "set:zig-root:numerics-contract-tests:a530b043e24076da4b1e55157fda93f1374593b0ba01e6eaca4ce112b13ed5a0",
+          "expectation_state": "frozen-compiler-enumeration"
+        },
+        {
+          "id": "row:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:safe",
+          "environment_id": "env:x86-64-windows-gnu-baseline",
+          "root_id": "zig-root:numerics-contract-tests",
+          "optimize_mode_id": "mode:safe",
+          "disposition": "execute",
+          "predicate_id": "predicate:always",
+          "command_template": "zig build --release=safe test -Dtarget=x86_64-windows-gnu -Dcpu=baseline -Dtest-optimize=safe -Dhost-tool-smoke=false --summary failures",
+          "mode_effect": "test-module-optimize",
+          "expected_actual_module_optimize": "safe",
+          "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:safe",
+          "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
+          "expected_test_set_id": "set:zig-root:numerics-contract-tests:a530b043e24076da4b1e55157fda93f1374593b0ba01e6eaca4ce112b13ed5a0",
+          "expectation_state": "frozen-compiler-enumeration"
+        }
+      ],
+      "expected_test_sets": [
+        {
+          "id": "set:zig-root:execution-contract-tests:fa8ae4a5b1a50d1762ab9d623a4839f41548356ec8852bceae018a74ac4e3c4a",
+          "root_id": "zig-root:execution-contract-tests",
+          "tests": [
+            {
+              "id": "test:zig-root-execution-contract-tests:0",
+              "name": "owner.test.queued jobs execute exactly once and refusal leaves output untouched",
+              "ordinal": 0
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:1",
+              "name": "owner.test.runLowLatency refuses partial execution when helpers cannot cover tasks",
+              "ordinal": 1
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:2",
+              "name": "owner.test.real persistent zero and partial submissions release captured allocator and restart",
+              "ordinal": 2
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:3",
+              "name": "owner.test.ordinary real zero and partial submission execute all indices exactly once",
+              "ordinal": 3
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:4",
+              "name": "owner.test.simultaneous caller refusal and reset preserve synchronous borrowed lifetime",
+              "ordinal": 4
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:5",
+              "name": "owner.test.persistent domains same different null subset release on their own worker",
+              "ordinal": 5
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:6",
+              "name": "owner.test.ordinary helper cleanup excludes caller and real inline allocation fallbacks",
+              "ordinal": 6
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:7",
+              "name": "context_scratch_test.test.ContextScratch captures original allocator and pins before real allocation",
+              "ordinal": 7
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:8",
+              "name": "context_scratch_test.test.ContextScratch real allocation rejection rolls back pin without ending operation",
+              "ordinal": 8
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:9",
+              "name": "context_scratch_test.test.ContextScratch byte extent overflow rolls back pin before allocator entry",
+              "ordinal": 9
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:10",
+              "name": "context_scratch_test.test.ContextScratch resource counter overflow refuses positive and zero counts before allocation",
+              "ordinal": 10
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:11",
+              "name": "context_scratch_test.test.ContextScratch zero length and zero-sized elements preserve allocator semantics and lifetime",
+              "ordinal": 11
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:12",
+              "name": "context_scratch_test.test.ContextScratch acquired after close request survives operation end until lease release",
+              "ordinal": 12
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:13",
+              "name": "context_scratch_test.test.ContextScratch paused real free and callback reentry cannot publish closed",
+              "ordinal": 13
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:14",
+              "name": "context_scratch_test.test.ContextScratch worker-held last lease is released by drain before closed",
+              "ordinal": 14
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:15",
+              "name": "context_test.test.reference operation cannot enter integrated typed route even for empty work",
+              "ordinal": 15
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:16",
+              "name": "context_test.test.Context admission and pins allocate nothing and immortal reset stays restartable",
+              "ordinal": 16
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:17",
+              "name": "context_test.test.Context checked counter limit rejects without wrapping or losing existing lifetimes",
+              "ordinal": 17
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:18",
+              "name": "context_test.test.Context admitted operation may acquire its cleanup pin after close request",
+              "ordinal": 18
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:19",
+              "name": "context_test.test.Context close before admission refuses the real body without output mutation",
+              "ordinal": 19
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:20",
+              "name": "context_test.test.Context simultaneous callers keep executor refusal numeric fallback alive through close",
+              "ordinal": 20
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:21",
+              "name": "context_test.test.Context callback close is Busy without waiting for its own real operation",
+              "ordinal": 21
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:22",
+              "name": "context_test.test.Context resource pin survives actual captured allocator free and cleanup reentry",
+              "ordinal": 22
+            },
+            {
+              "id": "test:zig-root-execution-contract-tests:23",
+              "name": "context_test.test.Context drains persistent worker holding last resource pin before waiting on resources",
+              "ordinal": 23
+            }
+          ],
+          "count": 24,
+          "digest": "fa8ae4a5b1a50d1762ab9d623a4839f41548356ec8852bceae018a74ac4e3c4a",
+          "enumeration_source": "zig-0.17-builtin-test-functions"
+        },
+        {
+          "id": "set:zig-root:numerics-contract-tests:a530b043e24076da4b1e55157fda93f1374593b0ba01e6eaca4ce112b13ed5a0",
+          "root_id": "zig-root:numerics-contract-tests",
+          "tests": [
+            {
+              "id": "test:zig-root-numerics-contract-tests:0",
+              "name": "numerics_contract_test.test.complex Cholesky core computes actual one-element factors and solves with native-width strides",
+              "ordinal": 0
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:1",
+              "name": "numerics_contract_test.test.complex checked factor preserves geometry finite and real-diagonal preflight precedence",
+              "ordinal": 1
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:2",
+              "name": "numerics_contract_test.test.complex checked solve preserves adapter preflight and zero-RHS positivity policy",
+              "ordinal": 2
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:3",
+              "name": "numerics_contract_test.test.complex Cholesky core and checked factor retain exactly the successful prefix before narrowing failure",
+              "ordinal": 3
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:4",
+              "name": "numerics_contract_test.test.complex Cholesky core substitution retains earlier columns and failing-assignment prefix",
+              "ordinal": 4
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:5",
+              "name": "numerics_contract_test.test.complex core numerical failure is distinct from checked full-input rejection",
+              "ordinal": 5
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:6",
+              "name": "numerics_contract_test.test.LU core computes native-width single-element systems and empty shapes with every pivot encoding",
+              "ordinal": 6
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:7",
+              "name": "numerics_contract_test.test.LU core zero and one based encodings solve the same independent pivoted real and complex systems",
+              "ordinal": 7
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:8",
+              "name": "numerics_contract_test.test.LU numeric info retains an earlier singularity while both completed pivots are immediately encoded",
+              "ordinal": 8
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:9",
+              "name": "numerics_contract_test.test.LU core diagonal preflight and arithmetic failure distinguish untouched RHS from completed permutation",
+              "ordinal": 9
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:10",
+              "name": "numerics_contract_test.test.LU checked wrappers preserve pivot alias finite and empty RHS preflight ordering",
+              "ordinal": 10
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:11",
+              "name": "numerics_contract_test.test.compressed product independent dense reference covers mixed widths bases axes transforms and physical gaps",
+              "ordinal": 11
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:12",
+              "name": "numerics_contract_test.test.compressed product empty ranges beyond values and zero scales do not use numerical inputs",
+              "ordinal": 12
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:13",
+              "name": "numerics_contract_test.test.compressed product preserves duplicate accumulation order and gathered empty-major arithmetic",
+              "ordinal": 13
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:14",
+              "name": "numerics_contract_test.test.compressed product conjugation and signed zero obey scalar expression order",
+              "ordinal": 14
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:15",
+              "name": "numerics_contract_test.test.compressed product borrowed metadata is revalidated before each execution",
+              "ordinal": 15
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:16",
+              "name": "numerics_contract_test.test.checked SpMV preserves structural dimensions and alias precedence even with zero alpha",
+              "ordinal": 16
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:17",
+              "name": "numerics_contract_test.test.real factor contracts preserve exact Gram factors opposite triangle and padded storage",
+              "ordinal": 17
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:18",
+              "name": "numerics_contract_test.test.real factor policies satisfy independent Gram residuals across scalar and vector update sizes",
+              "ordinal": 18
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:19",
+              "name": "numerics_contract_test.test.real factor policies distinguish positive infinity and reject NaN signed zero and negative pivots",
+              "ordinal": 19
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:20",
+              "name": "numerics_contract_test.test.real POTRF policy reports negative Schur pivot without a POTF2 residue store",
+              "ordinal": 20
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:21",
+              "name": "numerics_contract_test.test.real POTRF policy propagates nonfinite offdiagonal values to the later failing pivot",
+              "ordinal": 21
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:22",
+              "name": "numerics_contract_test.test.real POTRF policy stores finite-input division overflow while checked retains the failing assignment",
+              "ordinal": 22
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:23",
+              "name": "numerics_contract_test.test.real checked default retains lower update mutation before an overflowing second column division",
+              "ordinal": 23
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:24",
+              "name": "numerics_contract_test.test.real checked frontend retains nonfinite preflight and geometry error precedence under the new core policy",
+              "ordinal": 24
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:25",
+              "name": "numerics_contract_test.test.complex factor contracts reconstruct independent Hermitian products and preserve inactive bytes",
+              "ordinal": 25
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:26",
+              "name": "numerics_contract_test.test.complex factor pivot policies normalize imaginary bytes only after acceptance and allow native width empties",
+              "ordinal": 26
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:27",
+              "name": "numerics_contract_test.test.complex factor contracts retain failed Schur pivot and later storage without POTF2 residue assignment",
+              "ordinal": 27
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:28",
+              "name": "numerics_contract_test.test.complex POTRF policy stores offdiagonal IEEE results and permits positive infinite pivots",
+              "ordinal": 28
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:29",
+              "name": "numerics_contract_test.test.complex finite narrowing overflow retains checked completed prefix while POTRF stores and continues",
+              "ordinal": 29
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:30",
+              "name": "numerics_contract_test.test.complex checked frontend keeps geometry finite and diagonal errors before mutation with explicit core policies",
+              "ordinal": 30
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:31",
+              "name": "numerics_contract_test.test.solve contracts share scalar identity and distinguish status from finite void result",
+              "ordinal": 31
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:32",
+              "name": "numerics_contract_test.test.finite full complex diagonals satisfy exact independent one element oracles",
+              "ordinal": 32
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:33",
+              "name": "numerics_contract_test.test.finite solve scaled complex diagonal avoids squared denominator overflow and underflow",
+              "ordinal": 33
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:34",
+              "name": "numerics_contract_test.test.finite complex solve matches frozen rational two RHS factors with padded poison",
+              "ordinal": 34
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:35",
+              "name": "numerics_contract_test.test.finite solve independent dense products and residuals cover real complex tails and multiple RHS",
+              "ordinal": 35
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:36",
+              "name": "numerics_contract_test.test.finite solve computes native-width strides and empty shapes without reading numerical inputs",
+              "ordinal": 36
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:37",
+              "name": "numerics_contract_test.test.finite normal substitution skips signed zero before division instead of after it",
+              "ordinal": 37
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:38",
+              "name": "numerics_contract_test.test.IEEE solve contract remains void with the same scalar and factor policy identities",
+              "ordinal": 38
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:39",
+              "name": "numerics_contract_test.test.IEEE complex quotient follows the independent explicit classification table",
+              "ordinal": 39
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:40",
+              "name": "numerics_contract_test.test.IEEE complex quotient retains the unchanged finite scaled leaf bytes",
+              "ordinal": 40
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:41",
+              "name": "numerics_contract_test.test.IEEE complex complete solves retain full diagonal conjugation one times seed and zero gates",
+              "ordinal": 41
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:42",
+              "name": "numerics_contract_test.test.IEEE real complete solves continue division and scatter even when a quotient becomes zero",
+              "ordinal": 42
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:43",
+              "name": "numerics_contract_test.test.IEEE solves continue across range failure and later RHS with exact inactive preservation",
+              "ordinal": 43
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:44",
+              "name": "numerics_contract_test.test.IEEE empty and native-width solves keep borrowed geometry separate from numerical classification",
+              "ordinal": 44
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:45",
+              "name": "numerics_contract_test.test.structured product independent dense oracle covers all scalars mixed index widths bases axes halves and operations",
+              "ordinal": 45
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:46",
+              "name": "numerics_contract_test.test.structured complex products distinguish symmetric Hermitian triangular and diagonal literal oracles",
+              "ordinal": 46
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:47",
+              "name": "numerics_contract_test.test.structured unit identity survives empty physical storage and zero scales avoid numerical reads",
+              "ordinal": 47
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:48",
+              "name": "numerics_contract_test.test.structured Hermitian imaginary diagonal and ignored stored unit values have no numerical dependency",
+              "ordinal": 48
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:49",
+              "name": "numerics_contract_test.test.structured overlapping nonmonotone ranges preserve per-reference coordinates and unit-first duplicate order",
+              "ordinal": 49
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:50",
+              "name": "numerics_contract_test.test.structured general delegation retains complete output bytes and native empty shape contracts",
+              "ordinal": 50
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:51",
+              "name": "numerics_contract_test.test.structured duplicate diagonals preserve stored order and unit ignores every stored diagonal reference",
+              "ordinal": 51
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:52",
+              "name": "numerics_contract_test.test.structured implicit complex identity avoids synthetic one times input and specifies signed zero addition",
+              "ordinal": 52
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:53",
+              "name": "numerics_contract_test.test.regular dense panels retain Matrix policy and check layout capacity empty offsets and overflow",
+              "ordinal": 53
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:54",
+              "name": "numerics_contract_test.test.panel general products match independent rectangular dense oracle across layouts lanes axes bases and mixed widths",
+              "ordinal": 54
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:55",
+              "name": "numerics_contract_test.test.panel structured products use independent dense expectations for both halves unit modes and transforms",
+              "ordinal": 55
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:56",
+              "name": "numerics_contract_test.test.panel implicit unit and zero scale paths preserve nonreads and unused padding",
+              "ordinal": 56
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:57",
+              "name": "numerics_contract_test.test.panel empty K and empty output never derive unused huge column offsets",
+              "ordinal": 57
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:58",
+              "name": "numerics_contract_test.test.panel gathered empty majors and split repeated references preserve stored arithmetic order",
+              "ordinal": 58
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:59",
+              "name": "numerics_contract_test.test.panel Hermitian literal complex oracle ignores imaginary diagonal and opposite triangle poison",
+              "ordinal": 59
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:60",
+              "name": "numerics_contract_test.test.panel implicit complex identity retains infinity and signed zero expression choices in two lanes and tail",
+              "ordinal": 60
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:61",
+              "name": "sparse.pattern.test.all independent offset ordinal types bases and orientations preserve contiguous physical order",
+              "ordinal": 61
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:62",
+              "name": "sparse.pattern.test.rectangular column-compressed geometry keeps major and minor dimensions distinct",
+              "ordinal": 62
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:63",
+              "name": "sparse.pattern.test.split gaps are not nonzeros and physical value locations stay explicit for every type pair",
+              "ordinal": 63
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:64",
+              "name": "sparse.pattern.test.internal overlapping nonmonotonic split intervals preserve logical references and duplicates",
+              "ordinal": 64
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:65",
+              "name": "sparse.pattern.test.empty contiguous and gapped shapes ignore all unused numerical storage",
+              "ordinal": 65
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:66",
+              "name": "sparse.pattern.test.geometry rejects negative reversed out of bounds and malformed metadata before ordinal reads",
+              "ordinal": 66
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:67",
+              "name": "sparse.pattern.test.dimensions beyond narrow ordinal range and one based ordinal endpoints remain valid",
+              "ordinal": 67
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:68",
+              "name": "sparse.pattern.test.borrowed metadata is revalidated on every check including after successful construction",
+              "ordinal": 68
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:69",
+              "name": "sparse.pattern.test.local accessors bound metadata and retain physical coordinates",
+              "ordinal": 69
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:70",
+              "name": "sparse.pattern.test.real and complex operands separate values operation and active physical capacity",
+              "ordinal": 70
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:71",
+              "name": "numerics.dense.test.native width descriptors validate dimensions beyond i32 without allocation",
+              "ordinal": 71
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:72",
+              "name": "numerics.dense.test.descriptor checks distinguish stride capacity overflow and physical padding",
+              "ordinal": 72
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:73",
+              "name": "lapack.core.cholesky.test.real Cholesky core computes with valid native width strides and empty dimensions",
+              "ordinal": 73
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:74",
+              "name": "lapack.core.cholesky.test.computational core has numerical failure policy without strict full input scan",
+              "ordinal": 74
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:75",
+              "name": "lapack.core.lu.test.LU IEEE isolated unit lower leg does not read the U-owned diagonal or upper triangle",
+              "ordinal": 75
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:76",
+              "name": "numerics.pivot.test.all encodings share logical swaps and write the caller buffer immediately without a copy",
+              "ordinal": 76
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:77",
+              "name": "numerics.pivot.test.signedness base and complete-sequence semantic checks remain distinct",
+              "ordinal": 77
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:78",
+              "name": "numerics.pivot.test.row encoding is not restricted by i32 geometry or numerical info representation",
+              "ordinal": 78
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:79",
+              "name": "numerics.pivot.test.mutating borrowed pivots invalidates an earlier check and must be revalidated",
+              "ordinal": 79
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:80",
+              "name": "numerics.pivot.test.wide pivot encodings normalize before target-width conversion and preserve maximum native rows",
+              "ordinal": 80
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:81",
+              "name": "lapack.core.lu_policy_test.test.LU GETRF policy reconstructs independent rectangular real complex matrices and preserves all padding",
+              "ordinal": 81
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:82",
+              "name": "lapack.core.lu_policy_test.test.LU GETRS policies solve known factors with noncommuting swaps and independent dense N T H right hand sides",
+              "ordinal": 82
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:83",
+              "name": "lapack.core.lu_policy_test.test.LU GETRF IEEE continues every trailing column after overflow while checked retains its original partial state",
+              "ordinal": 83
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:84",
+              "name": "lapack.core.lu_policy_test.test.LU GETRF IEEE completes vector update tails rather than ignoring a finite-update failure",
+              "ordinal": 84
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:85",
+              "name": "lapack.core.lu_policy_test.test.LU GETRF IEEE preserves first singular info but completes pivots after later overflow and nonfinite selected pivots",
+              "ordinal": 85
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:86",
+              "name": "lapack.core.lu_policy_test.test.LU GETRS IEEE normal zero skips and transpose dot evaluation have distinct nonfinite semantics",
+              "ordinal": 86
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:87",
+              "name": "lapack.core.lu_policy_test.test.LU GETRS IEEE stores overflow and continues later RHS instead of returning checked failure information",
+              "ordinal": 87
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:88",
+              "name": "lapack.core.lu_policy_test.test.LU IEEE empty shapes and single element native strides avoid unused factors and pivot access",
+              "ordinal": 88
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:89",
+              "name": "numerics.residual_filter_test.test.Residual contour filter two precisions independent triangular resolvent all layouts",
+              "ordinal": 89
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:90",
+              "name": "numerics.residual_filter_test.test.Residual contour filter full input basis output overlap late failures retry and original close",
+              "ordinal": 90
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:91",
+              "name": "numerics.residual_filter_test.test.Residual contour filter correction geometry shifts byte aliases finite policy and scratch tails",
+              "ordinal": 91
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:92",
+              "name": "numerics.residual_filter_test.test.Residual contour filter widens opposite extreme shift and Ritz values before division",
+              "ordinal": 92
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:93",
+              "name": "numerics.pattern_operator_test.test.Pattern operator mixed indices two bases CSR CSC half Hermitian transforms and both panels",
+              "ordinal": 93
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:94",
+              "name": "numerics.pattern_operator_test.test.Pattern operator revalidates metadata byte aliases and borrowed closing operation",
+              "ordinal": 94
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:95",
+              "name": "interop.feast_test.test.FEAST typed LP64 parameter initialization defaults and reviewed error boundaries",
+              "ordinal": 95
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:96",
+              "name": "interop.feast_test.test.FEAST typed LP64 full lower upper CSR random and supplied starts recover Hermitian spectrum",
+              "ordinal": 96
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:97",
+              "name": "interop.feast_test.test.FEAST typed LP64 trace stopping finite budget capacity warning and empty interval",
+              "ordinal": 97
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:98",
+              "name": "interop.feast_test.test.FEAST typed LP64 invalid CSR finite values capacity and byte aliases are transactional",
+              "ordinal": 98
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:99",
+              "name": "interop.feast_test.test.FEAST typed LP64 seven scratch allocation rollback and captured closing operation",
+              "ordinal": 99
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:100",
+              "name": "numerics.contour_eigensolver_test.test.Contour eigensolver two precisions both panels recover complex independent projectors",
+              "ordinal": 100
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:101",
+              "name": "numerics.contour_eigensolver_test.test.Contour eigensolver overlapping initial output publishes only selected columns",
+              "ordinal": 101
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:102",
+              "name": "numerics.contour_eigensolver_test.test.Contour eigensolver capacity warning and closed endpoint multiplicity preserve semantics",
+              "ordinal": 102
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:103",
+              "name": "numerics.contour_eigensolver_test.test.Contour eigensolver zero space absent interval and zero budget never certify missing spectrum",
+              "ordinal": 103
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:104",
+              "name": "numerics.contour_eigensolver_test.test.Contour eigensolver linear and reduced solver stops retain full output and diagnostics",
+              "ordinal": 104
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:105",
+              "name": "numerics.contour_eigensolver_test.test.Contour eigensolver late action failure nonfinite final action and retry are transactional",
+              "ordinal": 105
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:106",
+              "name": "numerics.contour_eigensolver_test.test.Contour eigensolver borrowed capacity aliases options overflow and scratch tails",
+              "ordinal": 106
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:107",
+              "name": "numerics.contour_eigensolver_test.test.Contour eigensolver allocation rollback closing operation and synchronization rejection",
+              "ordinal": 107
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:108",
+              "name": "numerics.contour_eigensolver_test.test.Contour eigensolver twelve dimensional Fourier oracle resolves interior zero multiplicity",
+              "ordinal": 108
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:109",
+              "name": "numerics.contour_eigensolver_test.test.Contour eigensolver empty local shard replays global reductions and all backend participation",
+              "ordinal": 109
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:110",
+              "name": "numerics.contour_eigensolver_test.test.Contour eigensolver globally empty geometry and zero iterations use no scratch allocation",
+              "ordinal": 110
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:111",
+              "name": "numerics.contour_eigensolver_test.test.Contour eigensolver all Ritz candidates place selected pairs first and preserve unused tails",
+              "ordinal": 111
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:112",
+              "name": "numerics.contour_eigensolver_test.test.Contour eigensolver explicit finite stop publication retains error rollback and capacity diagnostics",
+              "ordinal": 112
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:113",
+              "name": "numerics.contour_eigensolver_test.test.Contour eigensolver inexact residual scaled solves converge through finite inner limits",
+              "ordinal": 113
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:114",
+              "name": "numerics.contour_eigensolver_test.test.Contour eigensolver residual inverse two precisions converge with one step inner budgets",
+              "ordinal": 114
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:115",
+              "name": "numerics.rank_reduced_ritz_test.test.Rank reduced Ritz two precisions redundant complex basis recovers independent physical projectors",
+              "ordinal": 115
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:116",
+              "name": "numerics.rank_reduced_ritz_test.test.Rank reduced Ritz input output overlap stages the entire projected problem",
+              "ordinal": 116
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:117",
+              "name": "numerics.rank_reduced_ritz_test.test.Rank reduced Ritz zero rank indefinite metric and controlled eigensolver stops preserve all output",
+              "ordinal": 117
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:118",
+              "name": "numerics.rank_reduced_ritz_test.test.Rank reduced Ritz tiny metric scales and final range failure remain transactional",
+              "ordinal": 118
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:119",
+              "name": "numerics.rank_reduced_ritz_test.test.Rank reduced Ritz borrowed capacity byte aliases options and overflow fail before publication",
+              "ordinal": 119
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:120",
+              "name": "numerics.rank_reduced_ritz_test.test.Rank reduced Ritz allocation rollback and closing captured operation retain common ownership",
+              "ordinal": 120
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:121",
+              "name": "numerics.contour_quadrature_test.test.Contour quadrature two precisions two rules satisfy Cauchy projector and Laurent moments",
+              "ordinal": 121
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:122",
+              "name": "numerics.contour_quadrature_test.test.Contour quadrature conjugate pairs and tails are exact and caller buffers stay separate",
+              "ordinal": 122
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:123",
+              "name": "numerics.contour_quadrature_test.test.Contour quadrature widened geometry accepts opposite extreme endpoints without overflow",
+              "ordinal": 123
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:124",
+              "name": "numerics.contour_quadrature_test.test.Contour quadrature options capacity aliases overflow and iteration failure preserve outputs",
+              "ordinal": 124
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:125",
+              "name": "numerics.contour_quadrature_test.test.Contour quadrature late range failure rolls back both arrays and tiny imaginary geometry rejects",
+              "ordinal": 125
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:126",
+              "name": "numerics.contour_quadrature_test.test.Contour quadrature both rules feed shared rational solver and recover analytic complex projector",
+              "ordinal": 126
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:127",
+              "name": "numerics.rational_filter_test.test.Rational filter explicit inexact iteration limit matches independent one step oracle",
+              "ordinal": 127
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:128",
+              "name": "numerics.rational_filter_test.test.Rational filter complex two precisions multi-RHS independent triangular oracle all layouts",
+              "ordinal": 128
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:129",
+              "name": "numerics.rational_filter_test.test.Rational filter input output alias stages every RHS before publication",
+              "ordinal": 129
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:130",
+              "name": "numerics.rational_filter_test.test.Rational filter widened sums cancel individually overflowing weighted solutions",
+              "ordinal": 130
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:131",
+              "name": "numerics.rational_filter_test.test.Rational filter zero coefficients empty sum and empty geometry ignore unused values and callbacks",
+              "ordinal": 131
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:132",
+              "name": "numerics.rational_filter_test.test.Rational filter controlled stops after earlier systems preserve the entire output",
+              "ordinal": 132
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:133",
+              "name": "numerics.rational_filter_test.test.Rational filter late action nonfinite and final narrowing errors roll back and retry",
+              "ordinal": 133
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:134",
+              "name": "numerics.rational_filter_test.test.Rational filter remote final commit rejection preserves all systems and shares admission",
+              "ordinal": 134
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:135",
+              "name": "numerics.rational_filter_test.test.Rational filter closing owner continues all admitted nodes and RHS",
+              "ordinal": 135
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:136",
+              "name": "numerics.rational_filter_test.test.Rational filter allocation failures release earlier leases before retry",
+              "ordinal": 136
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:137",
+              "name": "numerics.rational_filter_test.test.Rational filter borrowed workspace capacities byte aliases options and overflow reject before callbacks",
+              "ordinal": 137
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:138",
+              "name": "numerics.rational_filter_test.test.Rational filter shared reductions and preconditioner errors preserve output and diagnostics count real calls",
+              "ordinal": 138
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:139",
+              "name": "numerics.rational_filter_test.test.Rational filter empty local shard participates in global solves and cannot infer convergence",
+              "ordinal": 139
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:140",
+              "name": "numerics.rational_filter_test.test.Rational filter full circular contour recovers complex Hermitian spectral projector",
+              "ordinal": 140
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:141",
+              "name": "numerics.bicgstab_test.test.BiCGStab four scalar nonsymmetric solves and nonzero initial states",
+              "ordinal": 141
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:142",
+              "name": "numerics.bicgstab_test.test.BiCGStab tiny RHS and widened alpha avoid false underflow breakdown",
+              "ordinal": 142
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:143",
+              "name": "numerics.bicgstab_test.test.BiCGStab controlled alpha and omega breakdowns return verified finite candidates",
+              "ordinal": 143
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:144",
+              "name": "numerics.bicgstab_test.test.BiCGStab optional right preconditioning and aliased initial output",
+              "ordinal": 144
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:145",
+              "name": "numerics.bicgstab_test.test.BiCGStab zero budget and empty systems retain explicit stop semantics",
+              "ordinal": 145
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:146",
+              "name": "numerics.bicgstab_test.test.BiCGStab rho breakdown returns independently verified physical residual",
+              "ordinal": 146
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:147",
+              "name": "numerics.bicgstab_test.test.BiCGStab preflight rejects aliases geometry flags and short scratch before callbacks",
+              "ordinal": 147
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:148",
+              "name": "numerics.bicgstab_test.test.BiCGStab final verification and preconditioner callback failures roll back and retry",
+              "ordinal": 148
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:149",
+              "name": "numerics.bicgstab_test.test.BiCGStab final phase rejection preserves candidate and retry releases leases",
+              "ordinal": 149
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:150",
+              "name": "numerics.bicgstab_test.test.BiCGStab closing owner completes admitted work and allocation failure leaves output",
+              "ordinal": 150
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:151",
+              "name": "numerics.bicgstab_test.test.BiCGStab borrowed scalar reduction errors are transactional",
+              "ordinal": 151
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:152",
+              "name": "numerics.bicgstab_test.test.BiCGStab underestimated recurrence residual forces true verification and budgeted restart",
+              "ordinal": 152
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:153",
+              "name": "numerics.bicgstab_test.test.BiCGStab empty local shard participates and cannot infer global convergence",
+              "ordinal": 153
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:154",
+              "name": "numerics.bicgstab_test.test.BiCGStab native affine system covers complex contour shifts and zero action scale",
+              "ordinal": 154
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:155",
+              "name": "numerics.exact_f64_summary_test.test.reject malformed arguments and every class of nonfinite sample",
+              "ordinal": 155
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:156",
+              "name": "numerics.exact_f64_summary_test.test.signed zero samples have zero width and canonical positive zero reports",
+              "ordinal": 156
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:157",
+              "name": "numerics.exact_f64_summary_test.test.subnormal sample half-width and underflowing scaled signed sum remain enclosed",
+              "ordinal": 157
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:158",
+              "name": "numerics.exact_f64_summary_test.test.strict quantization boundary, interior, and zero contributing no width",
+              "ordinal": 158
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:159",
+              "name": "numerics.exact_f64_summary_test.test.normal binade edge uses the half-spacing toward zero",
+              "ordinal": 159
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:160",
+              "name": "numerics.exact_f64_summary_test.test.sum and directional width survive cancellation and permutation",
+              "ordinal": 160
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:161",
+              "name": "numerics.exact_f64_summary_test.test.budget ties and values just above an exact limit",
+              "ordinal": 161
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:162",
+              "name": "numerics.exact_f64_summary_test.test.large exact sum with small scale and finite endpoint failures",
+              "ordinal": 162
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:163",
+              "name": "numerics.exact_f64_summary_test.test.mean bounds use exact rational division and reverse on sign change",
+              "ordinal": 163
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:164",
+              "name": "numerics.subspace_projection_test.test.subspace projection four scalars all layouts match exact weighted complex Gram oracle",
+              "ordinal": 164
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:165",
+              "name": "numerics.subspace_projection_test.test.subspace projection one packed reduction serves both matrices and fails transactionally with retry",
+              "ordinal": 165
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:166",
+              "name": "numerics.subspace_projection_test.test.subspace projection invalid shape metric finite inputs alias and short scratch fail before reduction",
+              "ordinal": 166
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:167",
+              "name": "numerics.subspace_projection_test.test.subspace projection arithmetic overflow preserves both outputs and releases the operation",
+              "ordinal": 167
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:168",
+              "name": "numerics.subspace_projection_test.test.subspace projection final and local remote rejection preserves both matrices",
+              "ordinal": 168
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:169",
+              "name": "numerics.subspace_projection_test.test.subspace projection closing callback and OOM preserve shared owner lifetime",
+              "ordinal": 169
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:170",
+              "name": "numerics.subspace_projection_test.test.subspace projection empty column set is no-op while empty shard still participates in reduction",
+              "ordinal": 170
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:171",
+              "name": "numerics.subspace_projection_test.test.subspace projection stable Hermitian average avoids overflowing equal finite entries",
+              "ordinal": 171
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:172",
+              "name": "numerics.series_set_test.test.series set four scalars ragged coefficients and both panel layouts match independent cosine oracle",
+              "ordinal": 172
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:173",
+              "name": "numerics.series_set_test.test.series set packs aliased input before committing every output column",
+              "ordinal": 173
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:174",
+              "name": "numerics.series_set_test.test.series set validates counts finite prefixes geometry scratch aliases and overflow before actions",
+              "ordinal": 174
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:175",
+              "name": "numerics.series_set_test.test.series set callback failures and nonfinite arithmetic preserve all output columns then permit retry",
+              "ordinal": 175
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:176",
+              "name": "numerics.series_set_test.test.series set remote coefficient arithmetic and final commit failures preserve every output",
+              "ordinal": 176
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:177",
+              "name": "numerics.series_set_test.test.series set allocation failure and closing owner release the same operation and scratch",
+              "ordinal": 177
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:178",
+              "name": "numerics.series_set_test.test.series set empty output and empty participating shard retain callback and padding contracts",
+              "ordinal": 178
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:179",
+              "name": "numerics.series_set_test.test.series set widened accumulation retains finite values beyond native intermediate range",
+              "ordinal": 179
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:180",
+              "name": "numerics.series_set_test.test.series set non diagonal real and complex Hermitian actions match spectral projectors",
+              "ordinal": 180
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:181",
+              "name": "numerics.normalized_chebyshev_test.test.normalized Chebyshev four scalar families match independent polynomial ratios through degree 512",
+              "ordinal": 181
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:182",
+              "name": "numerics.normalized_chebyshev_test.test.normalized Chebyshev in-place row-major panels preserve padding and share fused or column fallback semantics",
+              "ordinal": 182
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:183",
+              "name": "numerics.normalized_chebyshev_test.test.normalized Chebyshev rejects bad bounds geometry capacity alias and nonfinite input before callbacks",
+              "ordinal": 183
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:184",
+              "name": "numerics.normalized_chebyshev_test.test.normalized Chebyshev callback failure nonfinite result and close retain transactional output and release shared resources",
+              "ordinal": 184
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:185",
+              "name": "numerics.normalized_chebyshev_test.test.normalized Chebyshev lower-bound normalization survives subnormal and full finite-range spectral intervals",
+              "ordinal": 185
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:186",
+              "name": "numerics.normalized_chebyshev_test.test.normalized Chebyshev remote configuration arithmetic and commit failures converge before final publication",
+              "ordinal": 186
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:187",
+              "name": "numerics.normalized_chebyshev_test.test.normalized Chebyshev empty distributed panels retain callbacks while workspace arithmetic stays native width",
+              "ordinal": 187
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:188",
+              "name": "numerics.normalized_chebyshev_test.test.normalized Chebyshev shared scratch allocation failure never invokes the operator",
+              "ordinal": 188
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:189",
+              "name": "numerics.normalized_chebyshev_test.test.normalized Chebyshev acts on non-diagonal Hermitian operators against independent spectral projectors",
+              "ordinal": 189
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:190",
+              "name": "numerics.normalized_chebyshev_test.test.normalized Chebyshev reports final arithmetic overflow after a finite callback without publishing",
+              "ordinal": 190
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:191",
+              "name": "fft.core_test.test.FFT complex arbitrary lengths match direct DFT and unnormalized inverse",
+              "ordinal": 191
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:192",
+              "name": "fft.core_test.test.FFT real half spectrum and DCT-I match analytic definitions",
+              "ordinal": 192
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:193",
+              "name": "fft.core_test.test.FFT errors preserve output and reject overflow alias and nonfinite inputs",
+              "ordinal": 193
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:194",
+              "name": "fft.core_test.test.FFT volumes match direct DFT and Hermitian real inverse across odd axes",
+              "ordinal": 194
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:195",
+              "name": "fft.core_test.test.FFT real and volume failures preserve all output and workspace tails",
+              "ordinal": 195
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:196",
+              "name": "numerics.triangular_ieee_test.test.shared triangular independently assembled N T H equations cover 432 scalar triangle diagonal shape combinations",
+              "ordinal": 196
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:197",
+              "name": "numerics.triangular_ieee_test.test.shared triangular first exact zero rejects before RHS mutation even with zero RHS columns",
+              "ordinal": 197
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:198",
+              "name": "numerics.triangular_ieee_test.test.shared triangular unit empty native-width calls and normal IEEE zero skips retain nonreads",
+              "ordinal": 198
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:199",
+              "name": "numerics.triangular_inverse_test.test.triangular inverse matches independent f128 finite series and both identity products in 864 configurations",
+              "ordinal": 199
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:200",
+              "name": "numerics.triangular_inverse_test.test.triangular inverse rejects every first exact zero before any store and ignores earlier NaNs in the preflight",
+              "ordinal": 200
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:201",
+              "name": "numerics.triangular_inverse_test.test.triangular inverse unit empty singleton and clipped strict-triangle views do not access unused storage",
+              "ordinal": 201
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:202",
+              "name": "numerics.triangular_inverse_test.test.triangular inverse finite reciprocal covers signed phases large tiny and subnormal output",
+              "ordinal": 202
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:203",
+              "name": "numerics.triangular_inverse_test.test.triangular inverse ordinary NaN Inf and purely imaginary nonzero diagonals retain own IEEE classification",
+              "ordinal": 203
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:204",
+              "name": "numerics.triangular_inverse_test.test.triangular inverse short and exact borrowed workspaces preserve matrices and workspace guards in 48 configurations",
+              "ordinal": 204
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:205",
+              "name": "numerics.triangular_inverse_range_test.test.triangular inverse retains representable cross-column entries despite earlier rounded underflow and intermediate overflow",
+              "ordinal": 205
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:206",
+              "name": "numerics.lu_inverse_test.test.LU inverse matches independent nilpotent products and explicit permutations in 216 configurations",
+              "ordinal": 206
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:207",
+              "name": "numerics.lu_inverse_test.test.LU inverse rejects short and overflowing workspace before stores and pivot reads",
+              "ordinal": 207
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:208",
+              "name": "numerics.lu_inverse_test.test.LU inverse first exact zero precedes all mutation and pivot or workspace access",
+              "ordinal": 208
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:209",
+              "name": "numerics.lu_inverse_test.test.LU inverse empty and singleton use no workspace or pivot and retain ordinary IEEE classification",
+              "ordinal": 209
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:210",
+              "name": "numerics.lu_inverse_range_test.test.LU inverse retains representable lower-chain entries after an underflowing intermediate in eight extreme-scale cases",
+              "ordinal": 210
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:211",
+              "name": "numerics.cholesky_inverse_test.test.Cholesky inverse matches independent f128 full-matrix elimination and both identities in 432 configurations",
+              "ordinal": 211
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:212",
+              "name": "numerics.cholesky_inverse_test.test.wide triangular inverse reuses both scalar diagonal policies without factor mutation in 48 configurations",
+              "ordinal": 212
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:213",
+              "name": "numerics.cholesky_inverse_test.test.Cholesky inverse rejects short overflow and first-zero cases before stores and keeps singleton work untouched",
+              "ordinal": 213
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:214",
+              "name": "numerics.cholesky_inverse_test.test.Cholesky inverse ordinary nonfinite singletons keep IEEE classes and exact-real complex diagonals",
+              "ordinal": 214
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:215",
+              "name": "numerics.cholesky_inverse_range_test.test.Cholesky inverse retains Hermitian couplings from inverse-factor entries below storage range in sixteen cases",
+              "ordinal": 215
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:216",
+              "name": "numerics.cholesky_inverse_range_test.test.Cholesky inverse cancels individually overflowing Gram products before narrowing in eight cases",
+              "ordinal": 216
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:217",
+              "name": "blas.core.execution.thread_pool.test.BLAS wrappers and neutral default share admission and policy",
+              "ordinal": 217
+            },
+            {
+              "id": "test:zig-root-numerics-contract-tests:218",
+              "name": "blas.core.execution.thread_pool.test.BLAS typed adapters preserve function types and exactly-once task slices",
+              "ordinal": 218
+            }
+          ],
+          "count": 219,
+          "digest": "a530b043e24076da4b1e55157fda93f1374593b0ba01e6eaca4ce112b13ed5a0",
+          "enumeration_source": "zig-0.17-builtin-test-functions"
+        }
+      ],
+      "native_observation_bindings": [
+        {
+          "id": "native-observation:2c6f4586c1ab67960845ac2fdba50fcf51b1a73bb14895a780e971d52640a4ae",
+          "row_id": "row:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:fast",
+          "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:fast",
+          "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
+          "optimize_mode_id": "mode:fast",
+          "expected_test_set_id": "set:zig-root:execution-contract-tests:fa8ae4a5b1a50d1762ab9d623a4839f41548356ec8852bceae018a74ac4e3c4a",
+          "enumeration_source": "zig-0.17-builtin-test-functions",
+          "digest": "2c6f4586c1ab67960845ac2fdba50fcf51b1a73bb14895a780e971d52640a4ae"
+        },
+        {
+          "id": "native-observation:3f47243d97980ef82d240794033821931a92fe6e80d29f0dc4876139069c665e",
+          "row_id": "row:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:debug",
+          "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:debug",
+          "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
+          "optimize_mode_id": "mode:debug",
+          "expected_test_set_id": "set:zig-root:execution-contract-tests:fa8ae4a5b1a50d1762ab9d623a4839f41548356ec8852bceae018a74ac4e3c4a",
+          "enumeration_source": "zig-0.17-builtin-test-functions",
+          "digest": "3f47243d97980ef82d240794033821931a92fe6e80d29f0dc4876139069c665e"
+        },
+        {
+          "id": "native-observation:4a9ac09ed4d4be1f2dd75c0d67a6972224c4fe5e0f557503a71cb8cd4a496cfd",
+          "row_id": "row:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:safe",
+          "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-execution-contract-tests:safe",
+          "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
+          "optimize_mode_id": "mode:safe",
+          "expected_test_set_id": "set:zig-root:execution-contract-tests:fa8ae4a5b1a50d1762ab9d623a4839f41548356ec8852bceae018a74ac4e3c4a",
+          "enumeration_source": "zig-0.17-builtin-test-functions",
+          "digest": "4a9ac09ed4d4be1f2dd75c0d67a6972224c4fe5e0f557503a71cb8cd4a496cfd"
+        },
+        {
+          "id": "native-observation:92cb7da1b0c7811b5d2ee8d74c9087b05282f4bc4daa5b44f911fbb9be3ffb19",
+          "row_id": "row:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:debug",
+          "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:debug",
+          "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
+          "optimize_mode_id": "mode:debug",
+          "expected_test_set_id": "set:zig-root:numerics-contract-tests:a530b043e24076da4b1e55157fda93f1374593b0ba01e6eaca4ce112b13ed5a0",
+          "enumeration_source": "zig-0.17-builtin-test-functions",
+          "digest": "92cb7da1b0c7811b5d2ee8d74c9087b05282f4bc4daa5b44f911fbb9be3ffb19"
+        },
+        {
+          "id": "native-observation:99a9915712208e6cec350a354d36dbef86888312604fea26cf5474a5df2ea20e",
+          "row_id": "row:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:safe",
+          "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:safe",
+          "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
+          "optimize_mode_id": "mode:safe",
+          "expected_test_set_id": "set:zig-root:numerics-contract-tests:a530b043e24076da4b1e55157fda93f1374593b0ba01e6eaca4ce112b13ed5a0",
+          "enumeration_source": "zig-0.17-builtin-test-functions",
+          "digest": "99a9915712208e6cec350a354d36dbef86888312604fea26cf5474a5df2ea20e"
+        },
+        {
+          "id": "native-observation:f5e18f9d1bb4b1aa2aef77c4bdd67391a74af74985f16d607347b27f068e5146",
+          "row_id": "row:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:fast",
+          "evidence_slot_id": "evidence-slot:env-x86-64-windows-gnu-baseline:zig-root-numerics-contract-tests:fast",
+          "enumeration_class_id": "enumeration-class:x86-64-windows-gnu-coff",
+          "optimize_mode_id": "mode:fast",
+          "expected_test_set_id": "set:zig-root:numerics-contract-tests:a530b043e24076da4b1e55157fda93f1374593b0ba01e6eaca4ce112b13ed5a0",
+          "enumeration_source": "zig-0.17-builtin-test-functions",
+          "digest": "f5e18f9d1bb4b1aa2aef77c4bdd67391a74af74985f16d607347b27f068e5146"
         }
       ]
     },
