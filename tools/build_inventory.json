@@ -22,6 +22,7 @@
     "bindings/cpu/build.zig",
     "bindings/fftw/build.zig",
     "bindings/lapacke/build.zig",
+    "bindings/sparse/build.zig",
     "bindings/standard/build.zig",
     "build.zig",
     "examples/zig/build.zig",
@@ -47,10 +48,16 @@
       "content_sha256": "c5859d432e64e98f67b966d1ddba65342cb5cdae5eba1bd36e4d9e73635467bd"
     },
     {
+      "id": "build-manifest:bindings/sparse/build.zig.zon",
+      "path": "bindings/sparse/build.zig.zon",
+      "build_root": "bindings/sparse/build.zig",
+      "content_sha256": "99b834a20250edd5a3b007b9b9863860caa5703e57e4cf47f805488b4ee491d7"
+    },
+    {
       "id": "build-manifest:bindings/standard/build.zig.zon",
       "path": "bindings/standard/build.zig.zon",
       "build_root": "bindings/standard/build.zig",
-      "content_sha256": "e8a76de85d72ddb634d1812761642fea73f81fd7ac96bc46d108ab7e3f325169"
+      "content_sha256": "fa43746efe6f675657857adc47272125648d0effe9e4b5e8860246635f79bde9"
     },
     {
       "id": "build-manifest:build.zig.zon",
@@ -75,6 +82,7 @@
     "bindings/cpu/build.zig": "4ad8b510896030401b7fc65a0d677a5f171e12cade30fcd5be848eb3a6cbaa70",
     "bindings/fftw/build.zig": "4940edee83e3a4fa803d4a381f0d10a90dbbf7a2e7cb855a45e01c714fe4d5aa",
     "bindings/lapacke/build.zig": "a33c2da037cc18087ee8ca5488fd8846f88d82e20016ffe8be5ade17dd50e6c0",
+    "bindings/sparse/build.zig": "fe8e7d1535d8552aaad3c4aa8a4db112314adef334aeefdef3a894b55847413a",
     "bindings/standard/build.zig": "de2a10a30e7a6d5a558c8515b5cf476033e404fbaf298eabaac033efc5be0edf",
     "build.zig": "b68e49a633e7b16a2f027f8e613add23d25023f4ec0748580299d32c6c142247",
     "examples/zig/build.zig": "561f043bbebe2644098a25adebc9931a76560309fc4a830d6b4f05ad8f6d7b09",
@@ -644,6 +652,200 @@
       "conflict": "none",
       "precedence": "explicit target including native overrides the default macOS deployment policy",
       "source_observation": "option:bindings/lapacke/build.zig:build:target",
+      "consumer_partition": {
+        "included": [
+          "serial SDK library and requested-target declaration layout checks",
+          "single original Core dependency"
+        ],
+        "excluded": [
+          "external consumer tests",
+          "native compiler test matrix"
+        ]
+      }
+    },
+    {
+      "id": "option-surface:bindings/sparse/build.zig:cpu",
+      "build_root": "bindings/sparse/build.zig",
+      "name": "cpu",
+      "option_kind": "standard",
+      "type": "cpu-model-and-features",
+      "default": "architecture baseline CPU selection",
+      "description": "Select CPU model and feature set",
+      "consumers": [
+        "serial SDK library and requested-target declaration layout checks",
+        "single original Core dependency"
+      ],
+      "role": "independent serial compatibility SDK configuration",
+      "conflict": "none",
+      "precedence": "dynamic dispatch overrides CPU selection; otherwise explicit command-line value overrides recorded default",
+      "source_observation": "option:bindings/sparse/build.zig:build:target",
+      "consumer_partition": {
+        "included": [
+          "serial SDK library and requested-target declaration layout checks",
+          "single original Core dependency"
+        ],
+        "excluded": [
+          "external consumer tests",
+          "native compiler test matrix"
+        ]
+      }
+    },
+    {
+      "id": "option-surface:bindings/sparse/build.zig:dispatch",
+      "build_root": "bindings/sparse/build.zig",
+      "name": "dispatch",
+      "option_kind": "project",
+      "type": "enum { auto, dynamic, specialized }",
+      "default": "auto",
+      "description": "CPU dispatch mode",
+      "consumers": [
+        "single original Core dependency CPU dispatch policy"
+      ],
+      "role": "independent serial compatibility SDK configuration",
+      "conflict": "none",
+      "precedence": "auto selects specialized with an explicit CPU and dynamic otherwise; dynamic uses the baseline CPU and clears feature overrides",
+      "source_observation": "option:bindings/sparse/build.zig:build:dispatch",
+      "value_domain": [
+        "auto",
+        "dynamic",
+        "specialized"
+      ]
+    },
+    {
+      "id": "option-surface:bindings/sparse/build.zig:dynamic-linker",
+      "build_root": "bindings/sparse/build.zig",
+      "name": "dynamic-linker",
+      "option_kind": "standard",
+      "type": "path",
+      "default": "target default dynamic linker",
+      "description": "Select dynamic linker path",
+      "consumers": [
+        "serial SDK library and requested-target declaration layout checks",
+        "single original Core dependency"
+      ],
+      "role": "independent serial compatibility SDK configuration",
+      "conflict": "none",
+      "precedence": "explicit command-line value overrides recorded default",
+      "source_observation": "option:bindings/sparse/build.zig:build:target",
+      "consumer_partition": {
+        "included": [
+          "serial SDK library and requested-target declaration layout checks",
+          "single original Core dependency"
+        ],
+        "excluded": [
+          "external consumer tests",
+          "native compiler test matrix"
+        ]
+      }
+    },
+    {
+      "id": "option-surface:bindings/sparse/build.zig:host-python",
+      "build_root": "bindings/sparse/build.zig",
+      "name": "host-python",
+      "option_kind": "project",
+      "type": "[]const u8",
+      "default": "python3",
+      "description": "Python 3 interpreter for declaration generation",
+      "consumers": [
+        "host declaration generator and Darwin archive repacker"
+      ],
+      "role": "independent serial compatibility SDK configuration",
+      "conflict": "none",
+      "precedence": "explicit command-line value overrides recorded default",
+      "source_observation": "option:bindings/sparse/build.zig:build:host-python"
+    },
+    {
+      "id": "option-surface:bindings/sparse/build.zig:objcopy",
+      "build_root": "bindings/sparse/build.zig",
+      "name": "objcopy",
+      "option_kind": "project",
+      "type": "[]const u8",
+      "default": "objcopy",
+      "description": "GNU objcopy or compatible LLVM objcopy",
+      "consumers": [
+        "Linux static archive symbol isolation"
+      ],
+      "role": "independent serial compatibility SDK configuration",
+      "conflict": "none",
+      "precedence": "explicit command-line value overrides recorded default",
+      "source_observation": "option:bindings/sparse/build.zig:build:objcopy"
+    },
+    {
+      "id": "option-surface:bindings/sparse/build.zig:ofmt",
+      "build_root": "bindings/sparse/build.zig",
+      "name": "ofmt",
+      "option_kind": "standard",
+      "type": "object-format",
+      "default": "target default object format",
+      "description": "Select output object format",
+      "consumers": [
+        "serial SDK library and requested-target declaration layout checks",
+        "single original Core dependency"
+      ],
+      "role": "independent serial compatibility SDK configuration",
+      "conflict": "none",
+      "precedence": "explicit command-line value overrides recorded default",
+      "source_observation": "option:bindings/sparse/build.zig:build:target",
+      "consumer_partition": {
+        "included": [
+          "serial SDK library and requested-target declaration layout checks",
+          "single original Core dependency"
+        ],
+        "excluded": [
+          "external consumer tests",
+          "native compiler test matrix"
+        ]
+      }
+    },
+    {
+      "id": "option-surface:bindings/sparse/build.zig:optimize",
+      "build_root": "bindings/sparse/build.zig",
+      "name": "optimize",
+      "option_kind": "standard",
+      "type": "std.lang.Optimize",
+      "default": "debug",
+      "description": "Select debug, safe, fast, or small optimization",
+      "consumers": [
+        "serial SDK library and requested-target declaration layout checks",
+        "single original Core dependency"
+      ],
+      "role": "independent serial compatibility SDK configuration",
+      "conflict": "none",
+      "precedence": "explicit command-line value overrides recorded default",
+      "source_observation": "option:bindings/sparse/build.zig:build:optimize",
+      "consumer_partition": {
+        "included": [
+          "serial SDK library and requested-target declaration layout checks",
+          "single original Core dependency"
+        ],
+        "excluded": [
+          "external consumer tests",
+          "native compiler test matrix"
+        ]
+      },
+      "value_domain": [
+        "debug",
+        "safe",
+        "fast",
+        "small"
+      ]
+    },
+    {
+      "id": "option-surface:bindings/sparse/build.zig:target",
+      "build_root": "bindings/sparse/build.zig",
+      "name": "target",
+      "option_kind": "standard",
+      "type": "target-query",
+      "default": "native requested target; macOS uses Zig platform deployment range",
+      "description": "Select target triple",
+      "consumers": [
+        "serial SDK library and requested-target declaration layout checks",
+        "single original Core dependency"
+      ],
+      "role": "independent serial compatibility SDK configuration",
+      "conflict": "none",
+      "precedence": "explicit target including native overrides the default macOS deployment policy",
+      "source_observation": "option:bindings/sparse/build.zig:build:target",
       "consumer_partition": {
         "included": [
           "serial SDK library and requested-target declaration layout checks",
@@ -2422,7 +2624,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "696b1d9089793b072e8eb04674447e2ffb3b0a94de3f7d146b0f2381fa12c98a",
+      "source_digest": "b50dbfba7617106b1514034993d4174134cafe214d11568ab3b2de322286cae7",
       "source_only_sdk": true
     },
     {
@@ -2464,7 +2666,7 @@
         "ordinal": 1
       },
       "call": "b.addObject",
-      "source_digest": "804725d810c140f0c96681a7f020d81eb465cf52462ffb1ee75b688647695c58",
+      "source_digest": "79acef57400cbc4441d641ed0fa40a7baef3a1d270f4ed851c041bb6a27911b0",
       "source_only_sdk": true
     },
     {
@@ -2512,7 +2714,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "b3cebbbe0c374d99ba2489b9c8d40cdcf6e4869c64fde748b0e1543c174e3738",
+      "source_digest": "31f6850431209af859952dbedd245d3152de3790520cdf917bb895ce786600ff",
       "source_only_sdk": true
     },
     {
@@ -2554,7 +2756,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "02047129d205d0943d44218bf0e5e962ceb5c6c31ca23de0e06d2c654945d929",
+      "source_digest": "fea35012656744ad447195654c42fd39afb189ce9144b26346c7a8d541c3337e",
       "source_only_sdk": true
     },
     {
@@ -2602,14 +2804,104 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "f4d7b72ba44d13d7fd476180dd0ca14e14575d89f77a0ac5db1500ac590dffcf",
+      "source_digest": "41857e15c776f8e726afaeee254b737ae3852a88761bdf59d4c40cc6a0f13c58",
       "source_only_sdk": true
     },
     {
       "owner": "build-composition",
       "artifact_kind": "library",
       "root_source": [
-        "bindings/standard/standard.zig"
+        "cache-generated Sparse exports.zig"
+      ],
+      "output_name": "zynum_sparse",
+      "linkage": "static",
+      "compile_for": "requested-target",
+      "execute_on": "not-executable",
+      "optimize_source": "optimize",
+      "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached",
+      "produced_outputs": [
+        "libzynum_sparse.a"
+      ],
+      "install_destinations": [],
+      "produced_outputs_by_target": {
+        "elf": {
+          "primary": "libzynum_sparse.a"
+        },
+        "macho": {
+          "primary": "libzynum_sparse.a"
+        },
+        "windows": {}
+      },
+      "install_destinations_by_target": {
+        "elf": {},
+        "macho": {},
+        "windows": {}
+      },
+      "id": "compile:bindings/sparse/build.zig:build:archive",
+      "category": "compile",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "installLibraries",
+        "symbol": "archive",
+        "ordinal": 1
+      },
+      "call": "b.addLibrary",
+      "source_digest": "e4d1483d3b2986325410ffeff9d9300754fd384f332eb2f4a63ed06e108fe6d1",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "artifact_kind": "library",
+      "root_source": [
+        "cache-generated Sparse exports.zig"
+      ],
+      "output_name": "zynum_sparse",
+      "linkage": "dynamic",
+      "compile_for": "requested-target",
+      "execute_on": "not-executable",
+      "optimize_source": "optimize",
+      "condition": "Linux x86-64 GNU; SDK install reached",
+      "produced_outputs": [
+        "libzynum_sparse.so.1.0.0"
+      ],
+      "install_destinations": [
+        "lib/libzynum_sparse.so.1.0.0",
+        "lib/libzynum_sparse.so.1",
+        "lib/libzynum_sparse.so"
+      ],
+      "produced_outputs_by_target": {
+        "elf": {
+          "primary": "libzynum_sparse.so.1.0.0"
+        },
+        "macho": {},
+        "windows": {}
+      },
+      "install_destinations_by_target": {
+        "elf": {
+          "primary": "zig-out/lib/libzynum_sparse.so.1.0.0",
+          "soname": "zig-out/lib/libzynum_sparse.so.1",
+          "link_name": "zig-out/lib/libzynum_sparse.so"
+        },
+        "macho": {},
+        "windows": {}
+      },
+      "id": "compile:bindings/sparse/build.zig:build:shared",
+      "category": "compile",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "installLibraries",
+        "symbol": "shared",
+        "ordinal": 1
+      },
+      "call": "b.addLibrary",
+      "source_digest": "da1750f8263141fc0f5df3e5c6b506622230d7233f86da199ec5c2d7696049e5",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "artifact_kind": "library",
+      "root_source": [
+        "src/interop/standard_binding.zig"
       ],
       "output_name": "zynum_standard",
       "linkage": "static",
@@ -2644,7 +2936,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "ef0c4683a85635a82903f4212e503e9758f112dc5244dae33fe908102ebac367",
+      "source_digest": "2c8ec35d3541675e3ab09f6e93c96236b1248ab5cdda85f862d7e296dbaad33a",
       "source_only_sdk": true
     },
     {
@@ -2686,14 +2978,14 @@
         "ordinal": 1
       },
       "call": "b.addObject",
-      "source_digest": "d3f7556ee3576e3b83375ac460bbe8812df900461a79eeba506fb5924c3f2591",
+      "source_digest": "90d52407345af7e9e2b6494b9e4fcfe3b7d885557f22422cfb8bd185ff0eb607",
       "source_only_sdk": true
     },
     {
       "owner": "build-composition",
       "artifact_kind": "library",
       "root_source": [
-        "bindings/standard/standard.zig"
+        "src/interop/standard_binding.zig"
       ],
       "output_name": "zynum_standard",
       "linkage": "dynamic",
@@ -2734,7 +3026,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "138c2bd94822af9ee38abc9a2afb6e40136acf6ab43e6463dc293c461c63aa62",
+      "source_digest": "038672602dda89d8e86d992a599e44a2770e9044dcab46e4b4089b0ee22405fa",
       "source_only_sdk": true
     },
     {
@@ -6608,7 +6900,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "5bf27f1b80c4a4cb7c16ccb56515d3c228761ceb47bd0b2885eb1c82b05f0686"
+      "source_digest": "95ef979f29f3529afdd37ba178f8ecb38486a0e80e00bf31f64e15170eeb7a4e"
     },
     {
       "owner": "build-composition",
@@ -6814,7 +7106,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "0dc38f37e9722b12ea2eb864503913e09566477b7781798112445a6bf07e08c6",
+      "source_digest": "80b5c2d860bd674413dc210adbb8022a52e8c13b9533780c7eb6d1062d268e4f",
       "source_only_sdk": true
     },
     {
@@ -6834,7 +7126,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "2e1875cb08a7d99c55998cb2a9b73ba60916ed6bfaf6f72dfe065ea5ce2d2d50",
+      "source_digest": "1d267b6db52f01f0f00b065daf9f7af7ae1de83fa0031a8d28efdd1447f3db4b",
       "source_only_sdk": true
     },
     {
@@ -6854,7 +7146,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "5a04dcb59b417b49092c9a4c32cd153667f40b2f8963854ef756536375c6e516",
+      "source_digest": "b6d17dc4655c74d3864adfc5ce8e6fba24c797f7ac2801339ed1b0da1fa10068",
       "source_only_sdk": true
     },
     {
@@ -6876,7 +7168,7 @@
         "ordinal": 1
       },
       "call": "b.installArtifact",
-      "source_digest": "6e31511aa908e4e0c4b97aa2e4ae6b861b33971862848b79070dc1896dae25ed",
+      "source_digest": "e36867c37fd040647094c7e7923c3f5810bc4e022c438d34d14312c3c5224595",
       "source_only_sdk": true
     },
     {
@@ -6896,7 +7188,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "19ee8673d4131d49ab22c3b1d1b3e9cf10187df8482924fba8e7f2680640481f",
+      "source_digest": "a6b000d99124c43eb07ad7a1b7a03cda6e6c0e8298a38a8741de88599a707e0f",
       "source_only_sdk": true
     },
     {
@@ -6916,7 +7208,27 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "5f4b9dd88ec396f9cfe9fedd774a3c4e1131ad67d7db0fce81f7146474384a2b",
+      "source_digest": "bf37b52bc13bac29a000714cd81f9f17751779d96b26d8283b3ed89ed405cef4",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "producer": "selected SDK declaration source",
+      "source": "fftw3.f03",
+      "destination": [
+        "include/zynum/fftw/fftw3.f03"
+      ],
+      "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached",
+      "id": "install:bindings/fftw/build.zig:build:header-fftw3.f03",
+      "category": "install",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "installHeader",
+        "symbol": "header-fftw3.f03",
+        "ordinal": 1
+      },
+      "call": "b.addInstallFileWithDir",
+      "source_digest": "db4c559c67b3ae8cb29b347723933218ac0e73e2e00745f57fdd0621125e51a5",
       "source_only_sdk": true
     },
     {
@@ -6936,7 +7248,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "88adaf8092208d5f90aaa3ba5cd4a84a5ade7fb3caff447cda7d880a2b31a78a",
+      "source_digest": "cb3d744476f7abb83887e8657404a0416150197494c3f914f48dd54c2ffa2215",
       "source_only_sdk": true
     },
     {
@@ -6958,7 +7270,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "42fc81c5d7544a952d9ed57fe13ad161d2b87122eda2cd95d29308ea45954dcc",
+      "source_digest": "5b4c85f3c10b44e9e0db0b5c2a5cd3475b0e5798bf630f20dac67e35365e1a7b",
       "source_only_sdk": true
     },
     {
@@ -6978,7 +7290,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "f98af850c4f6f0bc72f80941c5bd18964fbd286b0700e386ab37cc5a6ab1be2e",
+      "source_digest": "1382ba4c0d8712d14c8cddc9e7b3629e6f1c2181120c2c40985b24d0ebaf7f82",
       "source_only_sdk": true
     },
     {
@@ -6998,7 +7310,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "1f9571a2356cc260dae24452dc647e2a4799ddefd6da927d4a6394b33c36f848",
+      "source_digest": "d2fadc9613093b32e9349f4fc96d92b347add9fb4b79af11f3c38b25046323b4",
       "source_only_sdk": true
     },
     {
@@ -7018,7 +7330,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "b1d1de504900045e1bcc27daa989e1f86bfb3e914afa89a34737d3a934205206",
+      "source_digest": "03ebb5a3f891c723bd7d67ffd73d76745e8f8d66f8369e847d2231793060c51f",
       "source_only_sdk": true
     },
     {
@@ -7038,7 +7350,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "27b88ea512433b4cbd8b6e93057fe9201254cede781aa7e363262bcab3363086",
+      "source_digest": "1ba0aa101a73cfa59f29539137a36ff5828174a56eb7cfca74f2d39b95566547",
       "source_only_sdk": true
     },
     {
@@ -7058,7 +7370,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "002b63b3f455cd2ce557d24c304097a426153ca2c80a45f503d70367adc995d4",
+      "source_digest": "9d2cb391f17e97f378421ee6852253f7d1f2c284ecca2e1e31fdfe9a596a68c1",
       "source_only_sdk": true
     },
     {
@@ -7078,7 +7390,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "40affb5afb17455fba471b3e147445f3275523ac1378d8b12d22bae5c243ff39",
+      "source_digest": "842f5a59e077ef6e6ae086752536d019e4f5a55e90ad358b768d15c7daa2ebc6",
       "source_only_sdk": true
     },
     {
@@ -7100,7 +7412,7 @@
         "ordinal": 1
       },
       "call": "b.installArtifact",
-      "source_digest": "c3938fcbfc7f0b82f76784f2f30f7996f00f2fc90cb54a6f260780fb3e4077f7",
+      "source_digest": "21aeaa5b71c67cb70bc67412203cfd5b3db504bdc43d7efa75704db78c8f89be",
       "source_only_sdk": true
     },
     {
@@ -7120,7 +7432,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "d335f292cf0ef8abf1f2133909d583423e0d9cfd61984568f78be68a7e1be266",
+      "source_digest": "3847a3bb0b63073bf4fe7d9a8c966481a1deaed52e06812f3f0dd46989612fcb",
       "source_only_sdk": true
     },
     {
@@ -7140,7 +7452,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "379bfa95289f6696ce89bb64dc49d8f48ba48274485bc434e7d4d88433e99a18",
+      "source_digest": "782847a5803d06176ce0c8cafcf4322b8f389bd20c38ac01a0921a6ed71650ae",
       "source_only_sdk": true
     },
     {
@@ -7160,7 +7472,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "74fcc6541713a5cc907c0208745c26f93b31fa330afdf4abf05730eafbd35a8e",
+      "source_digest": "08c9341f73c10a76ed70bff2e7422a42f30bb8dee9cd3f0862db871b71ee3bd8",
       "source_only_sdk": true
     },
     {
@@ -7182,7 +7494,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "111b0701dc932d6886d4f05d111f2d135dc403d2804dacbc6974b65c94c99689",
+      "source_digest": "9f0fc3dd876586fffe51dc7961ffc9c57be80e18b44dc31ab88eabd90fb76784",
       "source_only_sdk": true
     },
     {
@@ -7202,7 +7514,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "edc2df61394698bbca5a8564199bfd2e182c65e9d8da13c99b9eb87f212b06f7",
+      "source_digest": "25c6f1a473d0527540e09c0b8e77e4d6bb9a8b325e1155ea3844d204a92831f4",
       "source_only_sdk": true
     },
     {
@@ -7222,7 +7534,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "209e314ce11464d71234272297bb47eec458253e528d020d317c7854e12d2661",
+      "source_digest": "29928d964ae8683e00add6719c40ea29ae9a2768f9860681606e6c11a547674d",
       "source_only_sdk": true
     },
     {
@@ -7242,7 +7554,231 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "8fdf92cb0903f7022182e3d6c8a0627990d84a1f27d835e17a1b7a599ced462b",
+      "source_digest": "f5e76c24f7ef63883268f1bc64d437e2676e1b3d5fc30a224e324ad9f7bcb866",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "producer": "repository-source",
+      "source": "ZynumSDKTargets.cmake",
+      "destination": [
+        "lib/cmake/ZynumSparse/ZynumSDKTargets.cmake"
+      ],
+      "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached",
+      "id": "install:bindings/sparse/build.zig:build:ZynumSDKTargets.cmake",
+      "category": "install",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "install",
+        "symbol": "ZynumSDKTargets.cmake",
+        "ordinal": 1
+      },
+      "call": "b.addInstallFileWithDir",
+      "source_digest": "2d2caec5ce69627a7a9c5b4e36b19ee46cf6dd4146ac7e3ec0a454a87723b2eb",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "producer": "launch:bindings/sparse/build.zig:build:generate-config",
+      "source": "ZynumSparseConfig.cmake",
+      "destination": [
+        "lib/cmake/ZynumSparse/ZynumSparseConfig.cmake"
+      ],
+      "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached",
+      "id": "install:bindings/sparse/build.zig:build:ZynumSparseConfig.cmake",
+      "category": "install",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "install",
+        "symbol": "ZynumSparseConfig.cmake",
+        "ordinal": 1
+      },
+      "call": "b.addInstallFileWithDir",
+      "source_digest": "1e7b816f925d00807cacde90c3d2570090f173c38c9c4bae73c4fe8e2cc2ab9c",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "producer": "repository-source",
+      "source": "ZynumSparseConfigVersion.cmake",
+      "destination": [
+        "lib/cmake/ZynumSparse/ZynumSparseConfigVersion.cmake"
+      ],
+      "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached",
+      "id": "install:bindings/sparse/build.zig:build:ZynumSparseConfigVersion.cmake",
+      "category": "install",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "install",
+        "symbol": "ZynumSparseConfigVersion.cmake",
+        "ordinal": 1
+      },
+      "call": "b.addInstallFileWithDir",
+      "source_digest": "9cd0b287849afaa9af3939145d474c3fc8b3e763f8e3bd1aa4d8cb8851300083",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "producer": "compile:bindings/sparse/build.zig:build:shared",
+      "source": "versioned shared library",
+      "destination": [
+        "lib/libzynum_sparse.so.1.0.0",
+        "lib/libzynum_sparse.so.1",
+        "lib/libzynum_sparse.so"
+      ],
+      "condition": "Linux x86-64 GNU; SDK install reached",
+      "id": "install:bindings/sparse/build.zig:build:elf-shared",
+      "category": "install",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "installLibraries",
+        "symbol": "elf-shared",
+        "ordinal": 1
+      },
+      "call": "b.installArtifact",
+      "source_digest": "00f4b92c931d1103b9fde7a2271a549a948bf923c50983f5fc81a5ecfb7454ea",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "producer": "launch:bindings/sparse/build.zig:build:elf-assemble",
+      "source": "libzynum_sparse.a",
+      "destination": [
+        "lib/libzynum_sparse.a"
+      ],
+      "condition": "Linux x86-64 GNU; SDK install reached",
+      "id": "install:bindings/sparse/build.zig:build:elf-static",
+      "category": "install",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "installLibraries",
+        "symbol": "elf-static",
+        "ordinal": 1
+      },
+      "call": "b.addInstallFileWithDir",
+      "source_digest": "293bfcb14f9b70b02a69e5c4b0c78bb3bd161b21afe4fec451c552c0e6f8808f",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "producer": "selected SDK declaration source",
+      "source": "abi_manifest.json",
+      "destination": [
+        "include/zynum/sparse/abi_manifest.json"
+      ],
+      "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached",
+      "id": "install:bindings/sparse/build.zig:build:header-abi_manifest.json",
+      "category": "install",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "installHeader",
+        "symbol": "header-abi_manifest.json",
+        "ordinal": 1
+      },
+      "call": "b.addInstallFileWithDir",
+      "source_digest": "992452a47065e43375648606305de400c1707f685b2709afc00a4a30aac1e766",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "producer": "selected SDK declaration source",
+      "source": "mkl_spblas.h",
+      "destination": [
+        "include/zynum/sparse/mkl_spblas.h"
+      ],
+      "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached",
+      "id": "install:bindings/sparse/build.zig:build:header-mkl_spblas.h",
+      "category": "install",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "installHeader",
+        "symbol": "header-mkl_spblas.h",
+        "ordinal": 1
+      },
+      "call": "b.addInstallFileWithDir",
+      "source_digest": "e7880f74f795bb6b4db8d63e747874ca3ad91d96cdf67e9c95655ce93e45fde5",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "producer": "repository-source",
+      "source": "LICENSE, COPYING and ZIG-MIT",
+      "destination": [
+        "share/licenses/zynum/LICENSE",
+        "share/licenses/zynum/COPYING",
+        "share/licenses/zynum/ZIG-MIT"
+      ],
+      "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached",
+      "id": "install:bindings/sparse/build.zig:build:licenses",
+      "category": "install",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "install",
+        "symbol": "licenses",
+        "ordinal": 1
+      },
+      "call": "b.addInstallFileWithDir",
+      "source_digest": "45f48973e873102b0b35391f6dfcadf5f856a0d8f380da5ccb0a99d7728ae43b",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "producer": "launch:bindings/sparse/build.zig:build:macho-link",
+      "source": "libzynum_sparse.dylib",
+      "destination": [
+        "lib/libzynum_sparse.dylib"
+      ],
+      "condition": "macOS arm64; SDK install reached",
+      "id": "install:bindings/sparse/build.zig:build:macho-shared",
+      "category": "install",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "installLibraries",
+        "symbol": "macho-shared",
+        "ordinal": 1
+      },
+      "call": "b.addInstallFileWithDir",
+      "source_digest": "85c59fc4aaa4adcb1a59353acc5647c4196235866758ef602ad87eb01ac00dd5",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "producer": "launch:bindings/sparse/build.zig:build:macho-assemble",
+      "source": "libzynum_sparse.a",
+      "destination": [
+        "lib/libzynum_sparse.a"
+      ],
+      "condition": "macOS arm64; SDK install reached",
+      "id": "install:bindings/sparse/build.zig:build:macho-static",
+      "category": "install",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "installLibraries",
+        "symbol": "macho-static",
+        "ordinal": 1
+      },
+      "call": "b.addInstallFileWithDir",
+      "source_digest": "109b440d773f47cb26f4ecbbad5f890bfb4e503d02120f419eb663aaf6e94d73",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "producer": "generated package metadata",
+      "source": "zynum_sparse.pc",
+      "destination": [
+        "lib/pkgconfig/zynum_sparse.pc"
+      ],
+      "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached",
+      "id": "install:bindings/sparse/build.zig:build:pkgconfig",
+      "category": "install",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "install",
+        "symbol": "pkgconfig",
+        "ordinal": 1
+      },
+      "call": "b.addInstallFileWithDir",
+      "source_digest": "0ede9134b1d7f241e9eac345b22c551cfe89295eccfaf0b3564b393b87a5ca00",
       "source_only_sdk": true
     },
     {
@@ -7262,7 +7798,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "7c4767205bfed398de139f6edddb39dc6b0c49ba86aa4f2b937109dfd72f357f",
+      "source_digest": "4ed960100d4a2e8740fe85831078e689740518a4dde3f8afdda5c3e25f43d4bd",
       "source_only_sdk": true
     },
     {
@@ -7282,7 +7818,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "676ff19cd1569bfa35b1f8e6b03f47423605d845a778c25aeb49874924ac3b0b",
+      "source_digest": "815e63e59e1fa13dff6e00dc36a2a4d0b5977705b055e88cb602c1a8704e3338",
       "source_only_sdk": true
     },
     {
@@ -7302,7 +7838,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "9ada34e0f48bf07d5061d5753ad0e82dde65eda178cd3bda490b6a86a33ef157",
+      "source_digest": "8df956de8d789772b6faee7d627c2113f839ac24883cf412d1f18123c5fffb97",
       "source_only_sdk": true
     },
     {
@@ -7324,7 +7860,7 @@
         "ordinal": 1
       },
       "call": "b.installArtifact",
-      "source_digest": "5e99aa3c0807d887abf2ed89fa4aa77c23e5ce950f2067ec59b0920a8ee7cfb5",
+      "source_digest": "22b9557d074b76713147ddcd4a15998fcb991b60cf7031bef2d5b9b1a4d10b76",
       "source_only_sdk": true
     },
     {
@@ -7344,7 +7880,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "afa41f35d370c60cd49a1701954fe5c782c5e93c53993f8e97498f95e4d70cd1",
+      "source_digest": "dee87e036b38c0eebc2204a2232830fdcd74154d335e85bba5f3e12a4f688853",
       "source_only_sdk": true
     },
     {
@@ -7364,7 +7900,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "8b3cc7855500a2a260107cf64cd92772eafbd3c68ba0a52e873f9410ff69b991",
+      "source_digest": "4f439943b82b8991941a60aa8ea6258ffdd3338eb0f139da70aa50bdacbb8949",
       "source_only_sdk": true
     },
     {
@@ -7384,7 +7920,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "0999d649e2c64846dae6f47a816c9de76d7b395655578d51d48a4030abf7b92b",
+      "source_digest": "794c9444fd8f310c73f4af65f34f6c60ab663a2a01cd2d84d77a849f1bf4b2d9",
       "source_only_sdk": true
     },
     {
@@ -7404,7 +7940,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "96d0377c6c4fc6039ca34dcf2a402661d3bf95b2233f3ba39e4c0786b5a74994",
+      "source_digest": "4ae1d8cca39430eff5570908b26bca45d7ce026903df5171d65036405aca845f",
       "source_only_sdk": true
     },
     {
@@ -7424,7 +7960,27 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "4efa182efd12f95c1cf50ef67048648618583f77a463830f8d5425f0d2eb0b6f",
+      "source_digest": "62d9ffec9e7696297bc5cbe2aea9089112cd936aaa5264774ca8871f085b701f",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "producer": "selected SDK declaration source",
+      "source": "fftw3.f03",
+      "destination": [
+        "include/zynum/standard/fftw3.f03"
+      ],
+      "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached",
+      "id": "install:bindings/standard/build.zig:build:header-fftw3.f03",
+      "category": "install",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "installHeader",
+        "symbol": "header-fftw3.f03",
+        "ordinal": 1
+      },
+      "call": "b.addInstallFileWithDir",
+      "source_digest": "9c14c1cb4ebdb18b79d2451f27bbc2bd89c8ce8e35af029e20d4a7019a73f11d",
       "source_only_sdk": true
     },
     {
@@ -7444,7 +8000,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "6e29cc4e72d95ea62959557ced8f2b2e2665d22fd542f9bd05f0b4cca2a347bf",
+      "source_digest": "3eb3c98d0da25e6eabaa399fa5233024a7850932bf5170d6ea3cff8ac9e1ce3c",
       "source_only_sdk": true
     },
     {
@@ -7464,7 +8020,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "ccabb33d21c8389b9fdbe8875179a20c51b783190f9b040fd915dde1593ff28c",
+      "source_digest": "a3ecb3f0071958ec7b290c798ee435ba5b46265de217fef287a4ea5f162c14ec",
       "source_only_sdk": true
     },
     {
@@ -7486,7 +8042,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "78ed09b50ad51121de5e250e5d984014b8e94a3d91156e6622f9531e14a14e51",
+      "source_digest": "ae0fe41c82dbc4d4363c9131ee64a700e617230e746d1aca63042c2ffdce556d",
       "source_only_sdk": true
     },
     {
@@ -7506,7 +8062,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "10bae951052976fc75680f36ce093358a37cf9fc01cd19ba944050b6e44e4849",
+      "source_digest": "fa2934dc872ec9f847b28ba466a7eb6196d64c0facd6eb5df0b99a794f5e29cb",
       "source_only_sdk": true
     },
     {
@@ -7526,7 +8082,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "8294d5bcfd64437977febc02226d790d632d822d06068a1a19baa81eb60f2732",
+      "source_digest": "a7494496f0eb024eeac93b48b66566038be6050885705580e13e3e42a723af0b",
       "source_only_sdk": true
     },
     {
@@ -7546,7 +8102,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "0ad2bf8e5774e9267e1c5987aa4f21c87b69d5109a8840917b17caa62f2d4e19",
+      "source_digest": "590f90c269bd8a8b1e83f6c753ce098929de5f962fa84ed6760284a11ff8451d",
       "source_only_sdk": true
     },
     {
@@ -7965,7 +8521,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "9e2a473f3eefdc75f3757821ed9dd653493b01288c9053ee86862f3b93b26f01"
+      "source_digest": "a16b99feb9ce53b39bd002c3beb32e0bd1b0fa8111596293ba00bfcd62c0cff0"
     },
     {
       "owner": "build-composition",
@@ -10116,7 +10672,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "6b9ba6b020e400f874bcb4fbeeb3201ef4e0844df5fc3c7ab5844342dc3c9f1c",
+      "source_digest": "70e4a1b797da086edac32b94f7583d213dad1845eb4094f5a147c9ecc4b12d49",
       "source_only_sdk": true
     },
     {
@@ -10144,7 +10700,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "c25cde8ffa258d7cd1685c5d2c1bb6d04ddf0e3ae1fd019fc815b13bba6ad7ea",
+      "source_digest": "e046f1e0e99ac60ecc2f0c47049bd5cc55aca11107bd3b71664ee5273caf0ee3",
       "source_only_sdk": true
     },
     {
@@ -10176,7 +10732,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "1070db0e581a490cfea4836da29f5359bd8f1fcaa54811251852cf270bcad3e4",
+      "source_digest": "0c6fae209010f95f384d0a9c8193e6fe76cb7ae797a9d47d48b71fe77b49f5e9",
       "source_only_sdk": true
     },
     {
@@ -10191,6 +10747,7 @@
         "bindings/sdk_config.py",
         "bindings/fftw/ZynumFFTWConfig.cmake",
         "<selected SDK declaration>/fftw3.h",
+        "<selected SDK declaration>/fftw3.f03",
         "<selected SDK declaration>/abi_manifest.json",
         "<output>/ZynumFFTWConfig.cmake"
       ],
@@ -10207,7 +10764,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "243718940b2b2a808f20ed97c37baa17095f04a59a00e272e06d8c0124fd9bef",
+      "source_digest": "4e8f40a251cb6656392a8550d4e347254f0bc734481ac573d5597ebb3e9ab42d",
       "source_only_sdk": true
     },
     {
@@ -10238,7 +10795,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "aba180b88aadf00834163290cb0202bdcca08f69c8b18ccced5caf701690ce5f",
+      "source_digest": "9fc38664f99c0e85df184cc008447054d54fc528d9ad859f46134be226f97626",
       "source_only_sdk": true
     },
     {
@@ -10269,7 +10826,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "45ade01db00bda827f505d35387fa55df54f2ec83bc247f9218983e5502f6c84",
+      "source_digest": "e89f1f1c53f76a7099ad1fa969e5eb584f72e101881ec32414f698cf56bb5063",
       "source_only_sdk": true
     },
     {
@@ -10311,7 +10868,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "420a7f5e9fec7b20358e17ad6828a26f3851a6d4ec47a3f885fb7a886cddbcf1",
+      "source_digest": "617b8986942080d07b6ff4259520ca485e96ad070bdbcc26c616e1f98ea311d6",
       "source_only_sdk": true
     },
     {
@@ -10342,7 +10899,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "3a2cefe8ac302cbd6505755f272a39511834a791e2c132c65067a7607e6ffad9",
+      "source_digest": "c8cf02371df92cb7487cdb03e9f05d0d120b9289188ec4ddf6174bda970f7201",
       "source_only_sdk": true
     },
     {
@@ -10379,7 +10936,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "cf2339543740df08495900d9536e6d17621203dba57ed53de7945081aa249da4",
+      "source_digest": "24113c7b1c3d0f285aa1d05f5f317141f0abfd0479ec66af65b38a1d7d87ee03",
       "source_only_sdk": true
     },
     {
@@ -10408,7 +10965,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "76c5baa1e6862f544531bd4312ac31d0113dcde8a6f719f361ed8f754e7a245c",
+      "source_digest": "780d52f6897ede28c44044e1a7a26a2a1fa12add20f164aa3dd5205673f80497",
       "source_only_sdk": true
     },
     {
@@ -10437,7 +10994,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "f5824175b061714a701f4d5ea55079b120dbd028ab86c3c377acfb288c8aeee3",
+      "source_digest": "b2bab5eeeaa7ecef823d426fff4ec393df8c82882f8854de06adefe6b9ff8c99",
       "source_only_sdk": true
     },
     {
@@ -10465,7 +11022,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "f9fd98f6964cdb839e29ba484cfbdf6030839337036af916f36fbe007769fe0d",
+      "source_digest": "0ca0d1f8b20a033d40e4a79b5007d44b1e95a1528d10226b7e84c7adaa905f03",
       "source_only_sdk": true
     },
     {
@@ -10497,7 +11054,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "2d5833b8ba75ba5e7c9e790d037f743d632a9504918ce72b1b3ced5d6ebe0a67",
+      "source_digest": "9b6081b7b6163b51bcf5d3a4d73d73fa9c52e91a4c589c4fdbc1d94f4dc847f9",
       "source_only_sdk": true
     },
     {
@@ -10528,7 +11085,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "d484c2d97f11abaae50622e2569a1759074365080725e319711fcd3f160ce011",
+      "source_digest": "2f2689412ab1289d4aa434957b417dd0deccee2d28c2815240a6708ec1910b0d",
       "source_only_sdk": true
     },
     {
@@ -10559,7 +11116,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "e10e869170bb03673220f448b3b364302527d0686c4eea70846609707a82941d",
+      "source_digest": "f28ecbc1cf207a4b5daaf889338dd905ce117422947cb7a036d0fa50803d6c7c",
       "source_only_sdk": true
     },
     {
@@ -10590,7 +11147,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "e9b652f1f95df551f3734147873239f22ac580a2bf6970b426ab9fc1be184876",
+      "source_digest": "3c168f341790b92fd1e150ae6e81365345b3bb1f3682570a5b88bbcd368d919f",
       "source_only_sdk": true
     },
     {
@@ -10632,7 +11189,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "6c898ffd31166fc2ae2087b745a30e597cb80c05ccf96dc84b856d0208c8b731",
+      "source_digest": "753b21e1e36170428322727b3b7c2c238dba96acde15e74c336c28247e64ce19",
       "source_only_sdk": true
     },
     {
@@ -10663,7 +11220,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "63d69475ca78446407db4b735e02211bfd1bd46dfec0a646b1b1253aeef963ba",
+      "source_digest": "b5afbce58ab3590e39ef40e6ed3fb48992546836825c713e2e03868688d9ffb1",
       "source_only_sdk": true
     },
     {
@@ -10700,7 +11257,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "da0a001a084a2da3ac56dfffdeebdf336462f5795eb0a57da5f6c13390c89039",
+      "source_digest": "e5c27a50534eedf91ba243f35303536ec4617fa9078e7adfe5935976141d53fa",
       "source_only_sdk": true
     },
     {
@@ -10729,7 +11286,328 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "11df78c27bc78ae669782d8c217a5527b6c53af9a5127290a4d78a1744e03b80",
+      "source_digest": "e5445326377b58413a049ebb7015ff3f60a2421fe81f07d51a9fe4fa62094738",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "command_shape": "system-command",
+      "compile_for": "host",
+      "execute_on": "host",
+      "cwd_shape": "repository-root",
+      "argv_shape": [
+        "<build Zig>",
+        "ar",
+        "rcsD",
+        "libzynum_sparse.a",
+        "local.o"
+      ],
+      "launch_class": "standard-sdk-generation-or-link",
+      "source_artifact": null,
+      "condition": "Linux x86-64 GNU; SDK install reached",
+      "detail_status": "process-lifecycle-out-of-scope",
+      "id": "launch:bindings/sparse/build.zig:build:elf-assemble",
+      "category": "launch",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "installLibraries",
+        "symbol": "elf-assemble",
+        "ordinal": 1
+      },
+      "call": "b.addSystemCommand",
+      "source_digest": "0b5152e3ba577636bafcd569f566fb555c4656e1f10cf05fe62abab426c57c1e",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "command_shape": "system-command",
+      "compile_for": "host",
+      "execute_on": "host",
+      "cwd_shape": "repository-root",
+      "argv_shape": [
+        "<objcopy>",
+        "--localize-hidden",
+        "merged.o",
+        "local.o"
+      ],
+      "launch_class": "standard-sdk-generation-or-link",
+      "source_artifact": null,
+      "condition": "Linux x86-64 GNU; SDK install reached",
+      "detail_status": "process-lifecycle-out-of-scope",
+      "id": "launch:bindings/sparse/build.zig:build:elf-localize",
+      "category": "launch",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "installLibraries",
+        "symbol": "elf-localize",
+        "ordinal": 1
+      },
+      "call": "b.addSystemCommand",
+      "source_digest": "e74b9d06a94e6cac1d88f48862fed6ed398bf77143bb76e2b4ceafb74ab78cdf",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "command_shape": "system-command",
+      "compile_for": "host",
+      "execute_on": "host",
+      "cwd_shape": "repository-root",
+      "argv_shape": [
+        "<build Zig>",
+        "ld.lld",
+        "-r",
+        "--whole-archive",
+        "<archive>",
+        "--no-whole-archive",
+        "-o",
+        "merged.o"
+      ],
+      "launch_class": "standard-sdk-generation-or-link",
+      "source_artifact": null,
+      "condition": "Linux x86-64 GNU; SDK install reached",
+      "detail_status": "process-lifecycle-out-of-scope",
+      "id": "launch:bindings/sparse/build.zig:build:elf-merge",
+      "category": "launch",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "installLibraries",
+        "symbol": "elf-merge",
+        "ordinal": 1
+      },
+      "call": "b.addSystemCommand",
+      "source_digest": "553f09a730f7e9f62086c8dcdcd7234b91008f4285fb8653c7d5ccf607529ad7",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "command_shape": "system-command",
+      "compile_for": "host",
+      "execute_on": "host",
+      "cwd_shape": "repository-root",
+      "argv_shape": [
+        "<host python>",
+        "-B",
+        "bindings/sdk_config.py",
+        "bindings/sparse/ZynumSparseConfig.cmake",
+        "<selected SDK declaration>/mkl_spblas.h",
+        "<selected SDK declaration>/abi_manifest.json",
+        "<output>/ZynumSparseConfig.cmake"
+      ],
+      "launch_class": "standard-sdk-generation-or-link",
+      "source_artifact": null,
+      "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached",
+      "detail_status": "process-lifecycle-out-of-scope",
+      "id": "launch:bindings/sparse/build.zig:build:generate-config",
+      "category": "launch",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "install",
+        "symbol": "generate-config",
+        "ordinal": 1
+      },
+      "call": "b.addSystemCommand",
+      "source_digest": "b1d8180255b867f60a017585a6e781ce62d7a33efa4b63ff152423169f8f8534",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "command_shape": "system-command",
+      "compile_for": "host",
+      "execute_on": "host",
+      "cwd_shape": "repository-root",
+      "argv_shape": [
+        "<host python>",
+        "-B",
+        "bindings/sparse/generate.py",
+        "<target contract>",
+        "<reviewed exports>",
+        "<reviewed declarations>",
+        "<output directory>"
+      ],
+      "launch_class": "standard-sdk-generation-or-link",
+      "source_artifact": null,
+      "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached",
+      "detail_status": "process-lifecycle-out-of-scope",
+      "id": "launch:bindings/sparse/build.zig:build:generate-sparse",
+      "category": "launch",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "Setup.sparse",
+        "symbol": "generate-sparse",
+        "ordinal": 1
+      },
+      "call": "b.addSystemCommand",
+      "source_digest": "f6e29c15e4a988850bfc21b41f2e3fbcef8f049ede4495bfd009d283d3f6d43f",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "command_shape": "system-command",
+      "compile_for": "host",
+      "execute_on": "host",
+      "cwd_shape": "repository-root",
+      "argv_shape": [
+        "xcrun",
+        "libtool",
+        "-static",
+        "-D",
+        "-o",
+        "libzynum_sparse.a",
+        "local.o"
+      ],
+      "launch_class": "standard-sdk-generation-or-link",
+      "source_artifact": null,
+      "condition": "macOS arm64; SDK install reached",
+      "detail_status": "process-lifecycle-out-of-scope",
+      "id": "launch:bindings/sparse/build.zig:build:macho-assemble",
+      "category": "launch",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "installLibraries",
+        "symbol": "macho-assemble",
+        "ordinal": 1
+      },
+      "call": "b.addSystemCommand",
+      "source_digest": "3e113cfb8264c72e582bda86f818a8e945826e03dd60f4155271634b4165256b",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "command_shape": "system-command",
+      "compile_for": "host",
+      "execute_on": "host",
+      "cwd_shape": "repository-root",
+      "argv_shape": [
+        "xcrun",
+        "clang",
+        "-target",
+        "arm64-apple-macos",
+        "-dynamiclib",
+        "-current_version",
+        "1.0.0",
+        "-compatibility_version",
+        "1.0.0",
+        "<rpath install name>",
+        "<minimum>",
+        "-Xlinker",
+        "-exported_symbols_list",
+        "-Xlinker",
+        "<export list>",
+        "local.o",
+        "-o",
+        "libzynum_sparse.dylib"
+      ],
+      "launch_class": "standard-sdk-generation-or-link",
+      "source_artifact": null,
+      "condition": "macOS arm64; SDK install reached",
+      "detail_status": "process-lifecycle-out-of-scope",
+      "id": "launch:bindings/sparse/build.zig:build:macho-link",
+      "category": "launch",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "installLibraries",
+        "symbol": "macho-link",
+        "ordinal": 1
+      },
+      "call": "b.addSystemCommand",
+      "source_digest": "0c21a5ae6500924c35a2540241fc9fcbae7570ea8412a54470c1e973253fb19e",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "command_shape": "system-command",
+      "compile_for": "host",
+      "execute_on": "host",
+      "cwd_shape": "repository-root",
+      "argv_shape": [
+        "xcrun",
+        "nmedit",
+        "-s",
+        "<export list>",
+        "merged.o",
+        "-o",
+        "local.o"
+      ],
+      "launch_class": "standard-sdk-generation-or-link",
+      "source_artifact": null,
+      "condition": "macOS arm64; SDK install reached",
+      "detail_status": "process-lifecycle-out-of-scope",
+      "id": "launch:bindings/sparse/build.zig:build:macho-localize",
+      "category": "launch",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "installLibraries",
+        "symbol": "macho-localize",
+        "ordinal": 1
+      },
+      "call": "b.addSystemCommand",
+      "source_digest": "04df75cd7a0e36b3977fcaf45092c9c826fbe8f69bf53639f2ebb1a561134248",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "command_shape": "system-command",
+      "compile_for": "host",
+      "execute_on": "host",
+      "cwd_shape": "repository-root",
+      "argv_shape": [
+        "xcrun",
+        "ld",
+        "-r",
+        "-arch",
+        "arm64",
+        "-platform_version",
+        "macos",
+        "<minimum>",
+        "<minimum>",
+        "-all_load",
+        "<rebuilt archive>",
+        "-o",
+        "merged.o"
+      ],
+      "launch_class": "standard-sdk-generation-or-link",
+      "source_artifact": null,
+      "condition": "macOS arm64; SDK install reached",
+      "detail_status": "process-lifecycle-out-of-scope",
+      "id": "launch:bindings/sparse/build.zig:build:macho-merge",
+      "category": "launch",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "installLibraries",
+        "symbol": "macho-merge",
+        "ordinal": 1
+      },
+      "call": "b.addSystemCommand",
+      "source_digest": "4bc59a7035bd9e73e3e7ac05396c9ca7fbb4cb9d778fe5875fbfd079bcada43f",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "command_shape": "system-command",
+      "compile_for": "host",
+      "execute_on": "host",
+      "cwd_shape": "repository-root",
+      "argv_shape": [
+        "<host python>",
+        "tools/repack_darwin_archive.py",
+        "<build Zig>",
+        "<archive>",
+        "<rebuilt archive>"
+      ],
+      "launch_class": "standard-sdk-generation-or-link",
+      "source_artifact": null,
+      "condition": "macOS arm64; SDK install reached",
+      "detail_status": "process-lifecycle-out-of-scope",
+      "id": "launch:bindings/sparse/build.zig:build:macho-repack",
+      "category": "launch",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "installLibraries",
+        "symbol": "macho-repack",
+        "ordinal": 1
+      },
+      "call": "b.addSystemCommand",
+      "source_digest": "9dc67faec51aeb1b6d902681bc8d5d003517d4a89a38a731d65fc65875735605",
       "source_only_sdk": true
     },
     {
@@ -10758,7 +11636,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "508c309dd07af15873da63ae7d38bfe29bb6f98bcafe02e55a53aa95b7feca9a",
+      "source_digest": "1b1a2a30252b1b61bb10f7a78246098d153fe04bea442c2801456cfeff4a0f77",
       "source_only_sdk": true
     },
     {
@@ -10786,7 +11664,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "e3e00dc5f840b486df9a3f5395004479397c199939d0bfbecda6e391d9f0bed8",
+      "source_digest": "e9ff94c19afdb70d9bfab48deaface9d8c8a29a78b1526ff06744018e881cec5",
       "source_only_sdk": true
     },
     {
@@ -10818,7 +11696,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "f5a7530da8e7bfb17d77f92d2244ca68cfc0089c55c3e966cecf220863c3fa91",
+      "source_digest": "6c1eb558db9bd5f13b1f245859cc868fba5cf60cbe5b9b4cf59a01670ae770a4",
       "source_only_sdk": true
     },
     {
@@ -10833,6 +11711,7 @@
         "bindings/sdk_config.py",
         "bindings/standard/ZynumStandardConfig.cmake",
         "<selected SDK declaration>/fftw3.h",
+        "<selected SDK declaration>/fftw3.f03",
         "<selected SDK declaration>/lapacke.h",
         "<selected SDK declaration>/cblas.h",
         "<selected SDK declaration>/blas.h",
@@ -10853,7 +11732,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "0085d2555528f74157b5caca84ee8e6c838a691bf74871d54353f556beae0c9e",
+      "source_digest": "d41dee0dcb8c0b5cad617a9a4fd371d80e24f40de60ef92e5df11873002f08e0",
       "source_only_sdk": true
     },
     {
@@ -10884,7 +11763,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "57d15906d097bec7f110165f7f3bf561e25d916b11570272cf7af2ed8eb29c6d",
+      "source_digest": "a9dff8f5d60f6c3eb2b6c30d60fd7842643c7129705aa4568e972933d4c38331",
       "source_only_sdk": true
     },
     {
@@ -10915,7 +11794,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "71117917952d5eea81ed4ca36ff9ca7048f6bf90165cad41d4e219591f223f08",
+      "source_digest": "0a0600583c3fe6f5b4b12b748817c3ee3f8b50781bec149ebf07531f8b52aa64",
       "source_only_sdk": true
     },
     {
@@ -10944,7 +11823,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "ba59e8b16977b20c4ae7b469330f3ec84f09cdd367158d06960dd22ce4dec9d2",
+      "source_digest": "8840f3ca56aa29f95836d8d14869badb65e766a8f3d4bba3b39175c7c7eace9c",
       "source_only_sdk": true
     },
     {
@@ -10975,7 +11854,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "9fe6263587f2f81f05486aaf8b87ac7fe2e5264b0a8f2251e496aae08753f77f",
+      "source_digest": "d0082c4b24a03aeab43fe1f201d410f9be3210f8de4deb3c4c1cd9b0a1939c38",
       "source_only_sdk": true
     },
     {
@@ -11017,7 +11896,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "33f5f6d970ead618901ac94a16456d7be0fa5bd15993cf985a78f117a573eb51",
+      "source_digest": "ac49adb155cf961f1d8f58a45bce377ac4b0e9051a28a5fbeae411159eb7e3cb",
       "source_only_sdk": true
     },
     {
@@ -11048,7 +11927,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "647c69b04474165c2853847f41d08cb136ad5876736ada4e2c83ef715561b56a",
+      "source_digest": "be4b17d2e2fb63214d0555eddba48d4cc153702ba5a31c80f88cbd8afa84be69",
       "source_only_sdk": true
     },
     {
@@ -11085,7 +11964,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "6b564e5b7bcb8ac1445a586b6410f64af2a507316bb22d6359c24c2628af3764",
+      "source_digest": "ce439a0f4d1f306964e17d07db1a24bdf4d4c53d4753b93b6c574abcde715410",
       "source_only_sdk": true
     },
     {
@@ -11114,7 +11993,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "b9f23b77bd8ba6391d4db7fdb139033ec4d5ee27d1be68ad88a4bf347c44e3ff",
+      "source_digest": "879af702a27dc3fc51b41592ca64517d1d57c12aff5859008a25bd2b3f380771",
       "source_only_sdk": true
     },
     {
@@ -15590,7 +16469,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "5f8e036cb4a9b1f23d4c518f96719ccb23d978da8f73dacd2f4e011d4cace05f",
+      "source_digest": "8e397d471c2a68ef0fa29590c5e3efed04376827218877de7fe5b65a89f5f651",
       "source_only_sdk": true
     },
     {
@@ -15604,7 +16483,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "88b22bb336e85bef623c11e772ce081b60baa04dbf0e47f632495fc607acc28b",
+      "source_digest": "47127a2aaf692295894e261ea271b56a993551584f58c4c696adf0fcadbfce07",
       "source_only_sdk": true
     },
     {
@@ -15618,7 +16497,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "a34837501916a839a82ae3306021e30f5cfba67a1bf4dbb8f4a410c2bb358750",
+      "source_digest": "43bd7e1948cde12258c9846d10a8dff9ea6a648cc3c950073de6fdc14e5f0382",
       "source_only_sdk": true
     },
     {
@@ -15632,7 +16511,7 @@
         "ordinal": 1
       },
       "call": "b.standardOptimizeOption",
-      "source_digest": "72e7815f71b31e86a6b657494ce4b43d143595b953f41bdaa54ed5f00a3a76d3",
+      "source_digest": "b571f0394d37dafe18b5f38bcd99cc6eda8f5b66debe50218560d7a150fc4722",
       "source_only_sdk": true
     },
     {
@@ -15646,7 +16525,7 @@
         "ordinal": 1
       },
       "call": "b.standardTargetOptionsQueryOnly",
-      "source_digest": "6b00ba2cf3fc6d5600028871bfa4b4660284115362e975dc425b8a0670f2632e",
+      "source_digest": "1e3bf4f766262185bce15680a2465bc94ddbca7eac39a1a631460636cc0e9957",
       "source_only_sdk": true
     },
     {
@@ -15660,7 +16539,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "6e02345ab18722fbeea516bbc2643d700509c62867afb558af4d72834b442a9f",
+      "source_digest": "2d032a8ff21f252ffd1ce2c2271ad2e25a8bf19189c6577e76f2228a0ed20e59",
       "source_only_sdk": true
     },
     {
@@ -15674,7 +16553,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "dbfba742129185ef3b069f2f59ebe0283b3050afa5a8a62dc84e22e3ca0aa4d7",
+      "source_digest": "efb47c56e97a52168e329de791f4b1eeedb9e4c86c05bd3a474d51bb11c26b76",
       "source_only_sdk": true
     },
     {
@@ -15688,7 +16567,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "e4963eca9146758c51415072495f7708137097bc400b7414edaa16ced8ef5745",
+      "source_digest": "9dc6799b3053955b79b266159b3797462d3a89ef6b266164018fd70d7f02c36e",
       "source_only_sdk": true
     },
     {
@@ -15702,7 +16581,7 @@
         "ordinal": 1
       },
       "call": "b.standardOptimizeOption",
-      "source_digest": "097ee7ce130ff10e39679111a2da2b8abcb1b5123bcc691abcce5696ffb8cd9d",
+      "source_digest": "a4b45e1167f8816327bf893b41d85af48bb7f8fa8ccec913956151b2d58bc4a1",
       "source_only_sdk": true
     },
     {
@@ -15716,7 +16595,77 @@
         "ordinal": 1
       },
       "call": "b.standardTargetOptionsQueryOnly",
-      "source_digest": "4cec89f9b437f2ee2e75159ca40267806b1bc1f8e67be5681761884f62ffa590",
+      "source_digest": "234040fc93cd8b5709152b79ef527e08f351f2a8cc4ad935aaa1725d72ae26a9",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "id": "option:bindings/sparse/build.zig:build:dispatch",
+      "category": "option",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "install",
+        "symbol": "dispatch",
+        "ordinal": 1
+      },
+      "call": "b.option",
+      "source_digest": "cde14ad9bb6dcfb510910fbc340a5d337bd0235e8e12774bfc13ed58b628a8b4",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "id": "option:bindings/sparse/build.zig:build:host-python",
+      "category": "option",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "install",
+        "symbol": "host-python",
+        "ordinal": 1
+      },
+      "call": "b.option",
+      "source_digest": "9897f8e3bd8bddaab1b3b83803fab9dff80508c7dc34fe7d857a4b53c359732e",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "id": "option:bindings/sparse/build.zig:build:objcopy",
+      "category": "option",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "installLibraries",
+        "symbol": "objcopy",
+        "ordinal": 1
+      },
+      "call": "b.option",
+      "source_digest": "ac4e487fcb67e0bf03784590e9d1ae9457d62ea83679108dc367027162db7d8d",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "id": "option:bindings/sparse/build.zig:build:optimize",
+      "category": "option",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "install",
+        "symbol": "optimize",
+        "ordinal": 1
+      },
+      "call": "b.standardOptimizeOption",
+      "source_digest": "17e9bbf2ccdce066c2a86f16a5ce929d3c40496c096fefb5d6ff9fb2155c2afe",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "id": "option:bindings/sparse/build.zig:build:target",
+      "category": "option",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "install",
+        "symbol": "target",
+        "ordinal": 1
+      },
+      "call": "b.standardTargetOptionsQueryOnly",
+      "source_digest": "1895d2cf8df13589d4ff99c5beef233e50619d9e648e6829de4248e0babda9d0",
       "source_only_sdk": true
     },
     {
@@ -15730,7 +16679,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "70ee0624024ca678aaf2b0edf0a7ff9c2bd493d5ce3bffd068030c5a9fcceba2",
+      "source_digest": "45443b7d41a2b5d718cc8bd23e46b135b65478ca0b38d4cc4fd342cf2a734c7d",
       "source_only_sdk": true
     },
     {
@@ -15744,7 +16693,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "6bc7171aba3a8e489149c0f91e6678e8c03b8eddd0862bec892d7c7452e7c04b",
+      "source_digest": "639d237874d19fceb55201a250c9e4e9b76bf9cc7fcfd507ccfcf944570f2c28",
       "source_only_sdk": true
     },
     {
@@ -15758,7 +16707,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "729088897a4ff669004ecfb94a1843a81cc97dd27a8e797c5bdab82e3eda5ed9",
+      "source_digest": "9b0310df4c59d3cc96989a7fef0052f485e8353b2619d44e73c562ac0b5d0ad3",
       "source_only_sdk": true
     },
     {
@@ -15772,7 +16721,7 @@
         "ordinal": 1
       },
       "call": "b.standardOptimizeOption",
-      "source_digest": "c520901abccce2f5264865db3dd9d55e3d076d20f2a6e63e37896471f7ae620a",
+      "source_digest": "3ab86804320990ee2d1edd21ea15c194d93ddc645c6f20c8dbdee041f5ba3ab0",
       "source_only_sdk": true
     },
     {
@@ -15786,7 +16735,7 @@
         "ordinal": 1
       },
       "call": "b.standardTargetOptionsQueryOnly",
-      "source_digest": "ca1cc7459b107128f8e91a8cd873718b8cf1412626f2911d7dd24acff9e13c3c",
+      "source_digest": "7318c891c2406b0f9e65c018c51ad8cd894ae6cf51271a64eafdba2ecc36cd24",
       "source_only_sdk": true
     },
     {
@@ -16949,6 +17898,10 @@
           "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached"
         },
         {
+          "id": "install:bindings/fftw/build.zig:build:header-fftw3.f03",
+          "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached"
+        },
+        {
           "id": "install:bindings/fftw/build.zig:build:header-abi_manifest.json",
           "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached"
         },
@@ -17100,6 +18053,91 @@
     },
     {
       "owner": "build-composition",
+      "description": "Install the ZynumSparse compatibility SDK",
+      "direct_dependencies": [
+        {
+          "id": "install:bindings/sparse/build.zig:build:elf-shared",
+          "condition": "Linux x86-64 GNU; SDK install reached"
+        },
+        {
+          "id": "install:bindings/sparse/build.zig:build:elf-static",
+          "condition": "Linux x86-64 GNU; SDK install reached"
+        },
+        {
+          "id": "install:bindings/sparse/build.zig:build:macho-static",
+          "condition": "macOS arm64; SDK install reached"
+        },
+        {
+          "id": "install:bindings/sparse/build.zig:build:macho-shared",
+          "condition": "macOS arm64; SDK install reached"
+        },
+        {
+          "id": "install:bindings/sparse/build.zig:build:header-mkl_spblas.h",
+          "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached"
+        },
+        {
+          "id": "install:bindings/sparse/build.zig:build:header-abi_manifest.json",
+          "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached"
+        },
+        {
+          "id": "install:bindings/sparse/build.zig:build:ZynumSparseConfig.cmake",
+          "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached"
+        },
+        {
+          "id": "install:bindings/sparse/build.zig:build:ZynumSparseConfigVersion.cmake",
+          "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached"
+        },
+        {
+          "id": "install:bindings/sparse/build.zig:build:ZynumSDKTargets.cmake",
+          "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached"
+        },
+        {
+          "id": "install:bindings/sparse/build.zig:build:pkgconfig",
+          "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached"
+        },
+        {
+          "id": "install:bindings/sparse/build.zig:build:licenses",
+          "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached"
+        }
+      ],
+      "aggregate_test_membership": "not-applicable",
+      "aggregate_condition": "not-applicable",
+      "intentional_orphan": false,
+      "orphan_reason": "independent compatibility SDK lifecycle",
+      "step_role": "packaging",
+      "id": "step:bindings/sparse/build.zig:build:install",
+      "category": "step",
+      "anchor": {
+        "file": "bindings/sparse/build.zig",
+        "enclosing_function": "build",
+        "symbol": "install",
+        "ordinal": 1
+      },
+      "call": "implicit",
+      "source_digest": "a179df2209cc66c8ac45b8d5544ff12bb9a117bb38164bf3d97662c1042f5e5a"
+    },
+    {
+      "owner": "build-composition",
+      "description": "Uninstall the ZynumSparse compatibility SDK",
+      "direct_dependencies": [],
+      "aggregate_test_membership": "not-applicable",
+      "aggregate_condition": "not-applicable",
+      "intentional_orphan": false,
+      "orphan_reason": "independent compatibility SDK lifecycle",
+      "step_role": "packaging",
+      "id": "step:bindings/sparse/build.zig:build:uninstall",
+      "category": "step",
+      "anchor": {
+        "file": "bindings/sparse/build.zig",
+        "enclosing_function": "build",
+        "symbol": "uninstall",
+        "ordinal": 2
+      },
+      "call": "implicit",
+      "source_digest": "6b8eb69e89450f65b9b2df0cc7e2d96261510c0d51689f9bbe42a283da0b9043"
+    },
+    {
+      "owner": "build-composition",
       "description": "Install the ZynumStandard compatibility SDK",
       "direct_dependencies": [
         {
@@ -17120,6 +18158,10 @@
         },
         {
           "id": "install:bindings/standard/build.zig:build:header-fftw3.h",
+          "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached"
+        },
+        {
+          "id": "install:bindings/standard/build.zig:build:header-fftw3.f03",
           "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached"
         },
         {
@@ -38302,6 +39344,24 @@
       "class": "non-generated-source"
     },
     {
+      "path": "bindings/fortran-consumer/CMakeLists.txt",
+      "kind": "other-public-file",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "bindings/fortran-consumer/dot.f90",
+      "kind": "foreign-language-source",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "bindings/fortran-consumer/transforms.f90",
+      "kind": "foreign-language-source",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
       "path": "bindings/lapacke/README.md",
       "kind": "documentation",
       "owner": "documentation-maintainers",
@@ -38380,6 +39440,48 @@
       "class": "non-generated-source"
     },
     {
+      "path": "bindings/sparse/README.md",
+      "kind": "documentation",
+      "owner": "documentation-maintainers",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "bindings/sparse/ZynumSparseConfig.cmake",
+      "kind": "other-public-file",
+      "owner": "build-composition",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "bindings/sparse/build.zig",
+      "kind": "zig-build-root",
+      "owner": "build-composition",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "bindings/sparse/build.zig.zon",
+      "kind": "zig-build-manifest",
+      "owner": "build-composition",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "bindings/sparse/cmake-consumer/CMakeLists.txt",
+      "kind": "other-public-file",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "bindings/sparse/cmake-consumer/consumer.c",
+      "kind": "foreign-language-source",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "bindings/sparse/generate.py",
+      "kind": "python-source",
+      "owner": "developer-tooling",
+      "class": "non-generated-source"
+    },
+    {
       "path": "bindings/standard/README.md",
       "kind": "documentation",
       "owner": "documentation-maintainers",
@@ -38425,12 +39527,6 @@
       "path": "bindings/standard/manifest.py",
       "kind": "python-source",
       "owner": "package-metadata",
-      "class": "non-generated-source"
-    },
-    {
-      "path": "bindings/standard/standard.zig",
-      "kind": "zig-source",
-      "owner": "library-source",
       "class": "non-generated-source"
     },
     {
@@ -48082,6 +49178,12 @@
       "owner": "library-source"
     },
     {
+      "path": "src/interop/standard_binding.zig",
+      "kind": "zig-source",
+      "owner": "library-source",
+      "class": "non-generated-source"
+    },
+    {
       "path": "src/kernel_object_root.zig",
       "kind": "zig-source",
       "class": "non-generated-source",
@@ -50464,7 +51566,7 @@
       "owner": "developer-tooling"
     }
   ],
-  "repository_file_classifications_digest": "1b20955d1523560e31277aa7b3d2014da0b4e52f913b5c0300c01201c1bfa410",
+  "repository_file_classifications_digest": "a1364992679b0cfe5a24cd73187d24e28297a832208a1eca4a65d14f769344fa",
   "derived_candidates": [
     {
       "id": "derived:docs/assets/benchmarks/current/gemm-recheck.csv",

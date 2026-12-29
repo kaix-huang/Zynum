@@ -6,7 +6,8 @@
 const std = @import("std");
 const Build = std.Build;
 const Path = Build.LazyPath;
-const Family = enum { fftw, lapacke, standard };
+const Family = enum { fftw, lapacke, sparse, standard };
+const sparse_base = "interface_subset/mkl2026.lp64/sparse-csr-csc-mv-mm-ordinary-lp64-v1";
 const base = "interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-complex-gelsd-gesvd-ordinary-lp64-v1";
 const evd = "interface_components/mkl2026.lp64/evd-v1";
 
@@ -90,6 +91,14 @@ const Setup = struct {
         return run.addOutputDirectoryArg("lapacke-sdk");
     }
 
+    fn sparse(self: Setup) Path {
+        const run = self.generate("bindings/sparse/generate.py");
+        run.addArg(self.contract);
+        run.addFileArg(self.package.path(sparse_base ++ "/exports.zig"));
+        run.addFileArg(self.package.path(sparse_base ++ "/subset.h"));
+        return run.addOutputDirectoryArg("sparse-sdk");
+    }
+
     fn combined(self: Setup, lp: Path, fft: Path) Path {
         const run = self.generate("bindings/standard/manifest.py");
         run.addFileArg(self.package.path("include/zynum/blas/abi_manifest.json"));
@@ -160,24 +169,28 @@ pub fn install(b: *Build, comptime family: Family) void {
         .standard => "ZynumStandard",
         .fftw => "ZynumFFTW",
         .lapacke => "ZynumLAPACKE",
+        .sparse => "ZynumSparse",
     };
     const lib = "zynum_" ++ stem;
-    const fft = if (family != .lapacke) setup.fftw() else {};
-    const lp = if (family != .fftw) setup.lapacke() else {};
+    const want_fft = family == .fftw or family == .standard;
+    const want_lapacke = family == .lapacke or family == .standard;
+    const fft = if (want_fft) setup.fftw() else {};
+    const lp = if (want_lapacke) setup.lapacke() else {};
     const exports = switch (family) {
         .fftw => fft,
         .lapacke => lp,
+        .sparse => setup.sparse(),
         .standard => setup.combined(lp, fft),
     };
-    const fft_import = if (family != .lapacke) Build.Module.Import{
+    const fft_import = if (want_fft) Build.Module.Import{
         .name = "fftw-interface-owner",
         .module = setup.binding("src/interop/fftw_binding.zig"),
     } else {};
-    const lapack_import = if (family != .fftw) Build.Module.Import{
+    const lapack_import = if (want_lapacke) Build.Module.Import{
         .name = "lapacke-interface-owner",
         .module = setup.binding("src/interop/lapacke_binding.zig"),
     } else {};
-    const diagnostics = if (family != .fftw) Build.Module.Import{
+    const diagnostics = if (want_lapacke) Build.Module.Import{
         .name = "lapacke-diagnostics",
         .module = setup.module(package.path("bindings/lapacke/diagnostics.zig")),
     } else {};
@@ -185,12 +198,16 @@ pub fn install(b: *Build, comptime family: Family) void {
         .api = api,
         .library = lib,
         .source = switch (family) {
-            .fftw => fft.path(b, "exports.zig"),
+            .fftw, .sparse => exports.path(b, "exports.zig"),
             .lapacke => lp.path(b, "root.zig"),
-            .standard => package.path("bindings/standard/standard.zig"),
+            .standard => package.path("src/interop/standard_binding.zig"),
         },
         .imports = switch (family) {
             .fftw => &.{fft_import},
+            .sparse => &.{.{
+                .name = "sparse-interface-owner",
+                .module = setup.binding("src/interop/mkl_sparse_binding.zig"),
+            }},
             .lapacke => &.{ lapack_import, diagnostics },
             .standard => blk: {
                 const fft_symbols = setup.module(fft.path(b, "exports.zig"));
@@ -216,8 +233,13 @@ pub fn install(b: *Build, comptime family: Family) void {
     const include = "zynum/" ++ stem ++ "/";
     const config = setup.generate("bindings/sdk_config.py");
     config.addFileArg(b.path(api ++ "Config.cmake"));
-    if (family != .lapacke) installHeader(b, config, fft.path(b, "fftw3.h"), include ++ "fftw3.h");
-    if (family != .fftw) installHeader(b, config, lp.path(b, "lapacke.h"), include ++ "lapacke.h");
+    if (family == .sparse) installHeader(b, config, exports.path(b, "mkl_spblas.h"), include ++ "mkl_spblas.h");
+    if (want_fft) {
+        inline for (.{ "fftw3.h", "fftw3.f03" }) |file| {
+            installHeader(b, config, fft.path(b, file), include ++ file);
+        }
+    }
+    if (want_lapacke) installHeader(b, config, lp.path(b, "lapacke.h"), include ++ "lapacke.h");
     if (family == .standard) {
         inline for (.{ "cblas.h", "blas.h", "blas.f90" }) |file| {
             installHeader(b, config, package.path("include/zynum/blas/" ++ file), include ++ file);
@@ -230,7 +252,7 @@ pub fn install(b: *Build, comptime family: Family) void {
     step.dependOn(&b.addInstallFileWithDir(package.path("build/sdk_version.cmake"), .lib, dir ++ api ++ "ConfigVersion.cmake").step);
     step.dependOn(&b.addInstallFileWithDir(package.path("build/sdk_targets.cmake"), .lib, dir ++ "ZynumSDKTargets.cmake").step);
     const pc = "prefix=${pcfiledir}/../..\nlibdir=${prefix}/lib\nincludedir=${prefix}/include/zynum/" ++ stem ++
-        "\n\nName: " ++ lib ++ "\nDescription: " ++ api ++ " serial compatibility library\nVersion: 0.0.1-beta\nLibs: -L${libdir} -l" ++ lib ++ "\nCflags: -I${includedir}" ++ (if (family == .standard) " -I${prefix}/include\n" else "\n");
+        "\n\nName: " ++ lib ++ "\nDescription: " ++ api ++ " serial compatibility library\nVersion: 0.0.1-beta\nLibs: -L${libdir} -l" ++ lib ++ "\nCflags: -I${includedir}" ++ (if (family == .standard or family == .sparse) " -I${prefix}/include\n" else "\n");
     const metadata = b.addWriteFiles().add(lib ++ ".pc", if (linux) pc ++ "Libs.private: -lm -pthread\n" else pc);
     step.dependOn(&b.addInstallFileWithDir(metadata, .lib, "pkgconfig/" ++ lib ++ ".pc").step);
     for ([_][]const u8{ "LICENSE", "COPYING", "src/numerics/execution/ZIG-MIT" }) |file| {

@@ -452,7 +452,7 @@ SOURCE_PROJECTION_FIELDS = (
     "conditional_link_guard_digests",
     "workflow_source_digests",
 )
-CURRENT_SOURCE_PROJECTION_SHA256 = 'ed4000c7aae7960d65f7ddc9768bd386db7e13c50a80d666bd5358b005498033'
+CURRENT_SOURCE_PROJECTION_SHA256 = '3d9e60e09fc20458cd10df2aefaced2856d5f8c502a522a656c1d1d3f7b23515'
 NEXT_SOURCE_PROJECTION_SHA256 = None
 REVIEWED_TEST_INVENTORY_LOADER_CONTRACT_SHA256 = '2523922e498ca248ca4534e3bdc798141f764061e2dc77366e46179357b57a39'
 REVIEWED_TEST_INVENTORY_BOOTSTRAP_SHA256 = '6b49306b5d886d51812f5e119a3c54f662c3668a81f6e0340cb33bce72cffc54'
@@ -651,7 +651,7 @@ REQUIRED_GAP_FACT_DIGESTS = {
     "gap:process-bounds-deferred": "165ca9d0f5a67a60e33c0687c1752307caf444f89df7ff499cf7418694a22ee0",
     "gap:cross-target-benchmark-payload-execution": "b7173a413ffc971a81554ff46c4ceedaa68ae606106928b2ec03a75c9f4780a5"
 }
-REQUIRED_SECTION_FACT_DIGESTS = {'current_gaps': '781536f16eb764faa692240e7b2d052078e85efbc279e2f302ff6214aa44e0cd', 'derived_candidates': 'd3b624112579936861bf3a5d0eab993be64ce4721abaa26bf23aba6f32773aa0', 'option_surfaces': '0510522810a6b74a8f883a31898db2c870daed4610c2bf60fbf6d8650d7fabfd', 'repository_file_classifications': 'fb73bf58f0b6e77988a3d00ffae80a805f6005bb4b0a2792fa352ba85daec5ac'}
+REQUIRED_SECTION_FACT_DIGESTS = {'current_gaps': '781536f16eb764faa692240e7b2d052078e85efbc279e2f302ff6214aa44e0cd', 'derived_candidates': 'd3b624112579936861bf3a5d0eab993be64ce4721abaa26bf23aba6f32773aa0', 'option_surfaces': 'c8eade0f0877dc935559b92d50b2bd2bf6b47c5bef4df26b1e6657da3a3c5edd', 'repository_file_classifications': 'fb73bf58f0b6e77988a3d00ffae80a805f6005bb4b0a2792fa352ba85daec5ac'}
 REVIEWED_PYTHON_SCRIPT_STOP_DIGESTS = {
     # Six fixed non-option case operands; entire physical controller AST is pinned below.
     "test/runtime/run_blas_io_lifecycle.py:main": '684713805a1ac1750b35ee6985b357570c1848827f9c4b4947bd008fcb335d33',
@@ -8342,7 +8342,7 @@ REQUIRED_DERIVED_CANDIDATE_IDS = REQUIRED_DERIVED_CANDIDATE_IDS | {"derived:inte
 
 # Exact current B05 generated/classification facts; no historical observation edits.
 REQUIRED_SECTION_FACT_DIGESTS.update({'derived_candidates': '8277a456a4f2a62ba0b671398f0b45639d2d6eae81258e4471f7ff38e1cff6b9',
- 'repository_file_classifications': '1b20955d1523560e31277aa7b3d2014da0b4e52f913b5c0300c01201c1bfa410'})
+ 'repository_file_classifications': 'a1364992679b0cfe5a24cd73187d24e28297a832208a1eca4a65d14f769344fa'})
 REQUIRED_DERIVED_FACT_DIGESTS.update({'derived:include/zynum/checked/abi_manifest.json': 'f046b083b83c28ef5d5e1ba37420276cecc839c5c167e8e948a55377ab2b71cd',
  'derived:include/zynum/checked/checked.f90': '3c781236a2c83fd5f6fb5edeab331fa4dcf64ec55391fe9dfc6231c2c86e67e2',
  'derived:include/zynum/checked/checked.h': 'd60f97259e0e56b99571fbd4c0023ebfd9572d977e0e6fdf3767bdb2f4abd9b7',
@@ -8448,7 +8448,7 @@ COMMON_CORE_SOURCE_SHA256["build/blas_install.zig"] = "7fddb2e4e9d5fe3ce3e09aa3d
 PORTABLE_SDK_METADATA_SOURCE_SHA256 = {
     "bindings/blas/ZynumBLASConfig.cmake": "f1abf23105d373fb97c6a018999f8de16aab6d02be2ffd571c2c7b128aa7b6c3",
     "bindings/cpu/ZynumCPUConfig.cmake": "295a01b625fa8c9da89c5403f4cf5c3102a1bc0b29881ae83502836599af1b24",
-    "build/sdk_targets.cmake": "cb18426c73d5861b78011bee25b5d567aa1a41d4d60eabb2d2aa1916c601b0b5",
+    "build/sdk_targets.cmake": "b456cb38f213497d79396cb49eeec3816f0ebc0fb00e200739cc7e0abcc7c6a5",
 }
 COMMON_CORE_SOURCE_SHA256.update(PORTABLE_SDK_METADATA_SOURCE_SHA256)
 # These checked-in declarations are the actual portable package digest inputs.
@@ -21291,6 +21291,7 @@ def _reviewed_observation_refresh_fields(identifier: str) -> dict[str, Any]:
 
 
 ARCHITECTURE_PATH_MOVES = {
+    'bindings/standard/standard.zig': 'src/interop/standard_binding.zig',
     'bench/bench.zig': 'bench/blas/bench.zig',
     'bench/dcopy_probe.zig': 'bench/blas/dcopy_probe.zig',
     'bench/dynamic_library.zig': 'bench/blas/dynamic_library.zig',
@@ -22597,20 +22598,27 @@ def _normalize_portable_sdk_config_install(
 STANDARD_SDK_ROOT_SHA256 = {
     "bindings/fftw/build.zig": "4940edee83e3a4fa803d4a381f0d10a90dbbf7a2e7cb855a45e01c714fe4d5aa",
     "bindings/lapacke/build.zig": "a33c2da037cc18087ee8ca5488fd8846f88d82e20016ffe8be5ade17dd50e6c0",
+    "bindings/sparse/build.zig": "fe8e7d1535d8552aaad3c4aa8a4db112314adef334aeefdef3a894b55847413a",
     "bindings/standard/build.zig": "de2a10a30e7a6d5a558c8515b5cf476033e404fbaf298eabaac033efc5be0edf",
 }
 STANDARD_SDK_HELPER_PATH = "build/standard_sdk.zig"
-STANDARD_SDK_HELPER_SHA256 = "bb84eea05e63c4fe01a0e4e21e1a728d6eb50175c0da0f42beeb0a067c42f998"
+STANDARD_SDK_HELPER_SHA256 = "aefb2d8ceec784d18248200829f2d96667093a29c2c21c828412afd579e45dd6"
 # The declaration digest generator, all package templates and the installed
 # consumer contract must remain bound to the reviewed SDK install graph.
 STANDARD_SDK_DECLARATION_SOURCE_SHA256 = {
+    "build/sdk_version.cmake": "1e1816bd91a88e55fd9e875dd22db606998aa0ffa57995cd56e240b2162b216f",
+    "bindings/fftw/generate.py": "4cdba5d2c3253a1acddaeb15e8fd121d62706e8e0d65c88b85b995422169a17a",
+    "bindings/fortran-consumer/CMakeLists.txt": "0248a8ff64329f87c9faf2c003e72da94a299c4c21ddab3aae17e39b73f29063",
+    "bindings/sparse/ZynumSparseConfig.cmake": "9d8704846422cd806c0f1e2059d566517075bc7cdeecd259f41b6472888b415a",
+    "bindings/sparse/cmake-consumer/CMakeLists.txt": "a89cd7f7df5e16635a75e44e826f31f12cdbb2dcbb2dfa73b5684ab799f37d46",
+    "bindings/sparse/generate.py": "17846b4bb0c068dd2d92f3fd7b94c31cb94fb120361f7128fcfd9e5b2127eaa3",
     "bindings/sdk_config.py": "c22f79f1007e1446f6b0533a54c9ef0e042e721f050a19671576104d7590ec33",
-    "bindings/sdk-check/CMakeLists.txt": "f19800f4aef36c03a7d407941c036c0d83d0eaf5209193abc4630ca86245e188",
-    "bindings/fftw/ZynumFFTWConfig.cmake": "66813b785f3dc2070012b6384439a5afbed2455a8845f3ef3541f192b719e5d2",
+    "bindings/sdk-check/CMakeLists.txt": "c9b9cca9117ccc8e91f3f7477eadb75be0dad6a6c7a19d995ad8481f40e059a1",
+    "bindings/fftw/ZynumFFTWConfig.cmake": "8ee1ae8acc734114b233c0e2386b4be00675606c2b9f12c0ee71ff4f0d59edc2",
     "bindings/fftw/cmake-consumer/CMakeLists.txt": "b9789b2c7e1abf58ab2ee21d89ca927071e179961a80f101b31e5121c767a09f",
     "bindings/lapacke/ZynumLAPACKEConfig.cmake": "b3af35eab4943d8a72565a39ec253dad6a267fba7f142d7c13520937f61a7ecd",
     "bindings/lapacke/cmake-consumer/CMakeLists.txt": "993ba038f9071fbaad2efdabaccb947933949bfce6a41f31d5e9b9d0a8ed20bd",
-    "bindings/standard/ZynumStandardConfig.cmake": "73e6536d2c78da1d034a24b09204d3a6e10bf9107e3e07da40e471ad9d7e0a10",
+    "bindings/standard/ZynumStandardConfig.cmake": "8d5526d6b768bb745274e6a88c8aed29107e7c4ec789c3ad13bf1e4b3178202a",
     "bindings/standard/cmake-consumer/CMakeLists.txt": "6c7998f0af9ec06f553263721bbd63b123e9b62804dacf44975ad69e96149f16",
 }
 # These tools accept an explicit executable path for nm or CMake. Their
@@ -22664,7 +22672,8 @@ STANDARD_SDK_SOURCE_CLASSIFICATIONS = [
         ("bindings/blas/cmake-consumer/native.f90", "foreign-language-source", "test-infrastructure"),
         *(
             (f"bindings/{family}/{name}", kind, owner)
-            for family, api in (("fftw", "ZynumFFTW"), ("lapacke", "ZynumLAPACKE"), ("standard", "ZynumStandard"))
+            for family, api in (("fftw", "ZynumFFTW"), ("lapacke", "ZynumLAPACKE"),
+                                ("sparse", "ZynumSparse"), ("standard", "ZynumStandard"))
             for name, kind, owner in (
                 ("build.zig", "zig-build-root", "build-composition"),
                 ("build.zig.zon", "zig-build-manifest", "build-composition"),
@@ -22687,9 +22696,14 @@ STANDARD_SDK_SOURCE_CLASSIFICATIONS = [
         ("bindings/lapacke/cmake-consumer/constructor.c", "foreign-language-source", "test-infrastructure"),
         ("bindings/sdk_config.py", "python-source", "package-metadata"),
         ("bindings/sdk-check/CMakeLists.txt", "other-public-file", "test-infrastructure"),
+        ("bindings/fortran-consumer/CMakeLists.txt", "other-public-file", "test-infrastructure"),
+        ("bindings/fortran-consumer/dot.f90", "foreign-language-source", "test-infrastructure"),
+        ("bindings/fortran-consumer/transforms.f90", "foreign-language-source", "test-infrastructure"),
+        ("bindings/sparse/README.md", "documentation", "documentation-maintainers"),
+        ("bindings/sparse/generate.py", "python-source", "developer-tooling"),
         ("bindings/standard/manifest.py", "python-source", "package-metadata"),
         ("bindings/standard/README.md", "documentation", "documentation-maintainers"),
-        ("bindings/standard/standard.zig", "zig-source", "library-source"),
+        ("src/interop/standard_binding.zig", "zig-source", "library-source"),
         ("bindings/standard/cmake-consumer/origin.c", "foreign-language-source", "test-infrastructure"),
     )
 ]
@@ -22760,13 +22774,15 @@ STANDARD_SDK_OPTION_SURFACES = _standard_sdk_option_surfaces()
 
 def _standard_sdk_observations(root: str) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
     family = PurePosixPath(root).parent.name
-    api = {"fftw": "ZynumFFTW", "lapacke": "ZynumLAPACKE", "standard": "ZynumStandard"}[family]
+    api = {"fftw": "ZynumFFTW", "lapacke": "ZynumLAPACKE",
+           "sparse": "ZynumSparse", "standard": "ZynumStandard"}[family]
     lib = "zynum_" + family
     prefix = f"{root}:build:"
     always = "Linux x86-64 GNU or macOS arm64; SDK install reached"
     linux = "Linux x86-64 GNU; SDK install reached"
     macos = "macOS arm64; SDK install reached"
-    source = ("bindings/standard/standard.zig" if family == "standard" else
+    source = ("src/interop/standard_binding.zig" if family == "standard" else
+              "cache-generated Sparse exports.zig" if family == "sparse" else
               "cache-generated FFTW exports.zig" if family == "fftw" else "cache-generated LAPACKE root.zig")
     observations: list[dict[str, Any]] = []
     templates: dict[str, dict[str, Any]] = {}
@@ -22816,7 +22832,9 @@ def _standard_sdk_observations(root: str) -> tuple[list[dict[str, Any]], dict[st
                       produced_outputs_by_target=outputs, install_destinations_by_target=destinations)
 
     check = None
-    if family != "lapacke":
+    if family == "sparse":
+        command("generate-sparse", "Setup.sparse", ["<host python>", "-B", "bindings/sparse/generate.py", "<target contract>", "<reviewed exports>", "<reviewed declarations>", "<output directory>"], always)
+    if family in ("fftw", "standard"):
         command("generate-fftw", "Setup.fftw", ["<host python>", "-B", "bindings/fftw/generate.py", "<declarations>", "<template>", "<target contract>", "<output directory>"], always)
         check = record("compile", "fftw-layout-check", "Setup.fftw", "b.addObject", artifact_kind="object",
                        root_source=["bindings/fftw/layout.c"], output_name="fftw-layout-check", linkage="not-applicable",
@@ -22824,7 +22842,7 @@ def _standard_sdk_observations(root: str) -> tuple[list[dict[str, Any]], dict[st
                        condition=always, produced_outputs=["fftw-layout-check.o"],
                        produced_outputs_by_target={"elf": {"primary": "fftw-layout-check.o"}, "macho": {"primary": "fftw-layout-check.o"}, "windows": {}},
                        install_destinations=[], install_destinations_by_target={"elf": {}, "macho": {}, "windows": {}})
-    if family != "fftw":
+    if family in ("lapacke", "standard"):
         command("generate-lapacke", "Setup.lapacke", ["<host python>", "-B", "bindings/lapacke/generate.py", "--target", "<target contract>", "<pinned declaration sources>", "<output directory>"], always)
     if family == "standard":
         command("generate-manifest", "Setup.combined", ["<host python>", "-B", "bindings/standard/manifest.py", "<three ABI manifests>", "<output directory>"], always)
@@ -22856,9 +22874,12 @@ def _standard_sdk_observations(root: str) -> tuple[list[dict[str, Any]], dict[st
     install("macho-static", "installLibraries", "b.addInstallFileWithDir", macho_archive, archive, [f"lib/{archive}"], macos)
     install("macho-shared", "installLibraries", "b.addInstallFileWithDir", macho_shared, f"lib{lib}.dylib", [f"lib/lib{lib}.dylib"], macos)
     include = "include/zynum/" + family + "/"
-    headers = (["fftw3.h"] if family != "lapacke" else []) + (["lapacke.h"] if family != "fftw" else [])
-    if family == "standard":
-        headers += ["cblas.h", "blas.h", "blas.f90"]
+    headers = {
+        "fftw": ["fftw3.h", "fftw3.f03"],
+        "lapacke": ["lapacke.h"],
+        "sparse": ["mkl_spblas.h"],
+        "standard": ["fftw3.h", "fftw3.f03", "lapacke.h", "cblas.h", "blas.h", "blas.f90"],
+    }[family]
     config = api + "Config.cmake"
     declarations = headers + ["abi_manifest.json"]
     config_launch = command("generate-config", "install", [

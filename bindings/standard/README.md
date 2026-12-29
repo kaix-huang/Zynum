@@ -76,6 +76,9 @@ For a precise release check, compare `pkg-config --modversion zynum_standard`
 with the full version including its suffix. Pin the source revision for
 reproducible builds.
 
+For GNU Fortran, use the installed `blas.f90` and `fftw3.f03`.
+[Build a Fortran-only application](../../docs/users/fortran.md#cmake-with-fortran-only).
+
 ## Choose a CPU build
 
 The Standard, FFTW and LAPACKE packages accept the same CPU options.

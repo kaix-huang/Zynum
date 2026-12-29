@@ -100,6 +100,106 @@ def render_header(projection, target):
     return '\n'.join(h) + '\n'
 
 
+def fortran_parameter(symbol, parameter):
+    """Project one reviewed C parameter to its interoperable Fortran dummy."""
+    match = re.fullmatch(r'(const )?(\w+)(?:\s*(\*)\s*|\s+)(\w+)', parameter)
+    if not match:
+        raise ValueError(f'unsupported FFTW Fortran parameter: {parameter}')
+    const, c_type, pointer, name = match.groups()
+    # The 1-D c2r Fortran interface convention uses n, not n0.
+    if symbol.endswith('_1d') and name == 'n0':
+        name = 'n'
+    if (c_type == 'fftw_plan' and not pointer) or (c_type == 'void' and pointer):
+        return name, 'type(c_ptr), value'
+    scalar_types = {
+        'int': 'integer(c_int)',
+        'unsigned': 'integer(c_int)',
+        'size_t': 'integer(c_size_t)',
+        'fftw_r2r_kind': 'integer(c_fftw_r2r_kind)',
+    }
+    if not pointer and c_type in scalar_types:
+        return name, f'{scalar_types[c_type]}, value'
+    array_types = {
+        'int': scalar_types['int'],
+        'fftw_r2r_kind': scalar_types['fftw_r2r_kind'],
+        'fftw_iodim': 'type(fftw_iodim)',
+        'fftw_iodim64': 'type(fftw_iodim64)',
+        'double': 'real(c_double)',
+        'fftw_complex': 'complex(c_double_complex)',
+    }
+    if pointer and c_type in array_types:
+        if const:
+            intent = 'in'
+        elif symbol.startswith('fftw_execute_') and name in ('in', 'ri', 'ii'):
+            intent = 'inout'
+        else:
+            # Planning may overwrite its arrays; execution may write outputs.
+            intent = 'out'
+        return name, f'{array_types[c_type]}, dimension(*), intent({intent})'
+    raise ValueError(f'unsupported FFTW Fortran parameter: {parameter}')
+
+
+def render_fortran(projection):
+    """Generate the reviewed serial LP64 subset for ISO_C_BINDING callers."""
+    kind_values = sorted(projection['r2r_kinds'].items(), key=lambda item: item[1])
+    lines = [
+        '! Copyright (C) 2026 Zynum contributors',
+        '! SPDX-License-Identifier: LGPL-3.0-or-later',
+        '! Generated Zynum FFTW3 serial double-precision LP64 interface.',
+        '! Include after USE, INTRINSIC :: ISO_C_BINDING and IMPLICIT NONE.',
+        '! For multidimensional arrays reverse the Fortran dimension order.',
+        '! Execute with explicit arrays to make writes visible to the compiler.',
+        '',
+        'integer, parameter :: C_FFTW_R2R_KIND = c_int32_t',
+        '',
+    ]
+    constants = [(f'FFTW_{name}', value) for name, value in kind_values]
+    constants += sorted(projection['constants'].items())
+    lines += [f'integer(c_int), parameter :: {name} = {value}_c_int' for name, value in constants]
+    lines += [
+        '',
+        'type, bind(c) :: fftw_iodim',
+        '  integer(c_int) :: n, is, os',
+        'end type fftw_iodim',
+        '',
+        'type, bind(c) :: fftw_iodim64',
+        '  integer(c_intptr_t) :: n, is, os',
+        'end type fftw_iodim64',
+        '',
+        'interface',
+    ]
+    returns = {
+        'void': 'subroutine',
+        'int': 'integer(c_int) function',
+        'fftw_plan': 'type(c_ptr) function',
+        'fftw_complex *': 'type(c_ptr) function',
+        'double *': 'type(c_ptr) function',
+        'void *': 'type(c_ptr) function',
+    }
+    for item in projection['functions']:
+        symbol = item['symbol']
+        # Follow the upstream Fortran interface. The plan-only C call
+        # hides array side effects from Fortran optimizers.
+        if symbol == 'fftw_execute':
+            continue
+        kind = returns[item['returns']]
+        parameters = [fortran_parameter(symbol, p.strip()) for p in item['parameters'].split(',')]
+        names = ', '.join(name for name, _ in parameters)
+        lines += [
+            f'  {kind} {symbol}( &',
+            f'      {names}) bind(c, name="{symbol}")',
+            '    import',
+            '    implicit none',
+        ]
+        lines += [f'    {declaration} :: {name}' for name, declaration in parameters]
+        end = 'subroutine' if kind == 'subroutine' else 'function'
+        lines += [f'  end {end} {symbol}', '']
+    lines += ['end interface']
+    if any(len(line) > 132 for line in lines):
+        raise ValueError('FFTW Fortran interface exceeds free-form line length')
+    return '\n'.join(lines) + '\n'
+
+
 def render(profile, template_bytes, target):
     projection = canonical_projection(profile)
     if sha(template_bytes) != REVIEWED_EXPORTS:
@@ -134,6 +234,7 @@ def render(profile, template_bytes, target):
     }
     return {
         'fftw3.h': render_header(projection, target).encode('utf-8'),
+        'fftw3.f03': render_fortran(projection).encode('utf-8'),
         'exports.zig': template_bytes,
         'exports.macho': ''.join(f'_{name}\n' for name in symbols).encode('utf-8'),
         'exports.map': ('ZYNUM_FFTW_1 {\n    global:\n' + ''.join(f'        {name};\n' for name in symbols) + '    local: *;\n};\n').encode('utf-8'),

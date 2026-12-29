@@ -61,8 +61,52 @@ to include a compatible LP64 provider. Build the consumer and run CTest.
 The test exercises native complex function returns, character arguments,
 padded matrices, strides and one-based indices. Use GNU Fortran's default
 return and integer conventions. Flags such as `-ff2c` change that ABI.
-On Linux enable C or C++ in the consuming CMake project as well, so
-CMake can resolve the threads dependency.
+
+### CMake with Fortran only
+
+For a GNU Fortran program that uses both BLAS and serial double-precision
+FFTW routines, compile the installed BLAS module with the same compiler as
+the application. Set `CMAKE_PREFIX_PATH` to the SDK prefix.
+
+```cmake
+cmake_minimum_required(VERSION 3.22)
+project(Spectrum LANGUAGES Fortran)
+find_package(ZynumStandard 0.0.1 CONFIG REQUIRED COMPONENTS shared)
+add_executable(spectrum main.f90 "${ZynumStandard_BLAS_FORTRAN_SOURCE}")
+target_link_libraries(spectrum PRIVATE ZynumStandard::shared)
+```
+
+`ZynumBLAS` provides `ZynumBLAS_BLAS_FORTRAN_SOURCE` for a BLAS-only
+application. Keep compiler-specific `.mod` files in the build directory.
+For transforms alone, link `ZynumFFTW::shared`. Both FFT packages install
+`fftw3.f03` in the target's include path. Use this declaration order.
+
+```fortran
+use, intrinsic :: iso_c_binding
+implicit none
+include 'fftw3.f03'
+```
+
+Use an explicit execution routine such as `fftw_execute_dft` with the
+original plan buffers or compatible replacements. The include file omits
+the argument-free buffer form `fftw_execute(plan)` so the compiler can see
+which arrays change. See [FFTW's Fortran execution guidance](https://www.fftw.org/fftw3_doc/Plan-execution-in-Fortran.html)
+and the [multidimensional and strided example](../../bindings/fortran-consumer/transforms.f90).
+
+Test the static and shared targets from a Fortran-only CMake project.
+
+```sh
+FC=gfortran cmake -S bindings/fortran-consumer -B "$build" -G Ninja \
+  -DCMAKE_PREFIX_PATH="$prefix" -DZYNUM_FORTRAN_PACKAGE=ZynumStandard
+cmake --build "$build"
+ctest --test-dir "$build" --output-on-failure
+```
+
+Choose `ZynumBLAS` or `ZynumFFTW` for individual packages. Optionally
+set `ZYNUM_FORTRAN_PEER_LIBRARIES` to a semicolon-separated list of
+absolute library paths. The test relinks each client object unchanged.
+On GNU/Linux the static target supplies `-pthread` and the math library
+for GNU Fortran when no C or C++ compiler is enabled.
 
 ### Selecting the Linux oneMKL interface
 

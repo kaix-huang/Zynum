@@ -1,0 +1,88 @@
+# Zynum Sparse
+
+Use the oneMKL Sparse BLAS spelling for LP64 products with a sparse matrix
+and one or several dense vectors. This serial package exports 25 symbols.
+For each of `s`, `d`, `c` and `z` it provides CSR and CSC creation and
+export, `mv` and `mm`. All four types share `mkl_sparse_destroy`.
+The installed `include/zynum/sparse/abi_manifest.json` lists the entry
+points for `sparse.csr-csc.mv-mm.lp64-v1`.
+
+## Build and use
+
+From the source root, install to a dedicated prefix on x86-64 GNU/Linux
+or arm64 macOS. Use Zig and a host Python interpreter.
+
+```sh
+prefix="$PWD/../zynum-sparse"
+(cd bindings/sparse && zig build -Doptimize=ReleaseFast --prefix "$prefix")
+```
+
+Configure the application with `-DCMAKE_PREFIX_PATH="$prefix"`.
+
+```cmake
+find_package(ZynumSparse 0.0.1 CONFIG REQUIRED COMPONENTS shared)
+target_link_libraries(my_program PRIVATE ZynumSparse::shared)
+```
+
+For archive linkage use `COMPONENTS static` and `ZynumSparse::static`.
+For pkg-config, add `$prefix/lib/pkgconfig` to `PKG_CONFIG_PATH` and use
+`pkg-config --cflags --libs zynum_sparse`. Add `--static` for private
+link dependencies. Either build system exposes `<mkl_spblas.h>` and
+`<zynum/sparse/mkl_spblas.h>`. Keep the original provider's include
+directory off the search path when selecting this header.
+
+## Apply a sparse matrix to a panel
+
+The [C11 and C++17 example](cmake-consumer/consumer.c) creates a 2 by 3
+CSR matrix with a single offset array. Pass `row` and `row + 1` as the
+start and end arrays. For two right-hand sides, `X` has three rows and
+`Y` has two. The example computes `Y = 2 A X - Y` with one call.
+
+```c
+sparse_status_t status = mkl_sparse_d_mm(
+    SPARSE_OPERATION_NON_TRANSPOSE, 2.0, a, general,
+    SPARSE_LAYOUT_ROW_MAJOR, x, 2, 3, -1.0, y, 4);
+```
+
+The leading dimensions 3 and 4 include padding and count elements. Both
+matrices use the same layout. With zero beta, the old active values of
+`Y` are ignored. Keep output storage disjoint from the input and sparse
+arrays, including padding. Check the return status after each operation.
+
+| Index base and dense layout for `mm` | Supported descriptors |
+| --- | --- |
+| Zero with row-major or one with column-major | General CSR/CSC, square symmetric, Hermitian, triangular and diagonal |
+| Zero with column-major or one with row-major | General CSR only |
+
+Normal, transpose and conjugate transpose apply within those combinations.
+For a stored triangle select upper or lower. Use ordinary 32-bit `MKL_INT`,
+default complex types, enum widths and struct alignment. For mixed-width
+offsets or explicit buffer capacities use the
+[checked sparse API](../../docs/users/c-interfaces.md#sparse-products).
+
+## Switch libraries safely
+
+Keep the borrowed indices, offsets and values live and stable. Export
+returns views into those arrays. Destroy each live handle once, with the
+provider that created it, before freeing its arrays. A handle cannot cross
+provider versions, libraries or processes. Choose one provider per executable
+and relink it. Recreate handles when loading a new library.
+
+The package excludes inspection hints, optimization, sparse solves and
+formats other than CSR and CSC. Error precedence for invalid arguments can
+differ across providers. To check an existing application, build this
+consumer and repeat its calculation with a compatible LP64 provider.
+
+```sh
+build="$PWD/../zynum-sparse-client"
+cmake -S bindings/sparse/cmake-consumer -B "$build" -G Ninja \
+  -DCMAKE_PREFIX_PATH="$prefix"
+cmake --build "$build"
+ctest --test-dir "$build" --output-on-failure
+```
+
+Set `-DZYNUM_SPARSE_PEER_LIBRARY=/absolute/path/to/libmkl_rt.so` to
+link the same objects to the external library. An optional
+`-DZYNUM_SPARSE_PEER_HEADER=/absolute/path/to/mkl_spblas.h` also checks
+inclusion after the original header in C and C++. Select LP64 at runtime
+and ensure the dynamic loader can find that provider and its dependencies.

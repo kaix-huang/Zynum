@@ -90,6 +90,9 @@ bindings/fftw/cmake-consumer/complex.c
 bindings/fftw/cmake-consumer/consumer.c
 bindings/fftw/generate.py
 bindings/fftw/layout.c
+bindings/fortran-consumer/CMakeLists.txt
+bindings/fortran-consumer/dot.f90
+bindings/fortran-consumer/transforms.f90
 bindings/lapacke/README.md
 bindings/lapacke/ZynumLAPACKEConfig.cmake
 bindings/lapacke/build.zig
@@ -103,6 +106,13 @@ bindings/lapacke/generate.py
 bindings/lapacke/lapacke.h.in
 bindings/sdk-check/CMakeLists.txt
 bindings/sdk_config.py
+bindings/sparse/README.md
+bindings/sparse/ZynumSparseConfig.cmake
+bindings/sparse/build.zig
+bindings/sparse/build.zig.zon
+bindings/sparse/cmake-consumer/CMakeLists.txt
+bindings/sparse/cmake-consumer/consumer.c
+bindings/sparse/generate.py
 bindings/standard/README.md
 bindings/standard/ZynumStandardConfig.cmake
 bindings/standard/build.zig
@@ -111,7 +121,6 @@ bindings/standard/cmake-consumer/CMakeLists.txt
 bindings/standard/cmake-consumer/consumer.c
 bindings/standard/cmake-consumer/origin.c
 bindings/standard/manifest.py
-bindings/standard/standard.zig
 build/bench_options.zig
 build/blas_install.zig
 build/sdk_targets.cmake
@@ -180,6 +189,8 @@ interface_components/mkl2026.lp64/evd-v1/exports.zig
 interface_components/mkl2026.lp64/evd-v1/lapacke_evd.h
 interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-complex-gelsd-gesvd-ordinary-lp64-v1/exports.zig
 interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-complex-gelsd-gesvd-ordinary-lp64-v1/subset.h
+interface_subset/mkl2026.lp64/sparse-csr-csc-mv-mm-ordinary-lp64-v1/exports.zig
+interface_subset/mkl2026.lp64/sparse-csr-csc-mv-mm-ordinary-lp64-v1/subset.h
 pkgconfig/zynum_blas.pc
 pkgconfig/zynum_cpu.pc
 src/blas.zig
@@ -454,6 +465,14 @@ src/interop/lapacke_symmetric.zig
 src/interop/lapacke_symmetric_generalized.zig
 src/interop/lapacke_trtri.zig
 src/interop/lapacke_trtrs.zig
+src/interop/mkl_sparse.zig
+src/interop/mkl_sparse_access.zig
+src/interop/mkl_sparse_binding.zig
+src/interop/mkl_sparse_raw.zig
+src/interop/mkl_sparse_solve.zig
+src/interop/mkl_sparse_solve_raw.zig
+src/interop/sparse_handle.zig
+src/interop/standard_binding.zig
 src/kernel_object_root.zig
 src/lapack.zig
 src/lapack/cholesky.zig

@@ -34,6 +34,7 @@ find_package(ZynumStandard 0.0.1 CONFIG REQUIRED COMPONENTS shared)
 target_link_libraries(myapp PRIVATE ZynumStandard::shared)
 ```
 
+For LP64 `mkl_sparse_*` handles and products, build [Zynum Sparse](bindings/sparse/README.md).
 For checked sparse products, caller-owned views and workspace, use
 [Zynum CPU](docs/standalone.md#cpu-c-interface) with `<zynum/cpu.h>`.
 The [C interface guide](docs/users/c-interfaces.md)

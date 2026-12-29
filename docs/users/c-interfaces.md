@@ -9,11 +9,12 @@ CPU interfaces borrow the caller's input and output storage.
 | Eight real or complex LAPACKE drivers | [ZynumLAPACKE::shared](../../bindings/lapacke/README.md) | `<lapacke.h>` |
 | Serial double-precision transforms | [ZynumFFTW::shared](../../bindings/fftw/README.md) | `<fftw3.h>` |
 | Several of those conventional interfaces together | [ZynumStandard::shared](../../bindings/standard/README.md) | All four headers |
+| LP64 Sparse BLAS handles, SpMV and SpMM | [ZynumSparse::shared](../../bindings/sparse/README.md) | `<mkl_spblas.h>` |
 | Versioned views, checked sparse products, grids and spectral operations | `ZynumCPU::shared` | `<zynum/cpu.h>` |
 
 Use the package name before `::` in `find_package`. Choose `COMPONENTS static`
 and the corresponding `::static` target for archive linkage. The LAPACKE,
-FFTW and combined Standard packages target GNU/Linux x86-64 and macOS arm64.
+FFTW, Sparse and combined Standard packages target GNU/Linux x86-64 and macOS arm64.
 BLAS and CPU also support Windows x86-64 GNU. Install separate builds in
 separate prefixes. Select one provider for each numerical symbol and keep
 a single execution owner in a process. For private dependencies of static
@@ -51,6 +52,9 @@ If dependencies add other BLAS headers before the SDK, select
 `<zynum/standard/cblas.h>` and the corresponding qualified LAPACKE and
 FFTW headers. Check the linked image separately. A successful compile alone
 does not establish which provider defines a symbol at runtime.
+
+GNU Fortran projects can use the installed `blas.f90` and `fftw3.f03`.
+[Configure a Fortran-only consumer](fortran.md#cmake-with-fortran-only).
 
 ## CBLAS and Fortran BLAS
 

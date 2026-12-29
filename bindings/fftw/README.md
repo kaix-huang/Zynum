@@ -24,7 +24,7 @@ LLVM `objcopy`. Supply `-Dobjcopy=/path/to/llvm-objcopy` when needed.
 Apple arm64 static archives use the Apple Command Line Tools to isolate the
 public FFTW symbols from the bundled compiler runtime.
 
-The install contains `include/zynum/fftw/fftw3.h`, the target ABI manifest,
+The install contains `include/zynum/fftw/fftw3.h`, `fftw3.f03`, the ABI manifest,
 static and shared `libzynum_fftw`, CMake and pkg-config metadata, and license
 notices. Use `-I/path/to/sdk/include/zynum/fftw` to compile `<fftw3.h>`.
 
@@ -42,6 +42,9 @@ carries its math and thread dependencies. The imported targets expose
 `ZYNUM_FFTW_TARGET_CONTRACT` metadata.
 
 The conventional header name is scoped to the selected target's include path.
+For GNU Fortran, use the installed `fftw3.f03`.
+[Build a Fortran-only application](../../docs/users/fortran.md#cmake-with-fortran-only).
+
 An external FFTW provider can be selected in another build instead. For ELF
 and static applications select one provider for all `fftw_*` functions and
 keep each plan and allocated buffer within that provider. In particular, a

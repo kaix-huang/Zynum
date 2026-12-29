@@ -2548,6 +2548,7 @@ class BuildInventoryTests(unittest.TestCase):
         files.update(CHECKER.EXECUTION_SOURCE_SHA256)
         files.update(CHECKER.INJECTION_SOURCE_SHA256)
         files.update(CHECKER.COMMON_CORE_SOURCE_SHA256)
+        files.update(CHECKER.STANDARD_SDK_ROOT_SHA256)
         files.update(CHECKER.STANDARD_SDK_DECLARATION_SOURCE_SHA256)
         files.update(CHECKER.PORTABLE_SDK_DECLARATION_SOURCE_SHA256)
         files.update(CHECKER.MANAGED_LAPACKE_SOURCE_SHA256)
@@ -2857,6 +2858,11 @@ class BuildInventoryTests(unittest.TestCase):
         sdk_root = "bindings/fftw/build.zig"
         for relative, old, new in (
             (sdk_root, "standard_sdk.install(b, .fftw)", "standard_sdk.install(b, .lapacke)"),
+            ("bindings/sparse/build.zig", "standard_sdk.install(b, .sparse)", "standard_sdk.install(b, .fftw)"),
+            ("bindings/sparse/generate.py", "sparse.csr-csc.mv-mm.lp64-v1", "unknown"),
+            ("bindings/fftw/generate.py", "fftw3.f03", "missing.f03"),
+            ("build/sdk_version.cmake", "ZynumSparseConfigVersion", "ZynumUnknownConfigVersion"),
+            ("bindings/fortran-consumer/CMakeLists.txt", "LANGUAGES Fortran", "LANGUAGES C Fortran"),
             (CHECKER.STANDARD_SDK_HELPER_PATH, '"--localize-hidden"', '"--globalize-symbol=*"'),
             (CHECKER.STANDARD_SDK_HELPER_PATH, '.auto => !b.user_input_options.contains("cpu")', '.auto => false'),
             (CHECKER.STANDARD_SDK_HELPER_PATH, '!b.user_input_options.contains("target")', 'b.user_input_options.contains("target")'),
@@ -2873,7 +2879,8 @@ class BuildInventoryTests(unittest.TestCase):
                 try:
                     context = CHECKER._make_discovery_context(self.root, self.inventory_path)
                     with self.assertRaisesRegex(CHECKER.InventoryError, "standard SDK build source bytes drifted"):
-                        CHECKER._discover_build_root(self.root, sdk_root, context)
+                        selected = relative if relative in CHECKER.STANDARD_SDK_ROOT_SHA256 else sdk_root
+                        CHECKER._discover_build_root(self.root, selected, context)
                 finally:
                     path.write_text(original, encoding="utf-8")
 
