@@ -172,6 +172,10 @@ test "Sparse MM rectangular four scalar two width products match independent den
                 if (!broad and axis != .row) continue;
                 for ([_]usize{ 1, 2, 3, 8, 9 }) |rhs| for ([_]bool{ false, true }) |beta_zero|
                     try checkNumerical(T, I, h, 2, 3, &dense, .general, general, operation, layout, rhs, beta_zero);
+                if (axis == .row and operation == .normal and layout == .row_major) {
+                    for ([_]usize{ 16, 17, 32, 33 }) |rhs| for ([_]bool{ false, true }) |beta_zero|
+                        try checkNumerical(T, I, h, 2, 3, &dense, .general, general, operation, layout, rhs, beta_zero);
+                }
             };
             try std.testing.expectEqualSlices(u8, std.mem.asBytes(&original), std.mem.asBytes(&matrix.values));
         };

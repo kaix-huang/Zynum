@@ -207,7 +207,8 @@ pub fn executeStructuredValidated(comptime T: type, comptime O: type, comptime I
 /// op(A) of shape M x K. B/C layouts may differ internally. Only logical values
 /// are accessed; capacity tails and padding remain untouched. There is no
 /// admission, allocation, validation certificate or hidden resource state.
-/// Two RHS lanes share sparse loads; the odd tail uses the same one-lane kernel.
+/// A sufficiently wide row-major CSR panel uses contiguous RHS tiles.
+/// Other paths share sparse loads across two RHS lanes and an odd tail.
 pub fn executePanelValidated(comptime T: type, comptime O: type, comptime I: type, operand: pattern.Operand(T, O, I), semantics: MatrixSemantics, input: dense.ConstPanel(T), output: dense.Panel(T), scale: T, result_scale: T) void {
     if (output.shape.row_count == 0 or output.shape.column_count == 0) return;
     // This branch must precede B column formation: K=0 may permit an arbitrary
@@ -220,12 +221,102 @@ pub fn executePanelValidated(comptime T: type, comptime O: type, comptime I: typ
         for (0..output.shape.column_count) |column| scaleColumn(T, output.column(column), result_scale);
         return;
     }
+    if (semantics == .general and operand.pattern.major_axis == .row and operand.operation == .normal and
+        input.shape.layout == .row_major and output.shape.layout == .row_major and
+        output.shape.column_count >= 8 and canInterleaveSparseRows())
+    {
+        return rowMajorCsrPanel(T, O, I, operand, input, output, scale, result_scale);
+    }
     var first: usize = 0;
     while (output.shape.column_count - first >= 2) : (first += 2) {
         executeLanes(T, O, I, 2, operand, semantics, .{ input.column(first), input.column(first + 1) }, .{ output.column(first), output.column(first + 1) }, scale, result_scale);
     }
     if (first < output.shape.column_count) {
         executeLanes(T, O, I, 1, operand, semantics, .{input.column(first)}, .{output.column(first)}, scale, result_scale);
+    }
+}
+
+// Contiguous RHS lanes share each CSR index/value load. The row and each
+// lane's terms are still traversed in stored order; the tile never spans
+// a row's logical width or touches dense padding. Default controls permit
+// interleaving the independent dot products without observable trap order.
+fn rowMajorCsrPanel(comptime T: type, comptime O: type, comptime I: type, operand: pattern.Operand(T, O, I), input: dense.ConstPanel(T), output: dense.Panel(T), scale: T, result_scale: T) void {
+    const width = comptime if (!scalar.isComplex(T) and builtin.target.cpu.arch.isAarch64()) 16 else 8;
+    const p = operand.pattern;
+    const columns = output.shape.column_count;
+    for (0..p.majorCount()) |row| {
+        const range = majorRange(O, I, p, row);
+        const result = output.values[row * output.shape.leading_dimension ..][0..columns];
+        var first: usize = 0;
+        while (columns - first >= width) : (first += width) {
+            rowMajorCsrTile(T, I, width, operand, range, input, result[first..][0..width], first, scale, result_scale);
+        }
+        if (width == 16 and columns - first >= 8) {
+            rowMajorCsrTile(T, I, 8, operand, range, input, result[first..][0..8], first, scale, result_scale);
+            first += 8;
+        }
+        if (columns - first >= 4) {
+            rowMajorCsrTile(T, I, 4, operand, range, input, result[first..][0..4], first, scale, result_scale);
+            first += 4;
+        }
+        // A scalar tail avoids evaluating any fictitious SIMD lanes.
+        while (first < columns) : (first += 1) {
+            rowMajorCsrTile(T, I, 1, operand, range, input, result[first..][0..1], first, scale, result_scale);
+        }
+    }
+}
+
+inline fn rowMajorCsrTile(comptime T: type, comptime I: type, comptime width: usize, operand: anytype, range: pattern.EntryRange, input: dense.ConstPanel(T), result: *[width]T, first: usize, scale: T, result_scale: T) void {
+    @setFloatMode(.strict);
+    const stride = input.shape.leading_dimension;
+    if (comptime width == 1) {
+        var sum = scalar.zero(T);
+        for (range.begin..range.end) |entry| {
+            const column = decoded(I, operand.pattern.ordinals[entry], operand.pattern.index_base);
+            sum = scalar.add(T, sum, scalar.multiply(T, operand.values[entry], input.values[column * stride + first]));
+        }
+        storeProduct(T, &result[0], scalar.multiply(T, scale, sum), result_scale);
+    } else if (comptime scalar.isComplex(T)) {
+        const R = @TypeOf(scale.re);
+        const V = @Vector(width, R);
+        var sum_re: V = @splat(0);
+        var sum_im: V = @splat(0);
+        for (range.begin..range.end) |entry| {
+            const column = decoded(I, operand.pattern.ordinals[entry], operand.pattern.index_base);
+            const samples = input.values[column * stride + first ..][0..width];
+            var xr: V = undefined;
+            var xi: V = undefined;
+            inline for (0..width) |lane| {
+                xr[lane] = samples[lane].re;
+                xi[lane] = samples[lane].im;
+            }
+            const value = operand.values[entry];
+            const ar: V = @splat(value.re);
+            const ai: V = @splat(value.im);
+            sum_re += ar * xr - ai * xi;
+            sum_im += ar * xi + ai * xr;
+        }
+        const ar: V = @splat(scale.re);
+        const ai: V = @splat(scale.im);
+        const re = ar * sum_re - ai * sum_im;
+        const im = ar * sum_im + ai * sum_re;
+        inline for (0..width) |lane| storeProduct(T, &result[lane], .{ .re = re[lane], .im = im[lane] }, result_scale);
+    } else {
+        const V = @Vector(width, T);
+        var sums: V = @splat(0);
+        for (range.begin..range.end) |entry| {
+            const column = decoded(I, operand.pattern.ordinals[entry], operand.pattern.index_base);
+            const samples: V = input.values[column * stride + first ..][0..width].*;
+            sums += @as(V, @splat(operand.values[entry])) * samples;
+        }
+        const products = @as(V, @splat(scale)) * sums;
+        // Same arithmetic and beta=0 nonread as storeProduct, in real lanes.
+        result.* = if (scalar.isZero(T, result_scale))
+            @as(V, @splat(0)) + products
+        else if (scalar.isOne(T, result_scale))
+            @as(V, result.*) + products
+        else
+            @as(V, @splat(result_scale)) * @as(V, result.*) + products;
     }
 }
 
