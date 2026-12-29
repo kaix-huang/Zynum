@@ -101,7 +101,7 @@ fn Matrix(comptime T: type, comptime I: type) type {
 
 // Independent reference consumes an explicitly supplied row-major mathematical
 // matrix. It never traverses a Pattern, expands CSR/CSC or calls Product/MV.
-fn checkNumerical(comptime T: type, comptime I: type, h: Handles.Handle, rows: usize, columns: usize, dense: []const Z, semantics: Typed.MatrixSemantics, descriptor: Raw.MatrixDescriptor, operation: P.Operation, layout: Dense.Layout, rhs: usize) !void {
+fn checkNumerical(comptime T: type, comptime I: type, h: Handles.Handle, rows: usize, columns: usize, dense: []const Z, semantics: Typed.MatrixSemantics, descriptor: Raw.MatrixDescriptor, operation: P.Operation, layout: Dense.Layout, rhs: usize, beta_zero: bool) !void {
     const m = if (operation == .normal) rows else columns;
     const k = if (operation == .normal) columns else rows;
     const ldb = (if (layout == .row_major) rhs else k) + 2;
@@ -115,13 +115,13 @@ fn checkNumerical(comptime T: type, comptime I: type, h: Handles.Handle, rows: u
     const b_before = b;
     for (0..m) |row| for (0..rhs) |column| {
         const index = 1 + at(layout, ldc, row, column);
-        before[index] = number(T, @as(f64, @floatFromInt(row)) - 2, @as(f64, @floatFromInt(column)) + 1);
+        before[index] = if (beta_zero) number(T, std.math.nan(f64), std.math.nan(f64)) else number(T, @as(f64, @floatFromInt(row)) - 2, @as(f64, @floatFromInt(column)) + 1);
         logical[index] = true;
     };
     var typed = before;
     var raw = before;
     const alpha = number(T, 2, -1);
-    const beta = number(T, -1, 0.5);
+    const beta = if (beta_zero) number(T, 0, 0) else number(T, -1, 0.5);
     try Typed.mm(T, I, h, operation, semantics, layout, alpha, b[1..][0..used(layout, k, rhs, ldb)], @intCast(rhs), @intCast(ldb), beta, typed[1..][0..used(layout, m, rhs, ldc)], @intCast(ldc));
     try std.testing.expectEqualSlices(u8, std.mem.asBytes(&b_before), std.mem.asBytes(&b));
     try Raw.mm(T, I, h, opBits(operation), descriptor, layoutBits(layout), alpha, b[1..].ptr, @intCast(rhs), @intCast(ldb), beta, raw[1..].ptr, @intCast(ldc));
@@ -136,7 +136,8 @@ fn checkNumerical(comptime T: type, comptime I: type, h: Handles.Handle, rows: u
             sum = add(sum, mul(a, z(T, b_before[1 + at(layout, ldb, inner, column)])));
         }
         const index = 1 + at(layout, ldc, row, column);
-        try near(T, add(mul(z(T, alpha), sum), mul(z(T, beta), z(T, before[index]))), typed[index]);
+        const prior: Z = if (beta_zero) .{ .re = 0, .im = 0 } else mul(z(T, beta), z(T, before[index]));
+        try near(T, add(mul(z(T, alpha), sum), prior), typed[index]);
     };
     for (logical, 0..) |active, index| if (!active) try std.testing.expectEqualSlices(u8, std.mem.asBytes(&before[index]), std.mem.asBytes(&typed[index]));
 }
@@ -168,8 +169,9 @@ test "Sparse MM rectangular four scalar two width products match independent den
             const original = matrix.values;
             for ([_]Dense.Layout{ .row_major, .column_major }) |layout| for ([_]P.Operation{ .normal, .transposed, .adjoint }) |operation| {
                 const broad = (base == 0 and layout == .row_major) or (base == 1 and layout == .column_major);
-                if (!broad and (axis != .row or operation != .normal)) continue;
-                for ([_]usize{ 1, 2, 3, 8, 9 }) |rhs| try checkNumerical(T, I, h, 2, 3, &dense, .general, general, operation, layout, rhs);
+                if (!broad and axis != .row) continue;
+                for ([_]usize{ 1, 2, 3, 8, 9 }) |rhs| for ([_]bool{ false, true }) |beta_zero|
+                    try checkNumerical(T, I, h, 2, 3, &dense, .general, general, operation, layout, rhs, beta_zero);
             };
             try std.testing.expectEqualSlices(u8, std.mem.asBytes(&original), std.mem.asBytes(&matrix.values));
         };
@@ -195,7 +197,7 @@ test "Sparse MM typed raw share the exact four configuration table cells includi
             for (semantics, descriptors, 0..) |semantic, descriptor, si| for ([_]i32{ 0, 3 }) |rhs| {
                 var out = [_]f64{ 17, 19, 23, 29, 31, 37, 41, 43 };
                 const before = out;
-                const allowed = broad_cells[base][li] or (axis == .row and si == 0 and operation == .normal);
+                const allowed = broad_cells[base][li] or (axis == .row and si == 0);
                 if (allowed) {
                     try Typed.mm(f64, i32, h, operation, semantic, layout, 0, &.{ 1, 2, 3, 4, 5, 6, 7, 8 }, rhs, 3, 1, &out, 3);
                     try Raw.mm(f64, i32, h, opBits(operation), descriptor, layoutBits(layout), 0, &[_]f64{ 1, 2, 3, 4, 5, 6, 7, 8 }, rhs, 3, 1, &out, 3);
@@ -242,7 +244,7 @@ test "Sparse MM square structured panels match independent semantic matrices for
                     if (kind == 21 or kind == 22) dense[if (upper) 2 else 1] = .{ .re = 1, .im = if (kind == 22) -2 else 2 };
                 }
                 const descriptor: Raw.MatrixDescriptor = .{ .matrix_type = kind, .mode = if (upper) 41 else 40, .diag = if (unit) 51 else 50 };
-                for ([_]P.Operation{ .normal, .transposed, .adjoint }) |operation| try checkNumerical(T, I, h, 2, 2, &dense, semantic, descriptor, operation, layout, 3);
+                for ([_]P.Operation{ .normal, .transposed, .adjoint }) |operation| try checkNumerical(T, I, h, 2, 2, &dense, semantic, descriptor, operation, layout, 3, false);
             };
         };
         try helpers.close(context);
@@ -376,7 +378,10 @@ test "Sparse MM typed capacities signed parameters descriptors and metadata fail
         try expectError(error.InvalidDimension, Raw.mm(f64, i32, h, 10, general, 101, 0, null, -1, 0, 0, &out, 0));
         try expectError(error.InvalidOrdinal, Raw.mm(f64, i32, h, 11, general, 102, 0, null, 0, 0, 0, &out, 0));
         matrix.ordinals[1] = saved;
-        try expectError(error.UnsupportedConfiguration, Raw.mm(f64, i32, h, 11, general, 102, 0, null, 0, 0, 0, &out, 0));
+        try Raw.mm(f64, i32, h, 11, general, 102, 0, null, 0, 0, 0, &out, 0);
+        try expectError(error.InvalidLeadingDimension, Raw.mm(f64, i32, h, 11, general, 102, 0, null, 2, 1, 0, &out, 3));
+        try expectError(error.NullInput, Raw.mm(f64, i32, h, 11, general, 102, 0, null, 2, 2, 0, &out, 3));
+        try expectError(error.BufferOverlap, Typed.mm(f64, i32, h, .transposed, .general, .column_major, 0, &out, 2, 2, 0, &out, 3));
         try expectError(error.NullInput, Raw.mm(f64, i32, h, 10, general, 101, 0, null, 3, 4, 0, null, 4));
         try expectError(error.NullOutput, Raw.mm(f64, i32, h, 10, general, 101, 0, &input, 3, 4, 0, null, 4));
         try std.testing.expectEqualSlices(u8, &before, std.mem.asBytes(&out));

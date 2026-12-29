@@ -808,9 +808,10 @@ use the same numerical traversal with one column. Internal typed and raw handle
 MM entries now use these panels for CSR/CSC, real/complex values and i32/i64
 indices. They use one layout for both dense operands. Zero-based row-major and
 one-based column-major panels accept the supported general and square
-structured operations; the other two base/layout combinations accept only
-normal general CSR multiplication. This interface restriction does not narrow
-the common panel implementation.
+structured operations; the other two base/layout combinations accept general
+CSR multiplication with normal, transposed or adjoint operations. General CSC
+and square structured operations retain the matching base/layout requirement.
+This interface restriction does not narrow the common panel implementation.
 
 Typed and raw MM share scalar checks, borrowed metadata revalidation, the
 configuration filter and panel geometry. Raw calls resolve the input prefix

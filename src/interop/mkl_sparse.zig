@@ -95,17 +95,17 @@ pub fn TypedAdapter(comptime Provider: type, comptime Handles: type) type {
         }
 
         // MM is a separate interface contract: one shared dense layout and the
-        // documented base/layout/format/operation filter. Core panels stay wider.
+        // base/layout/format/semantics filter. Core panels stay wider.
         pub const MatrixMultiplyError = Error || Provider.Dense.Error || error{UnsupportedConfiguration};
 
         /// Interface policy only. Never restrict the neutral Product/Panel types.
-        pub fn checkMmConfiguration(base: P.IndexBase, axis: P.MajorAxis, transform: P.Operation, semantics: MatrixSemantics, layout: Provider.Dense.Layout) MatrixMultiplyError!void {
+        pub fn checkMmConfiguration(base: P.IndexBase, axis: P.MajorAxis, _: P.Operation, semantics: MatrixSemantics, layout: Provider.Dense.Layout) MatrixMultiplyError!void {
             if ((base == .zero and layout == .row_major) or (base == .one and layout == .column_major)) return;
-            const csr_general_normal = switch (semantics) {
-                .general => axis == .row and transform == .normal,
+            const csr_general = switch (semantics) {
+                .general => axis == .row,
                 else => false,
             };
-            if (!csr_general_normal) return error.UnsupportedConfiguration;
+            if (!csr_general) return error.UnsupportedConfiguration;
         }
 
         /// Borrowed same-call preparation, not ownership or a reusable validation
