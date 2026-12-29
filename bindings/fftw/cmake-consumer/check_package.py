@@ -54,17 +54,30 @@ def main():
         probe('unsupported-component', find(moved, 'mpi'), "Unavailable ZynumFFTW component 'mpi'")
         probe('unsupported-version', f'set(ZynumFFTW_DIR "{moved.as_posix()}/lib/cmake/ZynumFFTW")\n'
               'find_package(ZynumFFTW 99.0 CONFIG REQUIRED)\n', 'compatible with requested version')
-        probe('unsupported-architecture', 'set(CMAKE_SYSTEM_PROCESSOR unknown)\n'
-              'set(CMAKE_OSX_ARCHITECTURES "")\n' + find(moved), 'Incompatible ZynumFFTW target ABI')
+        # Unknown system metadata can still be resolved from the compiler.
+        # Test an incompatible processor and a conflicting target explicitly.
+        probe('unsupported-architecture', 'set(CMAKE_SYSTEM_PROCESSOR riscv64)\n'
+              'set(CMAKE_OSX_ARCHITECTURES "")\n'
+              'set(CMAKE_C_COMPILER_TARGET "")\n'
+              'set(CMAKE_C_COMPILER_ARCHITECTURE_ID "")\n' + find(moved),
+              'Incompatible ZynumFFTW target ABI')
+        probe('unsupported-compiler-target', 'set(CMAKE_C_COMPILER_TARGET x86_64-pc-windows-msvc)\n' +
+              find(moved), 'Incompatible ZynumFFTW target ABI')
         incomplete = copy('missing-declarations')
         (incomplete / 'include/zynum/fftw/fftw3.h').unlink()
         probe('missing-header', find(incomplete), 'Missing SDK file')
+        fortran = copy('fortran-include')
+        include = fortran / 'include/zynum/fftw/fftw3.f03'
+        include.write_text('! Foreign interface\n')
+        probe('mismatched-fortran', find(fortran), 'Mismatched ZynumFFTW declaration')
+        include.unlink()
+        probe('missing-fortran', find(fortran), 'Missing SDK file')
         mismatch = copy('wrong-target')
         manifest = mismatch / 'include/zynum/fftw/abi_manifest.json'
         model = json.loads(manifest.read_text())
         model['target'] = 'different-target'
         manifest.write_text(json.dumps(model))
-        probe('wrong-target', find(mismatch), 'Incompatible ZynumFFTW target ABI')
+        probe('wrong-target', find(mismatch), 'Mismatched ZynumFFTW declaration')
         missing_static = copy('no-static-library')
         (missing_static / 'lib/libzynum_fftw.a').unlink()
         probe('missing-static', find(missing_static, 'static'), "Unavailable ZynumFFTW component 'static'")

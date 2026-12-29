@@ -22643,7 +22643,7 @@ STANDARD_SDK_CLI_CALLS = {
     "bindings/fftw/cmake-consumer/check_exports.py": (
         "832eca18ecfc1714f9259d460413bc4e51a66c3fda47fdb9165b694c9a2de4f1", "run", "main"),
     "bindings/fftw/cmake-consumer/check_package.py": (
-        "4e9dcd5581fe2339bda3c4189a32f62d6b67776355bad6193cd83638fed6c68a", "run", "probe"),
+        "e5f45d022f6ae21ac31e79c58bc68f8b0a76e03cd579370b92806b6d5ce1b8d0", "run", "probe"),
     "bindings/lapacke/cmake-consumer/check_exports.py": (
         "a3b23286207c93924e4043ef595a25ccde2bd581d5c47c8799efab53976b5180", "check_output", "symbols"),
 }

@@ -87,9 +87,11 @@ implicit none
 include 'fftw3.f03'
 ```
 
+Initialize the input samples **after** creating the plan. Fortran planner
+interfaces declare their buffers `intent(out)`, even with `FFTW_ESTIMATE`.
 Use an explicit execution routine such as `fftw_execute_dft` with the
 original plan buffers or compatible replacements. The include file omits
-the argument-free buffer form `fftw_execute(plan)` so the compiler can see
+the plan-only call `fftw_execute(plan)` so the compiler can see
 which arrays change. See [FFTW's Fortran execution guidance](https://www.fftw.org/fftw3_doc/Plan-execution-in-Fortran.html)
 and the [multidimensional and strided example](../../bindings/fortran-consumer/transforms.f90).
 
