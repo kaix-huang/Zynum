@@ -1003,6 +1003,8 @@ DEVICE_EXPORT_SITES = {
         ("&M.product", "k.name()"),
         ("&M.withAux", "k.name()"),
         ("&M.recurrence", "k.name()"),
+        ("&M.cooperativeProduct", "k.name()"),
+        ("&M.cooperativeScaled", "k.name()"),
     },
     "src/gpu/kernels/fft/fft.zig": {
         ("&Module(T, n).entry", "fft.kernel(T, n, .base).name"),
@@ -1404,6 +1406,10 @@ def _verify_csr_panel_exports(text: str, plan_text: str) -> None:
         "x: [*]const f64, y: [*]f64, "
     )
     tail = "rows: u32, width: u32"
+    _verify_device_entry(text, _CSR_SOURCE, "cooperativeProduct",
+                         parameters.replace("values:", "weights:") + "rows: u32, runtime_width: u32")
+    _verify_device_entry(text, _CSR_SOURCE, "cooperativeScaled",
+                         parameters.replace("values:", "weights:") + "factors: [*]const f64, rows: u32, runtime_width: u32")
     _verify_device_entry(text, _CSR_SOURCE, "product", parameters + tail)
     _verify_device_entry(text, _CSR_SOURCE, "withAux", parameters + "aux: [*]const f64, " + tail)
     _verify_device_entry(
@@ -1416,7 +1422,9 @@ def _verify_csr_panel_exports(text: str, plan_text: str) -> None:
         "const block_threads = policy.threads;",
         "fn Panel(comptime kind: policy.PanelKernel) type {",
         "const group = kind.group();",
-        "const shared_tile = 16;",
+        "const shared_tile = 32;",
+        "inline for (0..tile / 8) |step| {",
+        "inline for (0..tile / 16) |step| {",
         "var shared_input: [shared_tile][16]Pair align(16) addrspace(.shared) = undefined;",
         "var shared_weight: [8][shared_tile]f64 align(16) addrspace(.shared) = undefined;",
         """
@@ -1428,6 +1436,22 @@ def _verify_csr_panel_exports(text: str, plan_text: str) -> None:
             }
         }
         """,
+        "fn SmallCooperative(comptime width: u32, comptime op: policy.PanelOperation) type {",
+        "const tile = 32;",
+        "const lanes = group_rows * width;",
+        "const groups_per_block = units;",
+        "var shared_input: [units][tile][width]f64 align(16) addrspace(.shared) = undefined;",
+        "var shared_weight: [units][local_rows][tile + 1]f64 align(16) addrspace(.shared) = undefined;",
+        """
+        if (runtime_width != width) return;
+        run(offsets, indices, weights, x, y, null, rows);
+        """,
+        """
+        if (runtime_width != width) return;
+        run(offsets, indices, weights, x, y, factors, rows);
+        """,
+        "if (groups_per_block > 1) {",
+        "k += @min(tile, limit - k);",
         "const op = kind.operation();",
         "run(offsets, indices, values, x, y, null, null, rows, width);",
         "run(offsets, indices, values, x, y, aux, null, rows, width);",
@@ -1435,6 +1459,15 @@ def _verify_csr_panel_exports(text: str, plan_text: str) -> None:
         """
         comptime {
             for (std.enums.values(policy.PanelKernel)) |k| {
+                if (k.smallCooperativeWidth()) |width| {
+                    const M = SmallCooperative(width, k.operation());
+                    switch (k.operation()) {
+                        .product => @export(&M.cooperativeProduct, .{ .name = k.name() }),
+                        .scaled => @export(&M.cooperativeScaled, .{ .name = k.name() }),
+                        else => unreachable,
+                    }
+                    continue;
+                }
                 const M = Panel(k);
                 switch (k.operation()) {
                     .product => @export(&M.product, .{ .name = k.name() }),
@@ -1470,48 +1503,84 @@ def _verify_csr_panel_exports(text: str, plan_text: str) -> None:
             scaled8,
             add_block8,
             chebyshev_block8,
+            product8_cta32_w8,
+            product8_cta32_w16,
+            scaled8_cta32_w8,
+            scaled8_cta32_w16,
+
+            pub fn smallCooperativeWidth(self: PanelKernel) ?u32 {
+                return switch (self) {
+                    .product8_cta32_w8, .scaled8_cta32_w8 => 8,
+                    .product8_cta32_w16, .scaled8_cta32_w16 => 16,
+                    else => null,
+                };
+            }
+
             pub fn group(self: PanelKernel) u32 {
                 return switch (self) {
                     .product8, .scaled8 => 8,
+                    .product8_cta32_w8, .product8_cta32_w16, .scaled8_cta32_w8, .scaled8_cta32_w16 => 8,
                     else => 1,
                 };
             }
+
             pub fn operation(self: PanelKernel) PanelOperation {
                 return switch (self) {
                     .product, .product8 => .product,
+                    .product8_cta32_w8, .product8_cta32_w16 => .product,
                     .scaled, .scaled8 => .scaled,
+                    .scaled8_cta32_w8, .scaled8_cta32_w16 => .scaled,
                     .add, .add_block8 => .add,
                     .chebyshev, .chebyshev_block8 => .chebyshev,
                 };
             }
+
+            /// A column block compresses indices only. The payload still contains
+            /// one coefficient for each scalar column in the block.
             pub fn blockColumns(self: PanelKernel) u32 {
                 return switch (self) {
                     .add_block8, .chebyshev_block8 => 8,
                     else => 1,
                 };
             }
+
             pub fn alignment(self: PanelKernel, slot: usize) u32 {
                 if (slot < 2) return 4;
                 return if (self.blockColumns() == 8) 16 else 8;
             }
+
             fn usesRowGrid(self: PanelKernel, width: u32) bool {
                 return self.group() == 8 and (width == 1 or width == 2 or width == 4);
             }
+
             fn usesCooperativeGrid(self: PanelKernel, width: u32) bool {
                 return self.group() == 8 and width == 32;
             }
+
             fn blockCount(rows: u32, width: u32) u32 {
                 const work = @as(u64, rows) * width;
+                // Valid extents are nonzero, rows fit u32 and width <= 32.
                 return @intCast(1 + (work - 1) / threads);
             }
+
+            /// Narrow shared-index products provision a lane per output row/RHS.
+            /// Block CSR uses one thread per pair of RHS when possible.
+            /// Other panels retain a lane per group/RHS.
             pub fn blocks(self: PanelKernel, rows: u32, width: u32) ?u32 {
                 if (rows == 0 or width == 0 or width > 32 or rows % self.group() != 0) return null;
+                if (self.smallCooperativeWidth()) |w| {
+                    if (width != w) return null;
+                    return blockCount(rows, width);
+                }
                 if (self.blockColumns() == 8) {
                     if (!std.math.isPowerOfTwo(width)) return null;
                     return blockCount(rows, @max(1, width / 2));
                 }
                 return blockCount(if (self.usesRowGrid(width)) rows else rows / self.group(), width);
             }
+
+            /// Accept the original exact group grid, the narrow row grid,
+            /// and the cooperative W32 grid. No arbitrary padding is valid.
             fn validGrid(self: PanelKernel, rows: u32, width: u32, grid: [3]u32) bool {
                 const preferred = self.blocks(rows, width) orelse return false;
                 if (grid[1] != 1 or grid[2] != 1) return false;
@@ -1519,6 +1588,7 @@ def _verify_csr_panel_exports(text: str, plan_text: str) -> None:
                     (self.usesRowGrid(width) and grid[0] == blockCount(rows / self.group(), width)) or
                     (self.usesCooperativeGrid(width) and grid[0] == rows / self.group());
             }
+
             pub fn name(self: PanelKernel) [:0]const u8 {
                 return switch (self) {
                     inline else => |k| "zynum_csr_panel_f64_" ++ @tagName(k),
@@ -1532,6 +1602,20 @@ def _verify_csr_panel_exports(text: str, plan_text: str) -> None:
             group_rows: u32, operation: PanelOperation, block_columns: u32 = 1,
         """,
         "self.operation == k.operation() and self.block_columns == k.blockColumns()",
+        "return self.selectSmallCooperative(k);",
+        """
+        fn selectSmallCooperative(self: PanelShape, k: PanelKernel) PanelKernel {
+            const minimum_terms = 32;
+            if (k != .product8 and k != .scaled8) return k;
+            const groups = self.rows / k.group();
+            if (self.entries / groups < minimum_terms) return k;
+            return switch (self.width) {
+                8 => if (k == .product8) .product8_cta32_w8 else .scaled8_cta32_w8,
+                16 => if (k == .product8) .product8_cta32_w16 else .scaled8_cta32_w16,
+                else => k,
+            };
+        }
+        """,
         """
         fn preferCooperativeGrid(self: PanelShape, k: PanelKernel) bool {
             const groups = self.rows / k.group();

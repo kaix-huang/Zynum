@@ -104,10 +104,23 @@ pub const PanelKernel = enum {
     scaled8,
     add_block8,
     chebyshev_block8,
+    product8_cta32_w8,
+    product8_cta32_w16,
+    scaled8_cta32_w8,
+    scaled8_cta32_w16,
+
+    pub fn smallCooperativeWidth(self: PanelKernel) ?u32 {
+        return switch (self) {
+            .product8_cta32_w8, .scaled8_cta32_w8 => 8,
+            .product8_cta32_w16, .scaled8_cta32_w16 => 16,
+            else => null,
+        };
+    }
 
     pub fn group(self: PanelKernel) u32 {
         return switch (self) {
             .product8, .scaled8 => 8,
+            .product8_cta32_w8, .product8_cta32_w16, .scaled8_cta32_w8, .scaled8_cta32_w16 => 8,
             else => 1,
         };
     }
@@ -115,7 +128,9 @@ pub const PanelKernel = enum {
     pub fn operation(self: PanelKernel) PanelOperation {
         return switch (self) {
             .product, .product8 => .product,
+            .product8_cta32_w8, .product8_cta32_w16 => .product,
             .scaled, .scaled8 => .scaled,
+            .scaled8_cta32_w8, .scaled8_cta32_w16 => .scaled,
             .add, .add_block8 => .add,
             .chebyshev, .chebyshev_block8 => .chebyshev,
         };
@@ -154,6 +169,10 @@ pub const PanelKernel = enum {
     /// Other panels retain a lane per group/RHS.
     pub fn blocks(self: PanelKernel, rows: u32, width: u32) ?u32 {
         if (rows == 0 or width == 0 or width > 32 or rows % self.group() != 0) return null;
+        if (self.smallCooperativeWidth()) |w| {
+            if (width != w) return null;
+            return blockCount(rows, width);
+        }
         if (self.blockColumns() == 8) {
             if (!std.math.isPowerOfTwo(width)) return null;
             return blockCount(rows, @max(1, width / 2));
@@ -195,15 +214,30 @@ pub const PanelShape = struct {
             if (self.group_rows == k.group() and self.operation == k.operation() and self.block_columns == k.blockColumns()) {
                 if (self.rows % k.group() != 0) return error.InvalidShape;
                 if (k.blocks(self.rows, self.width) == null) return error.Unsupported;
-                return k;
+                return self.selectSmallCooperative(k);
             }
         }
         return error.Unsupported;
     }
 
+    // One complete 32-term tile amortizes cooperation even for small
+    // shared-index projections. Preserve the previous path below the
+    // measured average support crossover.
+    fn selectSmallCooperative(self: PanelShape, k: PanelKernel) PanelKernel {
+        const minimum_terms = 32;
+        if (k != .product8 and k != .scaled8) return k;
+        const groups = self.rows / k.group();
+        if (self.entries / groups < minimum_terms) return k;
+        return switch (self.width) {
+            8 => if (k == .product8) .product8_cta32_w8 else .scaled8_cta32_w8,
+            16 => if (k == .product8) .product8_cta32_w16 else .scaled8_cta32_w16,
+            else => k,
+        };
+    }
+
     // Sharing dense-panel reads and coefficients amortizes the CTA barriers
     // over long rows. Measurements favor the cooperative schedule from
-    // an average of one full 16-term tile per group.
+    // an average of at least 16 terms per group.
     fn preferCooperativeGrid(self: PanelShape, k: PanelKernel) bool {
         const groups = self.rows / k.group();
         return k.usesCooperativeGrid(self.width) and self.entries / groups >= 16;
@@ -368,4 +402,133 @@ test "long shared-index W32 products select the cooperative grid" {
     shape.rows = std.math.maxInt(u32) - 7;
     shape.entries = std.math.maxInt(u32);
     try t.expect(!shape.preferCooperativeGrid(try shape.kernel()));
+    try checkLargeCooperativeSelection();
+    try checkLargeCooperativePlan();
+    try checkCooperativeTileMapping();
+}
+
+fn checkLargeCooperativeSelection() !void {
+    const t = std.testing;
+    var shape: PanelShape = .{
+        .rows = 8,
+        .columns = 1,
+        .entries = 32,
+        .width = 8,
+        .group_rows = 8,
+        .operation = .product,
+    };
+    for ([_]PanelOperation{ .product, .scaled }) |op| {
+        shape.operation = op;
+        for ([_]u32{ 1, 7, 33, 8000 }) |groups| {
+            shape.rows = 8 * groups;
+            shape.entries = 32 * groups;
+            for ([_]u32{ 8, 16 }) |width| {
+                shape.width = width;
+                const specialized = try shape.kernel();
+                try t.expectEqual(@as(?u32, width), specialized.smallCooperativeWidth());
+                try t.expectEqual(op, specialized.operation());
+                try t.expectEqual(@as(?u32, (shape.rows * width + threads - 1) / threads), specialized.blocks(shape.rows, width));
+                try t.expectEqual(@as(?u32, null), specialized.blocks(shape.rows, 32));
+                shape.entries -= 1;
+                try t.expectEqual(@as(?u32, null), (try shape.kernel()).smallCooperativeWidth());
+                shape.entries += 1;
+            }
+        }
+        shape.width = 32;
+        try t.expectEqual(@as(?u32, null), (try shape.kernel()).smallCooperativeWidth());
+        try t.expect(shape.preferCooperativeGrid(try shape.kernel()));
+        shape.width = 7;
+        try t.expectEqual(@as(?u32, null), (try shape.kernel()).smallCooperativeWidth());
+    }
+    shape.group_rows = 1;
+    shape.operation = .product;
+    try t.expectEqual(PanelKernel.product, try shape.kernel());
+}
+
+fn checkLargeCooperativePlan() !void {
+    const t = std.testing;
+    const groups = 33;
+    const count = groups * 32;
+    var offsets: [groups + 1]u32 = undefined;
+    for (&offsets, 0..) |*v, i| v.* = @intCast(i * 32);
+    const columns = try t.allocator.alloc(u32, count);
+    defer t.allocator.free(columns);
+    @memset(columns, 0);
+    var shape: PanelShape = .{ .rows = groups * 8, .columns = 1, .entries = count, .width = 8, .group_rows = 8, .operation = .scaled };
+    const launch = try shape.plan(&offsets, columns);
+    try t.expectEqual(PanelKernel.scaled8_cta32_w8, launch.kernel);
+    try t.expectEqual(@as(u32, (groups + 1) / 2), launch.blocks);
+    try t.expectEqual(@as(u64, count * 8 * 8), launch.bytes[2]);
+    shape.width = 16;
+    const wide = try shape.plan(&offsets, columns);
+    try t.expectEqual(PanelKernel.scaled8_cta32_w16, wide.kernel);
+    try t.expectEqual(@as(u32, groups), wide.blocks);
+    columns[count - 1] = 1;
+    try t.expectError(error.InvalidCsr, shape.plan(&offsets, columns));
+}
+
+fn checkCooperativeTileMapping() !void {
+    const t = std.testing;
+    for ([_]usize{ 8, 16 }) |width| {
+        const lanes = 8 * width;
+        const units = threads / lanes;
+        const groups = 17;
+        var outputs: [groups * 8 * 16]u8 = @splat(0);
+        const blocks = (groups + units - 1) / units;
+        for (0..blocks * threads) |thread| {
+            const group = (thread / threads) * units + (thread % threads) / lanes;
+            if (group >= groups) continue;
+            outputs[group * lanes + thread % lanes] += 1;
+        }
+        for (outputs[0 .. groups * lanes]) |count| try t.expectEqual(@as(u8, 1), count);
+        for (0..33) |remaining| {
+            var input: [32][16]u8 = @splat(@splat(0));
+            var weight: [8][33]u8 = @splat(@splat(0));
+            for (0..lanes) |lane| {
+                for (0..(32 * width / lanes)) |d| {
+                    const i = lane + d * lanes;
+                    if (i / width < remaining) input[i / width][i % width] += 1;
+                }
+                for (0..(32 * 8 / lanes)) |d| {
+                    const i = lane + d * lanes;
+                    if (i % 32 < remaining) weight[i / 32][i % 32] += 1;
+                }
+            }
+            for (0..32) |term| {
+                const expected: u8 = @intFromBool(term < remaining);
+                for (input[term][0..width]) |count| try t.expectEqual(expected, count);
+                for (0..8) |row| try t.expectEqual(expected, weight[row][term]);
+            }
+            for (0..8) |row| try t.expectEqual(@as(u8, 0), weight[row][32]);
+        }
+    }
+    for (0..67) |a| for (0..67) |b| {
+        const limit = @max(a, b);
+        var consumed: [2]usize = .{ 0, 0 };
+        var k: usize = 0;
+        while (k < limit) {
+            for ([_]usize{ a, b }, 0..) |count, group| {
+                const remaining = if (k < count) @min(32, count - k) else 0;
+                for (0..remaining) |term| {
+                    try t.expectEqual(consumed[group], k + term);
+                    consumed[group] += 1;
+                }
+            }
+            k += @min(32, limit - k);
+        }
+        try t.expectEqual([2]usize{ a, b }, consumed);
+    };
+    // Loop increments remain bounded even when the final valid entry lies
+    // immediately before the greatest representable CSR offset.
+    const first: u32 = 17;
+    const count: u32 = std.math.maxInt(u32) - first;
+    var k = count & ~@as(u32, 31);
+    while (k < count) {
+        const remaining = @min(32, count - k);
+        for (0..remaining) |term| {
+            try t.expect(first + k + @as(u32, @intCast(term)) < std.math.maxInt(u32));
+        }
+        k += remaining;
+    }
+    try t.expectEqual(count, k);
 }

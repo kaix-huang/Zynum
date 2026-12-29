@@ -562,7 +562,7 @@ test "raw CSR panel launches check each kernel shape and known spans" {
     inline for (comptime std.enums.values(csr.PanelKernel)) |kind| {
         const name = comptime kind.name();
         const rows: u32 = 17 * kind.group();
-        const width: u32 = 32;
+        const width: u32 = kind.smallCooperativeWidth() orelse 32;
         const blocks = kind.blocks(rows, width).?;
         const geometry = .{ blocks, 1, 1 };
         // Read intervals may share addresses; Y must be disjoint from them.
@@ -645,6 +645,22 @@ test "raw CSR row and cooperative grids accept exactly the supported dimensions"
                 };
                 const old: u32 = @intCast((@as(u64, rows / kind.group()) * width + 127) / 128);
                 const expanded: u32 = @intCast((@as(u64, rows) * width + 127) / 128);
+                if (kind.smallCooperativeWidth()) |w| {
+                    const allowed = width == w;
+                    try std.testing.expectEqual(if (allowed) @as(?u32, expanded) else null, kind.blocks(rows, width));
+                    for ([_]u32{ 0, old, expanded - 1, expanded, expanded + 1 }) |x| {
+                        try expect(validShape(name, .{ x, 1, 1 }, args) == (allowed and x == expanded));
+                    }
+                    if (allowed) {
+                        var unaligned = args;
+                        inline for (2..n) |i| {
+                            unaligned = args;
+                            unaligned[i] += 8;
+                            try expect(validShape(name, .{ expanded, 1, 1 }, unaligned));
+                        }
+                    }
+                    continue;
+                }
                 if (kind.blockColumns() == 8) {
                     const allowed = switch (width) {
                         1, 2, 4, 8, 16, 32 => true,

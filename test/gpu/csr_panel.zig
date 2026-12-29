@@ -20,7 +20,9 @@ pub fn run(d: *Device, borrowed: *gpu.cuda.Borrowed) !void {
         for ([_]Offset{ .aligned, .all, .previous, .output }) |mode| try checkPanel(d, borrowed, width, mode, false);
     }
     for ([_]Offset{ .input, .weights, .auxiliary }) |mode| try checkPanel(d, borrowed, 32, mode, false);
-    for ([_]Offset{ .aligned, .all, .input, .weights, .auxiliary, .output }) |mode| try checkPanel(d, borrowed, 32, mode, true);
+    for ([_]u32{ 8, 16, 32 }) |width| {
+        for ([_]Offset{ .aligned, .all, .input, .weights, .auxiliary, .output }) |mode| try checkPanel(d, borrowed, width, mode, true);
+    }
     for ([_]u32{ 1, 2, 4, 8, 16, 32 }) |width| {
         try checkBlock8(d, borrowed, 7, width);
         try checkBlock8(d, borrowed, 131, width);
@@ -39,7 +41,9 @@ fn checkPanel(d: *Device, borrowed: *gpu.cuda.Borrowed, width: u32, mode: Offset
     const previous_offset: usize = @intFromBool(mode == .all or mode == .previous);
     const output_offset: usize = @intFromBool(mode == .all or mode == .output);
     // Nineteen groups distinguish old and expanded grids even at W1.
-    const offsets = if (single_group) [_]u32{ 0, 17 } else [_]u32{ 0, 0, 1, 8, 16, 25, 42, 44, 53, 54, 63, 63, 64, 64, 72, 74, 91, 100, 101, 113 };
+    // The last pair (32, 33) crosses a tile boundary on just one side;
+    // the unpaired group after it spans three tiles.
+    const offsets = if (single_group) [_]u32{ 0, 65 } else [_]u32{ 0, 0, 1, 8, 16, 25, 42, 44, 53, 54, 63, 63, 64, 106, 107, 109, 140, 172, 205, 270 };
     const groups: u32 = offsets.len - 1;
     const entries = offsets[offsets.len - 1];
     const columns: u32 = 13;
@@ -117,7 +121,10 @@ fn checkPanel(d: *Device, borrowed: *gpu.cuda.Borrowed, width: u32, mode: Offset
         const preferred = if (narrow) (rows * width + 127) / 128 else original;
         const result_view = result[0 .. output_offset + count + 1];
         const cooperative = if (group == 8 and width == 32) groups else original;
-        for ([_]u32{ original, preferred, cooperative }, 0..) |blocks, pass| {
+        const small_cooperative = group == 8 and (width == 8 or width == 16);
+        const expanded = (rows * width + 127) / 128;
+        for ([_]u32{ original, preferred, cooperative, expanded }, 0..) |blocks, pass| {
+            if (pass == 3 and !small_cooperative) continue;
             if (pass == 1 and blocks == original) continue;
             if (pass == 2 and (blocks == original or blocks == preferred)) continue;
             const geometry: gpu.cuda.Launch = .{ .grid = .{ blocks, 1, 1 }, .threads = 128 };
@@ -129,6 +136,18 @@ fn checkPanel(d: *Device, borrowed: *gpu.cuda.Borrowed, width: u32, mode: Offset
                         try borrowed.launch("zynum_csr_panel_f64_chebyshev", geometry, prefix ++ .{ aux_addr, prev_addr, rows, width })
                     else
                         try borrowed.launch("zynum_csr_panel_f64_add", geometry, prefix ++ .{ aux_addr, rows, width });
+                } else if (pass == 3) {
+                    if (extra) {
+                        if (width == 8)
+                            try borrowed.launch("zynum_csr_panel_f64_scaled8_cta32_w8", geometry, prefix ++ .{ aux_addr, rows, width })
+                        else
+                            try borrowed.launch("zynum_csr_panel_f64_scaled8_cta32_w16", geometry, prefix ++ .{ aux_addr, rows, width });
+                    } else {
+                        if (width == 8)
+                            try borrowed.launch("zynum_csr_panel_f64_product8_cta32_w8", geometry, prefix ++ .{ rows, width })
+                        else
+                            try borrowed.launch("zynum_csr_panel_f64_product8_cta32_w16", geometry, prefix ++ .{ rows, width });
+                    }
                 } else if (extra) {
                     try borrowed.launch("zynum_csr_panel_f64_scaled8", geometry, prefix ++ .{ aux_addr, rows, width });
                 } else {

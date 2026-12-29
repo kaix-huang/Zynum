@@ -165,7 +165,7 @@ fn Panel(comptime kind: policy.PanelKernel) type {
             return pair.*;
         }
 
-        const shared_tile = 16;
+        const shared_tile = 32;
         var shared_input: [shared_tile][16]Pair align(16) addrspace(.shared) = undefined;
         var shared_weight: [8][shared_tile]f64 align(16) addrspace(.shared) = undefined;
 
@@ -185,17 +185,20 @@ fn Panel(comptime kind: policy.PanelKernel) type {
             var k: u32 = 0;
             while (k < count) {
                 const remaining = @min(tile, count - k);
-                // Two input-pair loads per thread cover the sixteen terms.
-                inline for (0..2) |step| {
+                // Cooperative input-pair loads cover every term once.
+                inline for (0..tile / 8) |step| {
                     const term = row + 8 * step;
                     if (term < remaining) {
                         const column = indices[first + k + term];
                         shared_input[term][lane] = loadPair(x, @as(u64, column) * 32 + 2 * lane);
                     }
                 }
-                // One coefficient load per thread, coalesced within its row.
-                if (lane < remaining)
-                    shared_weight[row][lane] = base_weights[@as(u64, row) * count + k + lane];
+                // Coalesced coefficients, with one owner for each term.
+                inline for (0..tile / 16) |step| {
+                    const term = lane + 16 * step;
+                    if (term < remaining)
+                        shared_weight[row][term] = base_weights[@as(u64, row) * count + k + term];
+                }
                 nvvm.@"llvm.nvvm.barrier0"();
                 if (remaining == tile) {
                     inline for (0..tile) |term| {
@@ -432,8 +435,106 @@ fn Panel(comptime kind: policy.PanelKernel) type {
     };
 }
 
+// One CTA owns two W8 groups or one W16 group. The shared coefficient
+// rows are padded to avoid bank conflicts. Independent FMA chains preserve
+// every term, including duplicates, with no reduction across threads.
+fn SmallCooperative(comptime width: u32, comptime op: policy.PanelOperation) type {
+    const tile = 32;
+    const scaled = op == .scaled;
+    const group_rows = 8;
+    const lanes = group_rows * width;
+    const units = block_threads / lanes;
+    const local_rows = lanes / width;
+    const groups_per_block = units;
+    return struct {
+        var shared_input: [units][tile][width]f64 align(16) addrspace(.shared) = undefined;
+        var shared_weight: [units][local_rows][tile + 1]f64 align(16) addrspace(.shared) = undefined;
+
+        fn cooperativeProduct(offsets: [*]const u32, indices: [*]const u32, weights: [*]const f64, x: [*]const f64, y: [*]f64, rows: u32, runtime_width: u32) callconv(.nvptx_kernel) void {
+            if (runtime_width != width) return;
+            run(offsets, indices, weights, x, y, null, rows);
+        }
+
+        fn cooperativeScaled(offsets: [*]const u32, indices: [*]const u32, weights: [*]const f64, x: [*]const f64, y: [*]f64, factors: [*]const f64, rows: u32, runtime_width: u32) callconv(.nvptx_kernel) void {
+            if (runtime_width != width) return;
+            run(offsets, indices, weights, x, y, factors, rows);
+        }
+
+        inline fn run(offsets: [*]const u32, indices: [*]const u32, weights: [*]const f64, x: [*]const f64, y: [*]f64, factors: ?[*]const f64, rows: u32) void {
+            @setFloatMode(.strict);
+            const tid = nvvm.@"llvm.nvvm.read.ptx.sreg.tid.x"();
+            const bid = nvvm.@"llvm.nvvm.read.ptx.sreg.ctaid.x"();
+            const unit = tid / lanes;
+            const local = tid % lanes;
+            const row = local / width;
+            const lane = local % width;
+            const group_id = @as(u64, bid) * groups_per_block + unit;
+            const groups = rows / group_rows;
+            const valid = group_id < groups;
+            const first = if (valid) offsets[group_id] else 0;
+            const count = if (valid) offsets[group_id + 1] - first else 0;
+            // CTA barriers require both W8 groups to execute the same
+            // number of tiles, including partial final groups.
+            var limit = count;
+            if (groups_per_block > 1) {
+                limit = 0;
+                inline for (0..groups_per_block) |g| {
+                    const i = @as(u64, bid) * groups_per_block + g;
+                    if (i < groups) limit = @max(limit, offsets[i + 1] - offsets[i]);
+                }
+            }
+            const w = weights + @as(u64, first) * group_rows;
+            var sum: f64 = 0;
+            var k: u32 = 0;
+            while (k < limit) {
+                const remaining = if (k < count) @min(tile, count - k) else 0;
+                inline for (0..(tile * width / lanes)) |d| {
+                    const i = local + d * lanes;
+                    const term = i / width;
+                    if (term < remaining) {
+                        const col = indices[first + k + term];
+                        shared_input[unit][term][i % width] = x[@as(u64, col) * width + i % width];
+                    }
+                }
+                inline for (0..(tile * local_rows / lanes)) |d| {
+                    const i = local + d * lanes;
+                    const term = i % tile;
+                    if (term < remaining) {
+                        shared_weight[unit][i / tile][term] = w[@as(u64, i / tile) * count + k + term];
+                    }
+                }
+                nvvm.@"llvm.nvvm.barrier0"();
+                if (remaining == tile) {
+                    inline for (0..tile) |term| {
+                        sum = @mulAdd(f64, shared_weight[unit][row][term], shared_input[unit][term][lane], sum);
+                    }
+                } else {
+                    for (0..remaining) |term| {
+                        sum = @mulAdd(f64, shared_weight[unit][row][term], shared_input[unit][term][lane], sum);
+                    }
+                }
+                nvvm.@"llvm.nvvm.barrier0"();
+                k += @min(tile, limit - k);
+            }
+            if (valid) {
+                const output_row = group_id * group_rows + row;
+                y[output_row * width + lane] = if (scaled) (0.0 + sum) * factors.?[output_row] else sum;
+            }
+        }
+    };
+}
+
 comptime {
     for (std.enums.values(policy.PanelKernel)) |k| {
+        if (k.smallCooperativeWidth()) |width| {
+            const M = SmallCooperative(width, k.operation());
+            switch (k.operation()) {
+                .product => @export(&M.cooperativeProduct, .{ .name = k.name() }),
+                .scaled => @export(&M.cooperativeScaled, .{ .name = k.name() }),
+                else => unreachable,
+            }
+            continue;
+        }
         const M = Panel(k);
         switch (k.operation()) {
             .product => @export(&M.product, .{ .name = k.name() }),

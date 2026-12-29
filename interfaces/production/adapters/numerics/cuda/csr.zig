@@ -127,6 +127,7 @@ fn prepare(d: *const Desc, m: *Manifest, v: *Invocation) Status {
 test "CSR panel grants preserve all lanes, shared streams and optional arguments" {
     const expect = std.testing.expect;
     for (std.enums.values(csr.PanelKernel)) |k| {
+        if (k.smallCooperativeWidth() != null) continue; // Dedicated large-plan regression below.
         var d = example();
         d.operation = switch (k) {
             .add_block8 => c.ZYNUM_DEVICE_CSR_ADD_BLOCK8,
@@ -156,6 +157,7 @@ test "CSR panel grants preserve all lanes, shared streams and optional arguments
         try expect(prepare(&d, &m, &v) == c.ZYNUM_DEVICE_CSR_OK);
         try expect(v.args[4].value == 16 and m.params[4].kind == c.HETERIS_KERNEL_READ_WRITE);
     }
+    try checkLargeCooperativeGrant();
 }
 
 test "block CSR validates complete columns and aligned FP64 ranges before publication" {
@@ -277,6 +279,53 @@ test "CSR panel plans publish exact narrow grouped row geometry and original spa
             d.output_bytes += 8;
             try expect(zynum_device_csr_f64_v1(&d, &ro, ro.len, &cols, cols.len, &m, &v) == c.ZYNUM_DEVICE_CSR_OK);
             try expect(v.grid[0] == expected and v.args[4].value == 8 and m.params[4].kind == c.HETERIS_KERNEL_READ_WRITE);
+        }
+    }
+}
+
+fn checkLargeCooperativeGrant() !void {
+    const t = std.testing;
+    const groups = 33;
+    const count = groups * 32;
+    const rows = groups * 8;
+    var ro: [groups + 1]u32 = undefined;
+    for (&ro, 0..) |*item, i| item.* = @intCast(i * 32);
+    const columns = try t.allocator.alloc(u32, count);
+    defer t.allocator.free(columns);
+    @memset(columns, 0);
+    for ([_]c_uint{ c.ZYNUM_DEVICE_CSR_PRODUCT, c.ZYNUM_DEVICE_CSR_SCALED }) |op| {
+        for ([_]u32{ 8, 16 }) |width| {
+            var d = example();
+            d.operation = op;
+            d.group_rows = 8;
+            d.rows = rows;
+            d.columns = 1;
+            d.entries = count;
+            d.width = width;
+            d.offsets[4] = 8;
+            d.output_bytes = @as(u64, rows) * width * 8 + 8;
+            const n: usize = if (op == c.ZYNUM_DEVICE_CSR_PRODUCT) 5 else 6;
+            @memset(d.bindings[n..], c.HETERIS_KERNEL_NO_BINDING);
+            var m: Manifest = undefined;
+            var v: Invocation = undefined;
+            try t.expectEqual(c.ZYNUM_DEVICE_CSR_OK, zynum_device_csr_f64_v1(&d, &ro, ro.len, columns.ptr, columns.len, &m, &v));
+            const expected = if (n == 5)
+                (if (width == 8) "zynum_csr_panel_f64_product8_cta32_w8" else "zynum_csr_panel_f64_product8_cta32_w16")
+            else
+                (if (width == 8) "zynum_csr_panel_f64_scaled8_cta32_w8" else "zynum_csr_panel_f64_scaled8_cta32_w16");
+            try t.expectEqualStrings(expected, std.mem.sliceTo(&m.symbol, 0));
+            try t.expectEqual([3]u32{ (rows * width + csr.threads - 1) / csr.threads, 1, 1 }, v.grid);
+            try t.expect(m.block[0] == csr.threads and m.param_count == n + 2);
+            try t.expect(m.params[4].kind == c.HETERIS_KERNEL_READ_WRITE and v.args[4].value == 8);
+            try t.expect(v.args[4].bytes == d.output_bytes - 8 and v.args[n + 1].value == width);
+            try t.expect(v.args[2].bytes == count * 8 * 8);
+            // Keep exactly the same group count but cross the mean term threshold.
+            d.entries -= 1;
+            ro[groups] -= 1;
+            try t.expectEqual(c.ZYNUM_DEVICE_CSR_OK, zynum_device_csr_f64_v1(&d, &ro, ro.len, columns.ptr, columns.len - 1, &m, &v));
+            try t.expectEqualStrings(if (n == 5) "zynum_csr_panel_f64_product8" else "zynum_csr_panel_f64_scaled8", std.mem.sliceTo(&m.symbol, 0));
+            try t.expectEqual([3]u32{ (groups * width + csr.threads - 1) / csr.threads, 1, 1 }, v.grid);
+            ro[groups] += 1;
         }
     }
 }

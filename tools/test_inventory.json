@@ -8468,7 +8468,7 @@
           "module": "device_plan",
           "attachment_owner": "device_adapter",
           "target": "requested-target",
-          "source_sha256": "2c1ccc8e14e2d111099037688b483ca93fedece6aea41cccc1e8ae81e3457a8e",
+          "source_sha256": "383439b924addf5bf4666fad549a4148b7c1e37a8fb7f5bda3bef13e94c8eb7b",
           "build_contract_sha256": "37cdb2ae055b469c7c915dcbc269e555876359ce4a5be98098f940ef0c3051dc"
         }
       ]
@@ -69281,7 +69281,7 @@
     },
     "correctness_only_roots": {
       "count": 13,
-      "digest": "21fe74a7b99a0b7180ef37088e2d5f73aa54ce5e36e164c651ce8c17493d976c"
+      "digest": "07685b3076cb298149d8e82a9d8c1c50a7ddff6533092249a007af5b40044168"
     },
     "zig_test_files": {
       "count": 238,

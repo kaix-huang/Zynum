@@ -6070,7 +6070,7 @@ INJECTION_SOURCE_SHA256.update({
     "interfaces/production/adapters/numerics/cuda/root.zig": "3bf7614f0dbd44238bbbb97d6e01b1ca4c295e3b9cab302717c627f09eceabb6",
     "interfaces/production/adapters/numerics/cuda/abi.zig": "e31b6ba9f88791235c28b72fe89761f1747c4aac0bf2dab9fe531363109f6fc5",
     "interfaces/production/adapters/numerics/cuda/gemm.zig": "5d5718a7fd871ffa4d812d166c0197845d75396054530904bdcd87a058608dbf",
-    "interfaces/production/adapters/numerics/cuda/csr.zig": "59c717319a712a859696181d9cd7938af572a0444346e16bde993ecf6837bb2f",
+    "interfaces/production/adapters/numerics/cuda/csr.zig": "995483a0abf4c3318b6ce2a9d3b5a150aa811b91cd293ff5dc66da2402da0e51",
     "interfaces/production/adapters/numerics/cuda/panel.zig": "b34eb313d70d6cafa39a404fd4efeac4262f2bed5b55f21d1eecddbdd0b66c26",
     "interfaces/production/adapters/numerics/cuda/products.zig": "bf2d1bfcc871f9fc13fa0b2f99bbb79dabce11025cec896dfcb8e366760e414c",
     "interfaces/production/adapters/numerics/cuda/stencil.zig": "3f296da874c01b5ae23bd32267b4fa5042c295c0e24204d530cec7749ab0cfbc",

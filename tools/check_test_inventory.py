@@ -870,7 +870,7 @@ MAX_JSON_DEPTH = 128
 MAX_JSON_NODES = 262_144
 NATIVE_PROJECTION_SCHEMA_ID = "zynum-reviewed-native-test-projection-v1"
 NATIVE_PROJECTION_SCHEMA_VERSION = 1
-CURRENT_TEST_INVENTORY_SHA256 = 'f31a678643b5dce2fca9d02f3e0604efb092ca3db31e2d8da8701709490e207b'
+CURRENT_TEST_INVENTORY_SHA256 = '27c68b03ed8f9cedc70dfdff2582296f969ec7e9e6088310102624902614a29c'
 NEXT_TEST_INVENTORY_SHA256 = None
 CURRENT_NATIVE_PROJECTION_SHA256 = '20968da06237aae88f5509a4efb5224e1fe102b22e4eb79732d4e2fa7ac79d1c'
 NEXT_NATIVE_PROJECTION_SHA256: str | None = None
@@ -5714,6 +5714,8 @@ def _reviewed_architecture_source_refresh(
 # inventory and the independent discovery. Only the listed source facts can
 # differ when validating the old snapshot. Native evidence is checked separately.
 SOURCE_REFRESH_FIELDS = {
+    # Dedicated W8/W16 CTA32 raw launch planner metadata. Historical native namesets are unchanged.
+    ("f31a678643b5dce2fca9d02f3e0604efb092ca3db31e2d8da8701709490e207b", "d26ac2571209789659c63399c6559d4365b3496032011443714a90f61f169d41"): ("correctness_only_roots",),
     # Fused panel widths change the reviewed stencil header and
     # raw launch planner. Native names and test declarations are unchanged.
     ("654aa10d387eeb4baccfe5b0eaf061ad3c0ead66bc7cdbe913ac8f8ec22d2375", "3b521950196d5554ed47ccaba12ac8219e4bfcadfd4e18af060faa1881453988"): ("correctness_only_roots",),

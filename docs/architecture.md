@@ -156,6 +156,14 @@ They emit manifests and invocations for a trusted matching kernel image.
 Planning needs the Heteris kernel contract and runs without a GPU, driver
 or host RuntimeProvider. Heteris owns device storage, ordering and completion.
 
+For FP64 shared-index CSR gathers at widths 8 and 16, a dedicated
+128-thread entry uses 32-term cooperative tiles when the eight-row groups
+average at least 32 terms. The previous group-grid entries remain valid for
+shorter supports and existing callers. Width 32 uses the same pair-cooperative launch with 32-term tiles and
+retains its 16-term average-support admission threshold.
+The dedicated entries preserve coefficient order, separate postscale
+rounding, and natural eight-byte FP64 alignment.
+
 | FP64 operation | Use | Caller provides |
 | --- | --- | --- |
 | GEMM | Dense products, including split NT | A scratch binding when the plan splits the reduction |

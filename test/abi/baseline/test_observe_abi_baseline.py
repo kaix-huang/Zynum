@@ -365,12 +365,12 @@ class SourceTests(unittest.TestCase):
                          {item["exported_name"]: item["source_path"] for item in planner})
         self.assertTrue(all(item["callconv"] == "c" and item["visibility"] == "default" for item in planner))
         self.assertTrue(set(planner_paths).isdisjoint(public | hidden))
-        self.assertEqual(65, len(device))
+        self.assertEqual(67, len(device))
         self.assertEqual(362 if STANDALONE_SOURCE_PACKAGE else 503,
                          len(declarations) - len(device) - len(planner))
         self.assertTrue(all(item["visibility"] == "default" for item in device))
         generated = [item for item in device if item["exported_name"] == "not_observed"]
-        self.assertEqual(59, len(generated))
+        self.assertEqual(61, len(generated))
         self.assertEqual(
             [(observer._STENCIL_SOURCE, "kernel.name()")],
             [(item["source_path"], item["name_expression"]) for item in generated
@@ -779,9 +779,16 @@ class SourceTests(unittest.TestCase):
             ("run(offsets, indices, values, x, y, aux, null, rows, width);",
              "run(offsets, indices, values, x, y, null, aux, rows, width);"),
             (".product => @export(&M.product", ".product => @export(&M.recurrence"),
-            ("const shared_tile = 16;", "const shared_tile = 32;"),
+            ("const shared_tile = 32;", "const shared_tile = 16;"),
+            ("inline for (0..tile / 8) |step| {", "inline for (0..2) |step| {"),
+            ("inline for (0..tile / 16) |step| {", "inline for (0..1) |step| {"),
             ("@intFromPtr(y)) % 16 == 0", "@intFromPtr(y)) % 8 == 0"),
             ("x, y, aux, tid, bid);", "x, y, aux, bid, tid);"),
+            ("&M.cooperativeProduct", "&M.cooperativeScaled"),
+            ("const tile = 32;", "const tile = 16;"),
+            ("if (runtime_width != width) return;", "if (runtime_width == width) return;"),
+            ("k += @min(tile, limit - k);", "k += tile;"),
+
         ):
             self.assertIn(old, text)
             with self.subTest(replacement=changed):
@@ -795,6 +802,10 @@ class SourceTests(unittest.TestCase):
             ("grid[0] == rows / self.group()", "grid[0] <= rows / self.group()"),
             ("self.group() == 8 and width == 32", "self.group() == 8 and width == 16"),
             ("self.entries / groups >= 16", "self.entries / groups > 16"),
+            ("const minimum_terms = 32;", "const minimum_terms = 31;"),
+            (".product8_cta32_w8, .scaled8_cta32_w8 => 8", ".product8_cta32_w8, .scaled8_cta32_w8 => 16"),
+            ("if (width != w) return null;", "if (width == w) return null;"),
+
             ("if (self.preferCooperativeGrid(k)) groups", "if (self.preferCooperativeGrid(k)) 1"),
             ("if (!kind.validGrid(rows, width, grid))", "if (false)"),
             (".scaled, .add => 6", ".scaled, .add => 7"),
@@ -1252,7 +1263,7 @@ class SourceTests(unittest.TestCase):
             reviewed = '@export(&module.entry, .{ .name = v.name(T) });'
             panel_exports = "\n".join(
                 f'@export(&M.{entry}, .{{ .name = k.name() }});'
-                for entry in ("product", "withAux", "recurrence")
+                for entry in ("product", "withAux", "recurrence", "cooperativeProduct", "cooperativeScaled")
             )
             complete = reviewed + "\n" + panel_exports
             extra = (
@@ -1267,7 +1278,7 @@ class SourceTests(unittest.TestCase):
                     csr.write_text(complete + "\n" + text, encoding="utf-8")
                     rows = observer.scan_zig_exports(device_source, root)
                     self.assertEqual(
-                        ["separate_device_interface"] * 4 + ["unclassified"],
+                        ["separate_device_interface"] * 6 + ["unclassified"],
                         [row["category"] for row in rows],
                     )
                     self.assertEqual(("v.name(T)", "not_observed"),
@@ -1287,7 +1298,7 @@ class SourceTests(unittest.TestCase):
             marker = device_source / "image.zig"
             plain = "export fn zynum_gpu_module_v1() callconv(.nvptx_kernel) void {}"
             marker.write_text(plain + "\n", encoding="utf-8")
-            self.assertEqual(4, len(observer.scan_zig_exports(device_source, root)))
+            self.assertEqual(6, len(observer.scan_zig_exports(device_source, root)))
             for text in (
                 plain + "\n" + plain,
                 plain.replace(".nvptx_kernel", ".c"),
