@@ -97,7 +97,49 @@ test "FFTW callback close during plan or workspace acquisition completes its adm
         try finish(owner);
     }
 }
+fn checkPreparedOwnership() !void {
+    // A direct plan retains its roots. A Bluestein plan also needs a
+    // transient buffer while constructing the two kernel spectra.
+    for ([_]usize{ 64, 63, 47 }) |length| {
+        const required: usize = if (length == 47) 3 else 2;
+        for (0..required + 1) |budget| {
+            var probe: Probe = .{ .backing = .{ .budget = budget } };
+            var reference_owner: FixtureReferenceContext = undefined;
+            reference_owner.initInPlace(probe.allocator(), fixture.policy, .owned_closable, @import("zynum-execution").reference.defaultCacheDomain());
+            const owner = reference_owner.borrowedContext();
+            probe.owner = owner;
+            var input: [64]C = @splat(.{ .re = 0, .im = 0 });
+            input[0] = .{ .re = 1, .im = 2 };
+            var output: [65]C = @splat(.{ .re = 777, .im = -888 });
+            const handle = B.createWithContext(owner, .complex, .{ length, 1, 1 }, &input, &output, -1, 64);
+            if (budget < required) {
+                try E.expect(handle == null);
+            } else {
+                try E.expect(handle != null);
+                try E.expectEqual(@as(usize, 2), owner.snapshot().resource_pins);
+                try E.expectError(error.OutOfMemory, B.executeNewArrays(handle.?, .complex, &input, &output));
+                for (output) |x| try E.expectEqual(@as(f64, 777), x.re);
+                probe.backing.budget += 1;
+                var op = try owner.begin();
+                _ = owner.requestClose();
+                try E.expectError(error.Closing, B.executeNewArrays(handle.?, .complex, &input, &output));
+                try B.executeNewArraysAdmitted(handle.?, .complex, &op, &input, &output);
+                for (output[0..length]) |x| {
+                    try E.expectApproxEqAbs(@as(f64, 1), x.re, 1e-12);
+                    try E.expectApproxEqAbs(@as(f64, 2), x.im, 1e-12);
+                }
+                B.destroy(handle);
+                op.end();
+            }
+            try E.expectEqual(@as(f64, 777), output[length].re);
+            try E.expectEqual(probe.backing.stats().accepted, probe.backing.stats().freed);
+            try finish(owner);
+        }
+    }
+}
+
 test "FFTW failed planning execution allocation and capacity retain output and pins" {
+    try checkPreparedOwnership();
     inline for (.{ @as(usize, 0), 1 }) |budget| {
         var probe: Probe = .{ .backing = .{ .budget = budget } };
         var reference_owner: FixtureReferenceContext = undefined;
@@ -264,7 +306,32 @@ fn checkIeeeComplexNativeTrial() !void {
     try plan.executePolicy(C, &input, &ieee, &work, .ieee);
     try E.expectEqual(@as(C, .{ .re = 1e-100, .im = 6 }), ieee[0]);
     try E.expectEqual(@as(C, .{ .re = -1e-100, .im = 2 }), ieee[n / 2]);
+    try E.expectEqual(@as(C, .{ .re = 4, .im = -2 }), ieee[n / 4]);
+    try E.expectEqual(@as(C, .{ .re = 0, .im = -2 }), ieee[3 * n / 4]);
     try E.expectEqualSlices(u8, std.mem.sliceAsBytes(&checked), std.mem.sliceAsBytes(&ieee));
+
+    // Unit and quarter-turn coefficients are exact even when the
+    // non-axial bins require the widened path. Include in-place reuse.
+    for ([_]usize{ 19, 28, 44, 47 }) |length| {
+        for ([_]F.core.Direction{ .forward, .backward }) |direction| {
+            const plan_ax = try F.core.ComplexPlan.init(length, direction);
+            const tmp = try alloc.alloc(F.core.WorkspaceScalar(C), try plan_ax.workspaceLength(C));
+            defer alloc.free(tmp);
+            @memset(&input, .{ .re = 0, .im = 0 });
+            input[0].re = 1;
+            input[1].re = -1;
+            input[2].re = std.math.floatTrueMin(f64);
+            try plan_ax.executePolicy(C, &input, &input, tmp, .ieee);
+            try E.expectEqual(@as(C, .{ .re = std.math.floatTrueMin(f64), .im = 0 }), input[0]);
+            if (length % 4 != 0) continue;
+            @memset(&input, .{ .re = 0, .im = 0 });
+            input[0] = .{ .re = 1, .im = 0x1p-38 - 0.625 };
+            input[1] = .{ .re = 0.625, .im = -0.5 };
+            try plan_ax.executePolicy(C, &input, &input, tmp, .ieee);
+            const k = if (direction == .backward) length / 4 else 3 * length / 4;
+            try E.expectEqual(@as(C, .{ .re = 1.5, .im = 0x1p-38 }), input[k]);
+        }
+    }
 
     // The actual positive-time DOS transform shape pads 512 time points to
     // 10,239 frequency bins. Compare selected complex values with direct
@@ -549,6 +616,59 @@ test "FFTW finite final overflow propagates through IEEE while checked output is
     try checkIeeeComplexNativeTrial();
     try checkIeeeRealNativeTrial();
 }
+fn checkConcurrentPrepared(owner: *context.Context) !void {
+    const n = 47;
+    // Both Bluestein grids must be reusable in any order. Every
+    // coefficient of this two-impulse signal is known without an FFT.
+    var initial: [n]C = @splat(.{ .re = 0, .im = 0 });
+    var result: [n]C = undefined;
+    const Worker = struct {
+        handle: B.Handle,
+        sign: f64,
+        index: usize,
+        failed: bool = false,
+
+        fn run(self: *@This()) void {
+            const spans = [_]usize{ 17, 19, 18, n };
+            for (0..8) |turn| {
+                const j = spans[(turn + self.index) % spans.len] - 1;
+                var x: [n]C = @splat(.{ .re = 0, .im = 0 });
+                x[0] = .{ .re = 1, .im = 2 };
+                x[j] = .{ .re = 0.25, .im = -0.5 };
+                var y: [n + 1]C = @splat(.{ .re = 777, .im = -888 });
+                B.executeNewArrays(self.handle, .complex, &x, &y) catch {
+                    self.failed = true;
+                    return;
+                };
+                for (y[0..n], 0..) |v, k| {
+                    const t = self.sign * (@as(f64, 2 * std.math.pi) / n) * @as(f64, @floatFromInt(j * k % n));
+                    const er = 1 + 0.25 * @cos(t) + 0.5 * @sin(t);
+                    const ei = 2 + 0.25 * @sin(t) - 0.5 * @cos(t);
+                    if (!(@abs(v.re - er) < 1e-12 and @abs(v.im - ei) < 1e-12)) self.failed = true;
+                }
+                if (y[n].re != 777 or y[n].im != -888) self.failed = true;
+            }
+        }
+    };
+    for ([_]c_int{ -1, 1 }) |sign| {
+        const handle = B.createWithContext(owner, .complex, .{ n, 1, 1 }, &initial, &result, sign, 64).?;
+        defer B.destroy(handle);
+        var workers: [4]Worker = undefined;
+        var threads: [4]std.Thread = undefined;
+        var started: usize = 0;
+        {
+            defer for (threads[0..started]) |thread| thread.join();
+            for (&workers, &threads, 0..) |*worker, *thread, i| {
+                worker.* = .{ .handle = handle, .sign = @floatFromInt(sign), .index = i };
+                thread.* = try std.Thread.spawn(.{}, Worker.run, .{worker});
+                started += 1;
+            }
+        }
+        for (workers) |worker| try E.expect(!worker.failed);
+        try E.expectEqual(@as(usize, 2), owner.snapshot().resource_pins);
+    }
+}
+
 test "FFTW same immutable plan concurrently executes on independent arrays through one Core" {
     var reference_owner: FixtureReferenceContext = undefined;
     reference_owner.initInPlace(std.heap.c_allocator, fixture.policy, .owned_closable, @import("zynum-execution").reference.defaultCacheDomain());
@@ -586,6 +706,7 @@ test "FFTW same immutable plan concurrently executes on independent arrays throu
     try E.expectEqual(@as(usize, 0), owner.snapshot().active_operations);
     try E.expectEqual(@as(usize, 1), owner.snapshot().resource_pins);
     B.destroy(h);
+    try checkConcurrentPrepared(owner);
     try finish(owner);
 }
 

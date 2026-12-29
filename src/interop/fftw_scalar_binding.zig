@@ -75,6 +75,7 @@ pub fn Binding(comptime R: type) type {
             output_count: usize,
             work_count: usize,
             dimensions: ?Ctx.ContextScratch(usize) = null,
+            phases: ?Ctx.ContextScratch(C) = null,
             original_unbound: bool = false,
             original_inplace: ?bool = null,
             input_imag: ?*anyopaque = null,
@@ -170,6 +171,15 @@ pub fn Binding(comptime R: type) type {
                 }
             } else if (Storage.overlaps(in_range, out_range)) return error.AliasingNotAllowed;
         }
+        fn preparePhases(operation: *const Ctx.Operation, plan: F.core.ComplexPlan, size: F.core.PhaseStorage) Error!?Ctx.ContextScratch(C) {
+            if (size.retained == 0) return null;
+            var table = try Ctx.ContextScratch(C).acquire(operation, size.retained);
+            errdefer table.deinit();
+            var work: ?Ctx.ContextScratch(C) = if (size.temporary == 0) null else try Ctx.ContextScratch(C).acquire(operation, size.temporary);
+            defer if (work) |*w| w.deinit();
+            try F.core.fillPhases(plan, table.lease.values, if (work) |w| w.lease.values else &.{});
+            return table;
+        }
         /// All metadata/work byte arithmetic is validated before resource acquisition.
         /// No planning input/output mutation, including ESTIMATE. No wisdom is stored.
         pub fn createWithContext(owner: *Ctx.Context, kind: Kind, shape: [3]usize, input: ?*anyopaque, output: ?*anyopaque, sign: c_int, flags: c_uint) ?Handle {
@@ -201,10 +211,23 @@ pub fn Binding(comptime R: type) type {
             const rounded = std.math.add(usize, extra_bytes, @sizeOf(W) - 1) catch return null;
             const total_work = std.math.add(usize, n.work, rounded / @sizeOf(W)) catch return null;
             _ = bytes(total_work, @sizeOf(W)) catch return null;
+            const size: F.core.PhaseStorage = if (R == f64 and compiled == .complex)
+                F.core.phaseStorage(compiled.complex) catch return null
+            else
+                .{};
+            _ = bytes(size.retained, @sizeOf(C)) catch return null;
+            _ = bytes(size.temporary, @sizeOf(C)) catch return null;
             var operation = owner.begin() catch return null;
             defer operation.end();
-            const resource = Ctx.ContextScratch(State).acquire(&operation, 1) catch return null;
-            resource.lease.values[0] = .{ .resource = resource, .compiled = compiled, .input = in_ptr, .output = out_ptr, .input_count = n.input, .output_count = n.output, .work_count = total_work, .original_unbound = input == null or output == null, .original_inplace = input == output };
+            var resource = Ctx.ContextScratch(State).acquire(&operation, 1) catch return null;
+            const phases = if (R == f64 and compiled == .complex)
+                preparePhases(&operation, compiled.complex, size) catch {
+                    resource.deinit();
+                    return null;
+                }
+            else
+                null;
+            resource.lease.values[0] = .{ .resource = resource, .phases = phases, .compiled = compiled, .input = in_ptr, .output = out_ptr, .input_count = n.input, .output_count = n.output, .work_count = total_work, .original_unbound = input == null or output == null, .original_inplace = input == output };
             return @ptrCast(resource.lease.values.ptr);
         }
         fn state(handle: Handle) *const State {
@@ -213,6 +236,10 @@ pub fn Binding(comptime R: type) type {
         /// Destruction performs no admission and works after the shared owner closes.
         pub fn destroy(handle: ?Handle) void {
             const h = handle orelse return;
+            if (state(h).phases) |p| {
+                var table = p;
+                table.deinit();
+            }
             if (state(h).dimensions) |d| {
                 var dimensions = d;
                 dimensions.deinit();
@@ -229,6 +256,10 @@ pub fn Binding(comptime R: type) type {
             const orng = try arrayRange(s.compiled, output, true);
             const meta = try range(@constCast(@as(*const anyopaque, @ptrCast(s))), 1, @sizeOf(State));
             if (Storage.overlaps(meta, ir) or Storage.overlaps(meta, orng)) return error.AliasingNotAllowed;
+            if (s.phases) |table| {
+                const buf = try range(@ptrCast(table.lease.values.ptr), table.lease.values.len, @sizeOf(C));
+                if (Storage.overlaps(buf, ir) or Storage.overlaps(buf, orng)) return error.AliasingNotAllowed;
+            }
             if (s.dimensions) |d| {
                 const shape = try range(@ptrCast(d.lease.values.ptr), d.lease.values.len, @sizeOf(usize));
                 if (Storage.overlaps(shape, ir) or Storage.overlaps(shape, orng)) return error.AliasingNotAllowed;
@@ -277,6 +308,14 @@ pub fn Binding(comptime R: type) type {
                 return F.Managed(E).runStridedBorrowedAdmitted(C, operation, p, i.values, i.origin, o.values, o.origin, workspace.lease.values, .ieee);
             }
             const n = try sizes(s.compiled);
+            // This contiguous complex plan validates identical or disjoint
+            // arrays and commits from scratch only after the transform. No
+            // padded real rows or type-changing views need staging here.
+            if (R == f64) if (s.phases) |table| {
+                var workspace = try Ctx.ContextScratch(W).acquire(operation, n.work);
+                defer workspace.deinit();
+                return F.Managed(E).runPreparedComplexBorrowedAdmitted(C, operation, s.compiled.complex, try span(C, input, n.input), try span(C, output, n.output), workspace.lease.values, table.lease.values);
+            };
             var scratch = try Ctx.ContextScratch(W).acquire(operation, s.work_count);
             defer scratch.deinit();
             const work = scratch.lease.values[0 .. s.work_count - (try bytes(n.input, n.in_size) + try bytes(n.output, n.out_size) + @sizeOf(W) - 1) / @sizeOf(W)];

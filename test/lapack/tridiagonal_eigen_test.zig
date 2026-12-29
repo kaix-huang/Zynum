@@ -73,6 +73,32 @@ test "tridiagonal values-only agrees with vector path for deterministic signed m
             for (e) |x| try std.testing.expectEqual(@as(T, 0), x);
         }
     }
+
+    // The standard JOBZ='N' sweep must preserve tiny eigenvalues without
+    // masking cancellation error behind a large unrelated eigenvalue.
+    for ([_]bool{ false, true }) |reversed| {
+        var d = [_]f64{ 1, 0 };
+        var e = [_]f64{0x1p-30};
+        if (reversed) std.mem.reverse(f64, &d);
+        try std.testing.expectEqual(core.Status.converged, core.solveWithContract(f64, &d, &e, null, .{}, .stev_ieee_v1).status);
+        try std.testing.expectApproxEqRel(@as(f64, -0x1p-60), d[0], 2e-14);
+
+        d = .{ 1, 0x1p-60 };
+        e = .{0x1p-60};
+        if (reversed) std.mem.reverse(f64, &d);
+        try std.testing.expectEqual(core.Status.converged, core.solveWithContract(f64, &d, &e, null, .{}, .stev_ieee_v1).status);
+        try std.testing.expectApproxEqRel(@as(f64, 0x1p-60), d[0], 2e-14);
+
+        // Squared-pivot underflow must not amplify a tiny first edge into
+        // an O(1) eigenvalue error. Its change to rho is below an ulp.
+        var zero_d = [_]f64{ 0, 0.625, 0 };
+        var graded_e = [_]f64{ 0x1p-269, 0.5 };
+        if (reversed) std.mem.reverse(f64, &graded_e);
+        const rho = std.math.hypot(@as(f64, 0.3125), @as(f64, 0.5));
+        const expected = [_]f64{ 0.3125 - rho, 0, 0.3125 + rho };
+        try std.testing.expectEqual(core.Status.converged, core.solveWithContract(f64, &zero_d, &graded_e, null, .{}, .stev_ieee_v1).status);
+        for (expected, zero_d) |x, y| try std.testing.expectApproxEqAbs(x, y, 2e-14);
+    }
 }
 
 test "tridiagonal disconnected extreme scales and repeated eigenvalues" {
@@ -89,6 +115,74 @@ test "tridiagonal disconnected extreme scales and repeated eigenvalues" {
         const expected = [_]T{ small, 3 * small, 3 * small, big, 3 * big };
         for (expected, d) |x, y| try std.testing.expectApproxEqRel(x, y, 20 * std.math.floatEps(T));
         try verify(T, &od, &oe, &d, &e, &z, 5, 100 * std.math.floatEps(T));
+    }
+
+    for ([_]bool{ false, true }) |reversed| {
+        // A weak coupling can produce a representable Schur correction at
+        // extreme scales. It must not be dropped to avoid underflow.
+        var d = [_]f64{ 1, 1, 0x1p1023 };
+        var e = [_]f64{ 0.25, 0x1p512 };
+        if (reversed) {
+            std.mem.reverse(f64, &d);
+            std.mem.reverse(f64, &e);
+        }
+        const od = d;
+        const oe = e;
+        const expected = @sqrt(@as(f64, 1.0625));
+        try std.testing.expectEqual(core.Status.converged, core.solveWithContract(f64, &d, &e, null, .{}, .stev_ieee_v1).status);
+        try std.testing.expectApproxEqRel(-expected, d[0], 2e-14);
+        try std.testing.expectApproxEqRel(expected, d[1], 2e-14);
+        try std.testing.expectEqual(@as(f64, 0x1p1023), d[2]);
+
+        // The native standard basis and values paths must agree on their
+        // graded tridiagonal, too. Preserve the same checked status.
+        var native_d = od;
+        var native_e = oe;
+        try std.testing.expectEqual(core.Status.converged, core.solveNativeStandard(&native_d, &native_e, null, .{}).status);
+        try std.testing.expectApproxEqRel(-expected, native_d[0], 2e-14);
+        try std.testing.expectApproxEqRel(expected, native_d[1], 2e-14);
+        try std.testing.expectEqual(@as(f64, 0x1p1023), native_d[2]);
+        var native_z: [9]f64 = undefined;
+        d = od;
+        e = oe;
+        try std.testing.expectEqual(core.Status.converged, core.solveNativeStandard(&d, &e, matrix(f64, &native_z, 3, 3), .{}).status);
+        try std.testing.expectEqualSlices(f64, &native_d, &d);
+        try verify(f64, &od, &oe, &d, &e, &native_z, 3, 80 * std.math.floatEps(f64));
+
+        // A tiny connected component needs its own exponent once it
+        // splits. Rescaling must not round nonconvergence to INFO zero.
+        const tiny: f64 = 0x1p-1060;
+        var tiny_d = [_]f64{ 0.125, 0, 0, 0 };
+        var tiny_e = [_]f64{ 0x1p-940, tiny, tiny };
+        if (reversed) {
+            std.mem.reverse(f64, &tiny_d);
+            std.mem.reverse(f64, &tiny_e);
+        }
+        const tiny_rho = std.math.hypot(tiny, tiny);
+        try std.testing.expectEqual(core.Status.converged, core.solveWithContract(f64, &tiny_d, &tiny_e, null, .{}, .stev_ieee_v1).status);
+        try std.testing.expectApproxEqAbs(-tiny_rho, tiny_d[0], 8 * std.math.floatTrueMin(f64));
+        try std.testing.expectApproxEqAbs(tiny_rho, tiny_d[2], 8 * std.math.floatTrueMin(f64));
+        try std.testing.expectEqual(@as(f64, 0.125), tiny_d[3]);
+        for (1..tiny_d.len) |i| try std.testing.expect(tiny_d[i - 1] <= tiny_d[i]);
+
+        // Native Hermitian eigensystems unscale these binary64 values a
+        // second time at their owner. Reject an unrepresentable nonzero
+        // normalized root instead of publishing zero in original units.
+        var normalized_d = [_]f64{ 0.5, 0 };
+        var normalized_e = [_]f64{0x1p-540};
+        if (reversed) std.mem.reverse(f64, &normalized_d);
+        const nd = normalized_d;
+        const ne = normalized_e;
+        try std.testing.expectEqual(core.Status.range_limit, core.solveNativeStandard(&normalized_d, &normalized_e, null, .{}).status);
+        normalized_d = nd;
+        normalized_e = ne;
+        var normalized_z: [4]f64 = undefined;
+        try std.testing.expectEqual(core.Status.range_limit, core.solveNativeStandard(&normalized_d, &normalized_e, matrix(f64, &normalized_z, 2, 2), .{}).status);
+        normalized_d = nd;
+        normalized_e = .{0x1p-537};
+        try std.testing.expectEqual(core.Status.converged, core.solveNativeStandard(&normalized_d, &normalized_e, null, .{}).status);
+        try std.testing.expectEqual(@as(f64, -0x1p-1073), normalized_d[0]);
+        try std.testing.expectEqual(@as(f64, 0.5), normalized_d[1]);
     }
 }
 
@@ -142,6 +236,27 @@ test "tridiagonal zero diagonal pairs retain subnormal and large eigenvalues" {
             try std.testing.expectApproxEqAbs(@as(f64, -edge), @as(f64, d[0]), @as(f64, edge) * 10 * std.math.floatEps(T));
             try std.testing.expectApproxEqAbs(@as(f64, edge), @as(f64, d[1]), @as(f64, edge) * 10 * std.math.floatEps(T));
             try verify(T, &od, &oe, &d, &e, &z, 2, 80 * std.math.floatEps(T));
+        }
+
+        // Even an unbalanced final rotation must remain a unit pair.
+        // Exercise both the checked and the standard vector contracts.
+        for ([_]bool{ false, true }) |reversed| {
+            var d: [3]T = @splat(0);
+            var e = [_]T{ 0.5, minimum };
+            if (reversed) std.mem.reverse(T, &e);
+            const od = d;
+            const oe = e;
+            var z: [9]T = undefined;
+            const result = core.solve(T, &d, &e, matrix(T, &z, 3, 3), .{});
+            try std.testing.expectEqual(core.Status.converged, result.status);
+            try std.testing.expectApproxEqAbs(@as(T, -0.5), d[0], 16 * std.math.floatEps(T));
+            try std.testing.expectApproxEqAbs(@as(T, 0.5), d[2], 16 * std.math.floatEps(T));
+            try verify(T, &od, &oe, &d, &e, &z, 3, 80 * std.math.floatEps(T));
+            d = od;
+            e = oe;
+            const standard = core.solveWithContract(T, &d, &e, matrix(T, &z, 3, 3), .{}, .stev_ieee_v1);
+            try std.testing.expectEqual(core.Status.converged, standard.status);
+            try verify(T, &od, &oe, &d, &e, &z, 3, 80 * std.math.floatEps(T));
         }
     }
 }

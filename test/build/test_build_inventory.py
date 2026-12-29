@@ -2965,6 +2965,18 @@ class BuildInventoryTests(unittest.TestCase):
         finally:
             path.write_text(original, encoding="utf-8")
 
+        path = self.root / CHECKER.STANDALONE_HEADER_PROBE_PATH
+        original = path.read_text(encoding="utf-8")
+        old = 'cases.append(("-Werror", "ILP64", source))'
+        self.assertIn(old, original)
+        path.write_text(original.replace(old, 'cases.append(("-Werror", "ILP64", "#include <cblas.h>"))', 1), encoding="utf-8")
+        try:
+            context = CHECKER._make_discovery_context(self.root, self.inventory_path)
+            with self.assertRaisesRegex(CHECKER.InventoryError, "reviewed installed header probe contract changed"):
+                CHECKER._discover_python_launches(self.root, context, _python_files_override=[path])
+        finally:
+            path.write_text(original, encoding="utf-8")
+
     def test_native_inventory_capture_commands_are_source_bound(self) -> None:
         path = self.root / CHECKER.NATIVE_INVENTORY_CAPTURE_PATH
         original = path.read_text(encoding="utf-8")
@@ -18952,7 +18964,7 @@ class DevelopmentManifestTests(unittest.TestCase):
                 self.assertEqual((REPOSITORY_ROOT / path).read_bytes(), reference.encode())
                 digest.update(path.encode() + b"\0" + hashlib.sha256(text.encode()).digest())
         # The v1 digest covers the selected plans and their reviewed source files.
-        self.assertEqual(digest.hexdigest(), "da38060fc9453415e1173509d16e061f5372fe0545d5fbce368c93d054b8bdfa")
+        self.assertEqual(digest.hexdigest(), "1af98a1d93dfe220609b901a2c5ed27c25fd7f8be8afdaa25ef6cbc3d0367027")
 
     def test_package_manifests_have_live_producers_and_install_edges(self):
         inventory = json.loads((REPOSITORY_ROOT / "tools/build_inventory.json").read_bytes())

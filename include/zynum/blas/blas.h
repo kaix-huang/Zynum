@@ -12,6 +12,9 @@
 extern "C" {
 #endif
 
+#if defined(CBLAS_API64) || defined(MKL_ILP64) || defined(OPENBLAS_USE64BITINT) || defined(LAPACK_ILP64)
+#error "Zynum LP64 does not support ILP64 or CBLAS_API64"
+#endif
 #ifndef ZYNUM_BLAS_TYPES_DEFINED
 #define ZYNUM_BLAS_TYPES_DEFINED
 typedef int32_t zynum_blas_int;

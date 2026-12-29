@@ -15,6 +15,9 @@
 extern "C" {
 #endif
 
+#if defined(CBLAS_API64) || defined(MKL_ILP64) || defined(OPENBLAS_USE64BITINT) || defined(LAPACK_ILP64)
+#error "Zynum LP64 does not support ILP64 or CBLAS_API64"
+#endif
 #ifndef ZYNUM_BLAS_TYPES_DEFINED
 #define ZYNUM_BLAS_TYPES_DEFINED
 typedef int32_t zynum_blas_int;
@@ -30,9 +33,6 @@ typedef zynum_blas_complex_float zynum_blas_complexF32;
 typedef zynum_blas_complex_double zynum_blas_complexF64;
 #endif
 /* LP64 BLAS sizes and strides are signed 32-bit. CBLAS indices use size_t. */
-#if defined(CBLAS_API64) || defined(MKL_ILP64) || defined(OPENBLAS_USE64BITINT) || defined(LAPACK_ILP64)
-#error "Zynum LP64 does not support ILP64 or CBLAS_API64"
-#endif
 #ifndef CBLAS_IFMT
 #define CBLAS_IFMT PRId32
 #endif

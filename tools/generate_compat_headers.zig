@@ -490,6 +490,9 @@ fn writeJsonString(w: *std.Io.Writer, value: []const u8) !void {
 
 fn writeProjectCommonTypes(w: *std.Io.Writer) !void {
     try w.writeAll(
+        \\#if defined(CBLAS_API64) || defined(MKL_ILP64) || defined(OPENBLAS_USE64BITINT) || defined(LAPACK_ILP64)
+        \\#error "Zynum LP64 does not support ILP64 or CBLAS_API64"
+        \\#endif
         \\#ifndef ZYNUM_BLAS_TYPES_DEFINED
         \\#define ZYNUM_BLAS_TYPES_DEFINED
         \\typedef int32_t zynum_blas_int;
@@ -512,9 +515,6 @@ fn writeCblasCommonTypes(w: *std.Io.Writer) !void {
     try w.writeAll(
         \\
         \\/* LP64 BLAS sizes and strides are signed 32-bit. CBLAS indices use size_t. */
-        \\#if defined(CBLAS_API64) || defined(MKL_ILP64) || defined(OPENBLAS_USE64BITINT) || defined(LAPACK_ILP64)
-        \\#error "Zynum LP64 does not support ILP64 or CBLAS_API64"
-        \\#endif
         \\#ifndef CBLAS_IFMT
         \\#define CBLAS_IFMT PRId32
         \\#endif

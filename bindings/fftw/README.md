@@ -75,6 +75,27 @@ shared numerical libraries.
   owns a process-lifetime execution context. Explicit resource providers
   are available through the native Zynum interfaces.
 
+## Reusing a one-dimensional plan
+
+Create one `fftw_plan_dft_1d` per length, sign and in-place layout. Use
+`fftw_execute_dft` for replacement arrays. Concurrent calls may share
+the read-only plan when their buffers are disjoint. Wait for all calls to
+finish before destroying the plan. The nonzero prefix can change between
+calls. Planning does not inspect the samples.
+
+For lengths from 16 through 2²⁰, the double-precision complex planner
+retains tables of 16-byte complex values. A length `n` factored entirely
+by 2, 3, 5, 7, 11 and 13 takes `n − 1` entries. Otherwise let `m` be the
+smallest power of two at least `2n − 1`. Two Bluestein grids and the
+shared chirps take `3m − 2 + n` entries, plus `m` temporary entries at
+plan creation. Each execution has separate scratch space. For example,
+10,239 points require about 1.66 MiB of retained tables.
+
+The planner can select a smaller convolution for trailing zeros. A change
+of algorithm can alter rounding. Compare a spectrum against a trusted
+reference with a normwise bound and check small observables with a
+separate absolute tolerance.
+
 The package's installed consumer checks compare against direct DFT and
 Hartley formulas and verify normalization, plan reuse and concurrent
 new-array execution on disjoint buffers. Optionally use an original FFTW

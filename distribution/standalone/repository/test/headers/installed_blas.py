@@ -49,14 +49,22 @@ def check(prefix: Path, require_fortran: bool) -> None:
         # An override that changes LP64 input widths or the C index result
         # must fail at compile time even when the platform registers coincide.
         for compiler, std, language in (("cc", "c11", "c"), ("c++", "c++20", "c++")):
-            for flag, reason in (("-fshort-enums", "CBLAS enums"), ("-DCBLAS_API64", "CBLAS_API64")):
+            cases = [("-fshort-enums", "CBLAS enums", "#include <cblas.h>")]
+            for macro in ("CBLAS_API64", "MKL_ILP64", "OPENBLAS_USE64BITINT", "LAPACK_ILP64"):
+                for header in ("blas.h", "cblas.h"):
+                    cases.append(("-D" + macro, "ILP64", f"#include <{header}>"))
+            for first, second in (("blas.h", "cblas.h"), ("cblas.h", "blas.h")):
+                # The shared typedef block must not suppress the second ABI check.
+                source = f"#include <{first}>\n#define MKL_ILP64\n#include <{second}>"
+                cases.append(("-Werror", "ILP64", source))
+            for flag, reason, source in cases:
                 probe = subprocess.run(
                     [compiler, "-std=" + std, "-x", language, "-fsyntax-only",
                      "-I", include / "zynum/blas", flag, "-"],
-                    input="#include <cblas.h>\n", text=True, capture_output=True, cwd=directory,
+                    input=source + "\n", text=True, capture_output=True, cwd=directory,
                 )
                 if not probe.returncode or reason not in probe.stderr:
-                    raise ValueError(f"{compiler} did not diagnose {flag}: {probe.stderr}")
+                    raise ValueError(f"{compiler} did not diagnose {flag} for {source}: {probe.stderr}")
             for macro, wrong in (("CBLAS_INT", "int64_t"), ("CBLAS_INT", "uint32_t"),
                                  ("CBLAS_INDEX", "uint32_t"), ("CBLAS_INDEX", "ptrdiff_t")):
                 probe = subprocess.run(

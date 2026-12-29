@@ -1093,83 +1093,118 @@ fn nativePhase(numerator: usize, denominator: usize, direction: Direction) Nativ
     return result;
 }
 
-fn nativeRoots(roots: []NativeComplex) void {
-    for (roots, 0..) |*root, k| root.* = nativePhase(k, 2 * roots.len, .forward);
+// The native kernels need n-1 roots for a supported mixed-radix length.
+// Other lengths use Bluestein. The two possible padded transforms share
+// chirps, but each needs its own radix tree and convolution spectrum.
+fn nativePadding(n: usize) Error!usize {
+    _ = @import("native.zig").Plan(NativeComplex).tableLength(n) catch |err| switch (err) {
+        error.UnsupportedFactor => return convolutionLength(n),
+        else => |other| return other,
+    };
+    return 0;
 }
 
-fn nativeRadix(data: []NativeComplex, roots: []const NativeComplex, comptime direction: Direction) void {
-    const n = data.len;
-    std.debug.assert(roots.len == n / 2);
-    var j: usize = 0;
-    for (1..n) |i| {
-        var bit = n >> 1;
-        while (j & bit != 0) {
-            j ^= bit;
-            bit >>= 1;
-        }
-        j ^= bit;
-        if (i < j) std.mem.swap(NativeComplex, &data[i], &data[j]);
-    }
-    var len: usize = 2;
-    while (len <= n) {
-        const half = len / 2;
-        const root_stride = n / len;
-        var base: usize = 0;
-        while (base < n) : (base += len) {
-            for (0..half) |k| {
-                const u = data[base + k];
-                var w = roots[k * root_stride];
-                if (comptime direction == .backward) w.im = -w.im;
-                const v = nativeProduct(data[base + k + half], w);
-                data[base + k] = .{ .re = u.re + v.re, .im = u.im + v.im };
-                data[base + k + half] = .{ .re = u.re - v.re, .im = u.im - v.im };
-            }
-        }
-        if (len == n) break;
-        len *= 2;
+pub const PhaseStorage = struct {
+    retained: usize = 0,
+    temporary: usize = 0,
+};
+
+pub fn phaseStorage(plan: ComplexPlan) Error!PhaseStorage {
+    const n = plan.length;
+    if (n < 16 or n > 1 << 20) return .{};
+    const m = try nativePadding(n);
+    // At each grid size g, store g-1 roots followed by g weights.
+    return .{ .retained = if (m == 0) n - 1 else 3 * m - 2 + n, .temporary = m };
+}
+
+fn fillChirp(chirps: []NativeComplex, direction: Direction) void {
+    const n = chirps.len;
+    for (chirps, 0..) |*c, k| {
+        const squared = @as(u64, @intCast(k)) * @as(u64, @intCast(k)) % (2 * @as(u64, @intCast(n)));
+        c.* = nativePhase(@intCast(squared), 2 * n, direction);
     }
 }
 
-fn nativeTransform(input: []const NativeComplex, direction: Direction, scratch: []NativeComplex) Error![]NativeComplex {
-    const n = input.len;
-    var m = try convolutionLength(n);
+fn fillRoots(n: usize, table: []NativeComplex) Error![]const NativeComplex {
+    const plan = @import("native.zig").Plan(NativeComplex).init(n, table) catch |err| switch (err) {
+        error.UnsupportedFactor => return error.InvalidLength,
+        else => |other| return other,
+    };
+    return plan.roots;
+}
+
+// A length-m circular convolution needs precisely offsets -(a-1)..n-1
+// when only the first a samples can be nonzero. All smaller supports use
+// a subset. Fill each negative tail up to the largest valid a for this m.
+fn buildKernel(block: []NativeComplex, chirps: []const NativeComplex, work: []NativeComplex) Error!void {
+    const m = work.len;
+    const n = chirps.len;
+    const roots = try fillRoots(m, block[0 .. m - 1]);
+    const support = @min(n, m - n + 1);
+    for (work[0..n], chirps) |*w, c| w.* = .{ .re = c.re, .im = -c.im };
+    @memset(work[n .. m - support + 1], .{ .re = 0, .im = 0 });
+    for (1..support) |k| work[m - k] = work[k];
+    @import("native.zig").run(NativeComplex, .forward, work, block[m - 1 ..], roots);
+}
+
+pub fn fillPhases(plan: ComplexPlan, phases: []NativeComplex, work: []NativeComplex) Error!void {
+    const size = try phaseStorage(plan);
+    const count = size.retained;
+    const m = size.temporary;
+    if (count == 0 or phases.len != count or work.len != m) return error.BufferTooSmall;
+    try noOverlap(NativeComplex, phases, NativeComplex, work);
     if (m == 0) {
+        _ = try fillRoots(plan.length, phases);
+    } else {
+        const chirps = phases[count - plan.length ..];
+        fillChirp(chirps, plan.direction);
+        try buildKernel(phases[0 .. 2 * m - 1], chirps, work);
+        try buildKernel(phases[2 * m - 1 .. count - plan.length], chirps, work[0 .. m / 2]);
+    }
+}
+
+fn nativeTransform(input: []const NativeComplex, direction: Direction, scratch: []NativeComplex, prepared: ?[]const NativeComplex) Error![]NativeComplex {
+    const native = @import("native.zig");
+    const n = input.len;
+    const full = try nativePadding(n);
+    if (full == 0) {
         const data = scratch[0..n];
-        const roots = scratch[n..][0 .. n / 2];
-        @memcpy(data, input);
-        nativeRoots(roots);
-        switch (direction) {
-            .forward => nativeRadix(data, roots, .forward),
-            .backward => nativeRadix(data, roots, .backward),
-        }
+        const roots = prepared orelse try fillRoots(n, scratch[n..][0 .. n - 1]);
+        native.run(NativeComplex, direction, input, data, roots);
         return data;
     }
 
-    // For a trailing-zero input, the chirp convolution only needs
-    // differences -(active-1)..n-1. Reducing its cyclic length avoids
-    // processing a second padded block without changing any DFT bin.
+    // Each execution selects the padded length from its current input.
     var active = n;
     while (active > 1 and input[active - 1].re == 0 and input[active - 1].im == 0) active -= 1;
-    while (m / 2 >= n + active - 1) m /= 2;
+    const m = if (full / 2 >= n + active - 1) full / 2 else full;
     const data = scratch[0..m];
-    const kernel = scratch[m..][0..m];
-    const roots = scratch[2 * m ..][0 .. m / 2];
-    const chirps = scratch[2 * m + roots.len ..][0..n];
-    nativeRoots(roots);
+    const spectrum = scratch[m..][0..m];
+    const offset = if (m == full) 0 else 2 * full - 1;
+    const roots = if (prepared) |table|
+        table[offset..][0 .. m - 1]
+    else
+        try fillRoots(m, scratch[3 * m ..][0 .. m - 1]);
+    const chirps = if (prepared) |table| table[table.len - n ..] else blk: {
+        const table = scratch[4 * m ..][0..n];
+        fillChirp(table, direction);
+        break :blk table;
+    };
     @memset(data[active..], .{ .re = 0, .im = 0 });
-    @memset(kernel, .{ .re = 0, .im = 0 });
-    for (input, chirps, 0..) |value, *chirp_value, k| {
-        const squared = @as(u64, @intCast(k)) * @as(u64, @intCast(k)) % (2 * @as(u64, @intCast(n)));
-        const c = nativePhase(@intCast(squared), 2 * n, direction);
-        chirp_value.* = c;
-        if (k < active) data[k] = nativeProduct(value, c);
-        kernel[k] = .{ .re = c.re, .im = -c.im };
-        if (k != 0 and k < active) kernel[m - k] = kernel[k];
-    }
-    nativeRadix(data, roots, .forward);
-    nativeRadix(kernel, roots, .forward);
-    for (data, kernel) |*value, weight| value.* = nativeProduct(value.*, weight);
-    nativeRadix(data, roots, .backward);
+    for (data[0..active], input[0..active], chirps[0..active]) |*dest, value, c| dest.* = nativeProduct(value, c);
+    native.run(NativeComplex, .forward, data, spectrum, roots);
+    const weights: []const NativeComplex = if (prepared) |table|
+        table[offset + m - 1 ..][0..m]
+    else blk: {
+        const kernel = scratch[2 * m ..][0..m];
+        for (kernel[0..n], chirps) |*weight, c| weight.* = .{ .re = c.re, .im = -c.im };
+        @memset(kernel[n .. m - active + 1], .{ .re = 0, .im = 0 });
+        for (1..active) |k| kernel[m - k] = kernel[k];
+        native.run(NativeComplex, .forward, kernel, data, roots);
+        break :blk data;
+    };
+    for (spectrum, weights) |*value, weight| value.* = nativeProduct(value.*, weight);
+    native.run(NativeComplex, .backward, spectrum, data, roots);
     const scale = 1 / @as(f64, @floatFromInt(m));
     for (data[0..n], chirps) |*value, c| {
         const v = nativeProduct(value.*, c);
@@ -1178,59 +1213,98 @@ fn nativeTransform(input: []const NativeComplex, direction: Direction, scratch: 
     return data[0..n];
 }
 
-fn tryNativeComplex(input: []const NativeComplex, output: []NativeComplex, direction: Direction, work: []WorkspaceScalar(NativeComplex)) Error!bool {
-    // This cap also bounds every integer phase calculation and the largest
-    // intermediate Bluestein convolution. Zero padding is common in spectra.
-    const n = input.len;
-    if (n < 16 or n > (1 << 20)) return false;
+// Collect the exact axial coefficients before an in-place transform can
+// overwrite its input. Keep them even when the interior needs wider arithmetic.
+const ComplexAdmission = struct {
+    dc: NativeComplex,
+    nyquist: NativeComplex,
+    quarter: ?[2]NativeComplex,
+    norm: f64,
+    native: bool,
 
-    var component_norm: NativeComplex = .{ .re = 0, .im = 0 };
-    var largest: f64 = 0;
-    var smallest: f64 = std.math.inf(f64);
-    var dc: WorkspaceScalar(NativeComplex) = .{ .re = 0, .im = 0 };
-    var nyquist: WorkspaceScalar(NativeComplex) = .{ .re = 0, .im = 0 };
-    for (input, 0..) |value, k| {
-        if (!complex.finite(NativeComplex, value)) return false;
-        const real = @abs(value.re);
-        const imag = @abs(value.im);
-        const magnitude = @max(real, imag);
-        if (magnitude == 0) continue;
-        if (magnitude > 0x1p400 or (real != 0 and real < 0x1p-400) or (imag != 0 and imag < 0x1p-400)) return false;
-        largest = @max(largest, magnitude);
-        smallest = @min(smallest, magnitude);
-        component_norm.re += real;
-        component_norm.im += imag;
-
-        // The axial frequencies have exactly representable weights. Retain
-        // widened summation and check cancellation separately per component.
-        dc.re += @as(f128, value.re);
-        dc.im += @as(f128, value.im);
-        if (n % 2 == 0) {
-            if (k % 2 == 0) {
-                nyquist.re += @as(f128, value.re);
-                nyquist.im += @as(f128, value.im);
-            } else {
-                nyquist.re -= @as(f128, value.re);
-                nyquist.im -= @as(f128, value.im);
-            }
+    fn apply(self: ComplexAdmission, output: []NativeComplex) void {
+        const n = output.len;
+        output[0] = self.dc;
+        if (n % 2 == 0) output[n / 2] = self.nyquist;
+        if (self.quarter) |q| {
+            output[n / 4] = q[0];
+            output[3 * n / 4] = q[1];
         }
     }
-    // Bound the relative range of nonzero complex values. Each component
-    // was already checked against safe absolute exponents. A small quadrature
-    // component on a finite value does not make the entire DFT ill-conditioned.
-    if (largest == 0 or smallest < largest * 0x1p-48) return false;
-    for ([_]WorkspaceScalar(NativeComplex){ dc, nyquist }, 0..) |axis, k| {
-        if (k == 1 and n % 2 != 0) continue;
-        if (@abs(axis.re) < @as(f128, component_norm.re) * 0x1p-40 or
-            @abs(axis.im) < @as(f128, component_norm.im) * 0x1p-40) return false;
+
+    fn inspect(input: []const NativeComplex, direction: Direction) ?ComplexAdmission {
+        const n = input.len;
+        if (n < 16 or n > 1 << 20) return null;
+        const mask: usize = if (n % 4 == 0) 3 else 1;
+        var re: [4]RealEndpointSum = @splat(.{});
+        var im: [4]RealEndpointSum = @splat(.{});
+        var norm: NativeComplex = .{ .re = 0, .im = 0 };
+        var largest: f64 = 0;
+        var smallest: f64 = std.math.inf(f64);
+        var admissible = true;
+        for (input, 0..) |value, j| {
+            if (!complex.finite(NativeComplex, value)) return null;
+            const real = @abs(value.re);
+            const imag = @abs(value.im);
+            const magnitude = @max(real, imag);
+            if (magnitude == 0) continue;
+            if (magnitude > 0x1p400) return null;
+            if ((real != 0 and real < 0x1p-400) or (imag != 0 and imag < 0x1p-400)) admissible = false;
+            largest = @max(largest, magnitude);
+            smallest = @min(smallest, magnitude);
+            norm.re += real;
+            norm.im += imag;
+            re[j & mask].add(value.re);
+            im[j & mask].add(value.im);
+        }
+        if (largest == 0) return null;
+        if (smallest < largest * 0x1p-48) admissible = false;
+
+        var er = re[0].total();
+        var ei = im[0].total();
+        var orr = re[1].total();
+        var oi = im[1].total();
+        var quarter: ?[2]NativeComplex = null;
+        if (mask == 3) {
+            const r2 = re[2].total();
+            const im2 = im[2].total();
+            const r3 = re[3].total();
+            const im3 = im[3].total();
+            const dr = er - r2;
+            const di = ei - im2;
+            const ur = orr - r3;
+            const ui = oi - im3;
+            const neg = axial(dr + ui, di - ur);
+            const pos = axial(dr - ui, di + ur);
+            quarter = if (direction == .forward) .{ neg, pos } else .{ pos, neg };
+            er += r2;
+            ei += im2;
+            orr += r3;
+            oi += im3;
+        }
+        const dc = axial(er + orr, ei + oi);
+        const nyquist = axial(er - orr, ei - oi);
+        if (cancels(dc, norm) or (n % 2 == 0 and cancels(nyquist, norm))) admissible = false;
+        return .{ .dc = dc, .nyquist = nyquist, .quarter = quarter, .norm = norm.re + norm.im, .native = admissible };
     }
+
+    fn axial(real: RealEndpointSum.Total, imag: RealEndpointSum.Total) NativeComplex {
+        return .{ .re = RealEndpointSum.rounded(real), .im = RealEndpointSum.rounded(imag) };
+    }
+    fn cancels(value: NativeComplex, norm: NativeComplex) bool {
+        return @abs(value.re) < norm.re * 0x1p-40 or @abs(value.im) < norm.im * 0x1p-40;
+    }
+};
+
+fn tryNativeComplex(input: []const NativeComplex, output: []NativeComplex, direction: Direction, work: []WorkspaceScalar(NativeComplex), prepared: ?[]const NativeComplex, admission: ComplexAdmission) Error!bool {
+    const n = input.len;
     const scratch = std.mem.bytesAsSlice(NativeComplex, std.mem.sliceAsBytes(work));
-    const candidate = try nativeTransform(input, direction, scratch);
+    const candidate = try nativeTransform(input, direction, scratch, prepared);
     // Retain the widened algorithm for severe cancellation of a complete
     // complex result or an exceptionally small component. The latter guard
     // is relevant to callers that consume only real or imaginary spectra.
-    // The exact DC/Nyquist weights were handled separately above.
-    const total = component_norm.re + component_norm.im;
+    // The exact axial weights were handled separately above.
+    const total = admission.norm;
     const cancellation_floor = total * 0x1p-30;
     const component_floor = total * 0x1p-40;
     for (candidate, 0..) |value, k| {
@@ -1240,10 +1314,17 @@ fn tryNativeComplex(input: []const NativeComplex, output: []NativeComplex, direc
         const imag = @abs(value.im);
         if (@max(real, imag) < cancellation_floor or @min(real, imag) < component_floor) return false;
     }
-    candidate[0] = .{ .re = @floatCast(dc.re), .im = @floatCast(dc.im) };
-    if (n % 2 == 0) candidate[n / 2] = .{ .re = @floatCast(nyquist.re), .im = @floatCast(nyquist.im) };
+    admission.apply(candidate);
     @memcpy(output, candidate);
     return true;
+}
+
+pub fn executePreparedComplex(plan: ComplexPlan, input: []const NativeComplex, output: []NativeComplex, work: []WorkspaceScalar(NativeComplex), phases: []const NativeComplex) Error!void {
+    if (phases.len == 0 or phases.len != (try phaseStorage(plan)).retained) return error.BufferTooSmall;
+    try noOverlap(NativeComplex, phases, NativeComplex, input);
+    try noOverlap(NativeComplex, phases, NativeComplex, output);
+    try noOverlap(NativeComplex, phases, WorkspaceScalar(NativeComplex), work);
+    return plan.executeImpl(NativeComplex, input, output, work, .ieee, phases);
 }
 
 pub const ComplexPlan = struct {
@@ -1265,6 +1346,9 @@ pub const ComplexPlan = struct {
         return self.executePolicy(C, input, output, workspace, .checked);
     }
     pub fn executePolicy(self: ComplexPlan, comptime C: type, input: []const C, output: []C, workspace: []WorkspaceScalar(C), comptime value_policy: ValuePolicy) Error!void {
+        return self.executeImpl(C, input, output, workspace, value_policy, null);
+    }
+    fn executeImpl(self: ComplexPlan, comptime C: type, input: []const C, output: []C, workspace: []WorkspaceScalar(C), comptime value_policy: ValuePolicy, prepared: ?[]const NativeComplex) Error!void {
         const used = try self.workspaceLength(C);
         const n = self.length;
         if (input.len < n or output.len < n or workspace.len < used) return error.BufferTooSmall;
@@ -1274,14 +1358,18 @@ pub const ComplexPlan = struct {
         try noOverlap(C, input, WorkspaceScalar(C), workspace);
         try noOverlap(C, output, WorkspaceScalar(C), workspace);
         if (comptime value_policy == .checked) for (input[0..n]) |x| if (!complex.finite(C, x)) return error.NonFiniteInput;
-        if (comptime C == NativeComplex and value_policy == .ieee) {
-            if (try tryNativeComplex(input[0..n], output[0..n], self.direction, workspace[0..used])) return;
-        }
+        // Both policies retain exact axial weights. Only the IEEE binding
+        // may evaluate the remaining bins in native precision.
+        const admission = if (C == NativeComplex) ComplexAdmission.inspect(input[0..n], self.direction) else null;
+        if (value_policy == .ieee) if (admission) |a| {
+            if (a.native and try tryNativeComplex(input[0..n], output[0..n], self.direction, workspace[0..used], prepared, a)) return;
+        };
         const data = workspace[0..n];
         for (data, input[0..n]) |*d, x| d.* = complex.widen(C, x);
         try transform(C, data, self.direction, workspace[n..used]);
         if (comptime value_policy == .checked) for (data) |x| if (complex.narrow(C, x) == null) return error.NonFiniteResult;
         for (output[0..n], data) |*o, x| o.* = narrowResult(C, x, value_policy);
+        if (admission) |a| a.apply(output[0..n]);
     }
 };
 
@@ -1854,9 +1942,9 @@ fn roundedMagnitude(magnitude: anytype) RoundedMagnitude {
     return .{ .high = high, .shift = shift };
 }
 
-// The DC and Nyquist coefficients have only unit weights. Accumulate
-// even and odd samples exactly in units of the smallest binary64 value.
-// The two guarded callers admit at most 2^20 terms of magnitude <= 2^400.
+// Axial coefficients have only unit real or imaginary weights. Accumulate
+// each component exactly in units of the smallest binary64 value.
+// All guarded callers admit at most 2^20 terms of magnitude <= 2^400.
 // Each 48-bit exponent bin needs at most 53 + 47 + 20 magnitude bits.
 // Only the final reduction and rounding require a wide integer.
 const RealEndpointSum = struct {

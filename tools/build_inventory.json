@@ -7965,7 +7965,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "73170f18be5c75301a03426ff84d89e04a2d483f47fb7e26b8edc8f452177c47"
+      "source_digest": "8c225afe0fa17f500118dff99886022ad28e49fe2daca7aee8cfea6303678393"
     },
     {
       "owner": "build-composition",
@@ -21664,7 +21664,7 @@
         "ordinal": 1
       },
       "call": "subprocess.run",
-      "call_semantics_digest": "258019770c8f348db76f37432684f7564b2ff11150a41773a38f0108aae4e908"
+      "call_semantics_digest": "b5d52ef5603dbc40c1954202bd3fe51d9cc94dfe4e1be75f097cfc4346d6ee61"
     },
     {
       "owner": "test-infrastructure",
@@ -21676,7 +21676,7 @@
         "-fsyntax-only",
         "-I",
         "<installed header directory>",
-        "<incompatible enum or API width flag>",
+        "<incompatible enum or API width flag, or -Werror for include-order probe>",
         "-"
       ],
       "launch_class": "standalone-installed-blas-reject-incompatible-width",
@@ -21693,7 +21693,7 @@
         "ordinal": 2
       },
       "call": "subprocess.run",
-      "call_semantics_digest": "1701ff346db042c1ac030ce6914db3ee327c3326fa942c2608e17768ce2d3379"
+      "call_semantics_digest": "4ff9e21dce9924f8ed357ad418d1427402c1b5585ed20f09b1a9921f3c3ad4e6"
     },
     {
       "owner": "test-infrastructure",
@@ -21722,7 +21722,7 @@
         "ordinal": 3
       },
       "call": "subprocess.run",
-      "call_semantics_digest": "bca997735119271300b05dba87a06e559630bebe653ffb7f91fc56f8d8ba87ac"
+      "call_semantics_digest": "079fe3927bf10a5a068ab029e88bb1647848380a81437eb00e1fe23a55a7bd3c"
     },
     {
       "owner": "test-infrastructure",
@@ -21751,7 +21751,7 @@
         "ordinal": 4
       },
       "call": "subprocess.run",
-      "call_semantics_digest": "e3b3ddd2663c8b90b076e84cc9089d76a74d919bd911b248b34adb30dac6155d"
+      "call_semantics_digest": "b982613628f5a3040f22d3a2950b9308bdad12efaf18173dc2d29b4eac98898d"
     },
     {
       "owner": "test-infrastructure",
@@ -21772,7 +21772,7 @@
         "ordinal": 5
       },
       "call": "subprocess.run",
-      "call_semantics_digest": "523081528707e8b9917ea968beab8c8fc34e054cac585a6221125ae8201eb7bf"
+      "call_semantics_digest": "ec16dd8530e0eea1e94b7a61421309daa56057075104dbee00290adbe53f2ba0"
     },
     {
       "owner": "test-infrastructure",
