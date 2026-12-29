@@ -14,9 +14,8 @@ independently of real-provider submission and cleanup.
 
 ## Local setup
 
-The private manifest lists Zig 0.17.0 as its minimum and current private CI
-uses that compiler. The standalone package and CMake integration require
-Zig 0.17.1. Record the actual compiler
+The private manifest lists Zig 0.17.0 as its minimum. Private CI, the
+standalone package and CMake integration use Zig 0.17.1. Record the actual compiler
 and use the matching workflow to interpret evidence. Use an external
 prefix and caches. Start with the [contributor checks](contributors/README.md#required-checks)
 for full validation.

@@ -89,8 +89,7 @@ pub fn mul(comptime T: type, a: T, b: T) T {
 
 // Squaring these components and adding up to four products is safe in R.
 // Restrict the test to nonzero components so a purely real diagonal stays
-// on the same inexpensive path. Extreme finite operands fit exactly in the
-// wider product format, including subnormal inputs and cancellation terms.
+// on the same inexpensive path.
 fn ordinaryProductComponent(comptime R: type, x: R) bool {
     const lo = comptime @sqrt(std.math.floatMin(R));
     const hi = comptime @sqrt(std.math.floatMax(R)) / 4;
@@ -115,11 +114,117 @@ fn divideComponents(comptime T: type, comptime W: type, a: T, b: T) T {
     };
 }
 
+// Keep the exponent separate on the extreme path. Products of opposite
+// scale can cancel, so normalizing each *vector* first can erase a finite
+// component of the final quotient. No additional arithmetic runtime is
+// needed by hosts linking the BLAS archive.
+const Scaled = struct {
+    frac: f64,
+    exp: i32,
+
+    fn value(x: f64) Scaled {
+        const p = std.math.frexp(x);
+        return .{ .frac = p.significand, .exp = p.exponent };
+    }
+
+    fn shift(x: f64, amount: i32) f64 {
+        return if (x == 0) x else std.math.ldexp(x, amount);
+    }
+
+    fn ratio(a: Scaled, b: Scaled) f64 {
+        return shift(a.frac / b.frac, a.exp - b.exp);
+    }
+
+    fn addPositive(a: Scaled, b: Scaled) Scaled {
+        if (a.frac == 0) return b;
+        if (b.frac == 0) return a;
+        const e = @max(a.exp, b.exp);
+        return .{ .frac = shift(a.frac, a.exp - e) + shift(b.frac, b.exp - e), .exp = e };
+    }
+
+    fn sqrtSquares(sum: Scaled) Scaled {
+        // The common exponent of squared components is always even.
+        return .{ .frac = @sqrt(sum.frac), .exp = @divExact(sum.exp, 2) };
+    }
+
+    // r_i^2 = (a_i^2 / |a|^2) * (|a|^2 + |b|^2). In particular,
+    // equal real and imaginary parts give an exact factor of one half.
+    // Forming r via two separately rounded norms can overflow a component
+    // at floatMax even when the component itself is representable.
+    fn rotated(x: Scaled, a2: Scaled, total: Scaled) f64 {
+        if (x.frac == 0) return x.frac;
+        const factor = (x.frac * x.frac) / a2.frac;
+        const e = x.exp + @divExact(total.exp - a2.exp, 2);
+        return std.math.copysign(shift(@sqrt(factor * total.frac), e), x.frac);
+    }
+
+    fn product(a: Scaled, b: Scaled) Scaled {
+        return .{ .frac = a.frac * b.frac, .exp = a.exp + b.exp };
+    }
+
+    fn dot(a: Scaled, b: Scaled, c: Scaled, d: Scaled) Scaled {
+        const x = a.product(b);
+        const y = c.product(d);
+        if (x.frac == 0) return y;
+        if (y.frac == 0) return x;
+        const e = @max(x.exp, y.exp);
+        const sum = shift(x.frac, x.exp - e) + shift(y.frac, y.exp - e);
+        const tail = shift(@mulAdd(f64, a.frac, b.frac, -x.frac), x.exp - e) +
+            shift(@mulAdd(f64, c.frac, d.frac, -y.frac), y.exp - e);
+        return .{ .frac = sum + tail, .exp = e };
+    }
+};
+
+pub fn finitePair(a: ComplexF64, b: ComplexF64) bool {
+    return std.math.isFinite(a.re) and std.math.isFinite(a.im) and
+        std.math.isFinite(b.re) and std.math.isFinite(b.im);
+}
+
+fn scaledDivide(a: ComplexF64, b: ComplexF64) ComplexF64 {
+    const ar = Scaled.value(a.re);
+    const ai = Scaled.value(a.im);
+    const br = Scaled.value(b.re);
+    const bi = Scaled.value(b.im);
+    const den = Scaled.dot(br, br, bi, bi);
+    return .{
+        .re = Scaled.dot(ar, br, ai, bi).ratio(den),
+        .im = Scaled.dot(ai, br, Scaled.value(-a.re), bi).ratio(den),
+    };
+}
+
+pub fn scaledRotation(a: *ComplexF64, b: ComplexF64, c: *f64, s: *ComplexF64) void {
+    const ar = Scaled.value(a.re);
+    const ai = Scaled.value(a.im);
+    const br = Scaled.value(b.re);
+    const bi = Scaled.value(b.im);
+    const a2 = Scaled.dot(ar, ar, ai, ai);
+    const b2 = Scaled.dot(br, br, bi, bi);
+    const total = a2.addPositive(b2);
+    const norm = total.sqrtSquares();
+    if (a2.frac == 0) {
+        c.* = 0;
+        s.* = .{ .re = br.ratio(norm), .im = -bi.ratio(norm) };
+        a.* = .{ .re = Scaled.shift(norm.frac, norm.exp), .im = 0 };
+        return;
+    }
+    const mag = a2.sqrtSquares();
+    const den = mag.product(norm);
+    c.* = mag.ratio(norm);
+    s.* = .{
+        .re = Scaled.dot(ar, br, ai, bi).ratio(den),
+        .im = Scaled.dot(ai, br, Scaled.value(-a.re), bi).ratio(den),
+    };
+    if (total.frac != a2.frac or total.exp != a2.exp)
+        a.* = .{ .re = ar.rotated(a2, total), .im = ai.rotated(a2, total) };
+}
+
 pub fn divv(comptime T: type, a: T, b: T) T {
     if (T == ComplexF32 or T == ComplexF64) {
         if (ordinaryComplexProducts(T, a, b))
             return divideComponents(T, Real(T), a, b);
-        return divideComponents(T, if (T == ComplexF32) f64 else f128, a, b);
+        if (T == ComplexF64 and finitePair(a, b) and (b.re != 0 or b.im != 0))
+            return scaledDivide(a, b);
+        return divideComponents(T, f64, a, b);
     }
     return a / b;
 }

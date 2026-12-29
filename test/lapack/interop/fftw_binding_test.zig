@@ -483,7 +483,56 @@ test "FFTW admitted allocation failure preserves output operation and plan for r
     try finish(owner);
 }
 
+fn checkSmoothRealVolume(comptime Z: type) !void {
+    const R = @TypeOf(@as(Z, undefined).re);
+    const shape = .{ 5, 6, 8 };
+    const n = 5 * 6 * 8;
+    const k = 5 * 6 * 5;
+    const plan = try F.core.VolumePlan.init(shape);
+    var work: [512]F.core.WorkspaceScalar(Z) = undefined;
+    const used = try plan.workspaceLength(Z);
+    work[used] = .{ .re = 777, .im = 888 };
+    var x: [n]R = undefined;
+    var y: [k + 1]Z = @splat(.{ .re = 999, .im = 999 });
+    var restored: [n + 1]R = @splat(777);
+    for (&x, 0..) |*v, i| v.* = @floatFromInt(@as(i32, @intCast(i * 17 % 31)) - 15);
+    try plan.forwardReal(Z, &x, &y, work[0..used]);
+    const eps: R = if (R == f64) 2e-11 else 4e-4;
+    // Direct independent DFT, including the compressed Nyquist endpoint.
+    for (0..5) |a| for (0..6) |b| for (0..5) |c| {
+        var re: f64 = 0;
+        var im: f64 = 0;
+        for (0..5) |z| for (0..6) |j| for (0..8) |i| {
+            const angle = -2 * std.math.pi * (@as(f64, @floatFromInt(a * z)) / 5 + @as(f64, @floatFromInt(b * j)) / 6 + @as(f64, @floatFromInt(c * i)) / 8);
+            const v: f64 = x[(z * 6 + j) * 8 + i];
+            re += v * @cos(angle);
+            im += v * @sin(angle);
+        };
+        const result = y[(a * 6 + b) * 5 + c];
+        try E.expectApproxEqAbs(@as(R, @floatCast(re)), result.re, eps);
+        try E.expectApproxEqAbs(@as(R, @floatCast(im)), result.im, eps);
+    };
+    try plan.backwardReal(Z, &y, &restored, work[0..used]);
+    for (x, restored[0..n]) |v, actual| try E.expectApproxEqAbs(v * n, actual, eps * 8);
+    try E.expectEqual(@as(R, 999), y[k].re);
+    try E.expectEqual(@as(R, 777), restored[n]);
+    try E.expectEqual(@as(@TypeOf(work[0].re), 777), work[used].re);
+    const saved = y;
+    try E.expectError(error.BufferTooSmall, plan.forwardReal(Z, &x, &y, work[0 .. used - 1]));
+    try E.expectEqualDeep(saved, y);
+    x[0] = std.math.nan(R);
+    try E.expectError(error.NonFiniteInput, plan.forwardReal(Z, &x, &y, work[0..used]));
+    try E.expectEqualDeep(saved, y);
+    try plan.forwardRealPolicy(Z, &x, &y, work[0..used], .ieee);
+    for (y[0..k]) |v| try E.expect(std.math.isNan(v.re) or std.math.isNan(v.im));
+    y = saved;
+    x = @splat(std.math.floatMax(R));
+    try E.expectError(error.NonFiniteResult, plan.forwardReal(Z, &x, &y, work[0..used]));
+    try E.expectEqualDeep(saved, y);
+}
+
 test "FFTW admitted real volume roundtrip preserves physical padding and guards" {
+    inline for (.{ Core.internal.numerics.Scalar.ComplexF32, C }) |Z| try checkSmoothRealVolume(Z);
     var probe: Probe = .{};
     var reference_owner: FixtureReferenceContext = undefined;
     reference_owner.initInPlace(probe.allocator(), fixture.policy, .owned_closable, @import("zynum-execution").reference.defaultCacheDomain());
@@ -525,7 +574,36 @@ test "FFTW admitted real volume roundtrip preserves physical padding and guards"
     try finish(owner);
 }
 
+// A high-index impulse exercises the phase accuracy of every midpoint mode.
+fn checkCosineIIImpulse(comptime Z: type) !void {
+    const R = @TypeOf(@as(Z, undefined).re);
+    const n = 4096;
+    const plan = try F.core.RealTransformPlan.init(n, .cosine_ii);
+    try E.expectEqual(@as(usize, n), try plan.workspaceLength(Z));
+    var input: [n + 1]R = @splat(0);
+    input[n - 1] = 1;
+    input[n] = 777;
+    var result: [n + 1]R = @splat(888);
+    var work: [n + 1]F.core.WorkspaceScalar(Z) = undefined;
+    work[n] = .{ .re = 555, .im = 666 };
+    try plan.execute(Z, &input, &result, work[0..n]);
+    for (result[0..n], 0..) |value, k| {
+        // The exact weight is periodic in 4*n. Reduce here independently
+        // of the FFT and evaluate in the oracle's widened arithmetic.
+        const numerator = (2 * n - 1) * k % (4 * n);
+        const angle = @as(f128, std.math.pi) * @as(f128, @floatFromInt(numerator)) / @as(f128, @floatFromInt(2 * n));
+        const expected: R = @floatCast(2 * @cos(angle));
+        try E.expectApproxEqAbs(expected, value, if (R == f64) 2e-15 else 3e-7);
+    }
+    try E.expectEqual(@as(R, 888), result[n]);
+    try E.expectEqual(@as(@TypeOf(work[0].re), 555), work[n].re);
+    try plan.execute(Z, &input, &input, work[0..n]);
+    try E.expectEqualSlices(R, result[0..n], input[0..n]);
+    try E.expectEqual(@as(R, 777), input[n]);
+}
+
 test "Real transform all eleven kinds preserve guards and inverse normalization for both scalar families" {
+    inline for (.{ Core.internal.numerics.Scalar.ComplexF32, C }) |Z| try checkCosineIIImpulse(Z);
     const inverse = [_]F.core.RealTransform{ .halfcomplex_backward, .halfcomplex_forward, .hartley, .cosine_i, .cosine_ii, .cosine_iii, .cosine_iv, .sine_i, .sine_ii, .sine_iii, .sine_iv };
     inline for (.{ Core.internal.numerics.Scalar.ComplexF32, C }) |Z| {
         const R = Core.internal.numerics.Scalar.Real(Z);

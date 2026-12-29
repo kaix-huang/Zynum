@@ -4,6 +4,20 @@
 cmake_minimum_required(VERSION 3.22)
 project(ZynumCPUConsumer LANGUAGES C CXX)
 
+# Attempt discovery with an incompatible consumer before importing any targets.
+# A failed quiet lookup must not create a target or reserve the SDK prefix.
+set(saved_pointer_size "${CMAKE_SIZEOF_VOID_P}")
+set(CMAKE_SIZEOF_VOID_P 4)
+find_package(ZynumCPU CONFIG QUIET COMPONENTS shared)
+if(ZynumCPU_FOUND OR TARGET ZynumCPU::shared OR TARGET ZynumCPU::static)
+    message(FATAL_ERROR "Incompatible pointer size was accepted")
+endif()
+get_property(reserved_prefix GLOBAL PROPERTY ZYNUM_CPU_INSTALL_PREFIX SET)
+if(reserved_prefix)
+    message(FATAL_ERROR "Failed discovery reserved the SDK prefix")
+endif()
+set(CMAKE_SIZEOF_VOID_P "${saved_pointer_size}")
+
 find_package(ZynumCPU CONFIG REQUIRED COMPONENTS shared)
 find_package(ZynumCPU 0.0.1 CONFIG REQUIRED COMPONENTS static)
 

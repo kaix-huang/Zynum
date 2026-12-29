@@ -3,6 +3,20 @@
 cmake_minimum_required(VERSION 3.22)
 project(ZynumBLASConsumer LANGUAGES C CXX)
 enable_testing()
+# Attempt discovery with an incompatible consumer before importing any targets.
+# A failed quiet lookup must not create a target or reserve the SDK prefix.
+set(saved_pointer_size "${CMAKE_SIZEOF_VOID_P}")
+set(CMAKE_SIZEOF_VOID_P 4)
+find_package(ZynumBLAS CONFIG QUIET COMPONENTS shared)
+if(ZynumBLAS_FOUND OR TARGET ZynumBLAS::shared OR TARGET ZynumBLAS::static)
+    message(FATAL_ERROR "Incompatible pointer size was accepted")
+endif()
+get_property(reserved_prefix GLOBAL PROPERTY ZYNUM_BLAS_INSTALL_PREFIX SET)
+if(reserved_prefix)
+    message(FATAL_ERROR "Failed discovery reserved the SDK prefix")
+endif()
+set(CMAKE_SIZEOF_VOID_P "${saved_pointer_size}")
+
 find_package(ZynumBLAS 0.0.1 CONFIG REQUIRED COMPONENTS static)
 find_package(ZynumBLAS CONFIG REQUIRED COMPONENTS shared OPTIONAL_COMPONENTS ilp64)
 if(ZynumBLAS_ilp64_FOUND OR TARGET ZynumBLAS::ilp64)

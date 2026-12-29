@@ -24,9 +24,20 @@ development guide. [Source staging](docs/standalone.md#source-and-release-closur
 
 ### C and C++
 
-The standalone CPU SDK provides versioned descriptors for caller-owned
-views and workspace. It installs `<zynum/cpu.h>`, `zynum_cpu` and CMake
-targets for static and shared linkage. [CPU C interface](docs/standalone.md#cpu-c-interface)
+For an existing LP64 application, build [Zynum Standard](bindings/standard/README.md).
+It combines CBLAS, GNU Fortran BLAS and selected LAPACKE and FFTW3 routines.
+Check the supported routines and integer widths before switching libraries.
+Link a single provider for each symbol.
+
+```cmake
+find_package(ZynumStandard 0.0.1 CONFIG REQUIRED COMPONENTS shared)
+target_link_libraries(myapp PRIVATE ZynumStandard::shared)
+```
+
+For checked sparse products, caller-owned views and workspace, use
+[Zynum CPU](docs/standalone.md#cpu-c-interface) with `<zynum/cpu.h>`.
+The [C interface guide](distribution/standalone/repository/docs/users/c-interfaces.md)
+lists the individual packages, targets and supported platforms.
 
 ### BLAS compatibility
 

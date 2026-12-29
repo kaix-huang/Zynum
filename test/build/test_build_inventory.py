@@ -2869,6 +2869,34 @@ class BuildInventoryTests(unittest.TestCase):
                 finally:
                     path.write_text(original, encoding="utf-8")
 
+        for relative, old, new in (
+            ("build.zig", "sdk.cmakeConfig(b, target)", "sdk.cmakeConfig(b, b.graph.host)"),
+            (CHECKER.CHECKED_CPU_BUILD_ROOT, "@tagName(target.result.abi)", "@tagName(target.result.os.tag)"),
+        ):
+            with self.subTest(portable_config=relative):
+                path = self.root / relative
+                original = path.read_text(encoding="utf-8")
+                self.assertEqual(1, original.count(old))
+                path.write_text(original.replace(old, new, 1), encoding="utf-8")
+                try:
+                    context = CHECKER._make_discovery_context(self.root, self.inventory_path)
+                    with self.assertRaisesRegex(CHECKER.InventoryError, "portable SDK target config installation contract changed"):
+                        CHECKER._discover_build_root(self.root, relative, context)
+                finally:
+                    path.write_text(original, encoding="utf-8")
+
+        path = self.root / "build/sdk_targets.cmake"
+        original = path.read_text(encoding="utf-8")
+        old = "if(NOT match)"
+        self.assertEqual(1, original.count(old))
+        path.write_text(original.replace(old, "if(match)", 1), encoding="utf-8")
+        try:
+            context = CHECKER._make_discovery_context(self.root, self.inventory_path)
+            with self.assertRaisesRegex(CHECKER.InventoryError, "shared facade source bytes drifted"):
+                CHECKER._discover_build_root(self.root, "build.zig", context)
+        finally:
+            path.write_text(original, encoding="utf-8")
+
     def test_standard_sdk_cli_argv_changes_require_review(self) -> None:
         relative = "bindings/fftw/cmake-consumer/check_exports.py"
         path = self.root / relative
@@ -6920,7 +6948,7 @@ class BuildInventoryTests(unittest.TestCase):
         discovered_workflow_ids = {
             item["id"] for item in CHECKER._discover_workflow_launches(self.root)
         }
-        self.assertEqual(62, len(discovered_workflow_ids - {launch_id}))
+        self.assertEqual(64, len(discovered_workflow_ids - {launch_id}))
         self.assertEqual(
             {
                 "workflow-launch:.github/workflows/ci.yml:target-tests:run-checked-c-and-c-consumers",
@@ -6954,7 +6982,7 @@ class BuildInventoryTests(unittest.TestCase):
             for line in workflow_source.splitlines()
             if line.lstrip().startswith("- uses:")
         ]
-        self.assertEqual(23, len(action_lines))
+        self.assertEqual(26, len(action_lines))
         for line in action_lines:
             with self.subTest(action_pin=line):
                 self.assertRegex(
@@ -6989,6 +7017,7 @@ class BuildInventoryTests(unittest.TestCase):
         assert_job_timeout(ci_source, "target-tests", 300)
         assert_job_timeout(ci_source, "capability-builds", 45)
         assert_job_timeout(ci_source, "ci-gate", 5)
+        assert_job_timeout(ci_source, "native-inventory", 250)
         assert_job_timeout(release_source, "build-inventory-security", 240)
         assert_job_timeout(release_source, "test-inventory-security", 120)
         assert_job_timeout(release_source, "artifacts", 180)
@@ -7123,7 +7152,7 @@ class BuildInventoryTests(unittest.TestCase):
                 '[[ "$candidate" != /* || ! -f "$candidate" || ! -x "$candidate" ]]',
                 '"$workspace"|"$workspace"/*)',
                 'zig_version="$("$trusted_zig" version)"',
-                '[[ "$zig_version" != 0.17.0 ]]',
+                '[[ "$zig_version" != 0.17.1 ]]',
                 '"$trusted_python" -I -B -c',
                 'printf \'zig=%s\\n\' "$trusted_zig" >> "$GITHUB_OUTPUT"',
                 'printf \'python=%s\\n\' "$trusted_python" >> "$GITHUB_OUTPUT"',
@@ -7186,7 +7215,7 @@ class BuildInventoryTests(unittest.TestCase):
                 "[IO.File]::Exists($candidate)",
                 "$candidate.Equals($workspace, [StringComparison]::OrdinalIgnoreCase)",
                 "$candidate.StartsWith($workspacePrefix, [StringComparison]::OrdinalIgnoreCase)",
-                "$zigVersion[0] -cne '0.17.0'",
+                "$zigVersion[0] -cne '0.17.1'",
                 "& $trustedPython -I -B --version 2>&1",
                 '"zig=$trustedZig"',
                 '"python=$trustedPython"',
@@ -7448,6 +7477,7 @@ class BuildInventoryTests(unittest.TestCase):
             '            BuildInventoryTests.test_unlisted_workflow_run_block_fails_closed \\\n'
             '            BuildInventoryTests.test_standard_sdk_roots_are_exact_source_bound \\\n'
             '            BuildInventoryTests.test_standard_sdk_cli_argv_changes_require_review \\\n'
+            '            BuildInventoryTests.test_native_inventory_capture_commands_are_source_bound \\\n'
             '            BuildInventoryTests.test_test_inventory_public_files_are_strictly_classified'
         )
         test_ci_command = (
@@ -7514,7 +7544,7 @@ class BuildInventoryTests(unittest.TestCase):
 
         assert_terminal_singletons(ci_source)
         self.assertEqual(
-            48,
+            49,
             ci_source.count(f"        shell: {trusted_posix_shell}\n")
             + release_source.count(f"        shell: {trusted_posix_shell}\n"),
         )
@@ -7820,7 +7850,7 @@ class BuildInventoryTests(unittest.TestCase):
                 ci_source,
                 "source-checks",
                 'zig_version="$("$trusted_zig" version)"',
-                "zig_version=0.17.0",
+                "zig_version=0.17.1",
             ),
             mutate_job(
                 ci_source,
@@ -8078,6 +8108,34 @@ class BuildInventoryTests(unittest.TestCase):
             ),
         )
 
+        capture_condition = "    if: ${{ github.event_name == 'workflow_dispatch' && inputs.native_inventory }}"
+        normal_condition = "    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.native_inventory }}"
+        aggregate_condition = "    if: ${{ always() && (github.event_name != 'workflow_dispatch' || !inputs.native_inventory) }}"
+
+        def assert_native_capture_dispatch(source: str) -> None:
+            capture = job_block(source, "native-inventory")
+            self.assertEqual(1, capture.count(capture_condition))
+            self.assertEqual(1, job_block(source, "source-checks").count(normal_condition))
+            self.assertIn("          - os: ubuntu-24.04-arm\n            target: aarch64-linux-gnu", capture)
+            self.assertIn("          - os: windows-2025\n            target: x86_64-windows-gnu", capture)
+            self.assertIn(
+                "$trustedPython = @(Get-Command python.exe -CommandType Application -ErrorAction Stop)[0].Path",
+                capture,
+            )
+            self.assertNotIn("      - native-inventory\n", job_block(source, "ci-gate"))
+
+        assert_native_capture_dispatch(ci_source)
+        with self.assertRaises(AssertionError):
+            assert_native_capture_dispatch(mutate_job(
+                ci_source, "native-inventory", capture_condition, "    if: ${{ always() }}"
+            ))
+        with self.assertRaises(AssertionError):
+            assert_native_capture_dispatch(mutate_job(
+                ci_source, "native-inventory",
+                "@(Get-Command python.exe -CommandType Application -ErrorAction Stop)[0].Path",
+                "(Get-Command python -CommandType Application -ErrorAction Stop).Path",
+            ))
+
         required_ci_gate_dependencies = (
             ("source-checks", "SOURCE_CHECKS_RESULT"),
             ("build-inventory-security", "BUILD_INVENTORY_SECURITY_RESULT"),
@@ -8089,7 +8147,7 @@ class BuildInventoryTests(unittest.TestCase):
 
         def assert_aggregate_ci_gate(source: str) -> None:
             gate = job_block(source, "ci-gate")
-            self.assertEqual(1, gate.count("    if: ${{ always() }}"))
+            self.assertEqual(1, gate.count(aggregate_condition))
             for dependency, variable in required_ci_gate_dependencies:
                 self.assertEqual(1, gate.count(f"      - {dependency}"))
                 self.assertEqual(1, gate.count(f"needs.{dependency}.result"))
@@ -8108,7 +8166,7 @@ class BuildInventoryTests(unittest.TestCase):
             mutate_job(
                 ci_source,
                 "ci-gate",
-                "    if: ${{ always() }}\n",
+                aggregate_condition + "\n",
                 "    if: ${{ success() }}\n",
             ),
             mutate_job(
@@ -11041,7 +11099,7 @@ class BuildInventoryTests(unittest.TestCase):
         setup_zig = (
             "      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1\n"
             "        with:\n"
-            "          version: 0.17.0\n"
+            "          version: 0.17.1\n"
             "          cache-key: ${{ matrix.cache_target }}\n"
             "          cache-size-limit: 8192\n"
         )
@@ -18840,7 +18898,7 @@ class DevelopmentManifestTests(unittest.TestCase):
                 self.assertEqual((REPOSITORY_ROOT / path).read_bytes(), reference.encode())
                 digest.update(path.encode() + b"\0" + hashlib.sha256(text.encode()).digest())
         # The v1 digest covers the selected plans and their reviewed source files.
-        self.assertEqual(digest.hexdigest(), "9bd6fc6f121ff41eb1feadf5cb32bf9ac3426dfd8ba7e746044309a6710d5f14")
+        self.assertEqual(digest.hexdigest(), "af19ec1e53367d940bc865b147714e9edf6daa9a81174a43d49b7329f4cc5d18")
 
     def test_package_manifests_have_live_producers_and_install_edges(self):
         inventory = json.loads((REPOSITORY_ROOT / "tools/build_inventory.json").read_bytes())

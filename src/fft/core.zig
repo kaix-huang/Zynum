@@ -780,6 +780,9 @@ fn noOverlap(comptime A: type, a: []const A, comptime B: type, b: []const B) Err
     if (storage.overlaps(try byteRange(A, a), try byteRange(B, b))) return error.AliasingNotAllowed;
 }
 fn radix(comptime C: type, data: []WorkspaceScalar(C), direction: Direction) void {
+    radixPhase(C, data, direction, false);
+}
+fn radixPhase(comptime C: type, data: []WorkspaceScalar(C), direction: Direction, comptime rational_roots: bool) void {
     const n = data.len;
     var j: usize = 0;
     for (1..n) |i| {
@@ -796,7 +799,7 @@ fn radix(comptime C: type, data: []WorkspaceScalar(C), direction: Direction) voi
         const half = len / 2;
         for (0..half) |k| {
             const sign: f64 = if (direction == .forward) -1 else 1;
-            const w = phase(C, sign * 2 * std.math.pi * @as(f64, @floatFromInt(k)) / @as(f64, @floatFromInt(len)));
+            const w = if (rational_roots) wideRationalPhase(C, k, len, direction) else phase(C, sign * 2 * std.math.pi * @as(f64, @floatFromInt(k)) / @as(f64, @floatFromInt(len)));
             var base: usize = 0;
             while (base < n) : (base += len) {
                 const u = data[base + k];
@@ -815,6 +818,117 @@ fn chirp(comptime C: type, j: usize, n: usize, direction: Direction) WorkspaceSc
     return phase(C, sign * std.math.pi * @as(f64, @floatFromInt(square)) / @as(f64, @floatFromInt(n)));
 }
 
+// Smooth lengths need no Bluestein convolution. Keep the same widened
+// arithmetic and reuse a reduced rational root table across every line of
+// one axis. The existing non-power-of-two scratch has room for both table
+// and output, with no additional workspace.
+fn wideFactor(n: usize) usize {
+    if (n % 4 == 0) return 4;
+    if (n % 2 == 0) return 2;
+    if (n % 3 == 0) return 3;
+    if (n % 5 == 0) return 5;
+    return 0;
+}
+fn smoothWideLength(n: usize) bool {
+    var left = n;
+    while (left > 1) {
+        const factor = wideFactor(left);
+        if (factor == 0) return false;
+        left /= factor;
+    }
+    return true;
+}
+// Integer argument reduction gives exact axial roots and avoids the
+// loss of angular accuracy from a large binary64 phase.
+fn wideRationalPhase(comptime C: type, numerator: usize, denominator: usize, direction: Direction) WorkspaceScalar(C) {
+    const R = complex.Wide(C);
+    const quarter = (4 * numerator + denominator / 2) / denominator;
+    const residue = @as(i64, @intCast(4 * numerator)) - @as(i64, @intCast(quarter * denominator));
+    const angle = (@as(R, std.math.pi) / 2) * @as(R, @floatFromInt(residue)) / @as(R, @floatFromInt(denominator));
+    const co: R = @cos(angle);
+    const si: R = @sin(angle);
+    var root: WorkspaceScalar(C) = switch (quarter % 4) {
+        0 => .{ .re = co, .im = si },
+        1 => .{ .re = -si, .im = co },
+        2 => .{ .re = -co, .im = -si },
+        3 => .{ .re = si, .im = -co },
+        else => unreachable,
+    };
+    if (direction == .forward) root.im = -root.im;
+    return root;
+}
+fn wideRoots(comptime C: type, roots: []WorkspaceScalar(C), direction: Direction) void {
+    for (roots, 0..) |*root, k| root.* = wideRationalPhase(C, k, roots.len, direction);
+}
+
+inline fn wideScale(comptime C: type, x: WorkspaceScalar(C), value: complex.Wide(C)) WorkspaceScalar(C) {
+    return .{ .re = x.re * value, .im = x.im * value };
+}
+inline fn wideImagScale(comptime C: type, x: WorkspaceScalar(C), value: complex.Wide(C)) WorkspaceScalar(C) {
+    return .{ .re = -x.im * value, .im = x.re * value };
+}
+fn wideMixed(comptime C: type, input: [*]const WorkspaceScalar(C), stride: usize, output: []WorkspaceScalar(C), roots: []const WorkspaceScalar(C), direction: Direction) void {
+    const n = output.len;
+    if (n == 1) {
+        output[0] = input[0];
+        return;
+    }
+    const r = wideFactor(n);
+    const m = n / r;
+    for (0..r) |q| wideMixed(C, input + q * stride, stride * r, output[q * m ..][0..m], roots, direction);
+    const step = roots.len / n;
+    for (0..m) |j| {
+        var values: [5]WorkspaceScalar(C) = undefined;
+        values[0] = output[j];
+        for (1..r) |q| values[q] = if (j == 0) output[q * m + j] else mul(C, output[q * m + j], roots[j * q * step]);
+        switch (r) {
+            2 => {
+                output[j] = add(C, values[0], values[1]);
+                output[m + j] = sub(C, values[0], values[1]);
+            },
+            4 => {
+                const a = add(C, values[0], values[2]);
+                const b = sub(C, values[0], values[2]);
+                const c = add(C, values[1], values[3]);
+                const d = sub(C, values[1], values[3]);
+                const rotated: WorkspaceScalar(C) = if (direction == .forward) .{ .re = d.im, .im = -d.re } else .{ .re = -d.im, .im = d.re };
+                output[j] = add(C, a, c);
+                output[m + j] = add(C, b, rotated);
+                output[2 * m + j] = sub(C, a, c);
+                output[3 * m + j] = sub(C, b, rotated);
+            },
+            3 => {
+                const even = add(C, values[1], values[2]);
+                const odd = sub(C, values[1], values[2]);
+                const root = roots[roots.len / 3];
+                const base = add(C, values[0], wideScale(C, even, -0.5));
+                const rotated = wideImagScale(C, odd, root.im);
+                output[j] = add(C, values[0], even);
+                output[m + j] = add(C, base, rotated);
+                output[2 * m + j] = sub(C, base, rotated);
+            },
+            5 => {
+                const s1 = add(C, values[1], values[4]);
+                const s2 = add(C, values[2], values[3]);
+                const d1 = sub(C, values[1], values[4]);
+                const d2 = sub(C, values[2], values[3]);
+                const w1 = roots[roots.len / 5];
+                const w2 = roots[2 * (roots.len / 5)];
+                const e1 = add(C, values[0], add(C, wideScale(C, s1, w1.re), wideScale(C, s2, w2.re)));
+                const e2 = add(C, values[0], add(C, wideScale(C, s1, w2.re), wideScale(C, s2, w1.re)));
+                const o1 = add(C, wideImagScale(C, d1, w1.im), wideImagScale(C, d2, w2.im));
+                const o2 = sub(C, wideImagScale(C, d1, w2.im), wideImagScale(C, d2, w1.im));
+                output[j] = add(C, values[0], add(C, s1, s2));
+                output[m + j] = add(C, e1, o1);
+                output[4 * m + j] = sub(C, e1, o1);
+                output[2 * m + j] = add(C, e2, o2);
+                output[3 * m + j] = sub(C, e2, o2);
+            },
+            else => unreachable,
+        }
+    }
+}
+
 /// The second half of Bluestein scratch holds the transformed chirp for
 /// every line of the selected length and direction. The first line fills
 /// both halves with the same chirp evaluations. Later lines overwrite only
@@ -828,11 +942,13 @@ fn LineTransform(comptime C: type) type {
         length: usize = 0,
         convolution: usize = 0,
         kernel_ready: bool = false,
+        smooth: bool = false,
 
         fn selectLength(self: *Self, length: usize) Error!void {
             if (length != 0 and self.length == length) return;
             self.convolution = try convolutionLength(length);
             self.length = length;
+            self.smooth = self.convolution != 0 and length <= (1 << 20) and smoothWideLength(length);
             self.kernel_ready = false;
         }
 
@@ -841,6 +957,24 @@ fn LineTransform(comptime C: type) type {
             std.debug.assert(n == self.length);
             const m = self.convolution;
             const direction = self.direction;
+            if (self.smooth) {
+                var finite = true;
+                for (data) |value| finite = finite and std.math.isFinite(value.re) and std.math.isFinite(value.im);
+                if (finite) {
+                    const roots = self.scratch[0..n];
+                    const trial = self.scratch[n..][0..n];
+                    if (!self.kernel_ready) {
+                        wideRoots(C, roots, direction);
+                        self.kernel_ready = true;
+                    }
+                    wideMixed(C, data.ptr, 1, trial, roots, direction);
+                    @memcpy(data, trial);
+                    return;
+                }
+                // The Bluestein fallback overwrites the shared scratch.
+                // Its cached kernel and the smooth roots are distinct.
+                self.kernel_ready = false;
+            }
             if (m == 0) {
                 radix(C, data, direction);
                 return;
@@ -870,6 +1004,7 @@ fn LineTransform(comptime C: type) type {
                 const v = mul(C, a[j], chirp(C, j, n, direction));
                 x.* = .{ .re = v.re / scale, .im = v.im / scale };
             }
+            if (self.smooth) self.kernel_ready = false;
         }
     };
 }
@@ -1725,6 +1860,27 @@ fn tryNativeHartley(self: StridedRealPlan, input: []const f64, input_origin: usi
     return true;
 }
 
+// DCT-II from an n-point DFT of the even-indexed samples followed by
+// the odd-indexed samples in reverse order. The phase projection restores
+// the midpoint cosine basis: 2 Re(DFT(v)[k] exp(-pi*i*k/(2*n))).
+// The caller's existing n-element widened work is sufficient.
+fn wideCosineII(comptime C: type, input: []const complex.scalar.Real(C), work: []WorkspaceScalar(C)) bool {
+    const n = input.len;
+    if (!std.math.isPowerOfTwo(n) or n > (1 << 20)) return false;
+    for (input) |x| if (!std.math.isFinite(x)) return false;
+    for (0..n / 2) |j| {
+        work[j] = .{ .re = input[2 * j], .im = 0 };
+        work[n - 1 - j] = .{ .re = input[2 * j + 1], .im = 0 };
+    }
+    if (n == 1) work[0] = .{ .re = input[0], .im = 0 };
+    radixPhase(C, work, .forward, true);
+    for (work, 0..) |*value, k| {
+        const rotation = wideRationalPhase(C, k, 4 * n, .forward);
+        value.re = 2 * (value.re * rotation.re - value.im * rotation.im);
+    }
+    return true;
+}
+
 pub const RealTransformPlan = struct {
     length: usize,
     transform_kind: RealTransform,
@@ -1765,6 +1921,11 @@ pub const RealTransformPlan = struct {
         try noOverlap(R, input[0..n], WorkspaceScalar(C), work[0..used]);
         try noOverlap(R, output[0..n], WorkspaceScalar(C), work[0..used]);
         if (comptime policy == .checked) for (input[0..n]) |x| if (!std.math.isFinite(x)) return error.NonFiniteInput;
+        if (self.transform_kind == .cosine_ii and wideCosineII(C, input[0..n], work[0..n])) {
+            if (comptime policy == .checked) for (work[0..n]) |x| if (!std.math.isFinite(@as(R, @floatCast(x.re)))) return error.NonFiniteResult;
+            for (output[0..n], work[0..n]) |*out, x| out.* = @floatCast(x.re);
+            return;
+        }
         const nf: f64 = @floatFromInt(n);
         for (0..n) |k| {
             const kf: f64 = @floatFromInt(k);

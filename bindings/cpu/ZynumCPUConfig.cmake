@@ -3,7 +3,7 @@
 
 include("${CMAKE_CURRENT_LIST_DIR}/ZynumSDKTargets.cmake")
 _zynum_sdk_targets(ZynumCPU CPU
-    PORTABLE EXPLICIT
+    PORTABLE PORTABLE_TARGET "@ZYNUM_TARGET@" EXPLICIT
     INCLUDES .
     HEADERS zynum/cpu.h zynum/dense.h zynum/fourier.h zynum/grid.h
             zynum/sparse.h zynum/spectral.h zynum/status.h zynum/views.h

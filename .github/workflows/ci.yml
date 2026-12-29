@@ -39,14 +39,14 @@ jobs:
 
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
-          version: 0.17.0
+          version: 0.17.1
 
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .zig-cache
-          key: zig-source-${{ runner.os }}-${{ runner.arch }}-0.17.0-${{ hashFiles('build.zig', 'build.zig.zon') }}
+          key: zig-source-${{ runner.os }}-${{ runner.arch }}-0.17.1-${{ hashFiles('build.zig', 'build.zig.zon') }}
           restore-keys: |
-            zig-source-${{ runner.os }}-${{ runner.arch }}-0.17.0-
+            zig-source-${{ runner.os }}-${{ runner.arch }}-0.17.1-
 
       - name: Bind trusted POSIX toolchain paths
         id: trusted-posix-tools
@@ -96,8 +96,8 @@ jobs:
           trusted_zig="$(resolve_trusted_tool zig)"
           trusted_python="$(resolve_trusted_tool python3)"
           zig_version="$("$trusted_zig" version)"
-          if [[ "$zig_version" != 0.17.0 ]]; then
-            echo 'trusted Zig must report exactly version 0.17.0' >&2
+          if [[ "$zig_version" != 0.17.1 ]]; then
+            echo 'trusted Zig must report exactly version 0.17.1' >&2
             exit 1
           fi
           python_version="$("$trusted_python" -I -B -c 'import sys; print(".".join(map(str, sys.version_info[:3])))')"
@@ -196,7 +196,7 @@ jobs:
 
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
-          version: 0.17.0
+          version: 0.17.1
 
       - name: Run build inventory security suite
         shell: /usr/bin/env BASH_ENV=/dev/null ENV=/dev/null GITHUB_ENV=/dev/null GITHUB_PATH=/dev/null /bin/bash --noprofile --norc -p -eo pipefail {0}
@@ -226,7 +226,7 @@ jobs:
 
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
-          version: 0.17.0
+          version: 0.17.1
 
       - name: Run test inventory security suite
         shell: /usr/bin/env BASH_ENV=/dev/null ENV=/dev/null GITHUB_ENV=/dev/null GITHUB_PATH=/dev/null /bin/bash --noprofile --norc -p -eo pipefail {0}
@@ -289,7 +289,7 @@ jobs:
 
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
-          version: 0.17.0
+          version: 0.17.1
           cache-key: ${{ matrix.cache_target }}
           cache-size-limit: 8192
 
@@ -345,8 +345,8 @@ jobs:
           $trustedZig = Resolve-TrustedApplication 'zig'
           $trustedPython = Resolve-TrustedApplication 'python'
           $zigVersion = @(& $trustedZig version)
-          if ($LASTEXITCODE -ne 0 -or $zigVersion.Count -ne 1 -or $zigVersion[0] -cne '0.17.0') {
-            throw "trusted Zig must report exactly version 0.17.0; observed: $($zigVersion -join ', ')"
+          if ($LASTEXITCODE -ne 0 -or $zigVersion.Count -ne 1 -or $zigVersion[0] -cne '0.17.1') {
+            throw "trusted Zig must report exactly version 0.17.1; observed: $($zigVersion -join ', ')"
           }
           $pythonVersion = @(& $trustedPython -I -B --version 2>&1)
           if ($LASTEXITCODE -ne 0 -or $pythonVersion.Count -ne 1 -or $pythonVersion[0] -notmatch '^Python 3\.[0-9]+\.[0-9]+$') {
@@ -410,8 +410,8 @@ jobs:
           trusted_zig="$(resolve_trusted_tool zig)"
           trusted_python="$(resolve_trusted_tool python3)"
           zig_version="$("$trusted_zig" version)"
-          if [[ "$zig_version" != 0.17.0 ]]; then
-            echo 'trusted Zig must report exactly version 0.17.0' >&2
+          if [[ "$zig_version" != 0.17.1 ]]; then
+            echo 'trusted Zig must report exactly version 0.17.1' >&2
             exit 1
           fi
           python_version="$("$trusted_python" -I -B -c 'import sys; print(".".join(map(str, sys.version_info[:3])))')"
@@ -1156,15 +1156,15 @@ jobs:
 
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
-          version: 0.17.0
+          version: 0.17.1
 
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .zig-cache
-          key: zig-capability-${{ runner.os }}-0.17.0-${{ matrix.cache_target }}-${{ hashFiles('build.zig', 'build.zig.zon') }}
+          key: zig-capability-${{ runner.os }}-0.17.1-${{ matrix.cache_target }}-${{ hashFiles('build.zig', 'build.zig.zon') }}
           restore-keys: |
-            zig-capability-${{ runner.os }}-0.17.0-${{ matrix.cache_target }}-
-            zig-capability-${{ runner.os }}-0.17.0-
+            zig-capability-${{ runner.os }}-0.17.1-${{ matrix.cache_target }}-
+            zig-capability-${{ runner.os }}-0.17.1-
 
       - name: Bind trusted POSIX toolchain paths
         id: trusted-posix-tools
@@ -1214,8 +1214,8 @@ jobs:
           trusted_zig="$(resolve_trusted_tool zig)"
           trusted_python="$(resolve_trusted_tool python3)"
           zig_version="$("$trusted_zig" version)"
-          if [[ "$zig_version" != 0.17.0 ]]; then
-            echo 'trusted Zig must report exactly version 0.17.0' >&2
+          if [[ "$zig_version" != 0.17.1 ]]; then
+            echo 'trusted Zig must report exactly version 0.17.1' >&2
             exit 1
           fi
           python_version="$("$trusted_python" -I -B -c 'import sys; print(".".join(map(str, sys.version_info[:3])))')"
@@ -1290,15 +1290,15 @@ jobs:
 
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
-          version: 0.17.0
+          version: 0.17.1
 
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .zig-cache
-          key: zig-compile-${{ runner.os }}-${{ runner.arch }}-0.17.0-${{ matrix.cache_target }}-${{ hashFiles('build.zig', 'build.zig.zon') }}
+          key: zig-compile-${{ runner.os }}-${{ runner.arch }}-0.17.1-${{ matrix.cache_target }}-${{ hashFiles('build.zig', 'build.zig.zon') }}
           restore-keys: |
-            zig-compile-${{ runner.os }}-${{ runner.arch }}-0.17.0-${{ matrix.cache_target }}-
-            zig-compile-${{ runner.os }}-${{ runner.arch }}-0.17.0-
+            zig-compile-${{ runner.os }}-${{ runner.arch }}-0.17.1-${{ matrix.cache_target }}-
+            zig-compile-${{ runner.os }}-${{ runner.arch }}-0.17.1-
 
       - name: Run matrix gate
         shell: /usr/bin/env BASH_ENV=/dev/null ENV=/dev/null GITHUB_ENV=/dev/null GITHUB_PATH=/dev/null /bin/bash --noprofile --norc -p -eo pipefail {0}
@@ -1352,7 +1352,7 @@ jobs:
           NATIVE_INVENTORY_TARGET: ${{ matrix.target }}
         run: |
           Set-StrictMode -Version Latest
-          $trustedPython = (Get-Command python -CommandType Application -ErrorAction Stop).Path
+          $trustedPython = @(Get-Command python.exe -CommandType Application -ErrorAction Stop)[0].Path
           if (-not [IO.Path]::IsPathRooted($trustedPython)) {
             throw 'Expected absolute Python executable'
           }

@@ -1391,6 +1391,14 @@ test "Givens rotations preserve the BLAS signs and phases at extreme scales" {
         complex_rotg(&a, &b, &c, &s);
         try std.testing.expectEqual(@as(R, 1), c);
         try std.testing.expectEqual(a, s);
+
+        // The magnitude exceeds the scalar range but each output fits.
+        a = .{ .re = 3, .im = 3 };
+        b = .{ .re = std.math.floatMax(R), .im = -std.math.floatMax(R) };
+        complex_rotg(&a, &b, &c, &s);
+        try std.testing.expectEqual(std.math.floatMax(R), a.re);
+        try std.testing.expectEqual(std.math.floatMax(R), a.im);
+        try std.testing.expectApproxEqAbs(@as(R, 1), s.im, tol);
     }
 }
 

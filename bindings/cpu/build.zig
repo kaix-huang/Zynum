@@ -100,7 +100,10 @@ pub fn build(b: *std.Build) void {
         core_package.path("pkgconfig/zynum_cpu.pc");
     install.dependOn(&b.addInstallFileWithDir(target_package_config, .lib, "pkgconfig/zynum_cpu.pc").step);
     if (target.result.os.tag == .linux or target.result.os.tag == .windows or target.result.os.tag == .macos) {
-        install.dependOn(&b.addInstallFileWithDir(b.path("ZynumCPUConfig.cmake"), .lib, "cmake/ZynumCPU/ZynumCPUConfig.cmake").step);
+        const id = b.fmt("{s}-{s}-{s}", .{ @tagName(target.result.cpu.arch), @tagName(target.result.os.tag), @tagName(target.result.abi) });
+        const body = std.mem.replaceOwned(u8, b.allocator, @embedFile("ZynumCPUConfig.cmake"), "@ZYNUM_TARGET@", id) catch @panic("out of memory");
+        const config = b.addWriteFiles().add("ZynumCPUConfig.cmake", body);
+        install.dependOn(&b.addInstallFileWithDir(config, .lib, "cmake/ZynumCPU/ZynumCPUConfig.cmake").step);
         install.dependOn(&b.addInstallFileWithDir(core_package.path("build/sdk_version.cmake"), .lib, "cmake/ZynumCPU/ZynumCPUConfigVersion.cmake").step);
         install.dependOn(&b.addInstallFileWithDir(core_package.path("build/sdk_targets.cmake"), .lib, "cmake/ZynumCPU/ZynumSDKTargets.cmake").step);
     }

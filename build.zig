@@ -1161,7 +1161,8 @@ pub fn configure(b: *std.Build) ImplementationGraph {
         else
             b.path("pkgconfig/zynum_blas.pc");
         install_libraries_step.dependOn(&b.addInstallFileWithDir(pc, .lib, "pkgconfig/zynum_blas.pc").step);
-        install_libraries_step.dependOn(&b.addInstallFileWithDir(b.path("bindings/blas/ZynumBLASConfig.cmake"), .lib, "cmake/ZynumBLAS/ZynumBLASConfig.cmake").step);
+        const config = sdk.cmakeConfig(b, target);
+        install_libraries_step.dependOn(&b.addInstallFileWithDir(config, .lib, "cmake/ZynumBLAS/ZynumBLASConfig.cmake").step);
         install_libraries_step.dependOn(&b.addInstallFileWithDir(b.path("build/sdk_version.cmake"), .lib, "cmake/ZynumBLAS/ZynumBLASConfigVersion.cmake").step);
         install_libraries_step.dependOn(&b.addInstallFileWithDir(b.path("build/sdk_targets.cmake"), .lib, "cmake/ZynumBLAS/ZynumSDKTargets.cmake").step);
         b.getInstallStep().dependOn(install_libraries_step);

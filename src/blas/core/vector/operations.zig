@@ -3614,9 +3614,12 @@ pub fn rotgComplex(comptime T: type, ca: *T, cb: *T, c: *Real(T), s: *T) void {
         s.* = zero(T);
         return;
     }
-    if (@import("../../scalar.zig").ordinaryComplexProducts(T, ca.*, b))
+    const numeric = @import("../../scalar.zig");
+    if (numeric.ordinaryComplexProducts(T, ca.*, b))
         return complexRotation(T, Real(T), ca, b, c, s);
-    return complexRotation(T, if (T == ComplexF32) f64 else f128, ca, b, c, s);
+    if (T == ComplexF64 and numeric.finitePair(ca.*, b))
+        return numeric.scaledRotation(ca, b, c, s);
+    return complexRotation(T, f64, ca, b, c, s);
 }
 
 pub fn rotm(comptime T: type, n_: BlasInt, x: [*]T, incx_: BlasInt, y: [*]T, incy_: BlasInt, param: [*]const T) void {
