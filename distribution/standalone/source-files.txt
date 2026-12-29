@@ -355,6 +355,7 @@ src/fft/managed.zig
 src/fft/native.zig
 src/fft/native_tensor.zig
 src/fft/public.zig
+src/fft/types.zig
 src/gpu/cuda/driver.zig
 src/gpu/cuda/root.zig
 src/gpu/cuda/submission.zig

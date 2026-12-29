@@ -10,9 +10,9 @@ const target = @import("builtin").target;
 const fused = target.cpu.arch != .x86_64 or std.Target.x86.featureSetHas(target.cpu.features, .fma);
 const complex = @import("../numerics/complex.zig");
 const storage = @import("../numerics/storage.zig");
-const core = @import("core.zig");
-const Direction = core.Direction;
-pub const Error = core.Error || error{UnsupportedFactor};
+const types = @import("types.zig");
+const Direction = types.Direction;
+pub const Error = types.Error || error{UnsupportedFactor};
 
 fn factor(n: usize) usize {
     // For 8 * 4^k, finish at a size-four leaf rather than two.

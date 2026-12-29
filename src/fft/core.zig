@@ -7,7 +7,8 @@ const std = @import("std");
 const CompensatedFFT = @import("compensated.zig");
 const complex = @import("../numerics/complex.zig");
 const storage = @import("../numerics/storage.zig");
-pub const Direction = enum { forward, backward };
+const types = @import("types.zig");
+pub const Direction = types.Direction;
 /// Neutral signed element-stride layout. Origins are supplied with bounded
 /// physical views at execution, rather than encoded as external raw pointers.
 pub const StridedComplexPlan = struct {
@@ -746,7 +747,7 @@ fn narrowResult(comptime C: type, x: WorkspaceScalar(C), comptime policy: ValueP
     if (comptime policy == .checked) return complex.narrow(C, x).?;
     return .{ .re = @floatCast(x.re), .im = @floatCast(x.im) };
 }
-pub const Error = storage.Error || error{ InvalidLength, BufferTooSmall, AliasingNotAllowed, NonFiniteInput, NonFiniteResult };
+pub const Error = types.Error;
 pub const WorkspaceScalar = complex.WideComplex;
 fn add(comptime C: type, a: WorkspaceScalar(C), b: WorkspaceScalar(C)) WorkspaceScalar(C) {
     return .{ .re = a.re + b.re, .im = a.im + b.im };
