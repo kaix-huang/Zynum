@@ -13,6 +13,8 @@
 #define ABI_ASSERT _Static_assert
 #define ZERO_INIT {0}
 #endif
+ABI_ASSERT(HETERIS_ABI_VERSION == 1, "Heteris Data compatibility");
+ABI_ASSERT(HETERIS_RUNTIME_PROVIDER_ABI_V1 == 1, "Heteris Runtime Provider compatibility");
 ABI_ASSERT(sizeof(double) == 8, "FP64 width");
 ABI_ASSERT(sizeof(zynum_complex128) == 16, "complex128 width");
 ABI_ASSERT(offsetof(zynum_complex128, imag) == 8, "complex128 layout");

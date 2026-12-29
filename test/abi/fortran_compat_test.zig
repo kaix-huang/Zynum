@@ -61,6 +61,7 @@ fn expectComplexApprox(comptime T: type, expected: T, actual: T, tol: anytype) !
 }
 
 fn referenceComplexScal(comptime T: type, n: usize, alpha: T, x: []T, incx: isize) void {
+    if (incx <= 0) return;
     for (0..n) |i| {
         const idx = ref.vectorIndex(n, incx, i);
         x[idx] = ref.mul(T, alpha, x[idx]);
@@ -551,6 +552,19 @@ test "dgemm column major no transpose" {
 }
 
 test "complex scal with complex alpha supports strides" {
+    const count: fortran.BlasInt = 2;
+    const alpha: f64 = 2;
+    const original = [_]fortran.ComplexF64{ .{ .re = 3, .im = 4 }, .{ .re = 12, .im = 0 } };
+    var values = original;
+    for ([_]fortran.BlasInt{ 0, -1, std.math.minInt(fortran.BlasInt) }) |inc| {
+        fortran.zdscal_(&count, &alpha, &values, &inc);
+        try std.testing.expectEqualDeep(original, values);
+        try std.testing.expectEqual(0, fortran.dzasum_(&count, &values, &inc));
+    }
+    const pos: fortran.BlasInt = 1;
+    const neg: fortran.BlasInt = -1;
+    try std.testing.expectEqual(19, fortran.dzasum_(&count, &values, &pos));
+    try std.testing.expectApproxEqAbs(13, fortran.dznrm2_(&count, &values, &neg), 1e-13);
     try expectComplexScalCase(fortran.ComplexF32, 9, 1, complexValue(fortran.ComplexF32, -0.75, 0.5), @as(f32, 1e-5));
     try expectComplexScalCase(fortran.ComplexF32, 7, 2, complexValue(fortran.ComplexF32, 0.25, -1.25), @as(f32, 1e-5));
     try expectComplexScalCase(fortran.ComplexF32, 7, -2, complexValue(fortran.ComplexF32, 1.5, 0.375), @as(f32, 1e-5));
@@ -627,6 +641,11 @@ test "sgemm and dgemm no-trans padded alpha beta tile tails" {
     const allocator = std.testing.allocator;
     try expectGemmNoTransCase(f32, allocator, 5, 5, 3, 7, 5, 8, -0.5, 2.0);
     try expectGemmNoTransCase(f64, allocator, 7, 5, 3, 9, 5, 10, -0.5, 2.0);
+    // An output tile of a long-stride, shallow contraction, with a
+    // partial row block and narrow coefficient-panel tail.
+    try expectGemmNoTransCase(f64, allocator, 1193, 15, 13, 17576, 16, 17576, 1, 0);
+    try expectGemmNoTransCase(f64, allocator, 2048, 3, 16, 17576, 16, 17576, 1, 1);
+    try expectGemmNoTransCase(f64, allocator, 2048, 15, 16, 17576, 16, 17576, 1, 1);
 }
 
 test "sgemm and dgemm NT packed path handles padding tails alpha beta" {

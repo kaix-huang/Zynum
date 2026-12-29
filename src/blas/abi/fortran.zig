@@ -462,24 +462,31 @@ pub export fn dznrm2_(n: *const BlasInt, x: [*]const ComplexF64, incx: *const Bl
     return internal_admitted.dznrm2_(&operation, n, x, incx);
 }
 
+// Reference BLAS requires positive INCX for SCAL and ASUM. Apply the
+// rule at the external boundary, after admission. The native operations
+// and other BLAS routines such as NRM2 retain their signed increments.
 pub export fn sasum_(n: *const BlasInt, x: [*]const f32, incx: *const BlasInt) callconv(.c) f32 {
     var operation = execution.beginDefault();
     defer operation.end();
+    if (incx.* <= 0) return 0;
     return internal_admitted.sasum_(&operation, n, x, incx);
 }
 pub export fn dasum_(n: *const BlasInt, x: [*]const f64, incx: *const BlasInt) callconv(.c) f64 {
     var operation = execution.beginDefault();
     defer operation.end();
+    if (incx.* <= 0) return 0;
     return internal_admitted.dasum_(&operation, n, x, incx);
 }
 pub export fn scasum_(n: *const BlasInt, x: [*]const ComplexF32, incx: *const BlasInt) callconv(.c) f32 {
     var operation = execution.beginDefault();
     defer operation.end();
+    if (incx.* <= 0) return 0;
     return internal_admitted.scasum_(&operation, n, x, incx);
 }
 pub export fn dzasum_(n: *const BlasInt, x: [*]const ComplexF64, incx: *const BlasInt) callconv(.c) f64 {
     var operation = execution.beginDefault();
     defer operation.end();
+    if (incx.* <= 0) return 0;
     return internal_admitted.dzasum_(&operation, n, x, incx);
 }
 
@@ -568,31 +575,37 @@ pub export fn drotmg_(d1: *f64, d2: *f64, x1: *f64, y1: *const f64, param: [*]f6
 pub export fn sscal_(n: *const BlasInt, alpha: *const f32, x: [*]f32, incx: *const BlasInt) callconv(.c) void {
     var operation = execution.beginDefault();
     defer operation.end();
+    if (incx.* <= 0) return;
     return internal_admitted.sscal_(&operation, n, alpha, x, incx);
 }
 pub export fn dscal_(n: *const BlasInt, alpha: *const f64, x: [*]f64, incx: *const BlasInt) callconv(.c) void {
     var operation = execution.beginDefault();
     defer operation.end();
+    if (incx.* <= 0) return;
     return internal_admitted.dscal_(&operation, n, alpha, x, incx);
 }
 pub export fn cscal_(n: *const BlasInt, alpha: *const ComplexF32, x: [*]ComplexF32, incx: *const BlasInt) callconv(.c) void {
     var operation = execution.beginDefault();
     defer operation.end();
+    if (incx.* <= 0) return;
     return internal_admitted.cscal_(&operation, n, alpha, x, incx);
 }
 pub export fn zscal_(n: *const BlasInt, alpha: *const ComplexF64, x: [*]ComplexF64, incx: *const BlasInt) callconv(.c) void {
     var operation = execution.beginDefault();
     defer operation.end();
+    if (incx.* <= 0) return;
     return internal_admitted.zscal_(&operation, n, alpha, x, incx);
 }
 pub export fn csscal_(n: *const BlasInt, alpha: *const f32, x: [*]ComplexF32, incx: *const BlasInt) callconv(.c) void {
     var operation = execution.beginDefault();
     defer operation.end();
+    if (incx.* <= 0) return;
     return internal_admitted.csscal_(&operation, n, alpha, x, incx);
 }
 pub export fn zdscal_(n: *const BlasInt, alpha: *const f64, x: [*]ComplexF64, incx: *const BlasInt) callconv(.c) void {
     var operation = execution.beginDefault();
     defer operation.end();
+    if (incx.* <= 0) return;
     return internal_admitted.zdscal_(&operation, n, alpha, x, incx);
 }
 

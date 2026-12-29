@@ -23,6 +23,7 @@ fn expectComplexF64SliceApprox(expected: []const cblas.ComplexF64, actual: []con
 }
 
 fn referenceComplexScal(comptime T: type, n: usize, alpha: T, x: []T, incx: isize) void {
+    if (incx <= 0) return;
     for (0..n) |i| {
         const idx = ref.vectorIndex(n, incx, i);
         x[idx] = ref.mul(T, alpha, x[idx]);
@@ -485,6 +486,15 @@ test "cblas row-major cgemm wrapper" {
 }
 
 test "cblas complex scal with complex alpha supports strides" {
+    const original = [_]f64{ 3, 99, 4, 99, 12 };
+    var values = original;
+    for ([_]c_int{ 0, -2, std.math.minInt(c_int) }) |inc| {
+        cblas.cblas_dscal(3, 2, &values, inc);
+        try std.testing.expectEqualSlices(f64, &original, &values);
+        try std.testing.expectEqual(0, cblas.cblas_dasum(3, &values, inc));
+    }
+    try std.testing.expectEqual(19, cblas.cblas_dasum(3, &values, 2));
+    try std.testing.expectApproxEqAbs(13, cblas.cblas_dnrm2(3, &values, -2), 1e-13);
     try expectCblasComplexScalCase(cblas.ComplexF32, 9, 1, complexF32(-0.75, 0.5), @as(f32, 1e-5));
     try expectCblasComplexScalCase(cblas.ComplexF32, 7, 2, complexF32(0.25, -1.25), @as(f32, 1e-5));
     try expectCblasComplexScalCase(cblas.ComplexF32, 7, -2, complexF32(1.5, 0.375), @as(f32, 1e-5));

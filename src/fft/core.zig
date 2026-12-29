@@ -4,6 +4,7 @@
 //! Borrowed-workspace finite FFT leaves. No allocator, executor or handle owner.
 //! Forward uses the negative exponential; both directions are unnormalized.
 const std = @import("std");
+const CompensatedFFT = @import("compensated.zig");
 const complex = @import("../numerics/complex.zig");
 const storage = @import("../numerics/storage.zig");
 pub const Direction = enum { forward, backward };
@@ -780,9 +781,19 @@ fn noOverlap(comptime A: type, a: []const A, comptime B: type, b: []const B) Err
     if (storage.overlaps(try byteRange(A, a), try byteRange(B, b))) return error.AliasingNotAllowed;
 }
 fn radix(comptime C: type, data: []WorkspaceScalar(C), direction: Direction) void {
-    radixPhase(C, data, direction, false);
+    radixPhase(C, data, direction, .binary64, &.{});
 }
-fn radixPhase(comptime C: type, data: []WorkspaceScalar(C), direction: Direction, comptime rational_roots: bool) void {
+
+// A table holds the first half-period of the parent transform. All
+// subtransforms select roots by an exact integer stride.
+const RadixRoots = enum { binary64, rational, table };
+fn radixPhase(
+    comptime C: type,
+    data: []WorkspaceScalar(C),
+    direction: Direction,
+    comptime mode: RadixRoots,
+    roots: []const WorkspaceScalar(C),
+) void {
     const n = data.len;
     var j: usize = 0;
     for (1..n) |i| {
@@ -799,7 +810,11 @@ fn radixPhase(comptime C: type, data: []WorkspaceScalar(C), direction: Direction
         const half = len / 2;
         for (0..half) |k| {
             const sign: f64 = if (direction == .forward) -1 else 1;
-            const w = if (rational_roots) wideRationalPhase(C, k, len, direction) else phase(C, sign * 2 * std.math.pi * @as(f64, @floatFromInt(k)) / @as(f64, @floatFromInt(len)));
+            const w = switch (mode) {
+                .binary64 => phase(C, sign * 2 * std.math.pi * @as(f64, @floatFromInt(k)) / @as(f64, @floatFromInt(len))),
+                .rational => wideRationalPhase(C, k, len, direction),
+                .table => roots[k * (2 * roots.len / len)],
+            };
             var base: usize = 0;
             while (base < n) : (base += len) {
                 const u = data[base + k];
@@ -929,6 +944,22 @@ fn wideMixed(comptime C: type, input: [*]const WorkspaceScalar(C), stride: usize
     }
 }
 
+// For a short unsmooth axis, a cached direct DFT avoids the chirp and
+// three padded radix transforms. All weights and products remain widened.
+fn wideShortDft(comptime C: type, input: []const WorkspaceScalar(C), output: []WorkspaceScalar(C), roots: []const WorkspaceScalar(C)) void {
+    const n = input.len;
+    for (output, 0..) |*value, k| {
+        var sum: WorkspaceScalar(C) = input[0];
+        var index = k;
+        for (input[1..]) |x| {
+            sum = add(C, sum, if (index == 0) x else mul(C, x, roots[index]));
+            index += k;
+            if (index >= n) index -= n;
+        }
+        value.* = sum;
+    }
+}
+
 /// The second half of Bluestein scratch holds the transformed chirp for
 /// every line of the selected length and direction. The first line fills
 /// both halves with the same chirp evaluations. Later lines overwrite only
@@ -957,7 +988,8 @@ fn LineTransform(comptime C: type) type {
             std.debug.assert(n == self.length);
             const m = self.convolution;
             const direction = self.direction;
-            if (self.smooth) {
+            const short_dft = m != 0 and !self.smooth and n <= 17;
+            if (self.smooth or short_dft) {
                 var finite = true;
                 for (data) |value| finite = finite and std.math.isFinite(value.re) and std.math.isFinite(value.im);
                 if (finite) {
@@ -967,7 +999,10 @@ fn LineTransform(comptime C: type) type {
                         wideRoots(C, roots, direction);
                         self.kernel_ready = true;
                     }
-                    wideMixed(C, data.ptr, 1, trial, roots, direction);
+                    if (short_dft)
+                        wideShortDft(C, data, trial, roots)
+                    else
+                        wideMixed(C, data.ptr, 1, trial, roots, direction);
                     @memcpy(data, trial);
                     return;
                 }
@@ -1004,7 +1039,7 @@ fn LineTransform(comptime C: type) type {
                 const v = mul(C, a[j], chirp(C, j, n, direction));
                 x.* = .{ .re = v.re / scale, .im = v.im / scale };
             }
-            if (self.smooth) self.kernel_ready = false;
+            if (self.smooth or short_dft) self.kernel_ready = false;
         }
     };
 }
@@ -1022,6 +1057,16 @@ fn transform(comptime C: type, data: []WorkspaceScalar(C), direction: Direction,
 // numerical guards have passed.
 const NativeComplex = complex.scalar.ComplexF64;
 fn nativeProduct(a: NativeComplex, b: NativeComplex) NativeComplex {
+    const target = @import("builtin").target;
+    // The baseline x86_64 target has no FMA instruction. A fused builtin
+    // there calls software fma for every butterfly; match the native FFT
+    // butterfly policy and use hardware binary64 products and sums.
+    if (comptime target.cpu.arch == .x86_64 and
+        !std.Target.x86.featureSetHas(target.cpu.features, .fma))
+        return .{
+            .re = a.re * b.re - a.im * b.im,
+            .im = a.re * b.im + a.im * b.re,
+        };
     return .{
         .re = @mulAdd(f64, a.re, b.re, -a.im * b.im),
         .im = @mulAdd(f64, a.re, b.im, a.im * b.re),
@@ -1087,7 +1132,7 @@ fn nativeRadix(data: []NativeComplex, roots: []const NativeComplex, comptime dir
 
 fn nativeTransform(input: []const NativeComplex, direction: Direction, scratch: []NativeComplex) Error![]NativeComplex {
     const n = input.len;
-    const m = try convolutionLength(n);
+    var m = try convolutionLength(n);
     if (m == 0) {
         const data = scratch[0..n];
         const roots = scratch[n..][0 .. n / 2];
@@ -1100,20 +1145,26 @@ fn nativeTransform(input: []const NativeComplex, direction: Direction, scratch: 
         return data;
     }
 
+    // For a trailing-zero input, the chirp convolution only needs
+    // differences -(active-1)..n-1. Reducing its cyclic length avoids
+    // processing a second padded block without changing any DFT bin.
+    var active = n;
+    while (active > 1 and input[active - 1].re == 0 and input[active - 1].im == 0) active -= 1;
+    while (m / 2 >= n + active - 1) m /= 2;
     const data = scratch[0..m];
     const kernel = scratch[m..][0..m];
     const roots = scratch[2 * m ..][0 .. m / 2];
     const chirps = scratch[2 * m + roots.len ..][0..n];
     nativeRoots(roots);
-    @memset(data[n..], .{ .re = 0, .im = 0 });
+    @memset(data[active..], .{ .re = 0, .im = 0 });
     @memset(kernel, .{ .re = 0, .im = 0 });
     for (input, chirps, 0..) |value, *chirp_value, k| {
         const squared = @as(u64, @intCast(k)) * @as(u64, @intCast(k)) % (2 * @as(u64, @intCast(n)));
         const c = nativePhase(@intCast(squared), 2 * n, direction);
         chirp_value.* = c;
-        data[k] = nativeProduct(value, c);
+        if (k < active) data[k] = nativeProduct(value, c);
         kernel[k] = .{ .re = c.re, .im = -c.im };
-        if (k != 0) kernel[m - k] = kernel[k];
+        if (k != 0 and k < active) kernel[m - k] = kernel[k];
     }
     nativeRadix(data, roots, .forward);
     nativeRadix(kernel, roots, .forward);
@@ -1234,6 +1285,11 @@ pub const ComplexPlan = struct {
     }
 };
 
+// A small isolated component can lose meaningful digits even when the
+// rest of the spectrum is large. Limit native cancellation against the
+// input one-norm and retry with two-term components before committing.
+const native_component_floor = 0x1p-16;
+
 // An ordinary real transform needs only one half-length complex FFT.
 // Stage the packed input and all candidate bins in the caller's wide
 // scratch. The checked interface and difficult IEEE inputs retain the
@@ -1244,13 +1300,23 @@ fn tryNativeReal(input: []const f64, output: []NativeComplex, work: []WorkspaceS
     if (!@import("../numerics/floating_point.zig").defaultControls()) return false;
     var largest: f64 = 0;
     var norm: f64 = 0;
+    var even_norm: f64 = 0;
+    var odd_norm: f64 = 0;
     var symmetric = true;
     for (input, 0..) |value, j| {
         if (!std.math.isFinite(value) or @abs(value) > 0x1p400) return false;
         largest = @max(largest, @abs(value));
         norm += @abs(value);
-        if (j != 0 and value != input[n - j]) symmetric = false;
+        const mirror = input[if (j == 0) 0 else n - j];
+        even_norm += @abs(value + mirror);
+        odd_norm += @abs(value - mirror);
+        if (value != mirror) symmetric = false;
     }
+    // Near-reflection symmetry can make one whole Fourier component
+    // much smaller than the other. A native mixed FFT then loses
+    // relative accuracy even if its largest bins look well conditioned.
+    // Let the separated compensated stage handle that case.
+    if (!symmetric and (@min(even_norm, odd_norm) < norm * 0x1p-8)) return false;
     // Subnormal tails are benign at an ordinary input scale. A deeply
     // cancelling result, including one affected by such tails, rejects
     // the trial below. All-small transforms retain gradual wide arithmetic.
@@ -1281,12 +1347,202 @@ fn tryNativeReal(input: []const f64, output: []NativeComplex, work: []WorkspaceS
     }
     // A real even sequence has exactly zero imaginary spectrum. For other
     // inputs guard both components, not merely their complex magnitude.
-    const floor = norm * 0x1p-40;
+    const floor = norm * native_component_floor;
     for (candidate, 0..) |z, k| {
         if (!complex.finite(NativeComplex, z) or @abs(z.re) < floor) return false;
         if (!symmetric and k != 0 and k != m and @abs(z.im) < floor) return false;
     }
     @memcpy(output, candidate);
+    return true;
+}
+
+inline fn compensatedRoot(numerator: usize, denominator: usize) CompensatedFFT.Complex {
+    const r = wideRationalPhase(NativeComplex, numerator, denominator, .forward);
+    return .{ .re = CompensatedFFT.fromWide(r.re), .im = CompensatedFFT.fromWide(r.im) };
+}
+
+// Compute real and imaginary components from independently conditioned
+// symmetric and antisymmetric real sequences. This avoids subtracting
+// two large nearly equal FFT values to recover a small, meaningful
+// imaginary spectrum. A constant center contributes only to the DC bin.
+const RealComponent = enum { real, imag };
+
+fn splitRealSample(comptime component: RealComponent, input: []const f64, offset: f64, j: usize) CompensatedFFT.Scalar {
+    const F = CompensatedFFT;
+    const mirror = input[if (j == 0) 0 else input.len - j];
+    if (comptime component == .imag) return F.twoSum(input[j], -mirror);
+    return F.scalarAdd(F.twoSum(input[j], -offset), F.twoSum(mirror, -offset));
+}
+
+fn fillCompensatedReal(comptime component: RealComponent, input: []const f64, offset: f64, data: []CompensatedFFT.Complex, candidate: []NativeComplex) ?f64 {
+    const F = CompensatedFFT;
+    const m = data.len;
+    const n = 2 * m;
+    var norm: f64 = 0;
+    for (data, 0..) |*value, j| {
+        const a = splitRealSample(component, input, offset, 2 * j);
+        const b = splitRealSample(component, input, offset, 2 * j + 1);
+        value.* = .{ .re = a, .im = b };
+        norm += @abs(a.hi + a.lo) + @abs(b.hi + b.lo);
+    }
+    norm *= 0.5;
+    if (norm == 0) return 0;
+    if (norm < 0x1p-400 or !std.math.isFinite(norm)) return null;
+    F.radix(data, compensatedRoot);
+    const step = compensatedRoot(1, n);
+    const block_len = 64;
+    var first: usize = 1;
+    while (first <= m / 2) : (first += block_len) {
+        const span = @min(block_len, m / 2 + 1 - first);
+        var root = compensatedRoot(first, n);
+        for (first..first + span) |k| {
+            const values = F.pairedReal(data, k, root);
+            if (comptime component == .real) {
+                candidate[k].re = 0.5 * (values[0].re.hi + values[0].re.lo);
+                if (k != m / 2) candidate[m - k].re = 0.5 * (values[1].re.hi + values[1].re.lo);
+            } else {
+                candidate[k].im = 0.5 * (values[0].im.hi + values[0].im.lo);
+                if (k != m / 2) candidate[m - k].im = 0.5 * (values[1].im.hi + values[1].im.lo);
+            }
+            root = F.complexProduct(root, step);
+        }
+    }
+    return norm;
+}
+
+// Rare remaining small coefficients use a direct widened sum with the
+// same reduced rational phase, independently of the compensated FFT.
+// Bounded corrections keep repeated transforms O(n log n).
+fn refineCompensatedReal(comptime component: RealComponent, input: []const f64, offset: f64, k: usize) f64 {
+    const n = input.len;
+    const m = n / 2;
+    var sum: HartleyWideSum = .{};
+    if (comptime component == .real) {
+        sum.add(@as(f128, input[0]) - offset);
+        const endpoint = @as(f128, input[m]) - offset;
+        sum.add(if (k % 2 == 0) endpoint else -endpoint);
+    }
+    const step = wideRationalPhase(NativeComplex, k, n, .forward);
+    const block_len = 64;
+    var first: usize = 1;
+    while (first < m) : (first += block_len) {
+        const span = @min(block_len, m - first);
+        const numerator: usize = @intCast(@as(u64, k) * first % n);
+        var root = wideRationalPhase(NativeComplex, numerator, n, .forward);
+        for (first..first + span) |j| {
+            const a: f128 = input[j];
+            const b: f128 = input[n - j];
+            const sample = if (component == .real) (a - offset) + (b - offset) else a - b;
+            sum.add(sample * if (component == .real) root.re else root.im);
+            root = mul(NativeComplex, root, step);
+        }
+    }
+    return sum.rounded();
+}
+
+fn tryCompensatedReal(input: []const f64, output: []NativeComplex, work: []WorkspaceScalar(NativeComplex)) bool {
+    const n = input.len;
+    if (n < 16 or n > (1 << 20) or !powerOfTwo(n)) return false;
+    if (!@import("../numerics/floating_point.zig").defaultWideControls()) return false;
+    var low = std.math.inf(f64);
+    var high = -std.math.inf(f64);
+    var smallest = std.math.inf(f64);
+    for (input) |x| {
+        const magnitude = @abs(x);
+        if (!std.math.isFinite(x) or magnitude > 0x1p400) return false;
+        if (magnitude != 0) smallest = @min(smallest, magnitude);
+        low = @min(low, x);
+        high = @max(high, x);
+    }
+    const largest = @max(@abs(low), @abs(high));
+    // The original widened zero transform retains its IEEE zero signs.
+    if (largest == 0 or smallest < 0x1p-400 or smallest < largest * 0x1p-120) return false;
+    if (low == high) {
+        const dc: f64 = @floatCast(@as(f128, @floatFromInt(n)) * input[0]);
+        @memset(output, .{ .re = 0, .im = 0 });
+        output[0].re = dc;
+        return true;
+    }
+    const offset = (low + high) * 0.5;
+    const m = n / 2;
+    const F = CompensatedFFT;
+    const scratch = std.mem.bytesAsSlice(F.Complex, std.mem.sliceAsBytes(work));
+    const data = scratch[0..m];
+    const candidate = std.mem.bytesAsSlice(NativeComplex, std.mem.sliceAsBytes(scratch[m..]))[0 .. m + 1];
+    @memset(candidate, .{ .re = 0, .im = 0 });
+    const real_norm = fillCompensatedReal(.real, input, offset, data, candidate) orelse return false;
+    const imag_norm = fillCompensatedReal(.imag, input, 0, data, candidate) orelse return false;
+    const endpoints = realEndpoints(input);
+    candidate[0].re = endpoints.dc;
+    candidate[m].re = endpoints.nyquist;
+    if (!complex.finite(NativeComplex, candidate[0]) or !complex.finite(NativeComplex, candidate[m])) return false;
+
+    var corrections: usize = 0;
+    for (candidate[1..m], 1..) |*value, k| {
+        if (!complex.finite(NativeComplex, value.*)) return false;
+        inline for (.{ RealComponent.real, RealComponent.imag }) |component| {
+            const part = if (component == .real) &value.re else &value.im;
+            const norm = if (component == .real) real_norm else imag_norm;
+            if (norm != 0 and @abs(part.*) < norm * 0x1p-80) {
+                corrections += 1;
+                if (corrections > 8) return false;
+                part.* = refineCompensatedReal(component, input, offset, k);
+                if (!std.math.isFinite(part.*) or (k != m / 2 and @abs(part.*) < norm * 0x1p-100)) return false;
+            }
+        }
+    }
+    @memcpy(output, candidate);
+    return true;
+}
+
+// A strictly even real input has a purely real Fourier spectrum. For
+// samples outside the native/compensated envelope, retain the original
+// binary128 width but transform only half as many complex values; recover
+// symmetric frequency pairs before narrowing. Tiny finite samples are
+// widened directly, not discarded.
+fn tryWideEvenReal(input: []const f64, output: []NativeComplex, work: []WorkspaceScalar(NativeComplex)) bool {
+    const n = input.len;
+    if (n < 16 or n > (1 << 20) or !powerOfTwo(n)) return false;
+    if (!@import("../numerics/floating_point.zig").defaultWideControls()) return false;
+    var largest: f64 = 0;
+    const m = n / 2;
+    for (input[0 .. m + 1], 0..) |x, j| {
+        if (!std.math.isFinite(x) or (j != 0 and x != input[n - j])) return false;
+        largest = @max(largest, @abs(x));
+    }
+    if (largest < 0x1p-400 or largest > 0x1p400) return false;
+    const data = work[0..m];
+    const roots = work[m..n];
+    // Re-anchor periodically in full binary128. Roots are shared by the
+    // half-length radix stages and the subsequent real projection.
+    const step = wideRationalPhase(NativeComplex, 1, n, .forward);
+    const anchor_interval = 32;
+    for (roots, 0..) |*root, k| {
+        root.* = if (k % anchor_interval == 0 or k == n / 4)
+            wideRationalPhase(NativeComplex, k, n, .forward)
+        else
+            mul(NativeComplex, roots[k - 1], step);
+    }
+    for (data, 0..) |*z, j| z.* = .{ .re = input[2 * j], .im = input[2 * j + 1] };
+    radixPhase(NativeComplex, data, .forward, .table, roots);
+    const endpoints = realEndpoints(input);
+    // Z[k] = E[k] + i O[k] for the even and odd samples. Recover
+    // E and O from the conjugate pair before overwriting either slot.
+    for (1..m / 2 + 1) |k| {
+        const a = data[k];
+        const b = data[m - k];
+        const even = (a.re + b.re) * 0.5;
+        const odd_re = (a.im + b.im) * 0.5;
+        const odd_im = (b.re - a.re) * 0.5;
+        const w = roots[k];
+        const shifted = odd_re * w.re - odd_im * w.im;
+        data[k].re = even + shifted;
+        if (k != m / 2) data[m - k].re = even - shifted;
+    }
+    for (data[1..]) |x| if (!std.math.isFinite(x.re)) return false;
+    output[0] = .{ .re = endpoints.dc, .im = 0 };
+    for (output[1..m], data[1..]) |*z, x| z.* = .{ .re = @floatCast(x.re), .im = 0 };
+    output[m] = .{ .re = endpoints.nyquist, .im = 0 };
     return true;
 }
 
@@ -1317,6 +1573,8 @@ pub const RealPlan = struct {
         if (comptime value_policy == .checked) for (input[0..n]) |x| if (!std.math.isFinite(x)) return error.NonFiniteInput;
         if (comptime C == NativeComplex and value_policy == .ieee) {
             if (tryNativeReal(input[0..n], output[0..k], work[0..used])) return;
+            if (tryCompensatedReal(input[0..n], output[0..k], work[0..used])) return;
+            if (tryWideEvenReal(input[0..n], output[0..k], work[0..used])) return;
         }
         const data = work[0..n];
         for (data, input[0..n]) |*d, x| d.* = .{ .re = x, .im = 0 };
@@ -1580,6 +1838,66 @@ const HartleyWideSum = struct {
     }
 };
 
+// Round the magnitude to at most 53 significant bits, ties to even.
+// A carry out of the highest retained bit is intentionally preserved.
+const RoundedMagnitude = struct { high: u64, shift: usize };
+fn roundedMagnitude(magnitude: anytype) RoundedMagnitude {
+    const Unsigned = @TypeOf(magnitude);
+    const bits = @bitSizeOf(Unsigned) - @as(usize, @clz(magnitude));
+    const shift = bits -| 53;
+    var high: u64 = @intCast(magnitude >> @intCast(shift));
+    if (shift != 0) {
+        const discarded = magnitude - (@as(Unsigned, high) << @intCast(shift));
+        const midpoint = @as(Unsigned, 1) << @intCast(shift - 1);
+        if (discarded > midpoint or (discarded == midpoint and high & 1 != 0)) high += 1;
+    }
+    return .{ .high = high, .shift = shift };
+}
+
+// The DC and Nyquist coefficients have only unit weights. Accumulate
+// even and odd samples exactly in units of the smallest binary64 value.
+// The two guarded callers admit at most 2^20 terms of magnitude <= 2^400.
+// Each 48-bit exponent bin needs at most 53 + 47 + 20 magnitude bits.
+// Only the final reduction and rounding require a wide integer.
+const RealEndpointSum = struct {
+    const width = 48;
+    const Total = i1536;
+    bins: [30]i128 = @splat(0),
+
+    fn add(self: *RealEndpointSum, value: f64) void {
+        const bits: u64 = @bitCast(value);
+        const exponent = (bits >> 52) & 0x7ff;
+        const implicit: u64 = if (exponent == 0) 0 else 1 << 52;
+        const mantissa = (bits & ((1 << 52) - 1)) | implicit;
+        const shift = exponent -| 1;
+        const term = @as(i128, mantissa) << @intCast(shift % width);
+        self.bins[@intCast(shift / width)] += if (bits >> 63 != 0) -term else term;
+    }
+
+    fn total(self: *const RealEndpointSum) Total {
+        var result: Total = 0;
+        for (self.bins, 0..) |bin, i| result += @as(Total, bin) << @intCast(i * width);
+        return result;
+    }
+
+    fn rounded(value: Total) f64 {
+        const part = roundedMagnitude(@abs(value));
+        // The implicit bit supplies the first exponent unit. When the
+        // result is subnormal, shift is zero and there is no implicit bit.
+        const magnitude = (@as(u64, part.shift) << 52) + part.high;
+        const sign: u64 = if (value < 0) 1 << 63 else 0;
+        return @bitCast(sign | magnitude);
+    }
+};
+
+fn realEndpoints(input: []const f64) struct { dc: f64, nyquist: f64 } {
+    var sums: [2]RealEndpointSum = .{ .{}, .{} };
+    for (input, 0..) |x, j| sums[j & 1].add(x);
+    const even = sums[0].total();
+    const odd = sums[1].total();
+    return .{ .dc = RealEndpointSum.rounded(even + odd), .nyquist = RealEndpointSum.rounded(even - odd) };
+}
+
 // A finite binary64 product is an integer times a power of two. The
 // admitted input exponents and modulo-reduced cas weights fit this fixed
 // binary-point accumulator, including up to 2^20 terms. Use it to round the
@@ -1624,14 +1942,9 @@ const HartleyIntegerSum = struct {
     fn rounded(self: HartleyIntegerSum) f64 {
         const magnitude = @abs(self.total);
         if (magnitude == 0) return 0;
-        const bits: usize = @bitSizeOf(Unsigned) - @as(usize, @clz(magnitude));
-        const shift = bits -| 53;
-        var high: u64 = @intCast(magnitude >> @intCast(shift));
-        if (shift != 0) {
-            const discarded = magnitude - (@as(Unsigned, high) << @intCast(shift));
-            const midpoint = @as(Unsigned, 1) << @intCast(shift - 1);
-            if (discarded > midpoint or (discarded == midpoint and high & 1 != 0)) high += 1;
-        }
+        const part = roundedMagnitude(magnitude);
+        const high = part.high;
+        const shift = part.shift;
         // Round once to binary64, then apply an exactly representable power
         // of two. The admitted sum bounds keep the output normal.
         const exponent = @as(i32, @intCast(shift)) + base_exponent;
@@ -1670,27 +1983,6 @@ const HartleyExactSum = struct {
     }
 };
 
-inline fn hartleyProductTail(x: f64, y: f64, product: f64) f64 {
-    @setFloatMode(.strict);
-    const target = @import("builtin").target;
-    if (comptime target.cpu.arch.isAarch64() or
-        (target.cpu.arch == .x86_64 and std.Target.x86.featureSetHas(target.cpu.features, .fma)))
-        return @mulAdd(f64, x, y, -product);
-    // Dekker splitting is error-free for the exponent range admitted by
-    // tryNativeHartley, including the products with its finite cas weights.
-    const split = 134217729.0;
-    const cx = split * x;
-    const xh = cx - (cx - x);
-    const xl = x - xh;
-    const cy = split * y;
-    const yh = cy - (cy - y);
-    const yl = y - yh;
-    const err1 = product - xh * yh;
-    const err2 = err1 - xl * yh;
-    const err3 = err2 - xh * yl;
-    return xl * yl - err3;
-}
-
 fn tryExactHartleyElement(input: []const f64, origin: usize, stride: usize, weights: []const f64, k: usize) ?f64 {
     @setFloatMode(.strict);
     var total: HartleyExactSum = .{};
@@ -1699,7 +1991,7 @@ fn tryExactHartleyElement(input: []const f64, origin: usize, stride: usize, weig
         const x = input[origin + j * stride];
         const y = weights[residue];
         const high = x * y;
-        const low = hartleyProductTail(x, y, high);
+        const low = CompensatedFFT.productTail(x, y, high);
         if (!total.add(high) or !total.add(low)) return null;
         residue += k;
         if (residue >= weights.len) residue -= weights.len;
@@ -1860,6 +2152,168 @@ fn tryNativeHartley(self: StridedRealPlan, input: []const f64, input_origin: usi
     return true;
 }
 
+// The standard IEEE interface returns binary64 values. Ordinary transforms
+// can use native arithmetic, but cache no plan or resource and never publish
+// a trial until its magnitude and cancellation checks have succeeded.
+const CosineInput = struct {
+    largest: f64 = 0,
+    smallest: f64 = std.math.inf(f64),
+    norm: f64 = 0,
+    symmetric: bool = true,
+    antisymmetric: bool = true,
+    constant: bool = true,
+
+    fn inspect(input: []const f64) ?CosineInput {
+        var info: CosineInput = .{};
+        for (input, 0..) |value, j| {
+            const magnitude = @abs(value);
+            if (!std.math.isFinite(value) or magnitude > 0x1p400) return null;
+            if (magnitude != 0) info.smallest = @min(info.smallest, magnitude);
+            info.largest = @max(info.largest, magnitude);
+            info.norm += magnitude;
+            info.symmetric = info.symmetric and value == input[input.len - 1 - j];
+            info.antisymmetric = info.antisymmetric and value == -input[input.len - 1 - j];
+            info.constant = info.constant and value == input[0];
+        }
+        if (info.largest != 0 and (info.smallest < 0x1p-400 or info.smallest < info.largest * 0x1p-120)) return null;
+        return info;
+    }
+
+    inline fn exactZero(info: CosineInput, k: usize) bool {
+        return (info.symmetric and k % 2 == 1) or (info.antisymmetric and k % 2 == 0);
+    }
+};
+
+fn tryNativeCosineII(input: []const f64, output: []f64, work: []WorkspaceScalar(NativeComplex), info: CosineInput) bool {
+    const n = input.len;
+    // Very small input components can dominate a cancelling coefficient.
+    // Keep them in the compensated or widened stage instead.
+    if (info.smallest < info.largest * 0x1p-48) return false;
+    const m = n / 2;
+    const scratch = std.mem.bytesAsSlice(NativeComplex, std.mem.sliceAsBytes(work));
+    const packed_input = scratch[0..m];
+    const data = scratch[m..][0..m];
+    const roots = scratch[2 * m ..][0 .. m - 1];
+    const candidate = std.mem.bytesAsSlice(f64, std.mem.sliceAsBytes(scratch[3 * m - 1 ..]))[0..n];
+    for (0..m / 2) |j| {
+        packed_input[j] = .{ .re = input[4 * j], .im = input[4 * j + 2] };
+        packed_input[m - 1 - j] = .{ .re = input[4 * j + 3], .im = input[4 * j + 1] };
+    }
+    const native = @import("native.zig");
+    const plan = native.Plan(NativeComplex).init(m, roots) catch return false;
+    native.run(NativeComplex, .forward, packed_input, data, plan.roots);
+
+    // A half-length Fourier transform of the reordered real input.
+    // One phase projection gives both DCT modes k and n-k.
+    candidate[0] = 2 * (data[0].re + data[0].im);
+    candidate[m] = @sqrt(@as(f64, 2)) * (data[0].re - data[0].im);
+    for (1..m) |k| {
+        const a = data[k];
+        const b = data[m - k];
+        const even: NativeComplex = .{ .re = (a.re + b.re) * 0.5, .im = (a.im - b.im) * 0.5 };
+        const odd: NativeComplex = .{ .re = (a.im + b.im) * 0.5, .im = (b.re - a.re) * 0.5 };
+        const shifted = nativeProduct(nativePhase(k, n, .forward), odd);
+        const real = even.re + shifted.re;
+        const imag = even.im + shifted.im;
+        const rotation = nativePhase(k, 4 * n, .forward);
+        candidate[k] = 2 * @mulAdd(f64, real, rotation.re, -imag * rotation.im);
+        candidate[n - k] = 2 * @mulAdd(f64, -real, rotation.im, -imag * rotation.re);
+    }
+    const floor = info.norm * native_component_floor;
+    for (candidate, 0..) |*value, k| {
+        if (info.exactZero(k)) {
+            value.* = 0;
+        } else if (!std.math.isFinite(value.*) or @abs(value.*) < floor) return false;
+    }
+    // These two frequencies have exact signed weights up to a common
+    // scale. Retain compensated widened summation at those boundaries.
+    var dc: HartleyWideSum = .{};
+    var midpoint: HartleyWideSum = .{};
+    for (input, 0..) |x, j| {
+        dc.add(x);
+        midpoint.add(if (j % 4 == 0 or j % 4 == 3) x else -x);
+    }
+    candidate[0] = if (info.exactZero(0)) 0 else @floatCast(2 * (dc.sum + dc.correction));
+    candidate[m] = if (info.exactZero(m)) 0 else @floatCast((midpoint.sum + midpoint.correction) * @sqrt(@as(f128, 2)));
+    for ([_]usize{ 0, m }) |k| {
+        if (!info.exactZero(k) and @abs(candidate[k]) < floor) return false;
+    }
+    @memcpy(output, candidate);
+    return true;
+}
+
+// The same half-length packing used by the native transform; compensated
+// components and anchors preserve the deeply cancelling spectral tail.
+fn tryCompensatedCosineII(input: []const f64, output: []f64, work: []WorkspaceScalar(NativeComplex), info: CosineInput) bool {
+    const F = CompensatedFFT;
+    const n = input.len;
+    comptime {
+        std.debug.assert(@sizeOf(F.Complex) == @sizeOf(WorkspaceScalar(NativeComplex)));
+        std.debug.assert(@alignOf(F.Complex) <= @alignOf(WorkspaceScalar(NativeComplex)));
+    }
+    const m = n / 2;
+    const scratch = std.mem.bytesAsSlice(F.Complex, std.mem.sliceAsBytes(work));
+    const data = scratch[0..m];
+    const candidate = std.mem.bytesAsSlice(F.Scalar, std.mem.sliceAsBytes(scratch[m..]))[0..n];
+    for (0..m / 2) |j| {
+        data[j] = .{ .re = .{ .hi = input[4 * j] }, .im = .{ .hi = input[4 * j + 2] } };
+        data[m - 1 - j] = .{ .re = .{ .hi = input[4 * j + 3] }, .im = .{ .hi = input[4 * j + 1] } };
+    }
+    F.radix(data, compensatedRoot);
+    candidate[0] = F.scalarAdd(data[0].re, data[0].im);
+    candidate[m] = F.product(F.scalarSub(data[0].re, data[0].im), F.fromWide(@sqrt(@as(f128, 0.5))));
+    const step = compensatedRoot(1, n);
+    const rotation_step = compensatedRoot(1, 4 * n);
+    const quarter = compensatedRoot(1, 8);
+    const block_len = 64;
+    var first: usize = 1;
+    while (first <= m / 2) : (first += block_len) {
+        const span = @min(block_len, m / 2 + 1 - first);
+        var root = compensatedRoot(first, n);
+        var rotation = compensatedRoot(first, 4 * n);
+        for (first..first + span) |k| {
+            const values = F.pairedReal(data, k, root);
+            const pair = F.projectDct(values[0], rotation);
+            candidate[k] = pair[0];
+            candidate[n - k] = pair[1];
+            if (k != m / 2) {
+                const other_rotation = F.complexProduct(quarter, .{ .re = rotation.re, .im = F.neg(rotation.im) });
+                const other_pair = F.projectDct(values[1], other_rotation);
+                candidate[m - k] = other_pair[0];
+                candidate[m + k] = other_pair[1];
+            }
+            root = F.complexProduct(root, step);
+            rotation = F.complexProduct(rotation, rotation_step);
+        }
+    }
+    // The compensated butterflies retain more than binary64 precision, but
+    // less than binary128. Use the widened path for deeper cancellation.
+    const cancellation_floor = info.norm * 0x1p-80;
+    for (candidate, 0..) |*value, k| {
+        const y = if (info.exactZero(k)) 0 else 2 * (value.hi + value.lo);
+        if (!std.math.isFinite(y) or (!info.exactZero(k) and @abs(y) < cancellation_floor)) return false;
+        value.hi = y;
+    }
+    for (output, candidate) |*y, d| y.* = d.hi;
+    return true;
+}
+
+fn tryIeeeCosineII(input: []const f64, output: []f64, work: []WorkspaceScalar(NativeComplex)) bool {
+    const n = input.len;
+    if (n < 16 or n > (1 << 20) or !powerOfTwo(n)) return false;
+    if (!@import("../numerics/floating_point.zig").defaultWideControls()) return false;
+    const info = CosineInput.inspect(input) orelse return false;
+    if (info.largest == 0) return false; // Retain the original IEEE zero signs.
+    if (info.constant) {
+        const dc: f64 = @floatCast(2 * @as(f128, @floatFromInt(n)) * input[0]);
+        @memset(output, 0);
+        output[0] = dc;
+        return true;
+    }
+    if (tryNativeCosineII(input, output, work, info)) return true;
+    return tryCompensatedCosineII(input, output, work, info);
+}
+
 // DCT-II from an n-point DFT of the even-indexed samples followed by
 // the odd-indexed samples in reverse order. The phase projection restores
 // the midpoint cosine basis: 2 Re(DFT(v)[k] exp(-pi*i*k/(2*n))).
@@ -1873,7 +2327,7 @@ fn wideCosineII(comptime C: type, input: []const complex.scalar.Real(C), work: [
         work[n - 1 - j] = .{ .re = input[2 * j + 1], .im = 0 };
     }
     if (n == 1) work[0] = .{ .re = input[0], .im = 0 };
-    radixPhase(C, work, .forward, true);
+    radixPhase(C, work, .forward, .rational, &.{});
     for (work, 0..) |*value, k| {
         const rotation = wideRationalPhase(C, k, 4 * n, .forward);
         value.re = 2 * (value.re * rotation.re - value.im * rotation.im);
@@ -1921,6 +2375,9 @@ pub const RealTransformPlan = struct {
         try noOverlap(R, input[0..n], WorkspaceScalar(C), work[0..used]);
         try noOverlap(R, output[0..n], WorkspaceScalar(C), work[0..used]);
         if (comptime policy == .checked) for (input[0..n]) |x| if (!std.math.isFinite(x)) return error.NonFiniteInput;
+        if (comptime C == NativeComplex and policy == .ieee) {
+            if (self.transform_kind == .cosine_ii and tryIeeeCosineII(input[0..n], output[0..n], work[0..n])) return;
+        }
         if (self.transform_kind == .cosine_ii and wideCosineII(C, input[0..n], work[0..n])) {
             if (comptime policy == .checked) for (work[0..n]) |x| if (!std.math.isFinite(@as(R, @floatCast(x.re)))) return error.NonFiniteResult;
             for (output[0..n], work[0..n]) |*out, x| out.* = @floatCast(x.re);

@@ -145,14 +145,14 @@ typed calls. [Public Zig guide source](../distribution/standalone/repository/doc
 
 Typed views borrow the caller's storage. The relevant operation owns the
 accepted overlap, exact-alias exception and workspace requirements.
-[Linear algebra source](../distribution/standalone/repository/docs/users/linear-algebra.md#typed-blas-overlap) · [Architecture](architecture.md)
+[Linear algebra](users/linear-algebra.md#typed-blas-overlap) · [Architecture](architecture.md)
 
 ## Runtime controls
 
 For compatibility thread and ISA controls, use the public Zig guide. For
 the teardown contract, follow the explicit shutdown procedure when an
 application dynamically unloads BLAS.
-[CPU build choices](../distribution/standalone/repository/docs/users/README.md#choose-a-cpu-build) · [Dynamic library teardown](../distribution/standalone/repository/docs/users/c-interfaces.md#unload-the-blas-shared-library)
+[CPU build choices](../distribution/standalone/repository/docs/users/README.md#choose-a-cpu-build) · [Dynamic library teardown](users/c-interfaces.md#unload-the-blas-shared-library)
 
 ## Generated files
 

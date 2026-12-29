@@ -14,7 +14,6 @@ pub const linux_pc = @embedFile("../pkgconfig/zynum_blas.pc") ++ "Libs.private: 
 /// Embed the producer's actual target in the relocatable installed config.
 pub fn cmakeConfig(b: *std.Build, target: std.Build.ResolvedTarget) std.Build.LazyPath {
     const template = @embedFile("../bindings/blas/ZynumBLASConfig.cmake");
-    const id = b.fmt("{s}-{s}-{s}", .{ @tagName(target.result.cpu.arch), @tagName(target.result.os.tag), @tagName(target.result.abi) });
-    const body = std.mem.replaceOwned(u8, b.allocator, template, "@ZYNUM_TARGET@", id) catch @panic("out of memory");
+    const body = @import("standard_sdk.zig").portableConfig(b.allocator, target, template, "", &headers);
     return b.addWriteFiles().add("ZynumBLASConfig.cmake", body);
 }

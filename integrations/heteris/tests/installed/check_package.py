@@ -86,6 +86,8 @@ def main():
             "cmake -S tests/installed -B CASE/consumer -G Ninja -DCMAKE_PREFIX_PATH=PREFIX -DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
             "cmake --build CASE/consumer; ctest --test-dir CASE/consumer --output-on-failure",
             "negative find_package(required missing standalone / unknown component); optional missing standalone",
+            "reject incompatible CMake targets and Heteris contract macro versions before Zig build or installed target creation",
+            "quiet missing/corrupt core and incompatible package retries select another prefix without exposing targets",
             "nm -g --defined-only libzynum.a (no naive provider symbols)",
             "move original prefix to relocated; repeat independent consumers with original absent",
             "missing optional archive/header: real core/default and OPTIONAL consumers pass; required standalone fails",
@@ -204,6 +206,57 @@ endmacro()
             suffix = "-on" if standalone else "-off"
             return config + suffix + ("-device" if device_enabled(config, standalone) else "")
 
+        # Independently exercise the producer's early rejection. Inject
+        # incompatible CMake target metadata after project() so the check is
+        # reached even on hosts without a cross-linker.
+        bad = cache / "producer-negative"
+        bad.mkdir(exist_ok=True)
+        foreign_target = bad / "foreign-target.cmake"
+        foreign_target.write_text(
+            'set(CMAKE_OSX_ARCHITECTURES "")\n'
+            'set(CMAKE_C_COMPILER_TARGET foreignarch-unknown-unknown)\n')
+        producer_args = ["cmake", "-S", SOURCE, "-G", "Ninja", "-DBUILD_TESTING=OFF",
+                         "-DZYNUM_BUILD_DEVICE=" + ("ON" if args.device else "OFF"),
+                         "-DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" + str(guard)]
+        output = run([*producer_args, "-B", bad / "foreign", "-DHETERIS_ABI_INCLUDE_DIR=" + str(sdk),
+                      "-DCMAKE_PROJECT_zynum_INCLUDE=" + str(foreign_target)], expected=1)
+        if "Incompatible Zynum native target ABI" not in output:
+            raise RuntimeError("producer target mismatch failed for an unrelated reason")
+        bad_data_target = bad / "data-target.cmake"
+        bad_data_target.write_text(
+            'add_library(heteris_data INTERFACE)\n'
+            'set_property(TARGET heteris_data PROPERTY INTERFACE_HETERIS_DATA_ABI 2)\n')
+        output = run([*producer_args, "-B", bad / "data-target",
+                      "-DHETERIS_ABI_INCLUDE_DIR=" + str(sdk),
+                      "-DCMAKE_PROJECT_zynum_INCLUDE=" + str(bad_data_target)], expected=1)
+        if "INTERFACE_HETERIS_DATA_ABI=1" not in output:
+            raise RuntimeError("producer metadata mismatch failed for an unrelated reason")
+        macros = {
+            "heteris_data.h": "HETERIS_ABI_VERSION",
+            "heteris_runtime_provider.h": "HETERIS_RUNTIME_PROVIDER_ABI_V1",
+        }
+        if args.device:
+            macros[DEVICE_HEADER] = "HETERIS_KERNEL_ABI_VERSION"
+
+        def wrong_version(source, macro):
+            pattern = (r"(?m)^([ 	]*#[ 	]*define[ 	]+" + re.escape(macro) +
+                       r"[ \t]+)1([uU]?[ \t]*(?://[^\r\n]*|/[*][^\r\n]*[*]/[ \t]*)?)$")
+            replacement, count = re.subn(pattern, r"\g<1>2\g<2>", source)
+            if count != 1:
+                raise RuntimeError("version probe no longer matches canonical header: " + macro)
+            return replacement
+
+        for name, macro in macros.items():
+            work = bad / macro
+            headers = work / "include"
+            shutil.copytree(sdk, headers, dirs_exist_ok=True)
+            header = headers / name
+            header.write_text(wrong_version(header.read_text(), macro))
+            output = run([*producer_args, "-B", work / "build",
+                          "-DHETERIS_ABI_INCLUDE_DIR=" + str(headers)], expected=1)
+            if macro + "=1" not in output:
+                raise RuntimeError("producer macro mismatch failed for an unrelated reason: " + macro)
+
         check_install_preparation(run, cache, sdk, guard)
         for config, enabled in cases:
             name = case_name(config, enabled)
@@ -309,6 +362,51 @@ endmacro()
             if diagnostic and diagnostic not in output:
                 raise RuntimeError("probe did not diagnose the selected condition: " + label)
 
+        def quiet_retry(prefix, next_prefix, diagnostic, components="core", setup="", reset=""):
+            return (setup +
+                    'set(Zynum_DIR "' + str(prefix / "share/cmake/Zynum") + '")\n'
+                    'find_package(Zynum CONFIG QUIET COMPONENTS ' + components +
+                    ' PATHS "${Zynum_DIR}" NO_DEFAULT_PATH)\n'
+                    'get_property(origin GLOBAL PROPERTY ZYNUM_CORE_CONFIG_DIR)\n'
+                    'if(Zynum_FOUND OR TARGET Zynum::core OR TARGET Zynum::standalone OR '
+                    'TARGET Zynum::device OR origin OR NOT Zynum_NOT_FOUND_MESSAGE MATCHES "' + diagnostic + '")\n'
+                    'message(FATAL_ERROR "Failed lookup leaked targets or lost its diagnostic: ${Zynum_NOT_FOUND_MESSAGE}")\n'
+                    'endif()\n' + reset + find(next_prefix) +
+                    'if(NOT TARGET Zynum::core)\nmessage(FATAL_ERROR "Retry lost core")\nendif()\n')
+
+        for label, metadata in (
+                ("compiler-target", 'set(CMAKE_C_COMPILER_TARGET foreignarch-unknown-unknown)\n'),
+                ("compiler-targets", 'set(CMAKE_C_COMPILER_TARGET x86_64-unknown-unknown)\n'
+                                     'set(CMAKE_CXX_COMPILER_TARGET aarch64-unknown-unknown)\n'),
+                ("target-system", 'set(CMAKE_SYSTEM_NAME ForeignOS)\n')):
+            setup = ('set(saved_os "${CMAKE_SYSTEM_NAME}")\n'
+                     'set(saved_slices "${CMAKE_OSX_ARCHITECTURES}")\n'
+                     'set(CMAKE_OSX_ARCHITECTURES "")\n' + metadata)
+            reset = ('set(CMAKE_SYSTEM_NAME "${saved_os}")\n'
+                     'set(CMAKE_OSX_ARCHITECTURES "${saved_slices}")\n'
+                     'unset(CMAKE_C_COMPILER_TARGET)\n'
+                     'unset(CMAKE_CXX_COMPILER_TARGET)\n')
+            probe("mismatched-" + label, quiet_retry(selected, other, "native target ABI", setup=setup, reset=reset))
+        if sys.platform == "darwin":
+            probe("universal-apple-slices", quiet_retry(
+                selected, other, "native target ABI",
+                setup='set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64")\n',
+                reset='unset(CMAKE_OSX_ARCHITECTURES)\n'))
+            # AppleClang honors the explicit -arch slice over the architecture
+            # in its default compiler triple. The package follows that slice.
+            apple_arches = (
+                'if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64)$")\n'
+                'set(native_slice arm64)\nset(foreign_slice x86_64)\n'
+                'else()\nset(native_slice x86_64)\nset(foreign_slice arm64)\nendif()\n')
+            probe("apple-native-slice-foreign-triple", apple_arches +
+                  'set(CMAKE_OSX_ARCHITECTURES "${native_slice}")\n'
+                  'set(CMAKE_C_COMPILER_TARGET "${foreign_slice}-apple-darwin")\n' + find(selected))
+            probe("apple-foreign-slice-native-triple", quiet_retry(
+                selected, other, "native target ABI",
+                setup=apple_arches + 'set(CMAKE_OSX_ARCHITECTURES "${foreign_slice}")\n'
+                'set(CMAKE_C_COMPILER_TARGET "${native_slice}-apple-darwin")\n',
+                reset='unset(CMAKE_OSX_ARCHITECTURES)\nunset(CMAKE_C_COMPILER_TARGET)\n'))
+
         probe("same-prefix-core-then-standalone",
               find(selected) + find(selected, "core standalone") +
               'if(NOT TARGET Zynum::core OR NOT TARGET Zynum::standalone)\n'
@@ -367,9 +465,37 @@ endmacro()
                 raise RuntimeError("unsafe or stale core-artifact probe")
             try:
                 artifact.rename(saved)
-                probe("missing-core-" + artifact.name.replace(".", "-"), find(selected), 1, artifact.name)
+                label = artifact.name.replace(".", "-")
+                probe("missing-core-" + label, find(selected), 1, artifact.name)
+                probe("quiet-retry-missing-" + label, quiet_retry(selected, other, "Missing Zynum SDK file"))
+                artifact.write_bytes(b"not an archive" if artifact.suffix == ".a" else b"")
+                try:
+                    probe("quiet-retry-corrupt-" + label,
+                          quiet_retry(selected, other, "Invalid Zynum SDK static archive" if artifact.suffix == ".a"
+                                      else "Empty Zynum SDK file"))
+                finally:
+                    artifact.unlink()
             finally:
                 saved.rename(artifact)
+        for name, macro in macros.items():
+            artifact = selected / "include" / name
+            original = artifact.read_bytes()
+            artifact.write_text(wrong_version(original.decode(), macro))
+            try:
+                component = "device" if name == DEVICE_HEADER else "core"
+                probe("quiet-retry-version-" + macro,
+                      quiet_retry(selected, other, macro + "=1", components=component))
+                if component == "device":
+                    consumer(selected.parent, "optional-device-wrong-kernel", selected, optional="device")
+            finally:
+                artifact.write_bytes(original)
+            artifact.write_bytes(original + ("\n#define " + macro + " 1u\n").encode())
+            try:
+                probe("quiet-retry-duplicate-" + macro,
+                      quiet_retry(selected, other, macro + "=1", components=component))
+            finally:
+                artifact.write_bytes(original)
+
         def usage_interface_probe(kind, property_name=None, mode="required"):
             # A real C consumer makes these usage requirements observable at
             # generation/link time if discovery ever stops rejecting them.

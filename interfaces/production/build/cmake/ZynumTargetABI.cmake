@@ -1,4 +1,59 @@
 # SPDX-License-Identifier: LGPL-3.0-or-later
+# The Heteris v1 contract headers each expose one literal version
+# definition. Check the selected header itself before publishing ABI metadata.
+# This is usable during CMake package discovery with LANGUAGES NONE.
+function(_zynum_contract_v1 header macro diagnostic)
+    set(${diagnostic} "" PARENT_SCOPE)
+    if(NOT EXISTS "${header}" OR IS_DIRECTORY "${header}")
+        set(${diagnostic} "Missing Heteris contract header: ${header}" PARENT_SCOPE)
+        return()
+    endif()
+    file(STRINGS "${header}" definitions REGEX "^[ 	]*#[ 	]*(define|undef)[ 	]+${macro}([^A-Za-z0-9_]|$)")
+    list(LENGTH definitions count)
+    if(count EQUAL 1)
+        list(GET definitions 0 definition)
+        string(REGEX REPLACE "[ 	]*(//.*|/[*].*[*]/[ 	]*)$" "" definition "${definition}")
+    endif()
+    if(NOT count EQUAL 1 OR NOT definition MATCHES "^[ 	]*#[ 	]*define[ 	]+${macro}[ 	]+1[uU]?[ 	]*$")
+        set(${diagnostic} "${header} must declare the supported ${macro}=1" PARENT_SCOPE)
+    endif()
+endfunction()
+
+# A header-only flat SDK may have no CMake ABI metadata. When an explicit
+# Heteris target supplies metadata, its declared version must also agree.
+function(_zynum_contract_target_v1 target key diagnostic)
+    set(${diagnostic} "" PARENT_SCOPE)
+    foreach(property IN ITEMS "${key}" "INTERFACE_${key}")
+        get_property(present TARGET ${target} PROPERTY ${property} SET)
+        if(present)
+            get_target_property(value ${target} ${property})
+            if(NOT value STREQUAL "1")
+                set(${diagnostic} "${target} must declare ${property}=1" PARENT_SCOPE)
+                return()
+            endif()
+        endif()
+    endforeach()
+endfunction()
+
+# A relocatable SDK requires a regular, nonempty header or a self-contained
+# static archive. An empty/truncated archive or thin archive cannot supply it.
+function(_zynum_sdk_file path archive diagnostic)
+    set(${diagnostic} "" PARENT_SCOPE)
+    if(NOT EXISTS "${path}" OR IS_DIRECTORY "${path}")
+        set(${diagnostic} "Missing Zynum SDK file: ${path}" PARENT_SCOPE)
+        return()
+    endif()
+    file(SIZE "${path}" size)
+    if(size EQUAL 0)
+        set(${diagnostic} "Empty Zynum SDK file: ${path}" PARENT_SCOPE)
+    elseif(archive)
+        file(READ "${path}" magic LIMIT 8 HEX)
+        if(size LESS_EQUAL 8 OR NOT magic STREQUAL "213c617263683e0a")
+            set(${diagnostic} "Invalid Zynum SDK static archive: ${path}" PARENT_SCOPE)
+        endif()
+    endif()
+endfunction()
+
 # The public headers define these ABI generations. Propagate their agreement
 # to consumers through CMake, independently of the package release number.
 function(_zynum_target_abi target component operation)

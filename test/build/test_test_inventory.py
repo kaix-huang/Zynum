@@ -2462,7 +2462,7 @@ class TestInventoryTests(unittest.TestCase):
             _LINUX_ARM64: 220,
             "env:aarch64-macos-baseline": 220,
             "env:x86-64-linux-gnu-baseline": 220,
-            "env:x86-64-windows-gnu-baseline": 219,
+            "env:x86-64-windows-gnu-baseline": 220,
         }
         self.assertEqual(
             sorted((environment, f"mode:{mode}")

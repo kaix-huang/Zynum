@@ -63,7 +63,7 @@ clients with static and shared linkage after moving the prefix. On GNU/Linux
 x86-64, check both link orders against an application that provides its own
 compiler runtime for binary128 arithmetic.
 
-[Installation and distribution](../distribution/standalone/repository/docs/users/c-interfaces.md#cpu-sdk) · [CMake consumers](../bindings/cpu/cmake-consumer) · [Release checklist](open_source_release_checklist.md)
+[Installation and distribution](users/c-interfaces.md#cpu-sdk) · [CMake consumers](../bindings/cpu/cmake-consumer) · [Release checklist](open_source_release_checklist.md)
 
 ## Local beta milestone
 

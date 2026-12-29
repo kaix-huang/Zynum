@@ -19,6 +19,18 @@ and function pointers before changing libraries. The Fortran `i?amax_`
 entry points still return a one-based 32-bit index, or zero for invalid
 input. A provider built for ILP64 needs a separate caller.
 
+## Level 1 increments
+
+For portable [ASUM](https://github.com/Reference-LAPACK/lapack/blob/v3.12.1/BLAS/SRC/dasum.f),
+[SCAL](https://github.com/Reference-LAPACK/lapack/blob/v3.12.1/BLAS/SRC/dscal.f)
+and IAMAX calls, use positive increments. The CBLAS and Fortran interfaces
+return zero for ASUM and IAMAX and leave the vector unchanged for SCAL
+when the increment is nonpositive. This includes CSSCAL and ZDSCAL.
+The native Zig vector operations still support signed strides.
+[NRM2](https://github.com/Reference-LAPACK/lapack/blob/v3.12.1/BLAS/SRC/dnrm2.f90),
+DOT and AXPY support negative increments. Pass the low-address end of the
+storage to BLAS. Avoid zero increments when switching providers.
+
 ## Fortran calls
 
 The [matrix product](../../examples/fortran/dgemm.f90) shows storage order
@@ -36,6 +48,31 @@ Older code can call the traditional entry points directly.
 This requires lowercase external symbols with one trailing underscore,
 arguments passed by reference and compatible integer widths. Avoid
 `-fdefault-integer-8` with the published ABI.
+
+### Check an existing GNU Fortran installation
+
+Configure the [installed consumer](../../bindings/blas/cmake-consumer/CMakeLists.txt)
+with `-DZYNUM_BLAS_CHECK_FORTRAN=ON` and the installed prefix. Set
+`FC=gfortran` on the first configure if another compiler is the default.
+The consumer builds
+[one Fortran object](../../bindings/blas/cmake-consumer/native.f90) and
+links it against each library. Supply `-DZYNUM_BLAS_PEER_LIBRARY=/absolute/path/to/libopenblas.so`
+to include a compatible LP64 provider. Build the consumer and run CTest.
+The test exercises native complex function returns, character arguments,
+padded matrices, strides and one-based indices. Use GNU Fortran's default
+return and integer conventions. Flags such as `-ff2c` change that ABI.
+On Linux enable C or C++ in the consuming CMake project as well, so
+CMake can resolve the threads dependency.
+
+### Selecting the Linux oneMKL interface
+
+With a GNU Fortran object and `libmkl_rt.so`, select
+`MKL_INTERFACE_LAYER=GNU,LP64` before the process starts. The layered
+alternative uses `libmkl_gf_lp64` with the chosen threading and core
+libraries. The Intel and GNU interfaces can both use 32-bit integers while
+returning complex values differently. Test `zdotu` and `cdotc` in addition
+to real matrix multiplication. See Intel's
+[interface layer table](https://www.intel.com/content/www/us/en/docs/onemkl/developer-guide-linux/2026-2/dynamic-select-the-interface-and-threading-layer.html).
 
 ## Complex scalars
 

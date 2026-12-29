@@ -452,7 +452,7 @@ SOURCE_PROJECTION_FIELDS = (
     "conditional_link_guard_digests",
     "workflow_source_digests",
 )
-CURRENT_SOURCE_PROJECTION_SHA256 = '3ca223db7a24fef500cabb8536793ccee5be8ccafa05d75370ce81064cd247ef'
+CURRENT_SOURCE_PROJECTION_SHA256 = '3a8f9679a35a847e9c8cbe69164eb01ed0928047515c8dee8435c8ae63221941'
 NEXT_SOURCE_PROJECTION_SHA256 = None
 REVIEWED_TEST_INVENTORY_LOADER_CONTRACT_SHA256 = '2523922e498ca248ca4534e3bdc798141f764061e2dc77366e46179357b57a39'
 REVIEWED_TEST_INVENTORY_BOOTSTRAP_SHA256 = '6b49306b5d886d51812f5e119a3c54f662c3668a81f6e0340cb33bce72cffc54'
@@ -651,7 +651,7 @@ REQUIRED_GAP_FACT_DIGESTS = {
     "gap:process-bounds-deferred": "165ca9d0f5a67a60e33c0687c1752307caf444f89df7ff499cf7418694a22ee0",
     "gap:cross-target-benchmark-payload-execution": "b7173a413ffc971a81554ff46c4ceedaa68ae606106928b2ec03a75c9f4780a5"
 }
-REQUIRED_SECTION_FACT_DIGESTS = {'current_gaps': '781536f16eb764faa692240e7b2d052078e85efbc279e2f302ff6214aa44e0cd', 'derived_candidates': 'd3b624112579936861bf3a5d0eab993be64ce4721abaa26bf23aba6f32773aa0', 'option_surfaces': '478ec07f53fde15932bcf1281fc0f1ff9ba5f1b4805238d7a4c63447877af9df', 'repository_file_classifications': 'fb73bf58f0b6e77988a3d00ffae80a805f6005bb4b0a2792fa352ba85daec5ac'}
+REQUIRED_SECTION_FACT_DIGESTS = {'current_gaps': '781536f16eb764faa692240e7b2d052078e85efbc279e2f302ff6214aa44e0cd', 'derived_candidates': 'd3b624112579936861bf3a5d0eab993be64ce4721abaa26bf23aba6f32773aa0', 'option_surfaces': '0510522810a6b74a8f883a31898db2c870daed4610c2bf60fbf6d8650d7fabfd', 'repository_file_classifications': 'fb73bf58f0b6e77988a3d00ffae80a805f6005bb4b0a2792fa352ba85daec5ac'}
 REVIEWED_PYTHON_SCRIPT_STOP_DIGESTS = {
     # Six fixed non-option case operands; entire physical controller AST is pinned below.
     "test/runtime/run_blas_io_lifecycle.py:main": '684713805a1ac1750b35ee6985b357570c1848827f9c4b4947bd008fcb335d33',
@@ -1061,6 +1061,8 @@ def _requires_cached_bytes(path: str, inventory_path: str | None) -> bool:
         or path in RUNTIME_LIFECYCLE_SOURCE_SHA256
         or path in INJECTION_SOURCE_SHA256
         or path in PORTABLE_SDK_METADATA_SOURCE_SHA256
+        or path in STANDARD_SDK_DECLARATION_SOURCE_SHA256
+        or path in PORTABLE_SDK_DECLARATION_SOURCE_SHA256
         or path in UNIFIED_BLAS_SOURCE_SHA256
         or path in OPERATOR_PHASE_SOURCE_SHA256
         or path in CHECKED_ABI_SOURCE_SHA256
@@ -1939,7 +1941,7 @@ def _annotate_multiversion_contract(text: str, observations: list[dict[str, Any]
 CHECKED_ABI_BUILD_CONTRACT_SHA256 = "9039d0c374af511bb91f5f977933ac0f15fc7c52dc11e1240f69bebfeee26c41"
 ADDITIVE_SPARSE_OUTPUTS = ('include/zynum/checked/sparse.h', 'src/checked/sparse_exports.zig', 'src/checked/sparse_exports.def', 'include/zynum/checked/sparse_manifest.json')
 ADDITIVE_SPARSE_COMMAND = 'python3 tools/generate_checked_sparse.py --profile checked-sparse-v1 --binding-set csr-products-independent-indices-v1 --target-contract apple-arm64-default-c-v1'
-ADDITIVE_SPARSE_GENERATOR_PINS = {'tools/checked_complex_wire.py': '8aabb44c94f1f0f6fce466af19d26cde86616b9855e63b7c8b030e520f1ed730', 'tools/checked_sparse_profile.py': 'a8484cbc9963c6c14c1c7baaf02bc411902af51acd936c1faf7ebf80165dc280', 'tools/checked_sparse_schema.py': '48d1236432d37c1a27115df9eb4afb6d3238b826192775d0225472c5f2ad7f0a', 'tools/checked_sparse_sources.py': '0685d1e3a682812c75d06a5810f296ff26cce373b4a83391deab1a9e2385cd69', 'tools/generate_checked_sparse.py': 'f565173f777bc21946cffd8662a771173199e18f8f6a8608b39fde3665d33324', 'tools/numerical_operation_schema.py': '3d28ad4bc5f5cac7bbdeeb113e2bece9f1faddf7c82dc12ccbf0b0e591bacd75'}
+ADDITIVE_SPARSE_GENERATOR_PINS = {'tools/checked_complex_wire.py': '8aabb44c94f1f0f6fce466af19d26cde86616b9855e63b7c8b030e520f1ed730', 'tools/checked_sparse_profile.py': 'a8484cbc9963c6c14c1c7baaf02bc411902af51acd936c1faf7ebf80165dc280', 'tools/checked_sparse_schema.py': '48d1236432d37c1a27115df9eb4afb6d3238b826192775d0225472c5f2ad7f0a', 'tools/checked_sparse_sources.py': 'f003aed3db9af24b2b0a4f457bfe6e436e78b8cf8f6e41faa5d5c0f830fcd7be', 'tools/generate_checked_sparse.py': 'f565173f777bc21946cffd8662a771173199e18f8f6a8608b39fde3665d33324', 'tools/numerical_operation_schema.py': '3d28ad4bc5f5cac7bbdeeb113e2bece9f1faddf7c82dc12ccbf0b0e591bacd75'}
 ADDITIVE_SPARSE_DERIVED_CANDIDATES = ({'id': 'derived:include/zynum/checked/sparse.h',
   'path': 'include/zynum/checked/sparse.h',
   'class': 'designated-reproducible-contract-reference',
@@ -2556,6 +2558,7 @@ _LAPACKE_CORE_INPUTS = (
     "src/blas/kernels/tuning/structured.zig",
     "src/blas/runtime.zig",
     "src/blas/types.zig",
+    "src/fft/compensated.zig",
     "src/fft/core.zig",
     "src/fft/managed.zig",
     "src/interop/lapacke_access.zig",
@@ -4570,7 +4573,7 @@ CHECKED_ABI_OUTPUTS = ('include/zynum/checked/checked.h',
  'include/zynum/checked/abi_manifest.json',
  'src/checked/exports.def',
  'interfaces/production/public/c/cholesky/real_exports.zig')
-CHECKED_ABI_SOURCE_SHA256 = {'tools/generate_interfaces.py': '70998c61219a45d249765deb3835c46fe3c4846330ef09b90bc904216b23082a', 'interface_reviews/finite-generation-v2.json': '782f0045de55b7586879ce4e0074c4133d8d4984e5228d814601ad3c4c6db25a', 'src/abplas_operator_lp64.zig': 'bbd729fe3b4bca0e7a1f0ef9f8b9a5183f45093287b848740d6bb0807070c802', 'interfaces/production/profiles/abplas_lp64/abplas_sparse_lp64.zig': 'ddc477047972e01b3c1ec9c72001fb52188f99ab84b9ccccfa759673c7577bfa', 'src/checked.zig': '715fa72084416465442438533aea48656e690b09132540e8c4623ac098b10466', 'src/checked/implementation.zig': 'd2311082d31bcbda0165ceec8f31b99dec6cf8fc08c5cb7e1b6569ecf66a72d5', 'src/interop/operator_binding.zig': '86235bd0e7fd9be249fffc1b6b5b7e48c752f4ce13959694c9a5c12b41b68639', 'tools/check_checked_abi.py': '2f91329c8e195a891e16d87ba421dcd936771097076f5804af4b95a2f7590b5c', 'tools/checked_abi_profile.py': '8d02cef2fd4a9034699d6069c261c763ff913464681e78b1f370a5438545c6c4', 'tools/checked_abi_schema.py': '1d7a7b9dbdef0f8b7dcbb077ab765550384161b71776c3f6085303847c7bed45', 'tools/fftw_profile.json': 'aeb66506a6a37d6090721476a6a291955421c1bafb9eb168f5b64bbc9245338e', 'tools/generate_checked_abi.py': '7c401e6760c1488f81a11e856cd257448ae41b6862ac3af1c55343d100d2f404', 'tools/generate_fftw.py': 'dd26b2dbb6cf8dc27f2b5d78298f6dc635b82448fe22c7a31926629ac1b64872', 'tools/generate_operator_interface.py': 'd81ec3667d9997f8633b497699cbdf4509e8fbd8024e79674176017ab957bcc3', 'tools/generate_sparse_abi.py': '446630bb313e0e976526ba75cc597cd31cb11902ef499c9a9f27ecfdfac25dea', 'tools/interface_templates/fftw_exports.zig.in': 'e9781f35003823034e358b10fac944892d556a027931db0317f07fefc5b6455a', 'tools/interface_templates/sparse_exports.zig.in': '1d5324cd249efcb233ea384216e65244b848bb2e907c1df5705193e6e2bba7dd', 'tools/link_darwin_interface.py': 'cd969c0597a98bbbdf3e5e3e4f0b3bcc2efbebbfb0d44ba8a625d3bb238612bf', 'tools/numerical_operation_schema.py': '3d28ad4bc5f5cac7bbdeeb113e2bece9f1faddf7c82dc12ccbf0b0e591bacd75', 'tools/standard_abi_bindings.py': '969b34ec694e5b54685a3f6c506b174f65a40b6c7217e1742332912d7e7f26db', 'tools/standard_sparse_bindings.py': '1da572a2a59ee3407d6c6556ec67252b5081c21564a45c6d1341f017a7b13eb8', 'interface_reviews/qr-query-rounding-owner-v1.json': '60d438aab3e5ffa9cef2519ba689d438ccccc5309cd3a74feacbf0d2b093f4db', 'interface_reviews/qr-query-rounding-owner-v2.json': '89f5be06d0b5fb49fcbad7bc479ab3a08cf63fa19554e8f0ebd3faed79e43d57'}
+CHECKED_ABI_SOURCE_SHA256 = {'tools/generate_interfaces.py': '70998c61219a45d249765deb3835c46fe3c4846330ef09b90bc904216b23082a', 'interface_reviews/finite-generation-v2.json': '3ec5fd708a81b110bcbf391a66b841a47b13dcba5df5cb0fcef30e969d1a0ad2', 'src/abplas_operator_lp64.zig': 'bbd729fe3b4bca0e7a1f0ef9f8b9a5183f45093287b848740d6bb0807070c802', 'interfaces/production/profiles/abplas_lp64/abplas_sparse_lp64.zig': 'ddc477047972e01b3c1ec9c72001fb52188f99ab84b9ccccfa759673c7577bfa', 'src/checked.zig': '715fa72084416465442438533aea48656e690b09132540e8c4623ac098b10466', 'src/checked/implementation.zig': 'd2311082d31bcbda0165ceec8f31b99dec6cf8fc08c5cb7e1b6569ecf66a72d5', 'src/interop/operator_binding.zig': '86235bd0e7fd9be249fffc1b6b5b7e48c752f4ce13959694c9a5c12b41b68639', 'tools/check_checked_abi.py': '2f91329c8e195a891e16d87ba421dcd936771097076f5804af4b95a2f7590b5c', 'tools/checked_abi_profile.py': '8d02cef2fd4a9034699d6069c261c763ff913464681e78b1f370a5438545c6c4', 'tools/checked_abi_schema.py': '9dbd5ea4f8072cda164958e4f289092a0aae825a20afe3bad4cd036303d2864d', 'tools/fftw_profile.json': 'aeb66506a6a37d6090721476a6a291955421c1bafb9eb168f5b64bbc9245338e', 'tools/generate_checked_abi.py': '7c401e6760c1488f81a11e856cd257448ae41b6862ac3af1c55343d100d2f404', 'tools/generate_fftw.py': 'dd26b2dbb6cf8dc27f2b5d78298f6dc635b82448fe22c7a31926629ac1b64872', 'tools/generate_operator_interface.py': 'd81ec3667d9997f8633b497699cbdf4509e8fbd8024e79674176017ab957bcc3', 'tools/generate_sparse_abi.py': '446630bb313e0e976526ba75cc597cd31cb11902ef499c9a9f27ecfdfac25dea', 'tools/interface_templates/fftw_exports.zig.in': 'e9781f35003823034e358b10fac944892d556a027931db0317f07fefc5b6455a', 'tools/interface_templates/sparse_exports.zig.in': '1d5324cd249efcb233ea384216e65244b848bb2e907c1df5705193e6e2bba7dd', 'tools/link_darwin_interface.py': 'cd969c0597a98bbbdf3e5e3e4f0b3bcc2efbebbfb0d44ba8a625d3bb238612bf', 'tools/numerical_operation_schema.py': '3d28ad4bc5f5cac7bbdeeb113e2bece9f1faddf7c82dc12ccbf0b0e591bacd75', 'tools/standard_abi_bindings.py': '969b34ec694e5b54685a3f6c506b174f65a40b6c7217e1742332912d7e7f26db', 'tools/standard_sparse_bindings.py': '1da572a2a59ee3407d6c6556ec67252b5081c21564a45c6d1341f017a7b13eb8', 'interface_reviews/qr-query-rounding-owner-v1.json': '60d438aab3e5ffa9cef2519ba689d438ccccc5309cd3a74feacbf0d2b093f4db', 'interface_reviews/qr-query-rounding-owner-v2.json': '89f5be06d0b5fb49fcbad7bc479ab3a08cf63fa19554e8f0ebd3faed79e43d57'}
 HERMITIAN_SOURCE_CLASSIFICATIONS = ({'path': 'src/lapack/core/hermitian_eigen.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/lapack/hermitian_managed.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'test/lapack/interop/hermitian_managed_test.zig', 'kind': 'zig-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'}, {'path': 'interface_subset/mkl2026.lp64/hermitian-eigen-ordinary-lp64-v1/abi_manifest.json', 'kind': 'json-data', 'owner': 'abi-compatibility', 'class': 'designated-reproducible-contract-reference'}, {'path': 'interface_subset/mkl2026.lp64/hermitian-eigen-ordinary-lp64-v1/exports.def', 'kind': 'other-public-file', 'owner': 'abi-compatibility', 'class': 'designated-reproducible-contract-reference'}, {'path': 'interface_subset/mkl2026.lp64/hermitian-eigen-ordinary-lp64-v1/exports.zig', 'kind': 'zig-source', 'owner': 'abi-compatibility', 'class': 'designated-reproducible-contract-reference'}, {'path': 'interface_subset/mkl2026.lp64/hermitian-eigen-ordinary-lp64-v1/subset.h', 'kind': 'foreign-language-source', 'owner': 'abi-compatibility', 'class': 'designated-reproducible-contract-reference'}, {'path': 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-ordinary-lp64-v1/abi_manifest.json', 'kind': 'json-data', 'owner': 'abi-compatibility', 'class': 'designated-reproducible-contract-reference'}, {'path': 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-ordinary-lp64-v1/exports.def', 'kind': 'other-public-file', 'owner': 'abi-compatibility', 'class': 'designated-reproducible-contract-reference'}, {'path': 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-ordinary-lp64-v1/exports.zig', 'kind': 'zig-source', 'owner': 'abi-compatibility', 'class': 'designated-reproducible-contract-reference'}, {'path': 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-ordinary-lp64-v1/subset.h', 'kind': 'foreign-language-source', 'owner': 'abi-compatibility', 'class': 'designated-reproducible-contract-reference'}, {'path': 'src/interop/lapacke_hermitian.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/lapack/core/hermitian_tridiagonal.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'test/lapack/interop/hermitian_adapter_test.zig', 'kind': 'zig-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'}, {'path': 'tools/interface_templates/hermitian_lp64.zig.in', 'kind': 'other-public-file', 'owner': 'developer-tooling', 'class': 'non-generated-source'}, {'path': 'src/abplas_operator_lp64.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/general_operator_candidate_test.zig', 'kind': 'zig-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'}, {'path': 'src/interop/operator_binding.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/patterns/chebyshev.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/patterns/lanczos.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'tools/generate_operator_interface.py', 'kind': 'python-source', 'owner': 'developer-tooling', 'class': 'non-generated-source'}, {'path': 'test/lapack/general_operator_test.zig', 'kind': 'zig-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'})
 
 NORMALIZED_FILTER_SOURCE_CLASSIFICATIONS = ({'path': 'src/patterns/normalized_chebyshev.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/numerics/recurrence_arithmetic.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/patterns/normalized_chebyshev_test.zig', 'kind': 'zig-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'})
@@ -4580,7 +4583,7 @@ RATIONAL_FILTER_SOURCE_CLASSIFICATIONS = ({'path': 'src/patterns/rational_filter
 FEAST_SOURCE_CLASSIFICATIONS = ({'path': 'src/eigensolver/contour_quadrature.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/eigensolver/contour_quadrature_test.zig', 'kind': 'zig-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'}, {'path': 'src/eigensolver/rank_reduced_ritz.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/eigensolver/rank_reduced_ritz_test.zig', 'kind': 'zig-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'}, {'path': 'src/eigensolver/contour_eigensolver.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/eigensolver/contour_eigensolver_test.zig', 'kind': 'zig-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'}, {'path': 'src/patterns/residual_filter_test.zig', 'kind': 'zig-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'}, {'path': 'src/patterns/pattern_operator_test.zig', 'kind': 'zig-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'}, {'path': 'interfaces/production/profiles/abplas_lp64/abplas_feast_lp64.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/interop/feast.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/interop/feast_parameters.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/interop/feast_binding.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/interop/feast_test.zig', 'kind': 'zig-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'}, {'path': 'tools/generate_feast.py', 'kind': 'python-source', 'owner': 'developer-tooling', 'class': 'non-generated-source'}, {'path': 'tools/feast_lp64_profile.json', 'kind': 'json-data', 'owner': 'abi-compatibility', 'class': 'non-generated-source'}, {'path': 'tools/interface_templates/feast_config.cmake.in', 'kind': 'other-public-file', 'owner': 'developer-tooling', 'class': 'non-generated-source'}, {'path': 'tools/interface_templates/feast_config_version.cmake.in', 'kind': 'other-public-file', 'owner': 'developer-tooling', 'class': 'non-generated-source'}, {'path': 'test/build/test_feast_profile.py', 'kind': 'python-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'})
 FEAST_SOURCE_SHA256 = {'interfaces/production/profiles/abplas_lp64/abplas_feast_lp64.zig': 'c3b33d799974898e1044266f808d50df41222016c4f1bd2a8298105752828411', 'src/interop/feast.zig': '06e1cecca70790ecc72d155d7286cf0f22c423540cf32438e7bd6a709012badd', 'src/interop/feast_parameters.zig': '4af1d93a264c5966d57b3dbb4e8b294e97ca96860aa0761d9dc10e57df8340f1', 'src/interop/feast_binding.zig': '3c34a9dac84bb07bc42ccceed3279806004334ecf12c826b2b49fdbd370775fc', 'src/interop/feast_test.zig': '8f73587376c6f00de79924c7bab9a32e6b8a24f20ccdf0215fa7e1c2adead796', 'tools/generate_feast.py': '38f0e7d45556c3932f44e714678250ef2c0f95485aba2dea4fa0e3511ea1436f', 'tools/feast_lp64_profile.json': 'c97e18587a0e1f7b2d42b2c36a35fb3314acd120ea87b9d213d733ac787c2e62', 'tools/interface_templates/feast_config.cmake.in': 'a59cc94e62fcdec84ed5e356bebb07b0798668267ff84ee0001bd5a54a0e5dc8', 'tools/interface_templates/feast_config_version.cmake.in': '492225388c765ea59663b43e40e063357daef282d7cbae6b3401d041a2abbda6', 'test/build/test_feast_profile.py': 'a5047f9f819df268b7f661bcf67df3bd59b23379a0c296844181b9d0163adb6b'}
 BICGSTAB_SOURCE_CLASSIFICATIONS = ({'path': 'src/patterns/bicgstab.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/patterns/bicgstab_test.zig', 'kind': 'zig-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'})
-FFT_SOURCE_CLASSIFICATIONS = ({'path': 'src/fft/core.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/fft/managed.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/fft/core_test.zig', 'kind': 'zig-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'}, {'path': 'test/lapack/interop/fft_managed_test.zig', 'kind': 'zig-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'}, {'path': 'interfaces/production/profiles/abplas_lp64/abplas_fftw_lp64.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/interop/fftw_binding.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'test/lapack/interop/fftw_binding_test.zig', 'kind': 'zig-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'}, {'path': 'tools/generate_fftw.py', 'kind': 'python-source', 'owner': 'developer-tooling', 'class': 'non-generated-source'}, {'path': 'tools/fftw_profile.json', 'kind': 'json-data', 'owner': 'abi-compatibility', 'class': 'non-generated-source'}, {'path': 'tools/interface_templates/fftw_exports.zig.in', 'kind': 'other-public-file', 'owner': 'developer-tooling', 'class': 'non-generated-source'}, {'path': 'interface_subset/fftw3.f64/abplas-v1/abi_manifest.json', 'kind': 'json-data', 'owner': 'abi-compatibility', 'class': 'designated-reproducible-contract-reference'}, {'path': 'interface_subset/fftw3.f64/abplas-v1/fftw3_subset.h', 'kind': 'foreign-language-source', 'owner': 'abi-compatibility', 'class': 'designated-reproducible-contract-reference'}, {'path': 'interface_subset/fftw3.f64/abplas-v1/exports.txt', 'kind': 'other-public-file', 'owner': 'abi-compatibility', 'class': 'designated-reproducible-contract-reference'}, {'path': 'interface_subset/fftw3.f64/abplas-v1/exports.zig', 'kind': 'zig-source', 'owner': 'abi-compatibility', 'class': 'designated-reproducible-contract-reference'})
+FFT_SOURCE_CLASSIFICATIONS = ({'path': 'src/fft/compensated.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/fft/core.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/fft/managed.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/fft/core_test.zig', 'kind': 'zig-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'}, {'path': 'test/lapack/interop/fft_managed_test.zig', 'kind': 'zig-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'}, {'path': 'interfaces/production/profiles/abplas_lp64/abplas_fftw_lp64.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/interop/fftw_binding.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'test/lapack/interop/fftw_binding_test.zig', 'kind': 'zig-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'}, {'path': 'tools/generate_fftw.py', 'kind': 'python-source', 'owner': 'developer-tooling', 'class': 'non-generated-source'}, {'path': 'tools/fftw_profile.json', 'kind': 'json-data', 'owner': 'abi-compatibility', 'class': 'non-generated-source'}, {'path': 'tools/interface_templates/fftw_exports.zig.in', 'kind': 'other-public-file', 'owner': 'developer-tooling', 'class': 'non-generated-source'}, {'path': 'interface_subset/fftw3.f64/abplas-v1/abi_manifest.json', 'kind': 'json-data', 'owner': 'abi-compatibility', 'class': 'designated-reproducible-contract-reference'}, {'path': 'interface_subset/fftw3.f64/abplas-v1/fftw3_subset.h', 'kind': 'foreign-language-source', 'owner': 'abi-compatibility', 'class': 'designated-reproducible-contract-reference'}, {'path': 'interface_subset/fftw3.f64/abplas-v1/exports.txt', 'kind': 'other-public-file', 'owner': 'abi-compatibility', 'class': 'designated-reproducible-contract-reference'}, {'path': 'interface_subset/fftw3.f64/abplas-v1/exports.zig', 'kind': 'zig-source', 'owner': 'abi-compatibility', 'class': 'designated-reproducible-contract-reference'})
 
 ADDITIVE_SPARSE_CLASSIFICATIONS = ({'path': 'src/checked/mixed_adapter_test.zig', 'kind': 'zig-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'}, {'path': 'src/checked_sparse.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'test/build/test_checked_sparse_profile.py', 'kind': 'python-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'}, {'path': 'test/sparse/mixed_index_test.zig', 'kind': 'zig-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'}, {'path': 'tools/checked_sparse_profile.py', 'kind': 'python-source', 'owner': 'developer-tooling', 'class': 'non-generated-source'}, {'path': 'tools/checked_sparse_schema.py', 'kind': 'python-source', 'owner': 'developer-tooling', 'class': 'non-generated-source'}, {'path': 'tools/checked_sparse_sources.py', 'kind': 'python-source', 'owner': 'developer-tooling', 'class': 'non-generated-source'}, {'path': 'tools/generate_checked_sparse.py', 'kind': 'python-source', 'owner': 'developer-tooling', 'class': 'non-generated-source'}, {'path': 'include/zynum/checked/sparse.h', 'kind': 'foreign-language-source', 'owner': 'abi-compatibility', 'class': 'designated-reproducible-contract-reference'}, {'path': 'include/zynum/checked/sparse_manifest.json', 'kind': 'json-data', 'owner': 'abi-compatibility', 'class': 'designated-reproducible-contract-reference'}, {'path': 'src/checked/sparse_exports.def', 'kind': 'other-public-file', 'owner': 'abi-compatibility', 'class': 'designated-reproducible-contract-reference'}, {'path': 'src/checked/sparse_exports.zig', 'kind': 'zig-source', 'owner': 'abi-compatibility', 'class': 'designated-reproducible-contract-reference'}, {'path': 'test/sparse/checked_adapter_test.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'test-infrastructure'}, {'path': 'src/patterns/operator.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'src/sparse/operator.zig', 'kind': 'zig-source', 'owner': 'library-source', 'class': 'non-generated-source'}, {'path': 'test/sparse/operator_test.zig', 'kind': 'zig-source', 'owner': 'test-infrastructure', 'class': 'non-generated-source'})
 
@@ -6008,7 +6011,7 @@ CONFIGURE_MODULE_RETURNS = (
 # profile/identity structure and source-bound ownership graph below. A helper
 # change requires review; arbitrary forwarding or another Core cannot disappear
 # into the reference projection.
-INJECTION_SOURCE_SHA256 = {'docs/native_runtime_provider.md': '66eb7aec81c320d63e36139cbd4bda75c1a889dfe2a16ed2304032c164598b8d', 'include/zynum_native.h': '2cf319636353deceaea403988b3ce221f917b936a2cd9b10e559628a5f753ae3', 'interfaces/production/public/c/native_exports.zig': '98d9d989a447b97f5542764db3170ea6e823375e0b84d7b9fb73d03b436d9a48', 'integrations/heteris/tests/native_context.c': 'd7b38e472d21ef62715c9a7401d1b475fd78a2bdacd066002ce593b365fec29e', 'integrations/heteris/tests/native_header.c': '68bd48c3bb6571378ba13400e0c6c1b670e4f4049f2b90867a1693e6b2ca1a2a', 'integrations/heteris/tests/native_identity_client.c': '0c20e7a1598cba1eb798e5801e792a29fe2eeb8666e664aca569cb3bcb70d55b', 'integrations/heteris/tests/native_runtime.c': '33452747435a1f5a47b61834c06442ab715444e2cf637f3e7d881e62656cdef3', 'integrations/heteris/tests/native_runtime_cpp.cpp': '0861fe30e33644e51c5927f181f9bf1fab76a5a2814be5de6183d6f03fda8aae', 'src/blas/api/native_operations.zig': 'cc77d1cc6a04d57b07044671bdcdfad288cf08f1a4100ffc5f09108e8f5d99af', 'src/blas/core/matrix_matrix/real_scale.zig': '82225152306698f2eb7d061b7a6f6e9b81cbd82db8c2b961feaf0f15ddd36761', 'src/blas/hardware_metadata.zig': '476d0e23f5301f348d063e54d025cff4a7905caaf28f463daf4e8e4f76ddc7ab', 'src/blas/reference_cache_hook.zig': 'e8112aa708c7c22aea9970a1894d3883699ca535da895b151eb8d437ebd7d733', 'interfaces/production/public/zig/native.zig': 'a074ae889d77d5428a97f426783178c7b5dd97a627c17ee4ce09e1a3b009ebab', 'interfaces/production/public/zig/scientific_sources.zig': '398e372953fe0df4e14da8af7be72934241a470674f551532c9e8d629133eada', 'src/native_provider_math_test.zig': '36020c80a927ea8bf00693f2513fd63399200b6295c7a17f13f771d6395690c7', 'interfaces/production/adapters/resources/heteris/actual_provider_test.zig': 'a0486e135602fa13b9d55deb1247b7f52026cdad83492cafe3d0c64a2c3491bb', 'src/numerics/execution/call_resources.zig': 'c06a5fb4ea063aede3a54c99bbe265d8eb207bfdff86c0d264014f016dd570d8', 'src/numerics/execution/compile_fail_fixture.zig': 'eeec2a52766add2a42c7cc98ac4b3b63f01e9397fc5eccd568b4ef6b6719eeab', 'src/numerics/execution/contracts.zig': '12eeec6fd38e7ff6a4f305442c34a67930778fbe078a09a9d2f94defa6d4997a', 'interfaces/production/adapters/resources/heteris/fail_stop_fixture.zig': 'b79eb040c63f0c5b9d551fc8ed3b6836095ef912c843736c859d47fe7a26663e', 'interfaces/production/adapters/resources/heteris/provider.zig': '39f82e026c72d9c3c0a40283ef7a7bea99d8b98ee5440ac8eebfda02736a417f', 'src/numerics/execution/legacy_adapter.zig': 'cb07f97c100c3b4f36c9f5187f54135c66a591c4de397e0cc60ca6b3825f7ed7', 'src/numerics/execution/legacy_services.zig': '6d1ec3b9f5a02583014569a854695e215efd1084174142481109e7796f5cfb0c', 'interfaces/production/adapters/resources/heteris/provider_test.zig': '7faf50a2bec7dfc24a00c5879cdf25335c105de8a03fd27161b625b64be09106', 'src/numerics/execution/reference_call_resources.zig': '4bca8675539a483877e180183e28c251c4def61ba662c2079bbfada8d5f6d22a', 'src/numerics/execution/reference_root.zig': '730b0e9aace3b862d40761aaa27801ce6d96637dc39ff2199772d191ee9c0092', 'src/numerics/execution/results.zig': 'fd93a1b5cafe27929409798c500313fdce18215ecb29bfc9d0fdf3349bf358aa', 'src/numerics/execution/root.zig': 'd3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14', 'src/numerics/execution/test_root.zig': '5034a697e5557c726ba5a2822b1596ee687f87e0089c6bb4a037ccecb0f14c15', 'docs/development_and_usage.md': '9d32948e5e9d8f10943ca12550a8dff342ed3e5446f0403ec55cc069c91e47bf', 'test/abi/gemm_reference.zig': '575d972e9d9a5a69caff12130efddfefb9faf684a29b05e4da4b5a973e9b30af', 'include/zynum_native_spectral.h': '029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec', 'interfaces/production/public/c/native_spectral_exports.zig': '02f401bfa5ab8c5a5ce956dfae1c7bbd1502250cccd6ba23dd564f7c40ddf24e', 'src/patterns/spectral/interval_recurrence.zig': '7f62bdebd5787910782e2b2f1e4a43779deba36c2eae271414365df46760d280', 'src/patterns/spectral/native.zig': 'b12a3ee5e178c8c83aa1a0e27a55960794a1463b591396820cdcf56dd72e15e1'}
+INJECTION_SOURCE_SHA256 = {'docs/native_runtime_provider.md': '66eb7aec81c320d63e36139cbd4bda75c1a889dfe2a16ed2304032c164598b8d', 'include/zynum_native.h': '2cf319636353deceaea403988b3ce221f917b936a2cd9b10e559628a5f753ae3', 'interfaces/production/public/c/native_exports.zig': '98d9d989a447b97f5542764db3170ea6e823375e0b84d7b9fb73d03b436d9a48', 'integrations/heteris/tests/native_context.c': 'd7b38e472d21ef62715c9a7401d1b475fd78a2bdacd066002ce593b365fec29e', 'integrations/heteris/tests/native_header.c': '68bd48c3bb6571378ba13400e0c6c1b670e4f4049f2b90867a1693e6b2ca1a2a', 'integrations/heteris/tests/native_identity_client.c': '0c20e7a1598cba1eb798e5801e792a29fe2eeb8666e664aca569cb3bcb70d55b', 'integrations/heteris/tests/native_runtime.c': '33452747435a1f5a47b61834c06442ab715444e2cf637f3e7d881e62656cdef3', 'integrations/heteris/tests/native_runtime_cpp.cpp': '0861fe30e33644e51c5927f181f9bf1fab76a5a2814be5de6183d6f03fda8aae', 'src/blas/api/native_operations.zig': 'cc77d1cc6a04d57b07044671bdcdfad288cf08f1a4100ffc5f09108e8f5d99af', 'src/blas/core/matrix_matrix/real_scale.zig': '82225152306698f2eb7d061b7a6f6e9b81cbd82db8c2b961feaf0f15ddd36761', 'src/blas/hardware_metadata.zig': '476d0e23f5301f348d063e54d025cff4a7905caaf28f463daf4e8e4f76ddc7ab', 'src/blas/reference_cache_hook.zig': 'e8112aa708c7c22aea9970a1894d3883699ca535da895b151eb8d437ebd7d733', 'interfaces/production/public/zig/native.zig': 'a074ae889d77d5428a97f426783178c7b5dd97a627c17ee4ce09e1a3b009ebab', 'interfaces/production/public/zig/scientific_sources.zig': '398e372953fe0df4e14da8af7be72934241a470674f551532c9e8d629133eada', 'src/native_provider_math_test.zig': '36020c80a927ea8bf00693f2513fd63399200b6295c7a17f13f771d6395690c7', 'interfaces/production/adapters/resources/heteris/actual_provider_test.zig': 'a0486e135602fa13b9d55deb1247b7f52026cdad83492cafe3d0c64a2c3491bb', 'src/numerics/execution/call_resources.zig': 'c06a5fb4ea063aede3a54c99bbe265d8eb207bfdff86c0d264014f016dd570d8', 'src/numerics/execution/compile_fail_fixture.zig': 'eeec2a52766add2a42c7cc98ac4b3b63f01e9397fc5eccd568b4ef6b6719eeab', 'src/numerics/execution/contracts.zig': '12eeec6fd38e7ff6a4f305442c34a67930778fbe078a09a9d2f94defa6d4997a', 'interfaces/production/adapters/resources/heteris/fail_stop_fixture.zig': 'b79eb040c63f0c5b9d551fc8ed3b6836095ef912c843736c859d47fe7a26663e', 'interfaces/production/adapters/resources/heteris/provider.zig': '39f82e026c72d9c3c0a40283ef7a7bea99d8b98ee5440ac8eebfda02736a417f', 'src/numerics/execution/legacy_adapter.zig': 'cb07f97c100c3b4f36c9f5187f54135c66a591c4de397e0cc60ca6b3825f7ed7', 'src/numerics/execution/legacy_services.zig': '6d1ec3b9f5a02583014569a854695e215efd1084174142481109e7796f5cfb0c', 'interfaces/production/adapters/resources/heteris/provider_test.zig': '7faf50a2bec7dfc24a00c5879cdf25335c105de8a03fd27161b625b64be09106', 'src/numerics/execution/reference_call_resources.zig': '4bca8675539a483877e180183e28c251c4def61ba662c2079bbfada8d5f6d22a', 'src/numerics/execution/reference_root.zig': '730b0e9aace3b862d40761aaa27801ce6d96637dc39ff2199772d191ee9c0092', 'src/numerics/execution/results.zig': 'fd93a1b5cafe27929409798c500313fdce18215ecb29bfc9d0fdf3349bf358aa', 'src/numerics/execution/root.zig': 'd3bfc83993931cd668b021515306d1945f4252419c22ba277e5b1145a5bade14', 'src/numerics/execution/test_root.zig': '5034a697e5557c726ba5a2822b1596ee687f87e0089c6bb4a037ccecb0f14c15', 'docs/development_and_usage.md': '19d4177c6500fbd577039f387d39b307950f64a6862225da9a8ca4a31aba2224', 'test/abi/gemm_reference.zig': '575d972e9d9a5a69caff12130efddfefb9faf684a29b05e4da4b5a973e9b30af', 'include/zynum_native_spectral.h': '029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec', 'interfaces/production/public/c/native_spectral_exports.zig': '02f401bfa5ab8c5a5ce956dfae1c7bbd1502250cccd6ba23dd564f7c40ddf24e', 'src/patterns/spectral/interval_recurrence.zig': '7f62bdebd5787910782e2b2f1e4a43779deba36c2eae271414365df46760d280', 'src/patterns/spectral/native.zig': 'b12a3ee5e178c8c83aa1a0e27a55960794a1463b591396820cdcf56dd72e15e1'}
 INJECTION_SOURCE_CLASSIFICATIONS = ({'path': 'docs/native_runtime_provider.md', 'kind': 'documentation', 'class': 'non-generated-source', 'owner': 'documentation-maintainers'}, {'path': 'include/zynum_native.h', 'kind': 'foreign-language-source', 'class': 'non-generated-source', 'owner': 'public-api'}, {'path': 'interfaces/production/public/c/native_exports.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'library-source'}, {'path': 'integrations/heteris/tests/native_context.c', 'kind': 'foreign-language-source', 'class': 'non-generated-source', 'owner': 'test-infrastructure'}, {'path': 'integrations/heteris/tests/native_header.c', 'kind': 'foreign-language-source', 'class': 'non-generated-source', 'owner': 'test-infrastructure'}, {'path': 'integrations/heteris/tests/native_identity_client.c', 'kind': 'foreign-language-source', 'class': 'non-generated-source', 'owner': 'test-infrastructure'}, {'path': 'integrations/heteris/tests/native_runtime.c', 'kind': 'foreign-language-source', 'class': 'non-generated-source', 'owner': 'test-infrastructure'}, {'path': 'integrations/heteris/tests/native_runtime_cpp.cpp', 'kind': 'foreign-language-source', 'class': 'non-generated-source', 'owner': 'test-infrastructure'}, {'path': 'src/blas/api/native_operations.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'library-source'}, {'path': 'src/blas/core/matrix_matrix/real_scale.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'library-source'}, {'path': 'src/blas/hardware_metadata.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'library-source'}, {'path': 'src/blas/reference_cache_hook.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'library-source'}, {'path': 'interfaces/production/public/zig/native.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'library-source'}, {'path': 'interfaces/production/public/zig/scientific_sources.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'library-source'}, {'path': 'src/native_provider_math_test.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'test-infrastructure'}, {'path': 'interfaces/production/adapters/resources/heteris/actual_provider_test.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'test-infrastructure'}, {'path': 'src/numerics/execution/call_resources.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'library-source'}, {'path': 'src/numerics/execution/compile_fail_fixture.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'test-infrastructure'}, {'path': 'src/numerics/execution/contracts.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'library-source'}, {'path': 'interfaces/production/adapters/resources/heteris/fail_stop_fixture.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'test-infrastructure'}, {'path': 'interfaces/production/adapters/resources/heteris/provider.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'library-source'}, {'path': 'src/numerics/execution/legacy_adapter.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'library-source'}, {'path': 'src/numerics/execution/legacy_services.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'library-source'}, {'path': 'interfaces/production/adapters/resources/heteris/provider_test.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'test-infrastructure'}, {'path': 'src/numerics/execution/reference_call_resources.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'library-source'}, {'path': 'src/numerics/execution/reference_root.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'library-source'}, {'path': 'src/numerics/execution/results.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'library-source'}, {'path': 'src/numerics/execution/root.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'library-source'}, {'path': 'src/numerics/execution/test_root.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'test-infrastructure'}, {'path': 'test/abi/gemm_reference.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'test-infrastructure'}, {'path': 'integrations/heteris/src/periodic_reference.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'test-infrastructure'}, {'path': 'src/poisson/periodic_laplacian.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'library-source'}, {'path': 'src/poisson/periodic_laplacian_native.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'library-source'}, {'path': 'include/zynum_native_spectral.h', 'kind': 'foreign-language-source', 'class': 'non-generated-source', 'owner': 'public-api'}, {'path': 'interfaces/production/public/c/native_spectral_exports.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'library-source'}, {'path': 'src/patterns/spectral/interval_recurrence.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'library-source'}, {'path': 'src/patterns/spectral/native.zig', 'kind': 'zig-source', 'class': 'non-generated-source', 'owner': 'library-source'})
 # One translator root; both repository header inputs are separately pinned.
 NATIVE_PROVIDER_TRANSLATION_INPUTS = ("include/zynum_native.h", "include/zynum_native_spectral.h")
@@ -6094,9 +6097,9 @@ INJECTION_SOURCE_SHA256.update({
     "integrations/heteris/tests/native_gemm_c128_tn.inc": "22fdf1005cf3dc2279a7e575d91007d3d5e5314bcfe7b202777fccdd0e2d3403",
     "integrations/heteris/tests/native_hermitian_eigen.inc": "92df50b3158e1ee65ec317d3520a9790d883bdc403e5a4abd11d85c047afee08",
     "integrations/heteris/tests/native_system_math.inc": "44b5e166f1b9e9c06acaecc8aae5bc2491fdbb6cef669873b2a33e18c1b5fac7",
-    "integrations/heteris/tests/installed/consumer.c": "83a01d3469c2c2c8b1949b6de1116900985b5da8511238e3d222cbffcd6d33c5",
+    "integrations/heteris/tests/installed/consumer.c": "4fb1de0024d18e84d6af65028b213cb75d13a77de91679219d265439e0581aba",
     "integrations/heteris/tests/standalone.c": "2e4ce46c1fcb8740c94ab7a8427bf17b368cb7f90210d9d84e68c65508c947bf",
-    "integrations/heteris/tests/installed/CMakeLists.txt": "dc1bf8725e7f55686e4a6df1f44963e64784423a8e3f4f16e7e0cc892f2e9b06",
+    "integrations/heteris/tests/installed/CMakeLists.txt": "ff451e573a645a4aabbd761e357f3137b743c731eee7693bf548f9318a2df013",
 })
 INJECTION_SOURCE_CLASSIFICATIONS += (
     {"path": "src/lapack/generalized_hermitian_eigen.zig", "kind": "zig-source", "owner": "library-source", "class": "non-generated-source"},
@@ -6133,6 +6136,12 @@ _PANEL_SOURCES = {
     "src/sparse/indexed_rows.zig": "2e17899af9f244122fbdf094f847c3d2a3e301a79daeb12f2fbe3f40ce004d6d",
 }
 INJECTION_SOURCE_SHA256.update(_PANEL_SOURCES)
+INJECTION_SOURCE_SHA256.update({
+    "integrations/heteris/CMakeLists.txt": "705369149989e4e1d3953a0b13200d131e0ce175441d45a796cb305273396689",
+    "interfaces/production/build/cmake/ZynumConfig.cmake.in": "9903bfac342a1335bdbd50f2d23b0b9e6a5ba5f2065629297e191a3cf0ba4f3d",
+    "interfaces/production/build/cmake/ZynumTargetABI.cmake": "dd1b1cee1b921ad9237b549d0e48260b632ddadc6aacc90fc250a464bf9b2f2f",
+    "integrations/heteris/tests/installed/check_package.py": "42e69320fa06e93875aec151e072e52516e0ef800d55519613e4ae16d43da7a2",
+})
 INJECTION_SOURCE_CLASSIFICATIONS += tuple(
     {"path": name, "kind": "zig-source", "class": "non-generated-source", "owner": "library-source"}
     for name in _PANEL_SOURCES
@@ -7365,7 +7374,7 @@ FINITE_INTERFACE_OUTPUTS = {row["path"]: row for row in _FINITE_INTERFACE_ROWS}
 _FINITE_INTERFACE_FACTS = {row["id"]: _json_fact_digest(row) for row in _FINITE_INTERFACE_ROWS}
 if (len(_FINITE_INTERFACE_ROWS) != len(FINITE_INTERFACE_OUTPUTS)
         or len(_FINITE_INTERFACE_ROWS) != len(_FINITE_INTERFACE_FACTS)
-        or _json_fact_digest(_FINITE_INTERFACE_FACTS) != "c77b0f49c6642805aea6f9278b22b7246bf6b9a1485cec21c1fc38d5a7403792"):
+        or _json_fact_digest(_FINITE_INTERFACE_FACTS) != "1eeac350e842dfe5d09f9410c7d6b775bbe5b059e0780ecfbe184289c01d31d5"):
     raise InventoryError("finite interface definitions differ from the reviewed selection")
 REQUIRED_DERIVED_FACT_DIGESTS.update(_FINITE_INTERFACE_FACTS)
 REQUIRED_DERIVED_CANDIDATE_IDS |= frozenset(_FINITE_INTERFACE_FACTS)
@@ -7436,7 +7445,7 @@ EXECUTION_OBJECT_SOURCE_SHA256 = {'src/blas/task_runtime_host_object_root.zig': 
 EXECUTION_SOURCE_SHA256 = {'src/blas/core/execution/thread_pool.zig': 'f3c95b12697092c6b7e619927b431a9b0fadf845f20f5c5dd485b874e9d00a91', 'src/blas/runtime.zig': '22f645acb47f74bcd0e96d0eda577a0d7e92a2d531753af14ec386e4e37bf08c', 'src/numerics/execution/default.zig': 'ae3377eac952866c96100e2124a44669ef673e18dc9a1b12875d8b86bec22f0b', 'src/numerics/execution/owner.zig': '525efface5697203cefc02fa01ea1fc9072996c6e12b5b99088a49fc1c4c24d8', 'src/numerics/execution/policy.zig': '0512ae2636f3b5fee1f726531b51baa005172b5bd9a57afa880afed12095a5f8', 'src/numerics/execution/test_support.zig': 'b7201e03d004e38138d9b99ec6efec4dc3fd3d4887ba597768675932983b9098'}
 
 
-COMMON_CORE_SOURCE_SHA256 = {'src/blas/abi/cblas.zig': '8cd0efba07c4b8a46e01319c987e9036011a2d903cef263d3ee0f5eff0316149', 'src/blas/abi/fortran.zig': '51cdf85f1ac8899badf1c3b511101e91a738fa20eaa82a1d14743f537c670ecf', 'src/blas/abi/root.zig': '707b298f94d8fb0f800419171a335c2638963004182f27fab960fc7b82d6f44d', 'src/blas/api/operations.zig': 'aad04da797d8fd36e1c5a96ecbd97d133f30d933a3a399c9121925d35df2c202', 'src/blas/compat.zig': '73af0e8419b514361f197a4793134a0534c1a3c810896badf0dc7f91624d24a7', 'src/blas/compat/cblas.zig': 'c5da041594b12dd072afea900e430cbd64d42f732120ce8ad4d2f505b64a953a', 'src/blas/compat/fortran.zig': 'ffeac1d4dbc209829cb9ce48942e84b8b030a27932ec7d47f05836f11b724034', 'src/blas/compat_level1_fixed_candidates.zig': '916be5404ce7a8613bc37195a6c175c4949801063cc87cbef9416134b1cd4a03', 'src/blas/compat_level1_sve_candidates.zig': 'b26ad57f9ee881d58dc4b6e22a17f0c051adfca078340b4fb4e8ace0ebb08023', 'src/blas/compat_level2_fixed_candidates.zig': '4e31517ab332d1c265ebdeaeb8231690f7c2a63ca6e083625d7076a03f7f5309', 'src/blas/compat_level2_width_candidates.zig': '0dae4eb1582eaa8daa92ed0be595dd9af36baf70c10d0625c76b7dbfe57a616d', 'src/blas/compat_structured_object_candidates.zig': '34df350f6ac0b572cb1dbc078f12b7b9be9f93a51ed21b20110c04a3998e69c5', 'src/blas/dynamic_dispatch_test.zig': 'a09a280d0d011132d9a3865c4e5355502646829df6d6422fde840116bddc797f', 'src/interfaces.zig': '1a4fbd7a4bde2db8f460148c94a59159314cd8196cff901feabcae6ace0cf813', 'src/lapack/core/hermitian_eigen.zig': '80f300b53f14ea12042a759879847bd0566fbac7270f8044f3530e3ce72f12a7', 'src/lapack/core/hermitian_tridiagonal.zig': '196d7f972d639debb55c856eae264103a242b96bc87368be071eb20596b64b50', 'src/lapack/core/lu.zig': '91e4776e622fe33464e338e48dfe44eebcd4182d1cedccaf325016b34c8f5f01', 'src/lapack/core/lu_policy_test.zig': 'a6b98ff27b3f878c4fc61e72f672c99fbf5222fdb02f23f612db2c2fdcaf949d', 'src/lapack/hermitian_managed.zig': '1aa94eaa6f755b3064db2635ba196f66e3d5ff5750463e5678a606dc651829cd', 'src/patterns/chebyshev.zig': '8392aec3cda6711cd2637a215f61535698aca4a220afbe14940b860c2b0d5b5f', 'src/numerics/dense.zig': '7049c885757404511992c32296ac086d50ecc6d2208ba14b7cb58e772a5c496e', 'src/numerics/execution/context.zig': '4c72395ef3644bbfe06dc8d9af3bdb89ed010a8274b1ae09182bfe85eec7aeff', 'src/numerics/execution/context_scratch_test.zig': 'f3059bb3930f886956f3274685a06ae35a237660dbb48528bd6bdec5d90152e1', 'src/numerics/execution/context_test.zig': 'dc6fb63d2e455b3bb36f93f3cfbcf00ced6f8e1f06bf15ba6e8cf432f898927d', 'src/patterns/lanczos.zig': 'cfe11f766d90bd296783e0e66b8f3075abc3066a44648f3309cb1d0c26b728e1', 'src/patterns/lanczos_chain.zig': '9420ae9fb0876c239b51e6da0ec8f049a9dc6a79fa23401396f120e5061f6387', 'src/sparse/core/product.zig': '8f11082daa04b4f9613134e967cc0fb3dc78659199652cb38d719e147defca8f', 'src/sparse/operations.zig': '1d114797b8a55b918dd0df00c0f077e67d11fe4cf54a57d529632eb2667c2c33', 'src/zynum.zig': '87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb', 'src/numerics/recurrence_arithmetic.zig': '5d25be792faeca36e77228ab521fa745dd4a4bedd2e215d5e64999a1ac0e084f', 'src/patterns/normalized_chebyshev.zig': 'f8b4f4ed201ddd84fbbb910d52288cbd13831122c905acc0407511ae262c6695', 'src/patterns/normalized_chebyshev_test.zig': '1c57cd617a312e85b70d79978e8c69e83c418e5c5c6883910c02b490f56bfb1c', 'src/patterns/series_set_test.zig': '2249b6751fd184670a161f68b7168b121bd81247e9cecafc3b122dab643627cf', 'src/numerics/reductions.zig': '2b676970680f46dd759a2340260cbf0a086c492401320a437bed940c7585dbad', 'src/patterns/subspace_projection.zig': 'dee7212e529a3a9c00df0063bc9e968e74dd96faa5daaa0c6eec0d46093a6224', 'src/patterns/subspace_projection_test.zig': '11455dd06e5ef31d62c11b02d4e1fe314599d88ed784feecc0f422742090801e', 'src/patterns/bicgstab.zig': '4912a80ee776e695ccae912ab12bebefccf2e2bb3106ddb9413b3b6189e343b3', 'src/patterns/bicgstab_test.zig': 'dbb74a2faf8f78e865526e0221e8671f1303125f74200300f44ba7f3787835d4', 'src/patterns/rational_filter.zig': '70b3967a3e67c364ab671ad8d7fb82899c3cac96959d39f6ea3f3dbd3f468fae', 'src/patterns/rational_filter_test.zig': 'c5e57db3f8444487790ce5b2ae3534cb68c52bdb653f5109f21f9bacdca2cb0a', 'src/eigensolver/contour_quadrature.zig': 'd67f19a525b713520e65cc4048b4cd6bce5016d73c5efdd6b98c6b157b7dbcdc', 'src/eigensolver/contour_quadrature_test.zig': '07a7923e52e7757566647b3d3840a66cce2ba0e4170e43702a1c9927cc40b272', 'src/eigensolver/rank_reduced_ritz.zig': '2c72a997c80b67fd53099b8add6eb12c99291a5f99a9875a2d3d7f6096424fd3', 'src/eigensolver/rank_reduced_ritz_test.zig': 'b5b521ae51d516c424585924aeaf21b063401af29fa511e06d81f7edcbdf0b17', 'src/eigensolver/contour_eigensolver.zig': '802acbca0f6e7d6b702b62812d248d86fcbe2aec96370bb8f40da8b083ca9360', 'src/eigensolver/contour_eigensolver_test.zig': '7f84e65263d42fbdf627a031bb5ba069796d6414841ae4692073d0b0a7bf9a99', 'src/patterns/residual_filter_test.zig': '0269e342eca2554120ca4c5453a217228a1809bf68a140c1bd7950e31192a17e', 'src/patterns/pattern_operator_test.zig': '612139b5ab0b733ae0728cbca677040a0074ed7be1303d4a6454ee79cf41d876'}
+COMMON_CORE_SOURCE_SHA256 = {'src/blas/abi/cblas.zig': '8a7fc5c71f8e44734eb31afdb375165f6018687aea915af981db5f7baa517377', 'src/blas/abi/fortran.zig': '753f55d0b4270e6c99858e784d497542a3212f28e27a062c587eb66d847b1a5f', 'src/blas/abi/root.zig': '707b298f94d8fb0f800419171a335c2638963004182f27fab960fc7b82d6f44d', 'src/blas/api/operations.zig': 'aad04da797d8fd36e1c5a96ecbd97d133f30d933a3a399c9121925d35df2c202', 'src/blas/compat.zig': '73af0e8419b514361f197a4793134a0534c1a3c810896badf0dc7f91624d24a7', 'src/blas/compat/cblas.zig': 'c5da041594b12dd072afea900e430cbd64d42f732120ce8ad4d2f505b64a953a', 'src/blas/compat/fortran.zig': 'ffeac1d4dbc209829cb9ce48942e84b8b030a27932ec7d47f05836f11b724034', 'src/blas/compat_level1_fixed_candidates.zig': '916be5404ce7a8613bc37195a6c175c4949801063cc87cbef9416134b1cd4a03', 'src/blas/compat_level1_sve_candidates.zig': 'b26ad57f9ee881d58dc4b6e22a17f0c051adfca078340b4fb4e8ace0ebb08023', 'src/blas/compat_level2_fixed_candidates.zig': '4e31517ab332d1c265ebdeaeb8231690f7c2a63ca6e083625d7076a03f7f5309', 'src/blas/compat_level2_width_candidates.zig': '0dae4eb1582eaa8daa92ed0be595dd9af36baf70c10d0625c76b7dbfe57a616d', 'src/blas/compat_structured_object_candidates.zig': '34df350f6ac0b572cb1dbc078f12b7b9be9f93a51ed21b20110c04a3998e69c5', 'src/blas/dynamic_dispatch_test.zig': 'a09a280d0d011132d9a3865c4e5355502646829df6d6422fde840116bddc797f', 'src/interfaces.zig': '1a4fbd7a4bde2db8f460148c94a59159314cd8196cff901feabcae6ace0cf813', 'src/lapack/core/hermitian_eigen.zig': '80f300b53f14ea12042a759879847bd0566fbac7270f8044f3530e3ce72f12a7', 'src/lapack/core/hermitian_tridiagonal.zig': '196d7f972d639debb55c856eae264103a242b96bc87368be071eb20596b64b50', 'src/lapack/core/lu.zig': '91e4776e622fe33464e338e48dfe44eebcd4182d1cedccaf325016b34c8f5f01', 'src/lapack/core/lu_policy_test.zig': 'a6b98ff27b3f878c4fc61e72f672c99fbf5222fdb02f23f612db2c2fdcaf949d', 'src/lapack/hermitian_managed.zig': '1aa94eaa6f755b3064db2635ba196f66e3d5ff5750463e5678a606dc651829cd', 'src/patterns/chebyshev.zig': '8392aec3cda6711cd2637a215f61535698aca4a220afbe14940b860c2b0d5b5f', 'src/numerics/dense.zig': '7049c885757404511992c32296ac086d50ecc6d2208ba14b7cb58e772a5c496e', 'src/numerics/execution/context.zig': '4c72395ef3644bbfe06dc8d9af3bdb89ed010a8274b1ae09182bfe85eec7aeff', 'src/numerics/execution/context_scratch_test.zig': 'f3059bb3930f886956f3274685a06ae35a237660dbb48528bd6bdec5d90152e1', 'src/numerics/execution/context_test.zig': 'dc6fb63d2e455b3bb36f93f3cfbcf00ced6f8e1f06bf15ba6e8cf432f898927d', 'src/patterns/lanczos.zig': 'cfe11f766d90bd296783e0e66b8f3075abc3066a44648f3309cb1d0c26b728e1', 'src/patterns/lanczos_chain.zig': '9420ae9fb0876c239b51e6da0ec8f049a9dc6a79fa23401396f120e5061f6387', 'src/sparse/core/product.zig': '8f11082daa04b4f9613134e967cc0fb3dc78659199652cb38d719e147defca8f', 'src/sparse/operations.zig': '1d114797b8a55b918dd0df00c0f077e67d11fe4cf54a57d529632eb2667c2c33', 'src/zynum.zig': '87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb', 'src/numerics/recurrence_arithmetic.zig': '5d25be792faeca36e77228ab521fa745dd4a4bedd2e215d5e64999a1ac0e084f', 'src/patterns/normalized_chebyshev.zig': 'f8b4f4ed201ddd84fbbb910d52288cbd13831122c905acc0407511ae262c6695', 'src/patterns/normalized_chebyshev_test.zig': '1c57cd617a312e85b70d79978e8c69e83c418e5c5c6883910c02b490f56bfb1c', 'src/patterns/series_set_test.zig': '2249b6751fd184670a161f68b7168b121bd81247e9cecafc3b122dab643627cf', 'src/numerics/reductions.zig': '2b676970680f46dd759a2340260cbf0a086c492401320a437bed940c7585dbad', 'src/patterns/subspace_projection.zig': 'dee7212e529a3a9c00df0063bc9e968e74dd96faa5daaa0c6eec0d46093a6224', 'src/patterns/subspace_projection_test.zig': '11455dd06e5ef31d62c11b02d4e1fe314599d88ed784feecc0f422742090801e', 'src/patterns/bicgstab.zig': '4912a80ee776e695ccae912ab12bebefccf2e2bb3106ddb9413b3b6189e343b3', 'src/patterns/bicgstab_test.zig': 'dbb74a2faf8f78e865526e0221e8671f1303125f74200300f44ba7f3787835d4', 'src/patterns/rational_filter.zig': '70b3967a3e67c364ab671ad8d7fb82899c3cac96959d39f6ea3f3dbd3f468fae', 'src/patterns/rational_filter_test.zig': 'c5e57db3f8444487790ce5b2ae3534cb68c52bdb653f5109f21f9bacdca2cb0a', 'src/eigensolver/contour_quadrature.zig': 'd67f19a525b713520e65cc4048b4cd6bce5016d73c5efdd6b98c6b157b7dbcdc', 'src/eigensolver/contour_quadrature_test.zig': '07a7923e52e7757566647b3d3840a66cce2ba0e4170e43702a1c9927cc40b272', 'src/eigensolver/rank_reduced_ritz.zig': '2c72a997c80b67fd53099b8add6eb12c99291a5f99a9875a2d3d7f6096424fd3', 'src/eigensolver/rank_reduced_ritz_test.zig': 'b5b521ae51d516c424585924aeaf21b063401af29fa511e06d81f7edcbdf0b17', 'src/eigensolver/contour_eigensolver.zig': '802acbca0f6e7d6b702b62812d248d86fcbe2aec96370bb8f40da8b083ca9360', 'src/eigensolver/contour_eigensolver_test.zig': '7f84e65263d42fbdf627a031bb5ba069796d6414841ae4692073d0b0a7bf9a99', 'src/patterns/residual_filter_test.zig': '0269e342eca2554120ca4c5453a217228a1809bf68a140c1bd7950e31192a17e', 'src/patterns/pattern_operator_test.zig': '612139b5ab0b733ae0728cbca677040a0074ed7be1303d4a6454ee79cf41d876'}
 
 
 # Reviewed typed/raw managed LAPACKE binding: interface modules borrow existing Core
@@ -7511,7 +7520,7 @@ OPERATOR_PACKAGE_BUILD_CONTRACT_SHA256 = '6d10d8ea89c8027b14f8ed0f714eacd40fcf58
 # do not claim native foreign-profile enumeration or downstream client execution.
 OPERATOR_PHASE_CONFIGURATION_CONTRACT_SHA256 = '7890fa64304a711eecef1c64b646c0e542c1ef6da41d8f17648ff84baffd445f'
 OPERATOR_PHASE_METADATA_CONTRACT_SHA256 = 'b1224087eea6edf60aae0ecb03cab8e62ba2af498f8ed762cb7b20e71f4d44da'
-OPERATOR_PHASE_SOURCE_SHA256 = {'interface_subset/mkl2026.ilp64/potrf-potrs-getrf-getrs-gesv-ordinary-ilp64-v1/abi_manifest.json': '670f37a3ae1655e4afe8e18181414fbf6585e2a4014ee1d9cd1a983ca133760a', 'interface_subset/mkl2026.ilp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-ordinary-ilp64-v1/abi_manifest.json': '6c7335aea0b0ba2a22e2deb41ec08a0868da40ceb5c1f256ee494e0777d79fcd', 'interface_subset/mkl2026.ilp64/potrf-potrs-getrf-getrs-gesv-stev-ordinary-ilp64-v1/abi_manifest.json': 'fb4a78725349718406ae687095bdef804273ac6d4e97f07544cff1a4df902789', 'interface_subset/mkl2026.ilp64/potrf-potrs-getrf-getrs-ordinary-ilp64-v1/abi_manifest.json': '7a44c00e3f68ea156b0bedd202a202281b1ca2557fa49a42b7bb2ac6788449c5', 'interface_subset/mkl2026.ilp64/sparse-csr-csc-mv-mm-ordinary-ilp64-v1/abi_manifest.json': 'f919bcd025a876ecc8cc8093766da985e7bebe15bcbd4fe3e37e91f262cf145f', 'interface_subset/mkl2026.ilp64/sparse-csr-csc-mv-mm-trsv-trsm-ordinary-ilp64-v1/abi_manifest.json': '5f17a4dc1f1dc99e2a7c9d95abb1d519a5bfc64963c013f56aa55d933d300b14', 'interface_subset/mkl2026.lp64/complex-gelsd-ordinary-lp64-v1/abi_manifest.json': '8be0b0ee2e1dbf95c9ebef3b20afe6368993f00e63be838e754d130a6b2c04ce', 'interface_subset/mkl2026.lp64/geqrf-ormqr-unmqr-ordinary-lp64-v1/abi_manifest.json': '3ae818decd61554bd2e1c95d8f621adddcc83954c795bc1f5e744ee4c67a2905', 'interface_subset/mkl2026.lp64/geqrf-ormqr-unmqr-orgqr-ungqr-ordinary-lp64-v1/abi_manifest.json': 'eb3275ebfb0f3754a8233533b3a242df1b4b77cafe4354ade5157337df4ac529', 'interface_subset/mkl2026.lp64/gesvd-ordinary-lp64-v1/abi_manifest.json': 'f19485693d6f46c0ed74e66d2889fbe829ff99e2aaefa9e1a65570ae397d63be', 'interface_subset/mkl2026.lp64/hermitian-eigen-ordinary-lp64-v1/abi_manifest.json': '4b933dcd72125dec75f1975ffb754dfbd0ace63e440a325d5266726fee465814', 'interface_subset/mkl2026.lp64/orgqr-ungqr-ordinary-lp64-v1/abi_manifest.json': 'b43ecca1a26b3f28674311068e3ff12d8626f143a5b98841c596d3c76a676413', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-ordinary-lp64-v1/abi_manifest.json': 'b2e8dc0d8cb4b37a6d09219a1bc197c58d86bd3ef57ff7306ae7f3186687c1e4', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-complex-gelsd-gesvd-ordinary-lp64-v1/abi_manifest.json': '6b591fe4e5e61d2f8af0782b61d763bce27fc528c91baf3f08639e7769b10d10', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-complex-gelsd-ordinary-lp64-v1/abi_manifest.json': 'dbea3a97026430094d2d86ce34ed23e618c6fae6ed8fe2a0580f6986ecadabf0', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-geqrf-ormqr-unmqr-ordinary-lp64-v1/abi_manifest.json': '0e71e5107090263e1c683199d3e44d3009cd6931febb33ac93a68d231f4f12a7', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-geqrf-ormqr-unmqr-orgqr-ungqr-complex-gelsd-gesvd-ordinary-lp64-v1/abi_manifest.json': '962eed1ea959d39db2828106a1b6bcb973995caea6288f8bbf7007a3fa3127c5', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-geqrf-ormqr-unmqr-orgqr-ungqr-complex-gelsd-ordinary-lp64-v1/abi_manifest.json': '5a3079efb5cba258f13933d08cd5224d65a4db29ac26e2cdb0a5cb5dfab0b4ab', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-geqrf-ormqr-unmqr-orgqr-ungqr-gesvd-ordinary-lp64-v1/abi_manifest.json': 'd35dc824be7b89e9c4d81dc2ef02c47323653f4ec635d801ee2aad521e681edc', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-geqrf-ormqr-unmqr-orgqr-ungqr-ordinary-lp64-v1/abi_manifest.json': '1ab6fd385302918625a3249407ec6ff014a458e936970c92fcccd7e462e3fc7c', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-gesvd-ordinary-lp64-v1/abi_manifest.json': '4aa07062a0094cb91b88d3a1c513dd50b5a476b418f2f474c467b63fe26f7c91', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-ordinary-lp64-v1/abi_manifest.json': 'e36163497ca048a08554358a3c43e01dd2319590d90b6bb0211794575bf19b91', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-ordinary-lp64-v1/abi_manifest.json': '8e31b13b182ea9637aef99ed72de886ce50c4d960f1dbaa5d2110805d5731451', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-ordinary-lp64-v1/abi_manifest.json': '367e5b637175d5fd1a3d75116ddab7b4d5dcc747f73dba1f704f05509e7e05c6', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-ordinary-lp64-v1/abi_manifest.json': '1d2f07aee8969a30c091657d426be99a7add37a3c4a48e7bb57e1bf496850558', 'interface_subset/mkl2026.lp64/sparse-csr-csc-mv-mm-ordinary-lp64-v1/abi_manifest.json': '32d018ddca7250e30bd3e98614405cf86bed6ce407ebb7270cd650182dacd307', 'interface_subset/mkl2026.lp64/sparse-csr-csc-mv-mm-trsv-trsm-ordinary-lp64-v1/abi_manifest.json': 'ee7afb3b144bc26679d228c8a04e0caeccec182912d95f88020713eb1acfc733', 'src/general_operator_candidate_test.zig': 'c3afe9f013a3849d448803ac77716091368f592053766305ef7468afff3d592d', 'src/interop/operator_binding.zig': '86235bd0e7fd9be249fffc1b6b5b7e48c752f4ce13959694c9a5c12b41b68639', 'src/patterns/chebyshev.zig': '8392aec3cda6711cd2637a215f61535698aca4a220afbe14940b860c2b0d5b5f', 'src/patterns/lanczos.zig': 'cfe11f766d90bd296783e0e66b8f3075abc3066a44648f3309cb1d0c26b728e1', 'src/patterns/lanczos_chain.zig': '9420ae9fb0876c239b51e6da0ec8f049a9dc6a79fa23401396f120e5061f6387', 'src/patterns/operator.zig': 'd94c9ceb880d8b1559a8230d04b7e63764b30458eb5389b9df90d79b648d05e4', 'src/numerics/synchronization.zig': '997ba34bf16c7945dbe3b220694f5eda98ca5f88fd181cdd8c25020d9d16cdf8', 'src/operator_phase_candidate_test.zig': '7640ad8d902ffba718763152b275026a0d1e44574fdb8bd06c3dfa868e11e846', 'src/zynum.zig': '87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb', 'test/lapack/general_operator_test.zig': '0bcce9989d6e4bdaaae7afb96adccd86a97936bc1861e198d4dac05a2495448c', 'tools/checked_sparse_sources.py': '0685d1e3a682812c75d06a5810f296ff26cce373b4a83391deab1a9e2385cd69', 'tools/generate_operator_interface.py': 'd81ec3667d9997f8633b497699cbdf4509e8fbd8024e79674176017ab957bcc3', 'tools/link_darwin_interface.py': 'cd969c0597a98bbbdf3e5e3e4f0b3bcc2efbebbfb0d44ba8a625d3bb238612bf', 'tools/standard_abi_bindings.py': '969b34ec694e5b54685a3f6c506b174f65a40b6c7217e1742332912d7e7f26db', 'tools/standard_sparse_bindings.py': '1da572a2a59ee3407d6c6556ec67252b5081c21564a45c6d1341f017a7b13eb8'}
+OPERATOR_PHASE_SOURCE_SHA256 = {'interface_subset/mkl2026.ilp64/potrf-potrs-getrf-getrs-gesv-ordinary-ilp64-v1/abi_manifest.json': '670f37a3ae1655e4afe8e18181414fbf6585e2a4014ee1d9cd1a983ca133760a', 'interface_subset/mkl2026.ilp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-ordinary-ilp64-v1/abi_manifest.json': '6c7335aea0b0ba2a22e2deb41ec08a0868da40ceb5c1f256ee494e0777d79fcd', 'interface_subset/mkl2026.ilp64/potrf-potrs-getrf-getrs-gesv-stev-ordinary-ilp64-v1/abi_manifest.json': 'fb4a78725349718406ae687095bdef804273ac6d4e97f07544cff1a4df902789', 'interface_subset/mkl2026.ilp64/potrf-potrs-getrf-getrs-ordinary-ilp64-v1/abi_manifest.json': '7a44c00e3f68ea156b0bedd202a202281b1ca2557fa49a42b7bb2ac6788449c5', 'interface_subset/mkl2026.ilp64/sparse-csr-csc-mv-mm-ordinary-ilp64-v1/abi_manifest.json': 'f919bcd025a876ecc8cc8093766da985e7bebe15bcbd4fe3e37e91f262cf145f', 'interface_subset/mkl2026.ilp64/sparse-csr-csc-mv-mm-trsv-trsm-ordinary-ilp64-v1/abi_manifest.json': '5f17a4dc1f1dc99e2a7c9d95abb1d519a5bfc64963c013f56aa55d933d300b14', 'interface_subset/mkl2026.lp64/complex-gelsd-ordinary-lp64-v1/abi_manifest.json': '8be0b0ee2e1dbf95c9ebef3b20afe6368993f00e63be838e754d130a6b2c04ce', 'interface_subset/mkl2026.lp64/geqrf-ormqr-unmqr-ordinary-lp64-v1/abi_manifest.json': '3ae818decd61554bd2e1c95d8f621adddcc83954c795bc1f5e744ee4c67a2905', 'interface_subset/mkl2026.lp64/geqrf-ormqr-unmqr-orgqr-ungqr-ordinary-lp64-v1/abi_manifest.json': 'eb3275ebfb0f3754a8233533b3a242df1b4b77cafe4354ade5157337df4ac529', 'interface_subset/mkl2026.lp64/gesvd-ordinary-lp64-v1/abi_manifest.json': 'f19485693d6f46c0ed74e66d2889fbe829ff99e2aaefa9e1a65570ae397d63be', 'interface_subset/mkl2026.lp64/hermitian-eigen-ordinary-lp64-v1/abi_manifest.json': '4b933dcd72125dec75f1975ffb754dfbd0ace63e440a325d5266726fee465814', 'interface_subset/mkl2026.lp64/orgqr-ungqr-ordinary-lp64-v1/abi_manifest.json': 'b43ecca1a26b3f28674311068e3ff12d8626f143a5b98841c596d3c76a676413', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-ordinary-lp64-v1/abi_manifest.json': 'b2e8dc0d8cb4b37a6d09219a1bc197c58d86bd3ef57ff7306ae7f3186687c1e4', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-complex-gelsd-gesvd-ordinary-lp64-v1/abi_manifest.json': '6b591fe4e5e61d2f8af0782b61d763bce27fc528c91baf3f08639e7769b10d10', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-complex-gelsd-ordinary-lp64-v1/abi_manifest.json': 'dbea3a97026430094d2d86ce34ed23e618c6fae6ed8fe2a0580f6986ecadabf0', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-geqrf-ormqr-unmqr-ordinary-lp64-v1/abi_manifest.json': '0e71e5107090263e1c683199d3e44d3009cd6931febb33ac93a68d231f4f12a7', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-geqrf-ormqr-unmqr-orgqr-ungqr-complex-gelsd-gesvd-ordinary-lp64-v1/abi_manifest.json': '962eed1ea959d39db2828106a1b6bcb973995caea6288f8bbf7007a3fa3127c5', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-geqrf-ormqr-unmqr-orgqr-ungqr-complex-gelsd-ordinary-lp64-v1/abi_manifest.json': '5a3079efb5cba258f13933d08cd5224d65a4db29ac26e2cdb0a5cb5dfab0b4ab', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-geqrf-ormqr-unmqr-orgqr-ungqr-gesvd-ordinary-lp64-v1/abi_manifest.json': 'd35dc824be7b89e9c4d81dc2ef02c47323653f4ec635d801ee2aad521e681edc', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-geqrf-ormqr-unmqr-orgqr-ungqr-ordinary-lp64-v1/abi_manifest.json': '1ab6fd385302918625a3249407ec6ff014a458e936970c92fcccd7e462e3fc7c', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-gesvd-ordinary-lp64-v1/abi_manifest.json': '4aa07062a0094cb91b88d3a1c513dd50b5a476b418f2f474c467b63fe26f7c91', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-ordinary-lp64-v1/abi_manifest.json': 'e36163497ca048a08554358a3c43e01dd2319590d90b6bb0211794575bf19b91', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-ordinary-lp64-v1/abi_manifest.json': '8e31b13b182ea9637aef99ed72de886ce50c4d960f1dbaa5d2110805d5731451', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-ordinary-lp64-v1/abi_manifest.json': '367e5b637175d5fd1a3d75116ddab7b4d5dcc747f73dba1f704f05509e7e05c6', 'interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-ordinary-lp64-v1/abi_manifest.json': '1d2f07aee8969a30c091657d426be99a7add37a3c4a48e7bb57e1bf496850558', 'interface_subset/mkl2026.lp64/sparse-csr-csc-mv-mm-ordinary-lp64-v1/abi_manifest.json': '32d018ddca7250e30bd3e98614405cf86bed6ce407ebb7270cd650182dacd307', 'interface_subset/mkl2026.lp64/sparse-csr-csc-mv-mm-trsv-trsm-ordinary-lp64-v1/abi_manifest.json': 'ee7afb3b144bc26679d228c8a04e0caeccec182912d95f88020713eb1acfc733', 'src/general_operator_candidate_test.zig': 'c3afe9f013a3849d448803ac77716091368f592053766305ef7468afff3d592d', 'src/interop/operator_binding.zig': '86235bd0e7fd9be249fffc1b6b5b7e48c752f4ce13959694c9a5c12b41b68639', 'src/patterns/chebyshev.zig': '8392aec3cda6711cd2637a215f61535698aca4a220afbe14940b860c2b0d5b5f', 'src/patterns/lanczos.zig': 'cfe11f766d90bd296783e0e66b8f3075abc3066a44648f3309cb1d0c26b728e1', 'src/patterns/lanczos_chain.zig': '9420ae9fb0876c239b51e6da0ec8f049a9dc6a79fa23401396f120e5061f6387', 'src/patterns/operator.zig': 'd94c9ceb880d8b1559a8230d04b7e63764b30458eb5389b9df90d79b648d05e4', 'src/numerics/synchronization.zig': '997ba34bf16c7945dbe3b220694f5eda98ca5f88fd181cdd8c25020d9d16cdf8', 'src/operator_phase_candidate_test.zig': '7640ad8d902ffba718763152b275026a0d1e44574fdb8bd06c3dfa868e11e846', 'src/zynum.zig': '87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb', 'test/lapack/general_operator_test.zig': '0bcce9989d6e4bdaaae7afb96adccd86a97936bc1861e198d4dac05a2495448c', 'tools/checked_sparse_sources.py': 'f003aed3db9af24b2b0a4f457bfe6e436e78b8cf8f6e41faa5d5c0f830fcd7be', 'tools/generate_operator_interface.py': 'd81ec3667d9997f8633b497699cbdf4509e8fbd8024e79674176017ab957bcc3', 'tools/link_darwin_interface.py': 'cd969c0597a98bbbdf3e5e3e4f0b3bcc2efbebbfb0d44ba8a625d3bb238612bf', 'tools/standard_abi_bindings.py': '969b34ec694e5b54685a3f6c506b174f65a40b6c7217e1742332912d7e7f26db', 'tools/standard_sparse_bindings.py': '1da572a2a59ee3407d6c6556ec67252b5081c21564a45c6d1341f017a7b13eb8'}
 
 
 def _operator_phase_agreement_build_contract(text: str) -> None:
@@ -8332,8 +8341,8 @@ def _numerics_resources_graph_facts(text: str) -> dict[str, Any]:
 REQUIRED_DERIVED_CANDIDATE_IDS = REQUIRED_DERIVED_CANDIDATE_IDS | {"derived:interfaces/production/public/c/cholesky/real_exports.zig"}
 
 # Exact current B05 generated/classification facts; no historical observation edits.
-REQUIRED_SECTION_FACT_DIGESTS.update({'derived_candidates': 'ad89f22516ef2da46447799b73b16d3a7e6cdca201c56792a0196a2f045a826c',
- 'repository_file_classifications': '3fdaa2ced01755b9a404152c9c047f91597dce992e62be35b2bd4e5518e5a58f'})
+REQUIRED_SECTION_FACT_DIGESTS.update({'derived_candidates': '8277a456a4f2a62ba0b671398f0b45639d2d6eae81258e4471f7ff38e1cff6b9',
+ 'repository_file_classifications': '264d8c88db0cd50924bcde7051aa1bfa23ffc6667608fafa64feec2da1c21351'})
 REQUIRED_DERIVED_FACT_DIGESTS.update({'derived:include/zynum/checked/abi_manifest.json': 'f046b083b83c28ef5d5e1ba37420276cecc839c5c167e8e948a55377ab2b71cd',
  'derived:include/zynum/checked/checked.f90': '3c781236a2c83fd5f6fb5edeab331fa4dcf64ec55391fe9dfc6231c2c86e67e2',
  'derived:include/zynum/checked/checked.h': 'd60f97259e0e56b99571fbd4c0023ebfd9572d977e0e6fdf3767bdb2f4abd9b7',
@@ -8435,13 +8444,30 @@ EXECUTION_SOURCE_SHA256["src/numerics/execution/concurrent_resources.zig"] = "4e
 SHARED_FACADE_SOURCE_SHA256["src/facades/explicit.zig"] = "b27ba4a5138b32ab4e3a71da921c5aa3be2e5eb2b5f4029f7c7696e6ef6fbc1c"
 OPERATOR_PHASE_SOURCE_SHA256["src/zynum.zig"] = "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb"
 
-COMMON_CORE_SOURCE_SHA256["build/blas_install.zig"] = "2411453700bd840aff91f442e8227be9c83e8a5ee58fa47d4b6ce18fdd5f4884"
+COMMON_CORE_SOURCE_SHA256["build/blas_install.zig"] = "7fddb2e4e9d5fe3ce3e09aa3d83f814cbb5fbad5e1cad84a6dd994dd94eaeb64"
 PORTABLE_SDK_METADATA_SOURCE_SHA256 = {
-    "bindings/blas/ZynumBLASConfig.cmake": "082c77b86277874ea4b180c2fce5f45204bf06b90aacb3c55745b9d4dfd0128c",
-    "bindings/cpu/ZynumCPUConfig.cmake": "fffd2d06577841e6a1c8aeb13ed3b5f7d04c24b6a5cc30ea3ac16fbddc861465",
-    "build/sdk_targets.cmake": "7456f1b0bdbcfb14f66e636e93422d0bd7a74d47f782cba6facfda4ca1f1e242",
+    "bindings/blas/ZynumBLASConfig.cmake": "f1abf23105d373fb97c6a018999f8de16aab6d02be2ffd571c2c7b128aa7b6c3",
+    "bindings/cpu/ZynumCPUConfig.cmake": "295a01b625fa8c9da89c5403f4cf5c3102a1bc0b29881ae83502836599af1b24",
+    "build/sdk_targets.cmake": "ae910278232474a78d10b96d02d2e262751da7a32c705edee62a51f4c72827b7",
 }
 COMMON_CORE_SOURCE_SHA256.update(PORTABLE_SDK_METADATA_SOURCE_SHA256)
+# These checked-in declarations are the actual portable package digest inputs.
+PORTABLE_SDK_DECLARATION_SOURCE_SHA256 = {
+    "include/zynum/blas/abi_manifest.json": "e9e066721f42d7ef7b212f501f1afaf94278f51dc0b10ff0b804599a42807915",
+    "include/zynum/blas/blas.f90": "836cb28844b247d759dbe40ff87920f6a5ca1118219377bcea4483af9b0bfcaf",
+    "include/zynum/blas/blas.h": "8a36144ac4f506fc008950b2fb1008d13b91fc0f63b20436c0379b341f95f5a1",
+    "include/zynum/blas/cblas.h": "0c8d6ea3158d17f95de328068ee8bfd404c30376deafc5f81387d52d5f5d304b",
+    "include/zynum/status.h": "bd3f17b7957c42c19e2d877416f560d7c1250f879802d1b775694aac5ee9ca3d",
+    "include/zynum/views.h": "cc990234d02164675f2dc25a2d1fd786b4333ded759711c38c4c0cc89481c0aa",
+    "include/zynum/cpu.h": "adf45320583b20943daf5fd6fbb346afabe0e8ca93d331bd4f9dd3897dda72f0",
+    "include/zynum/dense.h": "a83692417eee5868b53033c7b458b6487a6570e6b3b6d8d569cd334375e6c03d",
+    "include/zynum/grid.h": "89d75eebd2107fe5ae9104616c6b4618e5c1721351d5ebb00b2d9f01756d597b",
+    "include/zynum/sparse.h": "525fccbc302447c9f56eaf9f350b98c2726060b340ce37d4b8eb934e2ee7f664",
+    "include/zynum/spectral.h": "36a0060ccdf97cb7d8f336d2fa7a06f0f47f226cd6e8586cebdb4d82467cc115",
+    "include/zynum/fourier.h": "550f9e4e6a61d730db126e1a41d0b14c925a5bf99f5a1b24f043d40f570981ca",
+    "bindings/blas/cmake-consumer/CMakeLists.txt": "dd3d3b0bda6c93767923774358893bd605012c66db873a8099677d2aed511b67",
+    "bindings/cpu/cmake-consumer/CMakeLists.txt": "f9ca5192da852cc4401aaf21b858f13804885994d55f72ef513972187db6bfc5",
+}
 COMMON_CORE_SOURCE_SHA256["src/numerics/binary128.zig"] = "15a23df67da8cf3678c9b62d7723c9c0ff329c3526d68a6742a3b84fa1cda617"
 
 # Guard the extracted CPU panel and the ordered streaming worker.
@@ -8674,9 +8700,9 @@ def _discover_build_root(
     observations = _discover_reviewed_builder_calls(active, rel_path, source_text, text, build, "build")
     if rel_path == "build.zig" and "build/blas_install.zig" in source_text:
         _expand_root_blas_header_install(source_text, observations)
-        _normalize_portable_sdk_config_install(rel_path, source_text, observations)
+        _normalize_portable_sdk_config_install(rel_path, source_text, observations, active)
     elif rel_path == CHECKED_CPU_BUILD_ROOT:
-        _normalize_portable_sdk_config_install(rel_path, source_text, observations)
+        _normalize_portable_sdk_config_install(rel_path, source_text, observations, active)
     if rel_path == "build.zig" and (
         "inventory_cases" in _code_mask(text)
         or any(
@@ -19848,7 +19874,7 @@ def _validate(
             errors,
         )
     for sdk_root in STANDARD_SDK_ROOT_SHA256:
-        _require(surfaces_by_root.get(sdk_root) == example_standard_names | {"host-python", "objcopy"},
+        _require(surfaces_by_root.get(sdk_root) == example_standard_names | {"dispatch", "host-python", "objcopy"},
                  f"{sdk_root}: standard SDK option coverage changed", errors)
     option_observation_ids = {
         item["id"]
@@ -21321,6 +21347,13 @@ ARCHITECTURE_PATH_MOVES = {
     'distribution/standalone/repository/bench/cpu_benchmarks.zig': 'distribution/standalone/repository/build/benchmarks.zig',
     'distribution/standalone/repository/docs/gpu-benchmark.md': 'distribution/standalone/repository/docs/performance/gpu.md',
     'distribution/standalone/repository/docs/gpu.md': 'distribution/standalone/repository/docs/users/gpu.md',
+    'distribution/standalone/repository/docs/internals/gpu-kernels.md': 'docs/internals/gpu-kernels.md',
+    'distribution/standalone/repository/docs/performance/gpu.md': 'docs/performance/gpu.md',
+    'distribution/standalone/repository/docs/users/c-interfaces.md': 'docs/users/c-interfaces.md',
+    'distribution/standalone/repository/docs/users/gpu.md': 'docs/users/gpu.md',
+    'distribution/standalone/repository/docs/users/linear-algebra.md': 'docs/users/linear-algebra.md',
+    'distribution/standalone/repository/docs/users/patterns.md': 'docs/users/patterns.md',
+    'distribution/standalone/repository/docs/users/transforms.md': 'docs/users/transforms.md',
     'distribution/standalone/repository/docs/open_source_release_checklist.md': 'distribution/standalone/repository/docs/contributors/release.md',
     'distribution/standalone/repository/tools/blas_profiles.zig': 'distribution/standalone/repository/build/blas_profiles.zig',
     'distribution/standalone/repository/tools/host_checks.zig': 'distribution/standalone/repository/build/host_checks.zig',
@@ -21494,7 +21527,7 @@ def _apply_reviewed_build_inventory_migrations(inventory: dict[str, Any]) -> Non
     classifications.update({row["path"]: copy.deepcopy(row) for row in CHECKED_CPU_SOURCE_CLASSIFICATIONS})
     classifications.update({row["path"]: copy.deepcopy(row) for row in STANDARD_SDK_SOURCE_CLASSIFICATIONS})
     for path, kind, owner in (
-        ("distribution/standalone/repository/docs/internals/gpu-kernels.md", "documentation", "documentation-maintainers"),
+        ("docs/internals/gpu-kernels.md", "documentation", "documentation-maintainers"),
         ("src/blas/kernels/arch/aarch64/matrix_matrix/sme_ordered.zig", "zig-source", "library-source"),
         ("src/blas/fp_environment.zig", "zig-source", "library-source"),
         ("src/blas/kernels/arch/aarch64/asm/streaming_panel.zig", "zig-source", "library-source"),
@@ -21535,8 +21568,8 @@ def _apply_reviewed_build_inventory_migrations(inventory: dict[str, Any]) -> Non
         ("distribution/standalone/repository/build/benchmarks.zig", "zig-source", "benchmark-maintainers"),
         ("distribution/standalone/repository/docs/architecture.md", "documentation", "documentation-maintainers"),
         ("distribution/standalone/repository/docs/contributors/README.md", "documentation", "documentation-maintainers"),
-        ("distribution/standalone/repository/docs/performance/gpu.md", "documentation", "documentation-maintainers"),
-        ("distribution/standalone/repository/docs/users/gpu.md", "documentation", "documentation-maintainers"),
+        ("docs/performance/gpu.md", "documentation", "documentation-maintainers"),
+        ("docs/users/gpu.md", "documentation", "documentation-maintainers"),
         ("distribution/standalone/repository/docs/internals/README.md", "documentation", "documentation-maintainers"),
         ("distribution/standalone/repository/docs/contributors/release.md", "documentation", "documentation-maintainers"),
         ("distribution/standalone/repository/docs/performance/README.md", "documentation", "documentation-maintainers"),
@@ -21772,10 +21805,10 @@ def _apply_reviewed_build_inventory_migrations(inventory: dict[str, Any]) -> Non
         ("distribution/standalone/repository/test/poisson/fourier.zig", "zig-source", "test-infrastructure"),
         ("distribution/standalone/repository/tools/check_layout.py", "python-source", "build-composition"),
         ("distribution/standalone/repository/test/README.md", "documentation", "documentation-maintainers"),
-        ("distribution/standalone/repository/docs/users/c-interfaces.md", "documentation", "documentation-maintainers"),
-        ("distribution/standalone/repository/docs/users/linear-algebra.md", "documentation", "documentation-maintainers"),
-        ("distribution/standalone/repository/docs/users/patterns.md", "documentation", "documentation-maintainers"),
-        ("distribution/standalone/repository/docs/users/transforms.md", "documentation", "documentation-maintainers"),
+        ("docs/users/c-interfaces.md", "documentation", "documentation-maintainers"),
+        ("docs/users/linear-algebra.md", "documentation", "documentation-maintainers"),
+        ("docs/users/patterns.md", "documentation", "documentation-maintainers"),
+        ("docs/users/transforms.md", "documentation", "documentation-maintainers"),
         ("docs/internals/cpu/README.md", "documentation", "documentation-maintainers"),
         ("docs/internals/native-spectral.md", "documentation", "documentation-maintainers"),
         ("distribution/standalone/repository/docs/performance/apple-m5.md", "documentation", "documentation-maintainers"),
@@ -22439,7 +22472,7 @@ ROOT_BLAS_INSTALL_TEMPLATES = {
         }.get(source, "repository file"),
         "source": {
             "pkgconfig/zynum_blas.pc": "build/blas_install.zig on Linux; pkgconfig/zynum_blas.pc otherwise",
-            "bindings/blas/ZynumBLASConfig.cmake": "build/blas_install.zig and bindings/blas/ZynumBLASConfig.cmake with resolved CPU/OS/ABI",
+            "bindings/blas/ZynumBLASConfig.cmake": "build/blas_install.zig, build/standard_sdk.zig, template, resolved CPU/OS/ABI and installed BLAS declarations",
         }.get(source, source),
         "destination": [destination], "condition": "compat-headers is true",
     }
@@ -22464,8 +22497,27 @@ def _expand_root_blas_header_install(source: str, observations: list[dict[str, A
         observations.append(item)
 
 
+def _portable_sdk_declaration_contract(
+    context: DiscoveryContext, declarations: tuple[str, ...], consumer: str
+) -> list[str]:
+    dependencies = []
+    for path in (*declarations, consumer, STANDARD_SDK_HELPER_PATH, "bindings/sdk-check/CMakeLists.txt"):
+        if path == STANDARD_SDK_HELPER_PATH:
+            expected = STANDARD_SDK_HELPER_SHA256
+        elif path == "bindings/sdk-check/CMakeLists.txt":
+            expected = STANDARD_SDK_DECLARATION_SOURCE_SHA256[path]
+        else:
+            expected = PORTABLE_SDK_DECLARATION_SOURCE_SHA256[path]
+        observed = hashlib.sha256(_frozen_regular_bytes(context, path, "portable SDK declaration source")).hexdigest()
+        if observed != expected:
+            raise InventoryError(f"portable SDK declaration source bytes drifted: {path}")
+        if path in declarations or path == STANDARD_SDK_HELPER_PATH:
+            dependencies.append(observed)
+    return dependencies
+
+
 def _normalize_portable_sdk_config_install(
-    rel_path: str, source: str, observations: list[dict[str, Any]]
+    rel_path: str, source: str, observations: list[dict[str, Any]], context: DiscoveryContext
 ) -> None:
     # Bind the exact target-selected CMake config generation and keep the
     # stable install identity of its authoritative template.
@@ -22488,6 +22540,8 @@ def _normalize_portable_sdk_config_install(
                 b.getInstallStep().dependOn(install_libraries_step);
             }
         """
+        declarations = tuple(sorted(ROOT_BLAS_HEADER_PATHS))
+        consumer = "bindings/blas/cmake-consumer/CMakeLists.txt"
         dependencies = [
             COMMON_CORE_SOURCE_SHA256["build/blas_install.zig"],
             PORTABLE_SDK_METADATA_SOURCE_SHA256[template],
@@ -22498,20 +22552,31 @@ def _normalize_portable_sdk_config_install(
         destination = "cmake/ZynumCPU/ZynumCPUConfig.cmake"
         expected = """
             if (target.result.os.tag == .linux or target.result.os.tag == .windows or target.result.os.tag == .macos) {
-                const id = b.fmt("{s}-{s}-{s}", .{ @tagName(target.result.cpu.arch), @tagName(target.result.os.tag), @tagName(target.result.abi) });
-                const body = std.mem.replaceOwned(u8, b.allocator, @embedFile("ZynumCPUConfig.cmake"), "@ZYNUM_TARGET@", id) catch @panic("out of memory");
+                const body = zynum_build.standard_sdk.portableConfig(b.allocator, target, @embedFile("ZynumCPUConfig.cmake"), "include/zynum/", &headers);
                 const config = b.addWriteFiles().add("ZynumCPUConfig.cmake", body);
                 install.dependOn(&b.addInstallFileWithDir(config, .lib, "cmake/ZynumCPU/ZynumCPUConfig.cmake").step);
                 install.dependOn(&b.addInstallFileWithDir(core_package.path("build/sdk_version.cmake"), .lib, "cmake/ZynumCPU/ZynumCPUConfigVersion.cmake").step);
                 install.dependOn(&b.addInstallFileWithDir(core_package.path("build/sdk_targets.cmake"), .lib, "cmake/ZynumCPU/ZynumSDKTargets.cmake").step);
             }
         """
+        header_install = """
+            const headers = [_][]const u8{ "status.h", "views.h", "cpu.h", "dense.h", "grid.h", "sparse.h", "spectral.h", "fourier.h" };
+            for (headers) |header| {
+                const path = b.fmt("zynum/{s}", .{header});
+                install.dependOn(&b.addInstallFileWithDir(core_package.path(b.fmt("include/{s}", .{path})), .header, path).step);
+            }
+        """
+        if _compact_zig_contract(source).count(_compact_zig_contract(header_install)) != 1:
+            raise InventoryError(f"{rel_path}: portable SDK declaration installation contract changed")
+        declarations = CHECKED_CPU_HEADER_PATHS
+        consumer = "bindings/cpu/cmake-consumer/CMakeLists.txt"
         dependencies = [
             PORTABLE_SDK_METADATA_SOURCE_SHA256[CHECKED_CPU_PACKAGE + "/" + template],
             PORTABLE_SDK_METADATA_SOURCE_SHA256["build/sdk_targets.cmake"],
         ]
     else:
         raise InventoryError(f"{rel_path}: portable SDK config installation root changed")
+    dependencies.extend(_portable_sdk_declaration_contract(context, declarations, consumer))
     generated_id = f"install:{rel_path}:build:{destination}"
     template_id = f"install:{rel_path}:build:{template}"
     matches = [item for item in observations if item["id"] == generated_id]
@@ -22534,7 +22599,19 @@ STANDARD_SDK_ROOT_SHA256 = {
     "bindings/standard/build.zig": "de2a10a30e7a6d5a558c8515b5cf476033e404fbaf298eabaac033efc5be0edf",
 }
 STANDARD_SDK_HELPER_PATH = "build/standard_sdk.zig"
-STANDARD_SDK_HELPER_SHA256 = "7f0d2cdca7f3af1666e439ebdc07fc9f5741f24d2583d904df6ad75ad94b9bc2"
+STANDARD_SDK_HELPER_SHA256 = "bb84eea05e63c4fe01a0e4e21e1a728d6eb50175c0da0f42beeb0a067c42f998"
+# The declaration digest generator, all package templates and the installed
+# consumer contract must remain bound to the reviewed SDK install graph.
+STANDARD_SDK_DECLARATION_SOURCE_SHA256 = {
+    "bindings/sdk_config.py": "c22f79f1007e1446f6b0533a54c9ef0e042e721f050a19671576104d7590ec33",
+    "bindings/sdk-check/CMakeLists.txt": "27f50db79c38fb66af1fbe5962a5f37acaa897f36816aff8dfaccd1dd641aefa",
+    "bindings/fftw/ZynumFFTWConfig.cmake": "66813b785f3dc2070012b6384439a5afbed2455a8845f3ef3541f192b719e5d2",
+    "bindings/fftw/cmake-consumer/CMakeLists.txt": "b9789b2c7e1abf58ab2ee21d89ca927071e179961a80f101b31e5121c767a09f",
+    "bindings/lapacke/ZynumLAPACKEConfig.cmake": "b3af35eab4943d8a72565a39ec253dad6a267fba7f142d7c13520937f61a7ecd",
+    "bindings/lapacke/cmake-consumer/CMakeLists.txt": "993ba038f9071fbaad2efdabaccb947933949bfce6a41f31d5e9b9d0a8ed20bd",
+    "bindings/standard/ZynumStandardConfig.cmake": "73e6536d2c78da1d034a24b09204d3a6e10bf9107e3e07da40e471ad9d7e0a10",
+    "bindings/standard/cmake-consumer/CMakeLists.txt": "74fb6d7bbe1754f6cb81b6a8f0a52b1614bfd48e32fdcfc6621d31b864035264",
+}
 # These tools accept an explicit executable path for nm or CMake. Their
 # entire AST is reviewed alongside the single process call, including command
 # arguments and format flags. The process occurrence itself remains recorded.
@@ -22583,6 +22660,7 @@ STANDARD_SDK_SOURCE_CLASSIFICATIONS = [
         ("bindings/blas/ZynumBLASConfig.cmake", "other-public-file", "build-composition"),
         ("bindings/blas/cmake-consumer/CMakeLists.txt", "other-public-file", "test-infrastructure"),
         ("bindings/blas/cmake-consumer/consumer.c", "foreign-language-source", "test-infrastructure"),
+        ("bindings/blas/cmake-consumer/native.f90", "foreign-language-source", "test-infrastructure"),
         *(
             (f"bindings/{family}/{name}", kind, owner)
             for family, api in (("fftw", "ZynumFFTW"), ("lapacke", "ZynumLAPACKE"), ("standard", "ZynumStandard"))
@@ -22606,6 +22684,8 @@ STANDARD_SDK_SOURCE_CLASSIFICATIONS = [
         ("bindings/lapacke/diagnostics.zig", "zig-source", "library-source"),
         ("bindings/lapacke/cmake-consumer/check_exports.py", "python-source", "test-infrastructure"),
         ("bindings/lapacke/cmake-consumer/constructor.c", "foreign-language-source", "test-infrastructure"),
+        ("bindings/sdk_config.py", "python-source", "package-metadata"),
+        ("bindings/sdk-check/CMakeLists.txt", "other-public-file", "test-infrastructure"),
         ("bindings/standard/manifest.py", "python-source", "package-metadata"),
         ("bindings/standard/README.md", "documentation", "documentation-maintainers"),
         ("bindings/standard/standard.zig", "zig-source", "library-source"),
@@ -22619,11 +22699,12 @@ STANDARD_SDK_CONSUMER_PARTITION = {
     "excluded": ["external consumer tests", "native compiler test matrix"],
 }
 STANDARD_SDK_OPTION_SPECS = (
-    ("target", "target-query", "native requested target", "Select target triple", "target"),
+    ("target", "target-query", "native requested target; macOS uses Zig platform deployment range", "Select target triple", "target"),
     ("cpu", "cpu-model-and-features", "architecture baseline CPU selection", "Select CPU model and feature set", "target"),
     ("ofmt", "object-format", "target default object format", "Select output object format", "target"),
     ("dynamic-linker", "path", "target default dynamic linker", "Select dynamic linker path", "target"),
     ("optimize", "std.lang.Optimize", "debug", "Select debug, safe, fast, or small optimization", "optimize"),
+    ("dispatch", "enum { auto, dynamic, specialized }", "auto", "CPU dispatch mode", "dispatch"),
     ("host-python", "[]const u8", "python3", "Python 3 interpreter for declaration generation", "host-python"),
     ("objcopy", "[]const u8", "objcopy", "GNU objcopy or compatible LLVM objcopy", "objcopy"),
 )
@@ -22631,7 +22712,8 @@ STANDARD_SDK_OPTION_SPECS = (
 
 def _standard_sdk_source_contract(context: DiscoveryContext, root_path: str) -> None:
     for path, expected in ((root_path, STANDARD_SDK_ROOT_SHA256[root_path]),
-                           (STANDARD_SDK_HELPER_PATH, STANDARD_SDK_HELPER_SHA256)):
+                           (STANDARD_SDK_HELPER_PATH, STANDARD_SDK_HELPER_SHA256),
+                           *STANDARD_SDK_DECLARATION_SOURCE_SHA256.items()):
         observed = hashlib.sha256(_frozen_regular_bytes(context, path, "standard SDK build source")).hexdigest()
         if observed != expected:
             raise InventoryError(f"standard SDK build source bytes drifted: {path}")
@@ -22641,22 +22723,33 @@ def _standard_sdk_option_surfaces() -> list[dict[str, Any]]:
     rows = []
     for root in STANDARD_SDK_ROOT_SHA256:
         for name, option_type, default, description, observation in STANDARD_SDK_OPTION_SPECS:
-            project = name in {"host-python", "objcopy"}
+            project = name in {"dispatch", "host-python", "objcopy"}
             row = {
                 "id": f"option-surface:{root}:{name}", "build_root": root, "name": name,
                 "option_kind": "project" if project else "standard", "type": option_type,
                 "default": default, "description": description,
                 "consumers": (["host declaration generator and Darwin archive repacker"] if name == "host-python" else
                               ["Linux static archive symbol isolation"] if name == "objcopy" else
+                              ["single original Core dependency CPU dispatch policy"] if name == "dispatch" else
                               STANDARD_SDK_CONSUMER_PARTITION["included"]),
                 "role": "independent serial compatibility SDK configuration", "conflict": "none",
-                "precedence": "explicit command-line value overrides recorded default",
+                "precedence": (
+                    "auto selects specialized with an explicit CPU and dynamic otherwise; dynamic uses the baseline CPU and clears feature overrides"
+                    if name == "dispatch" else
+                    "dynamic dispatch overrides CPU selection; otherwise explicit command-line value overrides recorded default"
+                    if name == "cpu" else
+                    "explicit target including native overrides the default macOS deployment policy"
+                    if name == "target" else
+                    "explicit command-line value overrides recorded default"
+                ),
                 "source_observation": f"option:{root}:build:{observation}",
             }
             if not project:
                 row["consumer_partition"] = STANDARD_SDK_CONSUMER_PARTITION
             if name == "optimize":
                 row["value_domain"] = ["debug", "safe", "fast", "small"]
+            elif name == "dispatch":
+                row["value_domain"] = ["auto", "dynamic", "specialized"]
             rows.append(row)
     return rows
 
@@ -22684,15 +22777,21 @@ def _standard_sdk_observations(root: str) -> tuple[list[dict[str, Any]], dict[st
             "anchor": {"file": STANDARD_SDK_HELPER_PATH, "enclosing_function": function,
                        "symbol": symbol, "ordinal": 1},
             "call": call,
-            "source_digest": _semantic_digest([STANDARD_SDK_ROOT_SHA256[root], STANDARD_SDK_HELPER_SHA256,
-                                                family, function, symbol, call]),
+            "source_digest": _semantic_digest([
+                STANDARD_SDK_ROOT_SHA256[root], STANDARD_SDK_HELPER_SHA256,
+                family, function, symbol, call,
+                *([STANDARD_SDK_DECLARATION_SOURCE_SHA256["bindings/sdk_config.py"],
+                   STANDARD_SDK_DECLARATION_SOURCE_SHA256[f"bindings/{family}/{api}Config.cmake"]]
+                  if symbol in {"generate-config", api + "Config.cmake"} else []),
+            ]),
             "source_only_sdk": True,
         })
         templates[identifier] = {"owner": "build-composition", **fields}
         return identifier
 
     for symbol, function, call in (
-        ("target", "install", "b.standardTargetOptions"),
+        ("target", "install", "b.standardTargetOptionsQueryOnly"),
+        ("dispatch", "install", "b.option"),
         ("optimize", "install", "b.standardOptimizeOption"),
         ("host-python", "install", "b.option"),
         ("objcopy", "installLibraries", "b.option"),
@@ -22759,9 +22858,18 @@ def _standard_sdk_observations(root: str) -> tuple[list[dict[str, Any]], dict[st
     headers = (["fftw3.h"] if family != "lapacke" else []) + (["lapacke.h"] if family != "fftw" else [])
     if family == "standard":
         headers += ["cblas.h", "blas.h", "blas.f90"]
-    for header in headers + ["abi_manifest.json"]:
-        install("header-" + header, "install", "b.addInstallFileWithDir", "selected SDK declaration source", header, [include + header], always)
-    for filename in (api + "Config.cmake", api + "ConfigVersion.cmake", "ZynumSDKTargets.cmake"):
+    config = api + "Config.cmake"
+    declarations = headers + ["abi_manifest.json"]
+    config_launch = command("generate-config", "install", [
+        "<host python>", "-B", "bindings/sdk_config.py",
+        f"bindings/{family}/{config}",
+        *["<selected SDK declaration>/" + header for header in declarations],
+        "<output>/" + config,
+    ], always)
+    for header in declarations:
+        install("header-" + header, "installHeader", "b.addInstallFileWithDir", "selected SDK declaration source", header, [include + header], always)
+    install(config, "install", "b.addInstallFileWithDir", config_launch, config, ["lib/cmake/" + api + "/" + config], always)
+    for filename in (api + "ConfigVersion.cmake", "ZynumSDKTargets.cmake"):
         install(filename, "install", "b.addInstallFileWithDir", "repository-source", filename, ["lib/cmake/" + api + "/" + filename], always)
     install("pkgconfig", "install", "b.addInstallFileWithDir", "generated package metadata", lib + ".pc", [f"lib/pkgconfig/{lib}.pc"], always)
     install("licenses", "install", "b.addInstallFileWithDir", "repository-source", "LICENSE, COPYING and ZIG-MIT", ["share/licenses/zynum/" + name for name in ("LICENSE", "COPYING", "ZIG-MIT")], always)
@@ -22785,6 +22893,10 @@ STANDARD_SDK_OBSERVATION_TEMPLATES = {
 
 CHECKED_CPU_PACKAGE = "bindings/cpu"
 CHECKED_CPU_BUILD_ROOT = CHECKED_CPU_PACKAGE + "/build.zig"
+CHECKED_CPU_HEADER_PATHS = tuple(
+    f"include/zynum/{name}.h" for name in
+    ("status", "views", "cpu", "dense", "grid", "sparse", "spectral", "fourier")
+)
 CHECKED_CPU_PACKER = CHECKED_CPU_PACKAGE + "/package_linux.py"
 CHECKED_CPU_PACKER_LAUNCH_ID = f"python-launch:{CHECKED_CPU_PACKER}:run:subprocess.run:1"
 CHECKED_CPU_PACKER_LAUNCH = {
@@ -22979,11 +23091,11 @@ def _checked_cpu_observation_templates() -> dict[str, dict[str, Any]]:
         ("libzynum_cpu.a", "launch:" + prefix + "assemble", "libzynum_cpu.a", ["lib/libzynum_cpu.a"]),
         ("lib/static", "compile:" + prefix + "archive", "archive", templates["compile:" + prefix + "archive"]["install_destinations"]),
         ("include/{s}", "repository-source", "include/zynum/{status,views,cpu,dense,grid,sparse,spectral,fourier}.h",
-         [f"include/zynum/{file}.h" for file in ("status", "views", "cpu", "dense", "grid", "sparse", "spectral", "fourier")]),
+         list(CHECKED_CPU_HEADER_PATHS)),
         ("pkgconfig/zynum_cpu.pc", "repository-source", "pkgconfig/zynum_cpu.pc",
          ["lib/pkgconfig/zynum_cpu.pc"]),
         ("ZynumCPUConfig.cmake", "target-selected generated CMake metadata",
-         CHECKED_CPU_PACKAGE + "/ZynumCPUConfig.cmake with resolved CPU/OS/ABI",
+         "build/standard_sdk.zig, bindings/cpu/ZynumCPUConfig.cmake, resolved CPU/OS/ABI and installed CPU declarations",
          ["lib/cmake/ZynumCPU/ZynumCPUConfig.cmake"]),
         ("build/sdk_version.cmake", "repository-source", "build/sdk_version.cmake", ["lib/cmake/ZynumCPU/ZynumCPUConfigVersion.cmake"]),
         ("build/sdk_targets.cmake", "repository-source", "build/sdk_targets.cmake", ["lib/cmake/ZynumCPU/ZynumSDKTargets.cmake"]),

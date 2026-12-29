@@ -3,6 +3,20 @@
 cmake_minimum_required(VERSION 3.22)
 project(ZynumStandardConsumer LANGUAGES C CXX)
 enable_testing()
+
+# Cross toolchains may set a compiler target without changing the host
+# processor. Reject conflicting language targets before exposing a library.
+function(check_incompatible_target)
+    set(CMAKE_OSX_ARCHITECTURES "")
+    set(CMAKE_C_COMPILER_TARGET x86_64-unknown-linux-gnu)
+    set(CMAKE_CXX_COMPILER_TARGET aarch64-unknown-linux-gnu)
+    find_package(ZynumStandard CONFIG QUIET COMPONENTS shared)
+    if(ZynumStandard_FOUND OR TARGET ZynumStandard::shared OR TARGET ZynumStandard::static OR
+       NOT ZynumStandard_NOT_FOUND_MESSAGE MATCHES "target ABI")
+        message(FATAL_ERROR "Accepted an SDK for incompatible compiler targets")
+    endif()
+endfunction()
+check_incompatible_target()
 find_package(ZynumStandard 0.0.1 CONFIG REQUIRED COMPONENTS static shared)
 # An existing name alone does not prove the target's origin or contract.
 foreach(key IN ITEMS ZYNUM_STANDARD_ABI ZYNUM_BLAS_ABI ZYNUM_LAPACKE_ABI ZYNUM_FFTW_ABI
@@ -66,3 +80,11 @@ foreach(index RANGE ${last})
     list(APPEND symbols "${name}")
 endforeach()
 add_test(NAME shared-origins COMMAND origin $<TARGET_FILE:ZynumStandard::shared> ${symbols})
+
+if(NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME installed-declarations COMMAND "${CMAKE_COMMAND}"
+        -S "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk-check"
+        -B "${CMAKE_CURRENT_BINARY_DIR}/sdk-check" -G "${CMAKE_GENERATOR}"
+        "-DPACKAGE=ZynumStandard" "-DPACKAGE_DIR=${ZynumStandard_DIR}"
+        "-DSHARED_LIBRARY=$<TARGET_FILE:ZynumStandard::shared>")
+endif()

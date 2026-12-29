@@ -871,9 +871,9 @@ MAX_JSON_DEPTH = 128
 MAX_JSON_NODES = 262_144
 NATIVE_PROJECTION_SCHEMA_ID = "zynum-reviewed-native-test-projection-v1"
 NATIVE_PROJECTION_SCHEMA_VERSION = 1
-CURRENT_TEST_INVENTORY_SHA256 = '53ff41fcaf6087a668f225b5ceb68f1a41816102502fb8dc75868cd7ffd4645e'
+CURRENT_TEST_INVENTORY_SHA256 = 'ec375295efd258ab8512660cb6e672f0083d98574b67cacfbe0fe8a710cb39af'
 NEXT_TEST_INVENTORY_SHA256 = None
-CURRENT_NATIVE_PROJECTION_SHA256 = '7c830f5879804f55892911703efbe6890e9280b041d7c6a4b215bf1efad4917c'
+CURRENT_NATIVE_PROJECTION_SHA256 = '393c39cfd32c946f0ac1b11f7a87c2e9e95504e897a64c1be87e995f40b0f7d1'
 NEXT_NATIVE_PROJECTION_SHA256: str | None = None
 RETIRED_NATIVE_SECTION = "retired_native_observations"
 TOP_LEVEL_KEYS = {
@@ -5719,6 +5719,10 @@ def _reviewed_architecture_source_refresh(
 # inventory and the independent discovery. Only the listed source facts can
 # differ when validating the old snapshot. Native evidence is checked separately.
 SOURCE_REFRESH_FIELDS = {
+    # Compensated FFT internal source is newly reachable; all test declarations remain intact.
+    ("6a8f2be2e229f7a47b21ce8be9d37645a2268aa5580a175a1ff7f817288119d6",
+     "1a45c5b524d7f1769e8c43c1a119b7db0f37977d5bf8c77892d0010b38b6d7e7"):
+        ("test_roots", "correctness_only_roots"),
     # Compact tall SVD, FFT reachability, scale-safe BLAS declarations and
     # native capture source-bound negative control. Preserve prior native namesets.
     ("0ffb22c11f9f99662bb64c72fc74b3bee0afa18ffa81172b5f88eb30a52e5732",

@@ -5,6 +5,8 @@ const features = @import("../features.zig");
 const packed_params = @import("../../../shared/matrix_matrix/packed_params.zig");
 const packed_simd = @import("../../../shared/matrix_matrix/packed_simd.zig");
 const gemm_task = @import("../../../shared/matrix_matrix/task.zig");
+const basic = @import("../../../shared/matrix_matrix/generic/basic.zig");
+const floating_point = @import("../../../../fp_environment.zig");
 
 pub const enabled: bool = features.has_sse2;
 pub const supports_avx: bool = features.has_avx;
@@ -54,6 +56,28 @@ pub fn noTransRealF32For(comptime tier: Tier, task: gemm_task.Task(f32)) void {
 }
 
 pub fn noTransRealF64For(comptime tier: Tier, task: gemm_task.Task(f64)) void {
+    if (comptime tier == .avx2_fma or tier == .avx512f_fma) {
+        // Reuse the wave rows across a short coefficient panel. Each
+        // output retains its own ascending-K sequence of fused updates
+        // and the original alpha/beta writeback.
+        const columns = task.n1 - task.n0;
+        if (task.m >= 1024 and columns >= 2 and columns <= 16 and
+            task.k >= 12 and task.k <= 16 and task.b_layout == .no_trans and
+            task.alpha == 1 and floating_point.defaultControls())
+        {
+            if (comptime tier == .avx2_fma) {
+                // Keep the packed kernel for the short overwrite
+                // contraction when its final K group is incomplete.
+                if (task.beta == 1 or (task.beta == 0 and task.k % 4 == 0))
+                    return basic.f64TallNNBalanced(4, 6, task);
+            } else {
+                // Packing already performs well for a single narrow
+                // overwrite tile. Reuse the A rows when it spans tiles.
+                if (task.beta == 1 or (task.beta == 0 and columns > 8))
+                    return basic.f64TallNN(8, task);
+            }
+        }
+    }
     packed_simd.noTransReal(f64, config(f64, tier), task);
 }
 

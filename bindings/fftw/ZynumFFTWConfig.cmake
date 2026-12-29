@@ -5,5 +5,6 @@ include("${CMAKE_CURRENT_LIST_DIR}/ZynumSDKTargets.cmake")
 _zynum_sdk_targets(ZynumFFTW FFTW
     INCLUDES zynum/fftw
     HEADERS zynum/fftw/fftw3.h zynum/fftw/abi_manifest.json
+    HEADER_DIGESTS @ZYNUM_HEADER_DIGESTS@
     TARGET_MANIFEST zynum/fftw/abi_manifest.json
     PROPERTIES ZYNUM_FFTW_PROFILE fftw3.f64.serial-v1)

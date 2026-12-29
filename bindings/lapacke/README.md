@@ -29,6 +29,10 @@ prefix="$PWD/../zynum-lapacke-install"
 zig build --build-file "$PWD/bindings/lapacke/build.zig" --release=fast --prefix "$prefix"
 ```
 
+The default build selects CPU kernels at runtime. See
+[CPU build options](../standard/README.md#choose-a-cpu-build) before
+supplying `-Dcpu` or `-Ddispatch`.
+
 Use Zig and Python 3. The macOS build uses the native Clang linker,
 and Linux uses GNU objcopy for archive isolation (select it using
 `-Dobjcopy=...`). No vendor numerical library runtime is required.
@@ -53,6 +57,16 @@ internal staging workspace. Query recommendations can differ across
 providers. Only the queried lengths and INFO are portable query outputs.
 Zynum preserves the supplied rank and singular values on a GELSD query.
 Use rank and singular values from a successful solve for numerical work.
+
+For a portable `LAPACKE_dgelsd` solve, supply at least one right-hand side.
+Zynum accepts `nrhs == 0` and computes rank and singular values. The
+[DGELSD contract](https://github.com/Reference-LAPACK/lapack/blob/v3.12.1/SRC/dgelsd.f#L79-L82)
+allows zero, but some implementations call
+[DLALSD](https://github.com/Reference-LAPACK/lapack/blob/v3.12.1/SRC/dlalsd.f#L219-L224)
+on nonzero matrices and return an argument error. To compute only singular
+values across providers, use `LAPACKE_dgesvd` with both vector jobs set to
+`'N'`.
+
 An unrepresentable LP64 work request returns
 `LAPACK_WORK_MEMORY_ERROR` (−1010). Query the selected provider before
 allocating work, including after a backend change. Invalid scalar arguments follow LAPACKE INFO conventions, and

@@ -72,7 +72,7 @@
     }
   ],
   "build_root_digests": {
-    "bindings/cpu/build.zig": "9f5d9e65a359bfbc9ab774de4451e5ee2d90dc516e4560e64f99dc0707df02b0",
+    "bindings/cpu/build.zig": "4ad8b510896030401b7fc65a0d677a5f171e12cade30fcd5be848eb3a6cbaa70",
     "bindings/fftw/build.zig": "4940edee83e3a4fa803d4a381f0d10a90dbbf7a2e7cb855a45e01c714fe4d5aa",
     "bindings/lapacke/build.zig": "a33c2da037cc18087ee8ca5488fd8846f88d82e20016ffe8be5ade17dd50e6c0",
     "bindings/standard/build.zig": "de2a10a30e7a6d5a558c8515b5cf476033e404fbaf298eabaac033efc5be0edf",
@@ -281,7 +281,7 @@
       ],
       "role": "independent serial compatibility SDK configuration",
       "conflict": "none",
-      "precedence": "explicit command-line value overrides recorded default",
+      "precedence": "dynamic dispatch overrides CPU selection; otherwise explicit command-line value overrides recorded default",
       "source_observation": "option:bindings/fftw/build.zig:build:target",
       "consumer_partition": {
         "included": [
@@ -293,6 +293,27 @@
           "native compiler test matrix"
         ]
       }
+    },
+    {
+      "id": "option-surface:bindings/fftw/build.zig:dispatch",
+      "build_root": "bindings/fftw/build.zig",
+      "name": "dispatch",
+      "option_kind": "project",
+      "type": "enum { auto, dynamic, specialized }",
+      "default": "auto",
+      "description": "CPU dispatch mode",
+      "consumers": [
+        "single original Core dependency CPU dispatch policy"
+      ],
+      "role": "independent serial compatibility SDK configuration",
+      "conflict": "none",
+      "precedence": "auto selects specialized with an explicit CPU and dynamic otherwise; dynamic uses the baseline CPU and clears feature overrides",
+      "source_observation": "option:bindings/fftw/build.zig:build:dispatch",
+      "value_domain": [
+        "auto",
+        "dynamic",
+        "specialized"
+      ]
     },
     {
       "id": "option-surface:bindings/fftw/build.zig:dynamic-linker",
@@ -419,7 +440,7 @@
       "name": "target",
       "option_kind": "standard",
       "type": "target-query",
-      "default": "native requested target",
+      "default": "native requested target; macOS uses Zig platform deployment range",
       "description": "Select target triple",
       "consumers": [
         "serial SDK library and requested-target declaration layout checks",
@@ -427,7 +448,7 @@
       ],
       "role": "independent serial compatibility SDK configuration",
       "conflict": "none",
-      "precedence": "explicit command-line value overrides recorded default",
+      "precedence": "explicit target including native overrides the default macOS deployment policy",
       "source_observation": "option:bindings/fftw/build.zig:build:target",
       "consumer_partition": {
         "included": [
@@ -454,7 +475,7 @@
       ],
       "role": "independent serial compatibility SDK configuration",
       "conflict": "none",
-      "precedence": "explicit command-line value overrides recorded default",
+      "precedence": "dynamic dispatch overrides CPU selection; otherwise explicit command-line value overrides recorded default",
       "source_observation": "option:bindings/lapacke/build.zig:build:target",
       "consumer_partition": {
         "included": [
@@ -466,6 +487,27 @@
           "native compiler test matrix"
         ]
       }
+    },
+    {
+      "id": "option-surface:bindings/lapacke/build.zig:dispatch",
+      "build_root": "bindings/lapacke/build.zig",
+      "name": "dispatch",
+      "option_kind": "project",
+      "type": "enum { auto, dynamic, specialized }",
+      "default": "auto",
+      "description": "CPU dispatch mode",
+      "consumers": [
+        "single original Core dependency CPU dispatch policy"
+      ],
+      "role": "independent serial compatibility SDK configuration",
+      "conflict": "none",
+      "precedence": "auto selects specialized with an explicit CPU and dynamic otherwise; dynamic uses the baseline CPU and clears feature overrides",
+      "source_observation": "option:bindings/lapacke/build.zig:build:dispatch",
+      "value_domain": [
+        "auto",
+        "dynamic",
+        "specialized"
+      ]
     },
     {
       "id": "option-surface:bindings/lapacke/build.zig:dynamic-linker",
@@ -592,7 +634,7 @@
       "name": "target",
       "option_kind": "standard",
       "type": "target-query",
-      "default": "native requested target",
+      "default": "native requested target; macOS uses Zig platform deployment range",
       "description": "Select target triple",
       "consumers": [
         "serial SDK library and requested-target declaration layout checks",
@@ -600,7 +642,7 @@
       ],
       "role": "independent serial compatibility SDK configuration",
       "conflict": "none",
-      "precedence": "explicit command-line value overrides recorded default",
+      "precedence": "explicit target including native overrides the default macOS deployment policy",
       "source_observation": "option:bindings/lapacke/build.zig:build:target",
       "consumer_partition": {
         "included": [
@@ -627,7 +669,7 @@
       ],
       "role": "independent serial compatibility SDK configuration",
       "conflict": "none",
-      "precedence": "explicit command-line value overrides recorded default",
+      "precedence": "dynamic dispatch overrides CPU selection; otherwise explicit command-line value overrides recorded default",
       "source_observation": "option:bindings/standard/build.zig:build:target",
       "consumer_partition": {
         "included": [
@@ -639,6 +681,27 @@
           "native compiler test matrix"
         ]
       }
+    },
+    {
+      "id": "option-surface:bindings/standard/build.zig:dispatch",
+      "build_root": "bindings/standard/build.zig",
+      "name": "dispatch",
+      "option_kind": "project",
+      "type": "enum { auto, dynamic, specialized }",
+      "default": "auto",
+      "description": "CPU dispatch mode",
+      "consumers": [
+        "single original Core dependency CPU dispatch policy"
+      ],
+      "role": "independent serial compatibility SDK configuration",
+      "conflict": "none",
+      "precedence": "auto selects specialized with an explicit CPU and dynamic otherwise; dynamic uses the baseline CPU and clears feature overrides",
+      "source_observation": "option:bindings/standard/build.zig:build:dispatch",
+      "value_domain": [
+        "auto",
+        "dynamic",
+        "specialized"
+      ]
     },
     {
       "id": "option-surface:bindings/standard/build.zig:dynamic-linker",
@@ -765,7 +828,7 @@
       "name": "target",
       "option_kind": "standard",
       "type": "target-query",
-      "default": "native requested target",
+      "default": "native requested target; macOS uses Zig platform deployment range",
       "description": "Select target triple",
       "consumers": [
         "serial SDK library and requested-target declaration layout checks",
@@ -773,7 +836,7 @@
       ],
       "role": "independent serial compatibility SDK configuration",
       "conflict": "none",
-      "precedence": "explicit command-line value overrides recorded default",
+      "precedence": "explicit target including native overrides the default macOS deployment policy",
       "source_observation": "option:bindings/standard/build.zig:build:target",
       "consumer_partition": {
         "included": [
@@ -2249,7 +2312,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "8aadb56f97632b961e1e34f4ca8830f1c6dedb80978fd1ea35edab304e26970b"
+      "source_digest": "7a226a266613449470276a5c8296559d51cea739875a176b0f32b9b59ef402c5"
     },
     {
       "owner": "build-composition",
@@ -2318,7 +2381,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "603edba9ffe2de3249d9d38e3c93fb69f468ede9af0a55e7bf40298aca65290f"
+      "source_digest": "23c556a4e6aab250de56ba2d9572cb181674825a2d7f173984e80b2b759792b2"
     },
     {
       "owner": "build-composition",
@@ -2359,7 +2422,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "0bd442e333a7ffd8d77d9a533bd163b9e1b0dac79b7a06eb026348e4292c134e",
+      "source_digest": "696b1d9089793b072e8eb04674447e2ffb3b0a94de3f7d146b0f2381fa12c98a",
       "source_only_sdk": true
     },
     {
@@ -2401,7 +2464,7 @@
         "ordinal": 1
       },
       "call": "b.addObject",
-      "source_digest": "f3cd1f204869f894c3da5c927a919d68da846dd152de02c239fe6b7ca90822fb",
+      "source_digest": "804725d810c140f0c96681a7f020d81eb465cf52462ffb1ee75b688647695c58",
       "source_only_sdk": true
     },
     {
@@ -2449,7 +2512,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "19762b09e7c1379fef3b6844e22a5059f9e86fb288560281d1b0e7a417645c80",
+      "source_digest": "b3cebbbe0c374d99ba2489b9c8d40cdcf6e4869c64fde748b0e1543c174e3738",
       "source_only_sdk": true
     },
     {
@@ -2491,7 +2554,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "f21257802b15913583f1454b9fafbf880ca0d9121c51809542a7ae26d5b9fd78",
+      "source_digest": "02047129d205d0943d44218bf0e5e962ceb5c6c31ca23de0e06d2c654945d929",
       "source_only_sdk": true
     },
     {
@@ -2539,7 +2602,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "cd227f7a7ecc4cbf4be657d7717398d99a192c58f80edef61a337732f4e9ec25",
+      "source_digest": "f4d7b72ba44d13d7fd476180dd0ca14e14575d89f77a0ac5db1500ac590dffcf",
       "source_only_sdk": true
     },
     {
@@ -2581,7 +2644,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "afa37bfec6404fe76d47df971fe490b523ef5bebda6784fd824fbc190e222926",
+      "source_digest": "ef0c4683a85635a82903f4212e503e9758f112dc5244dae33fe908102ebac367",
       "source_only_sdk": true
     },
     {
@@ -2623,7 +2686,7 @@
         "ordinal": 1
       },
       "call": "b.addObject",
-      "source_digest": "1b4fb26232312124c4fd1ebe5dd5961cdf911e4e6872ef189a6a79a8b58b9fab",
+      "source_digest": "d3f7556ee3576e3b83375ac460bbe8812df900461a79eeba506fb5924c3f2591",
       "source_only_sdk": true
     },
     {
@@ -2671,7 +2734,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "5e892a4ed1d89bcd45ea2151c8d4b357925776b01d0d4b2054abda8d6f2be5ac",
+      "source_digest": "138c2bd94822af9ee38abc9a2afb6e40136acf6ab43e6463dc293c461c63aa62",
       "source_only_sdk": true
     },
     {
@@ -6531,7 +6594,7 @@
     {
       "owner": "build-composition",
       "producer": "target-selected generated CMake metadata",
-      "source": "bindings/cpu/ZynumCPUConfig.cmake with resolved CPU/OS/ABI",
+      "source": "build/standard_sdk.zig, bindings/cpu/ZynumCPUConfig.cmake, resolved CPU/OS/ABI and installed CPU declarations",
       "destination": [
         "lib/cmake/ZynumCPU/ZynumCPUConfig.cmake"
       ],
@@ -6545,7 +6608,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "043cdac077eb87c9fbd2e4761870e0e52bc6728253f5ae76dbbe74d66a9da023"
+      "source_digest": "ce07e7f40dc447bb8480719aea9e145646e2a9edde25d95fb4a2e9ed70fcfc8f"
     },
     {
       "owner": "build-composition",
@@ -6564,7 +6627,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "d9365f80ab4d706aaa71089e39a4f6dc71e2643d18db26fb08fae5cd95dfb44d"
+      "source_digest": "c40cb099c1aacc8f2917b049a097f130e41c15a9ba43ee66718968c84935f997"
     },
     {
       "owner": "build-composition",
@@ -6583,7 +6646,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "c724844edaba7654215a3a4b662bff245036c85989ee1457358d096d4799bcef"
+      "source_digest": "0a99f02c3dc55e7271da9366dd92f1dff7687c2b7ce2a7cc2824336e6f5f0410"
     },
     {
       "owner": "build-composition",
@@ -6609,7 +6672,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "a69217082c83bd2d5f1ec0fb36b8d63f7fe62a39c17fbd1d1f54802e758bf5d4"
+      "source_digest": "e9f09207b2feb13d6cfe9f3fdcbaf7e9281f9a8dc087083cdea0bd59def3062d"
     },
     {
       "owner": "build-composition",
@@ -6629,7 +6692,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallArtifact",
-      "source_digest": "d3528c4032089c0616c2be193a61bf9e18ddb02d44b6eaccf463c9c6e07f42ae"
+      "source_digest": "e74091176e0b593006d6c42b34df14a7f60bb2638e2c7d3cb960d89f1e0afb74"
     },
     {
       "owner": "build-composition",
@@ -6648,7 +6711,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "d314f0d2777ad5433f317e6cd24791081dcb56589cb60e6cf11a7a4bde69e8ee"
+      "source_digest": "c81c023b58e6a23be3b5b26fa88058816469d3c45ce3ab8f11aea6d38926830a"
     },
     {
       "owner": "build-composition",
@@ -6667,7 +6730,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "fce1049bd25df3e03bba8114be02326eacb80cfa557ffd09ee8aa77be095661e"
+      "source_digest": "53b300adb47b79cd07234373c0baa5b4b06c4096d4d90b0a1bdcc64d3984dd8a"
     },
     {
       "owner": "build-composition",
@@ -6687,7 +6750,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "c480871c71a332142dc2109081beaf18b39af5f0eb9cd608528d2058ce5c9fc6"
+      "source_digest": "5a6a664363cb850398a8fd462d9446b138af9275ef184f09f42c805173e324b9"
     },
     {
       "owner": "build-composition",
@@ -6713,7 +6776,7 @@
         "ordinal": 1
       },
       "call": "b.installArtifact",
-      "source_digest": "771bca7e01cbf26cb740fa73d4e490d9d1115322e36a14c042de6065fa452b16"
+      "source_digest": "ac502396a40d1f141ed89767e5ec7458c7a0ee6c64c34c9a089c67ed4a957a22"
     },
     {
       "owner": "build-composition",
@@ -6732,11 +6795,11 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "bf95a4c842617adf91a8e20919e60dad81acadc81edce2995700f58909d050f1"
+      "source_digest": "97e43abc251ea2ffae8689ff07f9ab1ecf17ace7b43bd31b8a8bc4cf77c5da45"
     },
     {
       "owner": "build-composition",
-      "producer": "repository-source",
+      "producer": "launch:bindings/fftw/build.zig:build:generate-config",
       "source": "ZynumFFTWConfig.cmake",
       "destination": [
         "lib/cmake/ZynumFFTW/ZynumFFTWConfig.cmake"
@@ -6751,7 +6814,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "a596720928b2ffb457426aac1a1068f0434da1d8dcf9821fa69bd36b2620268a",
+      "source_digest": "0dc38f37e9722b12ea2eb864503913e09566477b7781798112445a6bf07e08c6",
       "source_only_sdk": true
     },
     {
@@ -6771,7 +6834,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "75ffc6a5a9c34255753276cd74379d473eadf6900e5063f7d4aeca3ceab632f9",
+      "source_digest": "2e1875cb08a7d99c55998cb2a9b73ba60916ed6bfaf6f72dfe065ea5ce2d2d50",
       "source_only_sdk": true
     },
     {
@@ -6791,7 +6854,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "fa9f0e96a8c683b0ff63e816c57cb224b62cbd32e1a1010bf9074a1ed316a710",
+      "source_digest": "5a04dcb59b417b49092c9a4c32cd153667f40b2f8963854ef756536375c6e516",
       "source_only_sdk": true
     },
     {
@@ -6813,7 +6876,7 @@
         "ordinal": 1
       },
       "call": "b.installArtifact",
-      "source_digest": "5b51caee1a2438788a82af60598b52885095931274ede1f38a7c6e31080bdf55",
+      "source_digest": "6e31511aa908e4e0c4b97aa2e4ae6b861b33971862848b79070dc1896dae25ed",
       "source_only_sdk": true
     },
     {
@@ -6833,7 +6896,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "64e61f662fb12d7d50b93140d632bcd86898adc41e6c1acaa858d2ab03ac5029",
+      "source_digest": "19ee8673d4131d49ab22c3b1d1b3e9cf10187df8482924fba8e7f2680640481f",
       "source_only_sdk": true
     },
     {
@@ -6848,12 +6911,12 @@
       "category": "install",
       "anchor": {
         "file": "build/standard_sdk.zig",
-        "enclosing_function": "install",
+        "enclosing_function": "installHeader",
         "symbol": "header-abi_manifest.json",
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "18a177bd80665101c6a661bbb198ced0ed9da278015f0e291398b3f0bed939d2",
+      "source_digest": "5f4b9dd88ec396f9cfe9fedd774a3c4e1131ad67d7db0fce81f7146474384a2b",
       "source_only_sdk": true
     },
     {
@@ -6868,12 +6931,12 @@
       "category": "install",
       "anchor": {
         "file": "build/standard_sdk.zig",
-        "enclosing_function": "install",
+        "enclosing_function": "installHeader",
         "symbol": "header-fftw3.h",
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "cd4d0f2f940c332cdab1543c1df0a8235885abb06f5d1e07fdbb2ed170a86a11",
+      "source_digest": "88adaf8092208d5f90aaa3ba5cd4a84a5ade7fb3caff447cda7d880a2b31a78a",
       "source_only_sdk": true
     },
     {
@@ -6895,7 +6958,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "32a39e572be43a9cbcbfe845c65c937e1b7333b263420dcb7802469f3d787816",
+      "source_digest": "42fc81c5d7544a952d9ed57fe13ad161d2b87122eda2cd95d29308ea45954dcc",
       "source_only_sdk": true
     },
     {
@@ -6915,7 +6978,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "e28b4d27cb21d9decf754a6927f5d29fadae8dfa405c7b25228c771278322106",
+      "source_digest": "f98af850c4f6f0bc72f80941c5bd18964fbd286b0700e386ab37cc5a6ab1be2e",
       "source_only_sdk": true
     },
     {
@@ -6935,7 +6998,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "e3abd6868d79e12d35c1e5951822e1068c9bc1348fb5ae1725e6694c62ed467a",
+      "source_digest": "1f9571a2356cc260dae24452dc647e2a4799ddefd6da927d4a6394b33c36f848",
       "source_only_sdk": true
     },
     {
@@ -6955,12 +7018,12 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "e3deb9017f6a3488214b37eb9f27ea5edc25ce05040921e180d2680323573d61",
+      "source_digest": "b1d1de504900045e1bcc27daa989e1f86bfb3e914afa89a34737d3a934205206",
       "source_only_sdk": true
     },
     {
       "owner": "build-composition",
-      "producer": "repository-source",
+      "producer": "launch:bindings/lapacke/build.zig:build:generate-config",
       "source": "ZynumLAPACKEConfig.cmake",
       "destination": [
         "lib/cmake/ZynumLAPACKE/ZynumLAPACKEConfig.cmake"
@@ -6975,7 +7038,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "837af299dbcf3ea9c8f38f890938067eafd96d17c1be0f3b7a6af087d6acc695",
+      "source_digest": "27b88ea512433b4cbd8b6e93057fe9201254cede781aa7e363262bcab3363086",
       "source_only_sdk": true
     },
     {
@@ -6995,7 +7058,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "683101a1fead49ad2cf9c0828206ed5241be9306044f2cc54acf4cdb0f3914da",
+      "source_digest": "002b63b3f455cd2ce557d24c304097a426153ca2c80a45f503d70367adc995d4",
       "source_only_sdk": true
     },
     {
@@ -7015,7 +7078,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "85e7c0a4ca429cccc982900fa8db2dfe053d03e41a32bfaef628074b92c287f9",
+      "source_digest": "40affb5afb17455fba471b3e147445f3275523ac1378d8b12d22bae5c243ff39",
       "source_only_sdk": true
     },
     {
@@ -7037,7 +7100,7 @@
         "ordinal": 1
       },
       "call": "b.installArtifact",
-      "source_digest": "266b210da87c6151782020705430bf9f2b5096695ccab736d986e04af52f4598",
+      "source_digest": "c3938fcbfc7f0b82f76784f2f30f7996f00f2fc90cb54a6f260780fb3e4077f7",
       "source_only_sdk": true
     },
     {
@@ -7057,7 +7120,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "8fb543be1506cdcba0b4b55f7de9fe22d55f03445374ca08eeb3725f831af6e9",
+      "source_digest": "d335f292cf0ef8abf1f2133909d583423e0d9cfd61984568f78be68a7e1be266",
       "source_only_sdk": true
     },
     {
@@ -7072,12 +7135,12 @@
       "category": "install",
       "anchor": {
         "file": "build/standard_sdk.zig",
-        "enclosing_function": "install",
+        "enclosing_function": "installHeader",
         "symbol": "header-abi_manifest.json",
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "3863e189b88f012617b530810ec30936b4d598f81a8299bd58c872a606d243ab",
+      "source_digest": "379bfa95289f6696ce89bb64dc49d8f48ba48274485bc434e7d4d88433e99a18",
       "source_only_sdk": true
     },
     {
@@ -7092,12 +7155,12 @@
       "category": "install",
       "anchor": {
         "file": "build/standard_sdk.zig",
-        "enclosing_function": "install",
+        "enclosing_function": "installHeader",
         "symbol": "header-lapacke.h",
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "8917a211b57c239319434a49c1577832339b3de904207c3c14a23b1e8cb0e125",
+      "source_digest": "74fcc6541713a5cc907c0208745c26f93b31fa330afdf4abf05730eafbd35a8e",
       "source_only_sdk": true
     },
     {
@@ -7119,7 +7182,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "2fc43a68a396ef04006bf907c718afca15f52f1148495c9c36c6bd90cef50fc4",
+      "source_digest": "111b0701dc932d6886d4f05d111f2d135dc403d2804dacbc6974b65c94c99689",
       "source_only_sdk": true
     },
     {
@@ -7139,7 +7202,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "d4177c7c9c3a1ad5faffbf08bfa115d908ef9a9e26f4277bc1fff32232041edb",
+      "source_digest": "edc2df61394698bbca5a8564199bfd2e182c65e9d8da13c99b9eb87f212b06f7",
       "source_only_sdk": true
     },
     {
@@ -7159,7 +7222,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "728d7c8b2ae338d74c73af2e98475ea7fac5589e6d671d9eaa98196a017736c0",
+      "source_digest": "209e314ce11464d71234272297bb47eec458253e528d020d317c7854e12d2661",
       "source_only_sdk": true
     },
     {
@@ -7179,7 +7242,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "05c88c0ff46d8219c37b96dda69ecdce8af5225c41c2cee9fb46000c84554e17",
+      "source_digest": "8fdf92cb0903f7022182e3d6c8a0627990d84a1f27d835e17a1b7a599ced462b",
       "source_only_sdk": true
     },
     {
@@ -7199,12 +7262,12 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "516a1e9eb62e9e90c6da73be0ea38320767761d78b7799512cfcddc0054392cc",
+      "source_digest": "7c4767205bfed398de139f6edddb39dc6b0c49ba86aa4f2b937109dfd72f357f",
       "source_only_sdk": true
     },
     {
       "owner": "build-composition",
-      "producer": "repository-source",
+      "producer": "launch:bindings/standard/build.zig:build:generate-config",
       "source": "ZynumStandardConfig.cmake",
       "destination": [
         "lib/cmake/ZynumStandard/ZynumStandardConfig.cmake"
@@ -7219,7 +7282,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "ab54c53876badea3c89b4ce05e9d8740fba6d1e7edf2f7f58e0469e59a3ede69",
+      "source_digest": "676ff19cd1569bfa35b1f8e6b03f47423605d845a778c25aeb49874924ac3b0b",
       "source_only_sdk": true
     },
     {
@@ -7239,7 +7302,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "3cd0272cf8a9f0c4f5fcbc9486597c43940bc28f707d26f1cdb5debbe1388ade",
+      "source_digest": "9ada34e0f48bf07d5061d5753ad0e82dde65eda178cd3bda490b6a86a33ef157",
       "source_only_sdk": true
     },
     {
@@ -7261,7 +7324,7 @@
         "ordinal": 1
       },
       "call": "b.installArtifact",
-      "source_digest": "c1eb32f4ef5d34780256986462e8297e44e37df44fe46c7e4b47e480532b9214",
+      "source_digest": "5e99aa3c0807d887abf2ed89fa4aa77c23e5ce950f2067ec59b0920a8ee7cfb5",
       "source_only_sdk": true
     },
     {
@@ -7281,7 +7344,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "eb75f6db598937fc63c9a74714144f3864bf52d278ff325f3a7b86944d1a9cac",
+      "source_digest": "afa41f35d370c60cd49a1701954fe5c782c5e93c53993f8e97498f95e4d70cd1",
       "source_only_sdk": true
     },
     {
@@ -7296,12 +7359,12 @@
       "category": "install",
       "anchor": {
         "file": "build/standard_sdk.zig",
-        "enclosing_function": "install",
+        "enclosing_function": "installHeader",
         "symbol": "header-abi_manifest.json",
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "11f8911ef665aad271285cb773138d4eb6dd067d046d17e5da6372e40169f541",
+      "source_digest": "8b3cc7855500a2a260107cf64cd92772eafbd3c68ba0a52e873f9410ff69b991",
       "source_only_sdk": true
     },
     {
@@ -7316,12 +7379,12 @@
       "category": "install",
       "anchor": {
         "file": "build/standard_sdk.zig",
-        "enclosing_function": "install",
+        "enclosing_function": "installHeader",
         "symbol": "header-blas.f90",
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "0d588d3ea50462f9dc3f082840eb11c7b37970e23290e372d13c69e81902093d",
+      "source_digest": "0999d649e2c64846dae6f47a816c9de76d7b395655578d51d48a4030abf7b92b",
       "source_only_sdk": true
     },
     {
@@ -7336,12 +7399,12 @@
       "category": "install",
       "anchor": {
         "file": "build/standard_sdk.zig",
-        "enclosing_function": "install",
+        "enclosing_function": "installHeader",
         "symbol": "header-blas.h",
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "d67a84a1622a8309fb9219cfdda9888280a8f444a95d75d0b6b51a2a476b5b21",
+      "source_digest": "96d0377c6c4fc6039ca34dcf2a402661d3bf95b2233f3ba39e4c0786b5a74994",
       "source_only_sdk": true
     },
     {
@@ -7356,12 +7419,12 @@
       "category": "install",
       "anchor": {
         "file": "build/standard_sdk.zig",
-        "enclosing_function": "install",
+        "enclosing_function": "installHeader",
         "symbol": "header-cblas.h",
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "6854a1ed6c60571c71b649736bcbaf42d7e380b878c37dd4d7c1dea5ff7e9b30",
+      "source_digest": "4efa182efd12f95c1cf50ef67048648618583f77a463830f8d5425f0d2eb0b6f",
       "source_only_sdk": true
     },
     {
@@ -7376,12 +7439,12 @@
       "category": "install",
       "anchor": {
         "file": "build/standard_sdk.zig",
-        "enclosing_function": "install",
+        "enclosing_function": "installHeader",
         "symbol": "header-fftw3.h",
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "f2da412ced1170df2ed51c39908f1fa506d017bf7665aadbf94272dc5928ca75",
+      "source_digest": "6e29cc4e72d95ea62959557ced8f2b2e2665d22fd542f9bd05f0b4cca2a347bf",
       "source_only_sdk": true
     },
     {
@@ -7396,12 +7459,12 @@
       "category": "install",
       "anchor": {
         "file": "build/standard_sdk.zig",
-        "enclosing_function": "install",
+        "enclosing_function": "installHeader",
         "symbol": "header-lapacke.h",
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "b39228b1185e0ce8b388255f3facaf5b6c40daafb803246f138fb5b631879faf",
+      "source_digest": "ccabb33d21c8389b9fdbe8875179a20c51b783190f9b040fd915dde1593ff28c",
       "source_only_sdk": true
     },
     {
@@ -7423,7 +7486,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "15a9a0eca81546f6dbeea074b8a6ab82359dc3579bd8afc0732087a48171fc5f",
+      "source_digest": "78ed09b50ad51121de5e250e5d984014b8e94a3d91156e6622f9531e14a14e51",
       "source_only_sdk": true
     },
     {
@@ -7443,7 +7506,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "50b51a4721caf2c0c0b4fa056caf727a5c030c7403532c314cc79dc1abdaff97",
+      "source_digest": "10bae951052976fc75680f36ce093358a37cf9fc01cd19ba944050b6e44e4849",
       "source_only_sdk": true
     },
     {
@@ -7463,7 +7526,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "43d2312e1fbe77de7a68e5880af2eab52ef4c601f4755ec49c80072538c08616",
+      "source_digest": "8294d5bcfd64437977febc02226d790d632d822d06068a1a19baa81eb60f2732",
       "source_only_sdk": true
     },
     {
@@ -7483,7 +7546,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "90efecebfcc6275f174a667b2edb7162afa52073582f7d868be6519ce8001fce",
+      "source_digest": "0ad2bf8e5774e9267e1c5987aa4f21c87b69d5109a8840917b17caa62f2d4e19",
       "source_only_sdk": true
     },
     {
@@ -7888,7 +7951,7 @@
     {
       "owner": "build-composition",
       "producer": "target-selected generated CMake metadata",
-      "source": "build/blas_install.zig and bindings/blas/ZynumBLASConfig.cmake with resolved CPU/OS/ABI",
+      "source": "build/blas_install.zig, build/standard_sdk.zig, template, resolved CPU/OS/ABI and installed BLAS declarations",
       "destination": [
         "lib/cmake/ZynumBLAS/ZynumBLASConfig.cmake"
       ],
@@ -7902,7 +7965,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "f4ecff8190b8c16bb1f8869e66afa8a52f7ab566b49b2fec1fad4610ea42f3fb"
+      "source_digest": "73170f18be5c75301a03426ff84d89e04a2d483f47fb7e26b8edc8f452177c47"
     },
     {
       "owner": "build-composition",
@@ -8053,7 +8116,7 @@
         "ordinal": 4
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "95ac5d0075e46daf91dac567c7d3b141d965011142cd51f59c04768b7f9985b6",
+      "source_digest": "c854abb15c55d93f76ccca810684c39497b52701113d5525755616838bc81596",
       "owner": "build-composition",
       "producer": "repository file",
       "source": "include/zynum/blas/abi_manifest.json",
@@ -8072,7 +8135,7 @@
         "ordinal": 3
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "955ced91e5e7d1dae5f68ffa9dd757810735f3bbb5ea31efebf011e7f4c8ab90",
+      "source_digest": "ed5c9090458d0a52922833a03d907cbf4bd9e94c8e81d8ff8cda00f0f7119ab4",
       "owner": "build-composition",
       "producer": "repository file",
       "source": "include/zynum/blas/blas.f90",
@@ -8091,7 +8154,7 @@
         "ordinal": 2
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "97645ffdc1cfaf273d46be6ba953b0a073e788f9c5ac281802d37d7eed586bab",
+      "source_digest": "a870d9404dd00516768baeb7cd10b205b7d5d351e9525e3c255500b297717b0a",
       "owner": "build-composition",
       "producer": "repository file",
       "source": "include/zynum/blas/blas.h",
@@ -8110,7 +8173,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "d68a3f795f67508b81907d6d8bd63dadd6a169d2e5da8a6c86ff35b7e9fa39e9",
+      "source_digest": "f990cd30215e8cb6315aca8f56504ba4fb29d0279af5ac109d5726c959d80551",
       "owner": "build-composition",
       "producer": "repository file",
       "source": "include/zynum/blas/cblas.h",
@@ -9967,7 +10030,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "c4617e6b24a766d0833afcb6d0896a75ae24095721f978d0aa748e4399c6b300"
+      "source_digest": "a8bd85b10d97badbf9c49b1d328918de9695901e66fb5128ca869942ba48b4d2"
     },
     {
       "owner": "build-composition",
@@ -9994,7 +10057,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "021a2eb1908d83b40355bbe3f58474fb114c8d75d904bdf242715513bade43a1"
+      "source_digest": "80e8e21809cf25d3998f5fcb611e2e48c30bfc1e1edc6878ead4bd76e959ecd0"
     },
     {
       "owner": "build-composition",
@@ -10025,7 +10088,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "e1fda1c57aebbdb05e3bf284169659a3f4c2f4a95cafc5e94c24b8c58577de25"
+      "source_digest": "1e92fa417026182568ea6e6f03068da290f7931538e6d2e8f53e1b1a8ecdbe63"
     },
     {
       "owner": "build-composition",
@@ -10053,7 +10116,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "63e55041a83db5e6cb8ada4d6754c4553e86453dd34c0873a6ad6c92ab7eb6f1",
+      "source_digest": "6b9ba6b020e400f874bcb4fbeeb3201ef4e0844df5fc3c7ab5844342dc3c9f1c",
       "source_only_sdk": true
     },
     {
@@ -10081,7 +10144,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "1dadb0f44b7b1bf4e090d8965e0e24fe218514f91f4dd1ab9c8e6d6c82b80152",
+      "source_digest": "c25cde8ffa258d7cd1685c5d2c1bb6d04ddf0e3ae1fd019fc815b13bba6ad7ea",
       "source_only_sdk": true
     },
     {
@@ -10113,7 +10176,38 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "ee8edff02316146d95109ba25764ce53c28c545c6297ca4b2fc4c557d0051239",
+      "source_digest": "1070db0e581a490cfea4836da29f5359bd8f1fcaa54811251852cf270bcad3e4",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "command_shape": "system-command",
+      "compile_for": "host",
+      "execute_on": "host",
+      "cwd_shape": "repository-root",
+      "argv_shape": [
+        "<host python>",
+        "-B",
+        "bindings/sdk_config.py",
+        "bindings/fftw/ZynumFFTWConfig.cmake",
+        "<selected SDK declaration>/fftw3.h",
+        "<selected SDK declaration>/abi_manifest.json",
+        "<output>/ZynumFFTWConfig.cmake"
+      ],
+      "launch_class": "standard-sdk-generation-or-link",
+      "source_artifact": null,
+      "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached",
+      "detail_status": "process-lifecycle-out-of-scope",
+      "id": "launch:bindings/fftw/build.zig:build:generate-config",
+      "category": "launch",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "install",
+        "symbol": "generate-config",
+        "ordinal": 1
+      },
+      "call": "b.addSystemCommand",
+      "source_digest": "243718940b2b2a808f20ed97c37baa17095f04a59a00e272e06d8c0124fd9bef",
       "source_only_sdk": true
     },
     {
@@ -10144,7 +10238,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "192344ca9f846202f27db7e5f08adbde8ee156a2ba0c29a7ab0b9b6083239174",
+      "source_digest": "aba180b88aadf00834163290cb0202bdcca08f69c8b18ccced5caf701690ce5f",
       "source_only_sdk": true
     },
     {
@@ -10175,7 +10269,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "a2c0b7ecf96d2e5229d7ad4f0c4ce174087246e97ae9e0a9795c44431eac9976",
+      "source_digest": "45ade01db00bda827f505d35387fa55df54f2ec83bc247f9218983e5502f6c84",
       "source_only_sdk": true
     },
     {
@@ -10217,7 +10311,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "0ca107e75915b3b2e804860fb701d9641d66d4be010bb61c846e20388326b771",
+      "source_digest": "420a7f5e9fec7b20358e17ad6828a26f3851a6d4ec47a3f885fb7a886cddbcf1",
       "source_only_sdk": true
     },
     {
@@ -10248,7 +10342,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "0f106633d85050336e1b4205bba31d42df565e12ed311b1b215990d5895b6db9",
+      "source_digest": "3a2cefe8ac302cbd6505755f272a39511834a791e2c132c65067a7607e6ffad9",
       "source_only_sdk": true
     },
     {
@@ -10285,7 +10379,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "fc65a9c4493c64a39794ed7a9ac6ee00df685c34fee436ebf501b76305184b1c",
+      "source_digest": "cf2339543740df08495900d9536e6d17621203dba57ed53de7945081aa249da4",
       "source_only_sdk": true
     },
     {
@@ -10314,7 +10408,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "29a66c6a57abee8e37f2d4a6acd1c5e08dc749fc8a2ca17dc307bc1704efc9cc",
+      "source_digest": "76c5baa1e6862f544531bd4312ac31d0113dcde8a6f719f361ed8f754e7a245c",
       "source_only_sdk": true
     },
     {
@@ -10343,7 +10437,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "4db822b00e2232b49f4dc9ad47e088b42e64e4a1e5d3122e487bb867b7bffa49",
+      "source_digest": "f5824175b061714a701f4d5ea55079b120dbd028ab86c3c377acfb288c8aeee3",
       "source_only_sdk": true
     },
     {
@@ -10371,7 +10465,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "66d043a7bf9f38657891c43f35ac8dcc19b4c0ff3783dc1dc35d3ad970a7bd16",
+      "source_digest": "f9fd98f6964cdb839e29ba484cfbdf6030839337036af916f36fbe007769fe0d",
       "source_only_sdk": true
     },
     {
@@ -10403,7 +10497,38 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "b13b4282c55be4718549bb0ac676f11a7e45469ac891f36f2732ba47f723f754",
+      "source_digest": "2d5833b8ba75ba5e7c9e790d037f743d632a9504918ce72b1b3ced5d6ebe0a67",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "command_shape": "system-command",
+      "compile_for": "host",
+      "execute_on": "host",
+      "cwd_shape": "repository-root",
+      "argv_shape": [
+        "<host python>",
+        "-B",
+        "bindings/sdk_config.py",
+        "bindings/lapacke/ZynumLAPACKEConfig.cmake",
+        "<selected SDK declaration>/lapacke.h",
+        "<selected SDK declaration>/abi_manifest.json",
+        "<output>/ZynumLAPACKEConfig.cmake"
+      ],
+      "launch_class": "standard-sdk-generation-or-link",
+      "source_artifact": null,
+      "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached",
+      "detail_status": "process-lifecycle-out-of-scope",
+      "id": "launch:bindings/lapacke/build.zig:build:generate-config",
+      "category": "launch",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "install",
+        "symbol": "generate-config",
+        "ordinal": 1
+      },
+      "call": "b.addSystemCommand",
+      "source_digest": "d484c2d97f11abaae50622e2569a1759074365080725e319711fcd3f160ce011",
       "source_only_sdk": true
     },
     {
@@ -10434,7 +10559,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "16888f35d5f16c2ccc5a1d834aaafa8a0bcb2c3c16da2327586ef7764e4e9f47",
+      "source_digest": "e10e869170bb03673220f448b3b364302527d0686c4eea70846609707a82941d",
       "source_only_sdk": true
     },
     {
@@ -10465,7 +10590,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "03532f4dbe4171ca620382ad8129f019da8f48b90fc088369e63560b31a4b7cc",
+      "source_digest": "e9b652f1f95df551f3734147873239f22ac580a2bf6970b426ab9fc1be184876",
       "source_only_sdk": true
     },
     {
@@ -10507,7 +10632,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "17cff4cad870464b577cfcd08f6365bd4e021c826d1229bdda7813b765c5892c",
+      "source_digest": "6c898ffd31166fc2ae2087b745a30e597cb80c05ccf96dc84b856d0208c8b731",
       "source_only_sdk": true
     },
     {
@@ -10538,7 +10663,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "93aac994b15313b6b581286d583b089c2e4ce565e376389b58d7069d903655e5",
+      "source_digest": "63d69475ca78446407db4b735e02211bfd1bd46dfec0a646b1b1253aeef963ba",
       "source_only_sdk": true
     },
     {
@@ -10575,7 +10700,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "fe09ac16f292d8144078e157927e21ec0b9f20a21606d4b49a091770cba66782",
+      "source_digest": "da0a001a084a2da3ac56dfffdeebdf336462f5795eb0a57da5f6c13390c89039",
       "source_only_sdk": true
     },
     {
@@ -10604,7 +10729,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "1ad303e67f389bf61c256b9faf9ca19b51d19cb0c15e29b2a85ee5c0d728f224",
+      "source_digest": "11df78c27bc78ae669782d8c217a5527b6c53af9a5127290a4d78a1744e03b80",
       "source_only_sdk": true
     },
     {
@@ -10633,7 +10758,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "dc016a1c991f116be9fb4aaf60c6cd7b115553c5859a2ac12bbcb34c3a8d5446",
+      "source_digest": "508c309dd07af15873da63ae7d38bfe29bb6f98bcafe02e55a53aa95b7feca9a",
       "source_only_sdk": true
     },
     {
@@ -10661,7 +10786,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "a6c38a96d5586fb66f1825f3561c8bade994beea4c11a23c1bcd63ddff42d1c4",
+      "source_digest": "e3e00dc5f840b486df9a3f5395004479397c199939d0bfbecda6e391d9f0bed8",
       "source_only_sdk": true
     },
     {
@@ -10693,7 +10818,42 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "ed8629f3a9fc8413d9f1d4717fd76267eee029a074cc23ddca9881ef5d9e8e98",
+      "source_digest": "f5a7530da8e7bfb17d77f92d2244ca68cfc0089c55c3e966cecf220863c3fa91",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "command_shape": "system-command",
+      "compile_for": "host",
+      "execute_on": "host",
+      "cwd_shape": "repository-root",
+      "argv_shape": [
+        "<host python>",
+        "-B",
+        "bindings/sdk_config.py",
+        "bindings/standard/ZynumStandardConfig.cmake",
+        "<selected SDK declaration>/fftw3.h",
+        "<selected SDK declaration>/lapacke.h",
+        "<selected SDK declaration>/cblas.h",
+        "<selected SDK declaration>/blas.h",
+        "<selected SDK declaration>/blas.f90",
+        "<selected SDK declaration>/abi_manifest.json",
+        "<output>/ZynumStandardConfig.cmake"
+      ],
+      "launch_class": "standard-sdk-generation-or-link",
+      "source_artifact": null,
+      "condition": "Linux x86-64 GNU or macOS arm64; SDK install reached",
+      "detail_status": "process-lifecycle-out-of-scope",
+      "id": "launch:bindings/standard/build.zig:build:generate-config",
+      "category": "launch",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "install",
+        "symbol": "generate-config",
+        "ordinal": 1
+      },
+      "call": "b.addSystemCommand",
+      "source_digest": "0085d2555528f74157b5caca84ee8e6c838a691bf74871d54353f556beae0c9e",
       "source_only_sdk": true
     },
     {
@@ -10724,7 +10884,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "dd39ee7872e9d896bf0caf4a8cf8b2eec0f03f3730c02a55062b0088d9a07ed2",
+      "source_digest": "57d15906d097bec7f110165f7f3bf561e25d916b11570272cf7af2ed8eb29c6d",
       "source_only_sdk": true
     },
     {
@@ -10755,7 +10915,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "6da8b9abbb50932e8e1b99585895f8d814089e9e0ab31a6aa97afbf5961b471e",
+      "source_digest": "71117917952d5eea81ed4ca36ff9ca7048f6bf90165cad41d4e219591f223f08",
       "source_only_sdk": true
     },
     {
@@ -10784,7 +10944,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "d6b5267de09410ccd851c8b08e16d4189ff1dc081f7e3133dc657074c2c147c0",
+      "source_digest": "ba59e8b16977b20c4ae7b469330f3ec84f09cdd367158d06960dd22ce4dec9d2",
       "source_only_sdk": true
     },
     {
@@ -10815,7 +10975,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "c6fa651a047c36f230627f26e7a1aa1229b99bf91135a4a83a154d2561b8541b",
+      "source_digest": "9fe6263587f2f81f05486aaf8b87ac7fe2e5264b0a8f2251e496aae08753f77f",
       "source_only_sdk": true
     },
     {
@@ -10857,7 +11017,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "5ad00b6c500811d0ebc17cd4d6f7b1a385907c052f441e55c12e4087e6def549",
+      "source_digest": "33f5f6d970ead618901ac94a16456d7be0fa5bd15993cf985a78f117a573eb51",
       "source_only_sdk": true
     },
     {
@@ -10888,7 +11048,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "e5fa4b1fb48468370e429309add713168b71a40f6d5349fc40b8e55711c40d40",
+      "source_digest": "647c69b04474165c2853847f41d08cb136ad5876736ada4e2c83ef715561b56a",
       "source_only_sdk": true
     },
     {
@@ -10925,7 +11085,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "547dfd83c6712939e88e1a015acf738b78e4296c74ce6db4ff9e1da223364706",
+      "source_digest": "6b564e5b7bcb8ac1445a586b6410f64af2a507316bb22d6359c24c2628af3764",
       "source_only_sdk": true
     },
     {
@@ -10954,7 +11114,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "d6b28558b37717ce29f4d1b263280f81bee1f1c09c2ce4f17b9aee7664f2643a",
+      "source_digest": "b9f23b77bd8ba6391d4db7fdb139033ec4d5ee27d1be68ad88a4bf347c44e3ff",
       "source_only_sdk": true
     },
     {
@@ -15365,7 +15525,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "a3bbec77290668bfea17d0264329cc26562104f6f2f8515ceca3949f94184331"
+      "source_digest": "5edda7695b59e2b3f57452eec4fc98c12b9b9c6501512c6a0213459ce0bb8417"
     },
     {
       "owner": "build-composition",
@@ -15378,7 +15538,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "e81df7fc407865bbb4ac817c95e2cf9627628f6cb01f463a369be5731b98708f"
+      "source_digest": "9656c0ed8a1889fd2c1f68ae1587fdc49a828ea34c5028bf1221592f0a6c7938"
     },
     {
       "owner": "build-composition",
@@ -15391,7 +15551,7 @@
         "ordinal": 1
       },
       "call": "b.standardOptimizeOption",
-      "source_digest": "4550b914df2449c23ba14dcc9bfd13851d59a4ed40203ce3d4fdb57b128747c0"
+      "source_digest": "2e2d05a560dbbb11e1862b742c4a01fc1e9e7950634891bcfdcc5e268f302742"
     },
     {
       "owner": "build-composition",
@@ -15404,7 +15564,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "e7f0906d7686bc9449d4fd5f3337f857c5b602ea077d6cec8b392eefbbb63fef"
+      "source_digest": "79b82d82a88e4c60677a4b5aeae957b7c27b4b1df6c1946bcd98b4afc9eb0453"
     },
     {
       "owner": "build-composition",
@@ -15417,7 +15577,21 @@
         "ordinal": 1
       },
       "call": "b.standardTargetOptions",
-      "source_digest": "b78fad2751dfcd34c46308cdb607d38c5a612281b3598758b4ad1bbef36c07b7"
+      "source_digest": "12d9b09158b00774c2431bce4a7511f88f2af4986e7e8853b5c523022878d0ab"
+    },
+    {
+      "owner": "build-composition",
+      "id": "option:bindings/fftw/build.zig:build:dispatch",
+      "category": "option",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "install",
+        "symbol": "dispatch",
+        "ordinal": 1
+      },
+      "call": "b.option",
+      "source_digest": "5f8e036cb4a9b1f23d4c518f96719ccb23d978da8f73dacd2f4e011d4cace05f",
+      "source_only_sdk": true
     },
     {
       "owner": "build-composition",
@@ -15430,7 +15604,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "8098d25e00c7c764cc28af48c9b54efbb6c0553577c3895cd415c5b6195daa47",
+      "source_digest": "88b22bb336e85bef623c11e772ce081b60baa04dbf0e47f632495fc607acc28b",
       "source_only_sdk": true
     },
     {
@@ -15444,7 +15618,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "3e101ed367aa17b5c038cf22b24abc0ed42ef17fdd1543d83e70186686411586",
+      "source_digest": "a34837501916a839a82ae3306021e30f5cfba67a1bf4dbb8f4a410c2bb358750",
       "source_only_sdk": true
     },
     {
@@ -15458,7 +15632,7 @@
         "ordinal": 1
       },
       "call": "b.standardOptimizeOption",
-      "source_digest": "59911512a4a9e2f8f2d99a95dcf4b45a81774033274b00ff2da2f5aa2d86c13c",
+      "source_digest": "72e7815f71b31e86a6b657494ce4b43d143595b953f41bdaa54ed5f00a3a76d3",
       "source_only_sdk": true
     },
     {
@@ -15471,8 +15645,22 @@
         "symbol": "target",
         "ordinal": 1
       },
-      "call": "b.standardTargetOptions",
-      "source_digest": "7c8619a54efe1d3c1af207a04951a33708eeaf120ec17e37d6a2057a8e7e3880",
+      "call": "b.standardTargetOptionsQueryOnly",
+      "source_digest": "6b00ba2cf3fc6d5600028871bfa4b4660284115362e975dc425b8a0670f2632e",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "id": "option:bindings/lapacke/build.zig:build:dispatch",
+      "category": "option",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "install",
+        "symbol": "dispatch",
+        "ordinal": 1
+      },
+      "call": "b.option",
+      "source_digest": "6e02345ab18722fbeea516bbc2643d700509c62867afb558af4d72834b442a9f",
       "source_only_sdk": true
     },
     {
@@ -15486,7 +15674,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "98ba1d01c7f1a63ecbe6fde27cfa3ad6a038e53c1be136c7d65777b8a8734b1e",
+      "source_digest": "dbfba742129185ef3b069f2f59ebe0283b3050afa5a8a62dc84e22e3ca0aa4d7",
       "source_only_sdk": true
     },
     {
@@ -15500,7 +15688,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "8eba6ec36b93ff692d8149b8cd2c82c87725cd6a69b5eca35a93c64e26781747",
+      "source_digest": "e4963eca9146758c51415072495f7708137097bc400b7414edaa16ced8ef5745",
       "source_only_sdk": true
     },
     {
@@ -15514,7 +15702,7 @@
         "ordinal": 1
       },
       "call": "b.standardOptimizeOption",
-      "source_digest": "9067fb093c5227bfc22c07e99f0a05d7dff5c437b7d7a7155bcf515c382a6f16",
+      "source_digest": "097ee7ce130ff10e39679111a2da2b8abcb1b5123bcc691abcce5696ffb8cd9d",
       "source_only_sdk": true
     },
     {
@@ -15527,8 +15715,22 @@
         "symbol": "target",
         "ordinal": 1
       },
-      "call": "b.standardTargetOptions",
-      "source_digest": "eba731b0282807417a8e313d00f75afad33a54a26edef3954b10a4f8d2278fda",
+      "call": "b.standardTargetOptionsQueryOnly",
+      "source_digest": "4cec89f9b437f2ee2e75159ca40267806b1bc1f8e67be5681761884f62ffa590",
+      "source_only_sdk": true
+    },
+    {
+      "owner": "build-composition",
+      "id": "option:bindings/standard/build.zig:build:dispatch",
+      "category": "option",
+      "anchor": {
+        "file": "build/standard_sdk.zig",
+        "enclosing_function": "install",
+        "symbol": "dispatch",
+        "ordinal": 1
+      },
+      "call": "b.option",
+      "source_digest": "70ee0624024ca678aaf2b0edf0a7ff9c2bd493d5ce3bffd068030c5a9fcceba2",
       "source_only_sdk": true
     },
     {
@@ -15542,7 +15744,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "87aa443ec0b3d5cd0e21009a3ab864edd9e8a648a85dc879ef6e57836d7349ac",
+      "source_digest": "6bc7171aba3a8e489149c0f91e6678e8c03b8eddd0862bec892d7c7452e7c04b",
       "source_only_sdk": true
     },
     {
@@ -15556,7 +15758,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "e138d20b8da30cd7e74e867659ac3930339c31013080c8954c74ee7754697daa",
+      "source_digest": "729088897a4ff669004ecfb94a1843a81cc97dd27a8e797c5bdab82e3eda5ed9",
       "source_only_sdk": true
     },
     {
@@ -15570,7 +15772,7 @@
         "ordinal": 1
       },
       "call": "b.standardOptimizeOption",
-      "source_digest": "9d9c185fdb67c9b86186c7b131aafadf1256a5f518193e791f20d479e3b5164e",
+      "source_digest": "c520901abccce2f5264865db3dd9d55e3d076d20f2a6e63e37896471f7ae620a",
       "source_only_sdk": true
     },
     {
@@ -15583,8 +15785,8 @@
         "symbol": "target",
         "ordinal": 1
       },
-      "call": "b.standardTargetOptions",
-      "source_digest": "a46d59dfa66b5e1b834dc72f005ecfb7ada00c159573fbcb340b7c62ddfd1bb6",
+      "call": "b.standardTargetOptionsQueryOnly",
+      "source_digest": "ca1cc7459b107128f8e91a8cd873718b8cf1412626f2911d7dd24acff9e13c3c",
       "source_only_sdk": true
     },
     {
@@ -21595,7 +21797,7 @@
         "ordinal": 1
       },
       "call": "subprocess.check_output",
-      "call_semantics_digest": "8790a6ca5fae23121894f5ff16a0e6e27809f5e8b6635543f3f36e73c8b20c20"
+      "call_semantics_digest": "47108b67be6b72f2b1a6ce9c18307d806e581928b0c5b99270f95a71c42e330d"
     },
     {
       "owner": "test-infrastructure",
@@ -21620,7 +21822,7 @@
         "ordinal": 2
       },
       "call": "subprocess.check_output",
-      "call_semantics_digest": "01c3402218de83560f1d75c995e0659edb7186375bf062acd872440a7a022957"
+      "call_semantics_digest": "71b8ecac4c647517018ac4528691ecc830c367c4d59da9f7665bedddd25e9fe5"
     },
     {
       "owner": "test-infrastructure",
@@ -37902,6 +38104,12 @@
       "class": "non-generated-source"
     },
     {
+      "path": "bindings/blas/cmake-consumer/native.f90",
+      "kind": "foreign-language-source",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
       "path": "bindings/cpu/ZynumCPUConfig.cmake",
       "kind": "other-public-file",
       "owner": "build-composition",
@@ -38157,6 +38365,18 @@
       "path": "bindings/lapacke/lapacke.h.in",
       "kind": "other-public-file",
       "owner": "public-api",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "bindings/sdk-check/CMakeLists.txt",
+      "kind": "other-public-file",
+      "owner": "test-infrastructure",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "bindings/sdk_config.py",
+      "kind": "python-source",
+      "owner": "package-metadata",
       "class": "non-generated-source"
     },
     {
@@ -38448,12 +38668,6 @@
       "class": "non-generated-source"
     },
     {
-      "path": "distribution/standalone/repository/docs/internals/gpu-kernels.md",
-      "kind": "documentation",
-      "owner": "documentation-maintainers",
-      "class": "non-generated-source"
-    },
-    {
       "path": "distribution/standalone/repository/docs/performance/README.md",
       "kind": "documentation",
       "owner": "documentation-maintainers",
@@ -38466,12 +38680,6 @@
       "owner": "documentation-maintainers"
     },
     {
-      "path": "distribution/standalone/repository/docs/performance/gpu.md",
-      "kind": "documentation",
-      "owner": "documentation-maintainers",
-      "class": "non-generated-source"
-    },
-    {
       "path": "distribution/standalone/repository/docs/roadmap.md",
       "kind": "documentation",
       "owner": "documentation-maintainers",
@@ -38482,36 +38690,6 @@
       "kind": "documentation",
       "owner": "documentation-maintainers",
       "class": "non-generated-source"
-    },
-    {
-      "path": "distribution/standalone/repository/docs/users/c-interfaces.md",
-      "kind": "documentation",
-      "class": "non-generated-source",
-      "owner": "documentation-maintainers"
-    },
-    {
-      "path": "distribution/standalone/repository/docs/users/gpu.md",
-      "kind": "documentation",
-      "owner": "documentation-maintainers",
-      "class": "non-generated-source"
-    },
-    {
-      "path": "distribution/standalone/repository/docs/users/linear-algebra.md",
-      "kind": "documentation",
-      "class": "non-generated-source",
-      "owner": "documentation-maintainers"
-    },
-    {
-      "path": "distribution/standalone/repository/docs/users/patterns.md",
-      "kind": "documentation",
-      "class": "non-generated-source",
-      "owner": "documentation-maintainers"
-    },
-    {
-      "path": "distribution/standalone/repository/docs/users/transforms.md",
-      "kind": "documentation",
-      "class": "non-generated-source",
-      "owner": "documentation-maintainers"
     },
     {
       "path": "distribution/standalone/repository/src/blas/explicit_c128_test.zig",
@@ -38910,6 +39088,12 @@
       "owner": "documentation-maintainers"
     },
     {
+      "path": "docs/internals/gpu-kernels.md",
+      "kind": "documentation",
+      "owner": "documentation-maintainers",
+      "class": "non-generated-source"
+    },
+    {
       "path": "docs/internals/native-spectral.md",
       "kind": "documentation",
       "class": "non-generated-source",
@@ -38976,6 +39160,12 @@
       "owner": "documentation-maintainers"
     },
     {
+      "path": "docs/performance/gpu.md",
+      "kind": "documentation",
+      "owner": "documentation-maintainers",
+      "class": "non-generated-source"
+    },
+    {
       "path": "docs/performance/tuning.md",
       "kind": "documentation",
       "class": "non-generated-source",
@@ -39018,7 +39208,37 @@
       "owner": "documentation-maintainers"
     },
     {
+      "path": "docs/users/c-interfaces.md",
+      "kind": "documentation",
+      "class": "non-generated-source",
+      "owner": "documentation-maintainers"
+    },
+    {
       "path": "docs/users/fortran.md",
+      "kind": "documentation",
+      "class": "non-generated-source",
+      "owner": "documentation-maintainers"
+    },
+    {
+      "path": "docs/users/gpu.md",
+      "kind": "documentation",
+      "owner": "documentation-maintainers",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "docs/users/linear-algebra.md",
+      "kind": "documentation",
+      "class": "non-generated-source",
+      "owner": "documentation-maintainers"
+    },
+    {
+      "path": "docs/users/patterns.md",
+      "kind": "documentation",
+      "class": "non-generated-source",
+      "owner": "documentation-maintainers"
+    },
+    {
+      "path": "docs/users/transforms.md",
       "kind": "documentation",
       "class": "non-generated-source",
       "owner": "documentation-maintainers"
@@ -47130,6 +47350,12 @@
       "owner": "library-source"
     },
     {
+      "path": "src/fft/compensated.zig",
+      "kind": "zig-source",
+      "owner": "library-source",
+      "class": "non-generated-source"
+    },
+    {
       "path": "src/fft/core.zig",
       "kind": "zig-source",
       "owner": "library-source",
@@ -50232,7 +50458,7 @@
       "owner": "developer-tooling"
     }
   ],
-  "repository_file_classifications_digest": "3fdaa2ced01755b9a404152c9c047f91597dce992e62be35b2bd4e5518e5a58f",
+  "repository_file_classifications_digest": "264d8c88db0cd50924bcde7051aa1bfa23ffc6667608fafa64feec2da1c21351",
   "derived_candidates": [
     {
       "id": "derived:docs/assets/benchmarks/current/gemm-recheck.csv",
@@ -50978,6 +51204,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -51235,6 +51462,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -51492,6 +51720,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -51749,6 +51978,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -52006,6 +52236,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -52263,6 +52494,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -52514,6 +52746,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -52765,6 +52998,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -53016,6 +53250,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -53267,6 +53502,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -53518,6 +53754,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -53776,6 +54013,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -54034,6 +54272,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -54292,6 +54531,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -54550,6 +54790,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -54808,6 +55049,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -55066,6 +55308,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -55324,6 +55567,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -55582,6 +55826,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -55840,6 +56085,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -56098,6 +56344,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -56356,6 +56603,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -56614,6 +56862,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -56872,6 +57121,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -57130,6 +57380,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -57388,6 +57639,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -57646,6 +57898,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -57904,6 +58157,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -58162,6 +58416,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -58420,6 +58675,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -58678,6 +58934,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -58936,6 +59193,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -59194,6 +59452,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -59452,6 +59711,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -59710,6 +59970,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -59968,6 +60229,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -60220,6 +60482,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -60472,6 +60735,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -60724,6 +60988,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -60976,6 +61241,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -61228,6 +61494,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -61488,6 +61755,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -61748,6 +62016,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -62008,6 +62277,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -62268,6 +62538,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -62528,6 +62799,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -62788,6 +63060,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -63048,6 +63321,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -63308,6 +63582,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",
@@ -63568,6 +63843,7 @@
         "src/blas/kernels/tuning/structured.zig",
         "src/blas/runtime.zig",
         "src/blas/types.zig",
+        "src/fft/compensated.zig",
         "src/fft/core.zig",
         "src/fft/managed.zig",
         "src/interop/lapacke_access.zig",

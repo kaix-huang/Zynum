@@ -18,6 +18,13 @@ BLAS and CPU also support Windows x86-64 GNU. Install separate builds in
 separate prefixes. Select one provider for each numerical symbol and keep
 a single execution owner in a process.
 
+Each installed CMake package verifies that the SDK headers, Fortran source
+and ABI manifest it provides match the declarations from that build. This
+check covers misplaced development files. A nonempty import library or
+archive still needs a real link and execution test with the selected provider.
+When cross-compiling, use a compiler target that identifies the intended OS
+and ABI. Keep C, C++, and Fortran targets consistent.
+
 ## Relink a conventional application
 
 The combined Standard library is a serial LP64 option. Its installed manifest
@@ -61,7 +68,10 @@ C and C++ callers include `<zynum/blas/cblas.h>` or
 `<zynum/blas/blas.h>`. GNU Fortran callers can compile
 `include/zynum/blas/blas.f90` from the SDK. Use the published integer widths,
 strides and leading dimensions. Foreign callers must provide valid backing
-storage. [Fortran ABI reference](fortran.md)
+storage. [Fortran ABI reference](fortran.md).
+Use `-DZYNUM_BLAS_CHECK_FORTRAN=ON` in the
+[BLAS consumer](../../bindings/blas/cmake-consumer/CMakeLists.txt) to
+relink a GNU Fortran object with both variants and an optional LP64 peer.
 
 Linux and macOS install `libzynum_blas.a` and a shared library in `lib`.
 The macOS archive installation requires Python 3. Use
@@ -150,6 +160,11 @@ signed 32-bit or 64-bit elements independently. Include the terminal row
 offset. Duplicates, explicit zeros and unsorted columns are permitted.
 Keep the entire declared output span separate from all inputs. The serial
 calls check structure and aliasing before writing and allocate no workspace.
+Keep leading dimensions nonnegative even for empty panels. Success reports
+valid inputs and a completed operation. Computation uses the chosen scalar
+precision, so a nonfinite input or an out-of-range intermediate can still
+produce a nonfinite value. Rescale extreme inputs before the call.
+
 [Complete SpMV and SpMM examples](../../bindings/cpu/sparse_consumer.c)
 
 ### CMake consumers

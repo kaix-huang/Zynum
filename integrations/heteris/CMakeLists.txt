@@ -35,6 +35,25 @@ execute_process(COMMAND "${ZYNUM_ZIG}" version OUTPUT_VARIABLE ZYNUM_ZIG_VERSION
 if(NOT ZYNUM_ZIG_VERSION STREQUAL "0.17.1")
     message(FATAL_ERROR "The selected toolchain is global Zig 0.17.1; found ${ZYNUM_ZIG_VERSION}.")
 endif()
+# The Zig build has no -Dtarget override. The archive therefore follows Zig's
+# actual native target, not CMAKE_SYSTEM_PROCESSOR or the host C compiler name.
+include("${CMAKE_CURRENT_SOURCE_DIR}/../../build/sdk_targets.cmake")
+execute_process(COMMAND "${ZYNUM_ZIG}" env OUTPUT_VARIABLE _zynum_zig_env
+                COMMAND_ERROR_IS_FATAL ANY)
+if(NOT _zynum_zig_env MATCHES [=[[.]target = "([A-Za-z0-9_.-]+)"]=])
+    message(FATAL_ERROR "Cannot read the actual Zig native target")
+endif()
+set(_zynum_zig_target "${CMAKE_MATCH_1}")
+# Discard OS and libc version ranges while retaining the target ABI family.
+if(NOT _zynum_zig_target MATCHES "^(aarch64|x86_64)-(linux|macos|windows)([.][^-]+)?-(gnu|musl|none|msvc)([.].*)?$")
+    message(FATAL_ERROR "Unsupported Zig native SDK target: ${_zynum_zig_target}")
+endif()
+set(ZYNUM_PACKAGE_TARGET "${CMAKE_MATCH_1}-${CMAKE_MATCH_2}-${CMAKE_MATCH_4}")
+_zynum_sdk_portable_target("${ZYNUM_PACKAGE_TARGET}" _zynum_target_matches)
+if(NOT _zynum_target_matches)
+    message(FATAL_ERROR "Incompatible Zynum native target ABI: Zig produces ${_zynum_zig_target}, which differs from the CMake consumer target")
+endif()
+include("${CMAKE_CURRENT_SOURCE_DIR}/../../interfaces/production/build/cmake/ZynumTargetABI.cmake")
 if(TARGET heteris_data)
     set(ZYNUM_HETERIS_DATA_TARGET heteris_data)
 elseif(TARGET heteris::data)
@@ -142,6 +161,29 @@ if(ZYNUM_BUILD_DEVICE)
     endif()
     list(APPEND ZYNUM_HETERIS_HEADER_INPUTS "${ZYNUM_HETERIS_DEVICE_HEADER}")
 endif()
+# Verify the headers that Zig will translate, including those selected by the
+# canonical Heteris source target instead of an include-directory forwarder.
+set(_zynum_data_include "${ZYNUM_ZIG_HETERIS_DATA_INCLUDE}")
+if(NOT _zynum_data_include)
+    set(_zynum_data_include "${ZYNUM_ZIG_HETERIS_RESOURCE_INCLUDE}")
+endif()
+_zynum_contract_v1("${_zynum_data_include}/heteris_data.h" HETERIS_ABI_VERSION _zynum_data_error)
+_zynum_contract_v1("${ZYNUM_ZIG_HETERIS_RESOURCE_INCLUDE}/heteris_runtime_provider.h"
+    HETERIS_RUNTIME_PROVIDER_ABI_V1 _zynum_provider_error)
+if(ZYNUM_BUILD_DEVICE)
+    _zynum_contract_v1("${ZYNUM_HETERIS_DEVICE_HEADER}" HETERIS_KERNEL_ABI_VERSION _zynum_kernel_error)
+endif()
+_zynum_contract_target_v1(${ZYNUM_HETERIS_DATA_TARGET} HETERIS_DATA_ABI _zynum_data_target_error)
+_zynum_contract_target_v1(${ZYNUM_HETERIS_RESOURCE_TARGET} HETERIS_RUNTIME_PROVIDER_ABI _zynum_provider_target_error)
+if(ZYNUM_BUILD_DEVICE)
+    _zynum_contract_target_v1(${ZYNUM_HETERIS_RESOURCE_TARGET} HETERIS_KERNEL_ABI _zynum_kernel_target_error)
+endif()
+foreach(_zynum_error IN ITEMS "${_zynum_data_error}" "${_zynum_provider_error}" "${_zynum_kernel_error}"
+        "${_zynum_data_target_error}" "${_zynum_provider_target_error}" "${_zynum_kernel_target_error}")
+    if(_zynum_error)
+        message(FATAL_ERROR "${_zynum_error}")
+    endif()
+endforeach()
 list(REMOVE_DUPLICATES ZYNUM_HETERIS_HEADER_INPUTS)
 set(ZYNUM_ZIG_HETERIS_INCLUDE_ARGS "-Dheteris-include=${ZYNUM_ZIG_HETERIS_RESOURCE_INCLUDE}")
 if(ZYNUM_ZIG_HETERIS_DATA_INCLUDE)
@@ -241,7 +283,6 @@ function(_zynum_import_archive target archive)
     add_dependencies(${target} zynum_build)
 endfunction()
 
-include("${CMAKE_CURRENT_SOURCE_DIR}/../../interfaces/production/build/cmake/ZynumTargetABI.cmake")
 _zynum_import_archive(zynum "${ZYNUM_CORE_FILENAME}")
 _zynum_target_abi(zynum core publish)
 target_include_directories(zynum INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/../../include")
@@ -423,6 +464,8 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/ZynumConfig.cmake"
               "${CMAKE_CURRENT_BINARY_DIR}/ZynumConfigVersion.cmake"
               "${ZYNUM_PACKAGE_TEMPLATE_DIR}/ZynumTargetABI.cmake"
         DESTINATION "${ZYNUM_PACKAGE_CMAKE_DIR}")
+install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../../build/sdk_targets.cmake"
+        DESTINATION "${ZYNUM_PACKAGE_CMAKE_DIR}" RENAME ZynumSDKTargets.cmake)
 
 # Preserve the exact producer-selected contract identity without exporting
 # machine-specific source paths or inventing a separate ABI authority.

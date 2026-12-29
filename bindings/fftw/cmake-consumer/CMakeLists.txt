@@ -60,3 +60,11 @@ if(ZYNUM_FFTW_PEER_HEADER)
     set_target_properties(compare-c PROPERTIES C_STANDARD 11 C_EXTENSIONS NO)
     set_target_properties(compare-cxx PROPERTIES CXX_STANDARD 20 CXX_EXTENSIONS NO)
 endif()
+
+if(NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME installed-declarations COMMAND "${CMAKE_COMMAND}"
+        -S "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk-check"
+        -B "${CMAKE_CURRENT_BINARY_DIR}/sdk-check" -G "${CMAKE_GENERATOR}"
+        "-DPACKAGE=ZynumFFTW" "-DPACKAGE_DIR=${ZynumFFTW_DIR}"
+        "-DSHARED_LIBRARY=$<TARGET_FILE:ZynumFFTW::shared>")
+endif()

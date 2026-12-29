@@ -1,14 +1,41 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-//! Host-only compatibility SDKs. All selected frontends receive the same
-//! Core module. The explicit execution build never calls this installer.
+//! Relocatable SDK metadata and installation of host-only compatibility
+//! libraries. Only the compatibility installer constructs a Core module.
 const std = @import("std");
 const Build = std.Build;
 const Path = Build.LazyPath;
 const Family = enum { fftw, lapacke, standard };
 const base = "interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-complex-gelsd-gesvd-ordinary-lp64-v1";
 const evd = "interface_components/mkl2026.lp64/evd-v1";
+
+/// Portable SDKs install checked-in declarations. Bind the target and
+/// exact installed bytes in the build runner, including on cross builds.
+pub fn portableConfig(
+    allocator: std.mem.Allocator,
+    target: Build.ResolvedTarget,
+    comptime template: []const u8,
+    comptime prefix: []const u8,
+    comptime files: []const []const u8,
+) []const u8 {
+    const id = std.fmt.allocPrint(allocator, "{s}-{s}-{s}", .{
+        @tagName(target.result.cpu.arch), @tagName(target.result.os.tag), @tagName(target.result.abi),
+    }) catch @panic("out of memory");
+    const body = std.mem.replaceOwned(u8, allocator, template, "@ZYNUM_TARGET@", id) catch @panic("out of memory");
+    const Hash = std.crypto.hash.sha2.Sha256;
+    var entries: [files.len][]const u8 = undefined;
+    inline for (files, 0..) |file, i| {
+        const bytes = @embedFile("../" ++ prefix ++ file);
+        var digest: [Hash.digest_length]u8 = undefined;
+        Hash.hash(bytes, &digest, .{});
+        entries[i] = std.fmt.allocPrint(allocator, "{s}={s}", .{
+            std.fs.path.basename(file), std.fmt.bytesToHex(digest, .lower),
+        }) catch @panic("out of memory");
+    }
+    const list = std.mem.join(allocator, "\n            ", &entries) catch @panic("out of memory");
+    return std.mem.replaceOwned(u8, allocator, body, "@ZYNUM_HEADER_DIGESTS@", list) catch @panic("out of memory");
+}
 
 const Setup = struct {
     b: *Build,
@@ -87,7 +114,26 @@ const Profile = struct {
 };
 
 pub fn install(b: *Build, comptime family: Family) void {
-    const target = b.standardTargetOptions(.{ .default_target = .{ .cpu_model = .baseline } });
+    // Passing a resolved target to the Core dependency always supplies a
+    // CPU. Resolve auto here, while the caller's original choice is visible.
+    const mode = b.option(enum { auto, dynamic, specialized }, "dispatch", "CPU dispatch mode") orelse .auto;
+    const dynamic = switch (mode) {
+        .auto => !b.user_input_options.contains("cpu"),
+        .dynamic => true,
+        .specialized => false,
+    };
+    var query = b.standardTargetOptionsQueryOnly(.{ .default_target = .{ .cpu_model = .baseline } });
+    if (dynamic) {
+        query.cpu_model = .baseline;
+        query.cpu_features_add = .empty;
+        query.cpu_features_sub = .empty;
+    }
+    // The host patch level can be newer than the installed Apple SDK.
+    // Use Zig's macOS deployment range for a portable SDK unless the
+    // producer requested an explicit target (including native).
+    if (b.graph.host.result.os.tag == .macos and !b.user_input_options.contains("target"))
+        query.os_tag = .macos;
+    const target = b.resolveTargetQuery(query);
     const optimize = b.standardOptimizeOption(.{});
     const linux = target.result.cpu.arch == .x86_64 and target.result.os.tag == .linux and target.result.abi == .gnu;
     const apple = target.result.cpu.arch == .aarch64 and target.result.os.tag == .macos;
@@ -98,6 +144,7 @@ pub fn install(b: *Build, comptime family: Family) void {
         .target = target,
         .optimize = optimize,
         .@"thread-limit" = @as(usize, 1),
+        .dispatch = if (dynamic) @as([]const u8, "dynamic") else "specialized",
     });
     const setup: Setup = .{
         .b = b,
@@ -167,16 +214,19 @@ pub fn install(b: *Build, comptime family: Family) void {
 
     const step = b.getInstallStep();
     const include = "zynum/" ++ stem ++ "/";
-    if (family != .lapacke) step.dependOn(&b.addInstallFileWithDir(fft.path(b, "fftw3.h"), .header, include ++ "fftw3.h").step);
-    if (family != .fftw) step.dependOn(&b.addInstallFileWithDir(lp.path(b, "lapacke.h"), .header, include ++ "lapacke.h").step);
+    const config = setup.generate("bindings/sdk_config.py");
+    config.addFileArg(b.path(api ++ "Config.cmake"));
+    if (family != .lapacke) installHeader(b, config, fft.path(b, "fftw3.h"), include ++ "fftw3.h");
+    if (family != .fftw) installHeader(b, config, lp.path(b, "lapacke.h"), include ++ "lapacke.h");
     if (family == .standard) {
         inline for (.{ "cblas.h", "blas.h", "blas.f90" }) |file| {
-            step.dependOn(&b.addInstallFileWithDir(package.path("include/zynum/blas/" ++ file), .header, include ++ file).step);
+            installHeader(b, config, package.path("include/zynum/blas/" ++ file), include ++ file);
         }
     }
-    step.dependOn(&b.addInstallFileWithDir(exports.path(b, "abi_manifest.json"), .header, include ++ "abi_manifest.json").step);
+    installHeader(b, config, exports.path(b, "abi_manifest.json"), include ++ "abi_manifest.json");
     const dir = "cmake/" ++ api ++ "/";
-    step.dependOn(&b.addInstallFileWithDir(b.path(api ++ "Config.cmake"), .lib, dir ++ api ++ "Config.cmake").step);
+    const configured = config.addOutputFileArg(api ++ "Config.cmake");
+    step.dependOn(&b.addInstallFileWithDir(configured, .lib, dir ++ api ++ "Config.cmake").step);
     step.dependOn(&b.addInstallFileWithDir(package.path("build/sdk_version.cmake"), .lib, dir ++ api ++ "ConfigVersion.cmake").step);
     step.dependOn(&b.addInstallFileWithDir(package.path("build/sdk_targets.cmake"), .lib, dir ++ "ZynumSDKTargets.cmake").step);
     const pc = "prefix=${pcfiledir}/../..\nlibdir=${prefix}/lib\nincludedir=${prefix}/include/zynum/" ++ stem ++
@@ -187,6 +237,13 @@ pub fn install(b: *Build, comptime family: Family) void {
         const name = b.fmt("share/licenses/zynum/{s}", .{std.fs.path.basename(file)});
         step.dependOn(&b.addInstallFileWithDir(package.path(file), .prefix, name).step);
     }
+}
+
+// Feed each installed declaration to the config generator from the same
+// build edge, including generated headers and the target manifest.
+fn installHeader(b: *Build, config: *Build.Step.Run, file: Path, destination: []const u8) void {
+    config.addFileArg(file);
+    b.getInstallStep().dependOn(&b.addInstallFileWithDir(file, .header, destination).step);
 }
 
 fn installLibraries(setup: Setup, profile: Profile, linux: bool) void {

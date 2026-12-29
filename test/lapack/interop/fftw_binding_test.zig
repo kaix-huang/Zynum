@@ -303,6 +303,48 @@ fn checkIeeeComplexNativeTrial() !void {
         try E.expectApproxEqAbs(@as(f64, @floatCast(expected.im)), transformed[k].im, 2e-11);
     }
     try E.expectEqual(@as(C, .{ .re = 777, .im = -888 }), transformed[size]);
+
+    // The reduced convolution is valid exactly when the chirp's positive
+    // and negative difference ranges do not overlap. Check both sides of
+    // that boundary (47 + active - 1 <= 64) and an entirely sparse suffix.
+    const count = 47;
+    var source: [count + 1]C = undefined;
+    var destination: [count + 1]C = undefined;
+    var inplace: [count + 1]C = undefined;
+    for ([_]usize{ 1, 17, 18, 19, count }) |nonzero| {
+        @memset(source[0..count], .{ .re = 0, .im = -0.0 });
+        for (source[0..nonzero], 0..) |*value, j| {
+            const x: f64 = @floatFromInt(j + 1);
+            value.* = .{ .re = 1 + @cos(x * 0.31), .im = 0.5 + @sin(x * 0.49) };
+        }
+        source[count] = .{ .re = 777, .im = -888 };
+        for ([_]F.core.Direction{ .forward, .backward }) |direction| {
+            const p = try F.core.ComplexPlan.init(count, direction);
+            const used = try p.workspaceLength(C);
+            const scratch = try alloc.alloc(F.core.WorkspaceScalar(C), used + 1);
+            defer alloc.free(scratch);
+            scratch[used] = .{ .re = 555, .im = -666 };
+            destination[count] = source[count];
+            try p.executePolicy(C, source[0..count], &destination, scratch[0..used], .ieee);
+            @memcpy(&inplace, &source);
+            try p.executePolicy(C, &inplace, &inplace, scratch[0..used], .ieee);
+            const sign: f128 = if (direction == .forward) -1 else 1;
+            for (0..count) |k| {
+                var expected: F.core.WorkspaceScalar(C) = .{ .re = 0, .im = 0 };
+                for (source[0..nonzero], 0..) |value, j| {
+                    const theta = sign * 2 * @as(f128, std.math.pi) * @as(f128, @floatFromInt(j * k % count)) / count;
+                    expected.re += @as(f128, value.re) * @cos(theta) - @as(f128, value.im) * @sin(theta);
+                    expected.im += @as(f128, value.im) * @cos(theta) + @as(f128, value.re) * @sin(theta);
+                }
+                try E.expectApproxEqAbs(@as(f64, @floatCast(expected.re)), destination[k].re, 2e-12);
+                try E.expectApproxEqAbs(@as(f64, @floatCast(expected.im)), destination[k].im, 2e-12);
+                try E.expectEqual(destination[k], inplace[k]);
+            }
+            try E.expectEqual(source[count], destination[count]);
+            try E.expectEqual(source[count], inplace[count]);
+            try E.expectEqual(@as(f128, 555), scratch[used].re);
+        }
+    }
 }
 
 fn checkIeeeRealNativeTrial() !void {
@@ -366,6 +408,127 @@ fn checkIeeeRealNativeTrial() !void {
         try plan.forwardPolicy(C, &input, &actual, &work, .ieee);
         try E.expectEqualSlices(u8, std.mem.sliceAsBytes(&checked), std.mem.sliceAsBytes(&actual));
     }
+    // The real part of bin 1 is x[0] + x[1] cos(2 pi/64).
+    // Its imaginary part and both pulses are large. Use a pre-rounded
+    // high-precision reference for the small component alone.
+    @memset(&input, 0);
+    input[0] = 0x1p38;
+    input[1] = -0x1.013d19c619971p+38;
+    try plan.forwardPolicy(C, &input, &actual, &work, .ieee);
+    if (Core.internal.numerics.RecurrenceArithmetic.defaultWideControls()) {
+        try E.expectApproxEqAbs(@as(f64, 0.9951996709460501), actual[1].re, 2e-14);
+    } else {
+        try plan.forward(C, &input, &checked, &work);
+        try E.expectEqualSlices(C, &checked, &actual);
+    }
+
+    // A nearly even signal has a small but meaningful imaginary spectrum.
+    // Construct the mirror pairs exactly so the independent oracle needs
+    // only one tiny perturbation, not subtraction of two large sums.
+    for (0..n / 2 + 1) |j| {
+        const t: f64 = @floatFromInt(j);
+        const value = 0.75 + 0.1 * @sin(0.17 * t) + 0.03 * @cos(0.61 * t);
+        input[j] = value;
+        if (j != 0) input[n - j] = value;
+    }
+    var guarded: [bins + 1]C = @splat(.{ .re = 777, .im = -888 });
+    var guarded_work: [n + 1]F.core.WorkspaceScalar(C) = undefined;
+    guarded_work[n] = .{ .re = 555, .im = 666 };
+    try E.expectEqual(@as(usize, n), try plan.workspaceLength(C));
+    for ([_]f64{ 0x1p-25, 0x1p-45 }) |perturbation| {
+        input[1] = input[n - 1] + perturbation;
+        const delta = input[1] - input[n - 1];
+        try plan.forwardPolicy(C, &input, &guarded, guarded_work[0..n], .ieee);
+        for (guarded[0..bins], 0..) |observed, k| {
+            var re: f128 = 0;
+            for (input, 0..) |x, j| {
+                const theta = 2 * @as(f128, std.math.pi) * @as(f128, @floatFromInt(j * k % n)) / n;
+                re += @as(f128, x) * @cos(theta);
+            }
+            try E.expectApproxEqAbs(@as(f64, @floatCast(re)), observed.re, 2e-12);
+            if (Core.internal.numerics.RecurrenceArithmetic.defaultWideControls()) {
+                const angle = 2 * @as(f128, std.math.pi) * @as(f128, @floatFromInt(k)) / n;
+                const im: f64 = @floatCast(-@as(f128, delta) * @sin(angle));
+                try E.expectApproxEqAbs(im, observed.im, delta * 2e-13);
+            }
+        }
+        try E.expectEqual(@as(C, .{ .re = 777, .im = -888 }), guarded[bins]);
+        try E.expectEqual(@as(f128, 555), guarded_work[n].re);
+    }
+
+    // The opposite imbalance needs the same treatment. A single added
+    // perturbation to an otherwise odd sequence is the whole real spectrum.
+    input[0] = 0;
+    input[n / 2] = 0;
+    for (1..n / 2) |j| input[n - j] = -input[j];
+    input[1] = -input[n - 1] + 0x1p-25;
+    const perturbation = input[1] + input[n - 1];
+    try plan.forwardPolicy(C, &input, &guarded, guarded_work[0..n], .ieee);
+    if (Core.internal.numerics.RecurrenceArithmetic.defaultWideControls()) {
+        for (guarded[0..bins], 0..) |observed, k| {
+            const angle = 2 * @as(f128, std.math.pi) * @as(f128, @floatFromInt(k)) / n;
+            const re: f64 = @floatCast(@as(f128, perturbation) * @cos(angle));
+            try E.expectApproxEqAbs(re, observed.re, perturbation * 2e-13);
+        }
+    }
+    try E.expectEqual(@as(C, .{ .re = 777, .im = -888 }), guarded[bins]);
+    try E.expectEqual(@as(f128, 555), guarded_work[n].re);
+
+    // A mirror-even signal whose dominant opposite points cancel in
+    // every odd bin. The tiny symmetric pair is below native and two-term
+    // admission, including subnormal input. Its real spectrum follows
+    // directly from the two known cosine weights.
+    for ([_]f64{ 0x1p-100, 0x1p-400, 0x1p-900, 0x1p-1070 }) |tiny| {
+        @memset(&input, 0);
+        input[0] = 1;
+        input[n / 2] = 1;
+        input[1] = tiny;
+        input[n - 1] = tiny;
+        try plan.forwardPolicy(C, &input, &guarded, guarded_work[0..n], .ieee);
+        if (Core.internal.numerics.RecurrenceArithmetic.defaultWideControls()) {
+            for (0..n / 4) |j| {
+                const k = 2 * j + 1;
+                const angle = 2 * @as(f128, std.math.pi) * @as(f128, @floatFromInt(k)) / n;
+                const expected: f64 = @floatCast(2 * @as(f128, tiny) * @cos(angle));
+                try E.expectApproxEqAbs(expected, guarded[k].re, @max(std.math.floatTrueMin(f64), tiny * 2e-12));
+            }
+            for (guarded[0..bins]) |value| try E.expectEqual(@as(f64, 0), value.im);
+        }
+        try E.expectEqual(@as(C, .{ .re = 777, .im = -888 }), guarded[bins]);
+        try E.expectEqual(@as(f128, 555), guarded_work[n].re);
+    }
+
+    // Three separated scales can exhaust a two-term compensated sum.
+    // After the two larger pairs cancel, both endpoints must retain
+    // the smaller pair, including subnormals and half-way rounding.
+    if (Core.internal.numerics.RecurrenceArithmetic.defaultWideControls()) {
+        for ([_]f64{ 1, 0x1p-300, std.math.floatTrueMin(f64) }) |tiny| {
+            @memset(&input, 0);
+            input[0] = 0x1p300;
+            input[n / 2] = -input[0];
+            input[1] = 0x1p150;
+            input[n - 1] = input[1];
+            input[3] = -input[1];
+            input[n - 3] = -input[1];
+            input[2] = tiny;
+            input[n - 2] = tiny;
+            try plan.forwardPolicy(C, &input, &guarded, guarded_work[0..n], .ieee);
+            try E.expectEqual(tiny * 2, guarded[0].re);
+            try E.expectEqual(tiny * 2, guarded[n / 2].re);
+        }
+        // The extra odd pair shifts DC up and Nyquist down by half
+        // an ulp in [2,4). Each tie rounds to the even mantissa.
+        input[2] = 1 + 0x1p-52;
+        input[n - 2] = input[2];
+        input[5] = 0x1p-53;
+        input[n - 5] = input[5];
+        try plan.forwardPolicy(C, &input, &guarded, guarded_work[0..n], .ieee);
+        try E.expectEqual(@as(f64, 2 + 0x1p-50), guarded[0].re);
+        try E.expectEqual(@as(f64, 2), guarded[n / 2].re);
+        try E.expectEqual(@as(C, .{ .re = 777, .im = -888 }), guarded[bins]);
+        try E.expectEqual(@as(f128, 555), guarded_work[n].re);
+    }
+
     // The public core requires separate real and complex spans; the
     // compatibility binding stages its true in-place FFTW arrays.
     var alias: [bins]C = undefined;
@@ -531,7 +694,50 @@ fn checkSmoothRealVolume(comptime Z: type) !void {
     try E.expectEqualDeep(saved, y);
 }
 
+fn checkShortPrimeVolume(comptime Z: type) !void {
+    const R = @TypeOf(@as(Z, undefined).re);
+    const n = 13 * 13 * 13;
+    const bins = 13 * 13 * 7;
+    const plan = try F.core.VolumePlan.init(.{ 13, 13, 13 });
+    const used = try plan.workspaceLength(Z);
+    const work = try E.allocator.alloc(F.core.WorkspaceScalar(Z), used + 1);
+    defer E.allocator.free(work);
+    work[used] = .{ .re = 555, .im = 666 };
+    var x: [n]R = undefined;
+    var y: [bins + 1]Z = @splat(.{ .re = 999, .im = 999 });
+    var restored: [n + 1]R = @splat(777);
+    for (&x, 0..) |*v, i| v.* = @floatFromInt(@as(i32, @intCast(i * 17 % 31)) - 15);
+    try plan.forwardReal(Z, &x, &y, work[0..used]);
+    const eps: R = if (R == f64) 2e-10 else 5e-3;
+    for ([_][3]usize{ .{ 0, 0, 0 }, .{ 1, 2, 3 }, .{ 12, 11, 6 }, .{ 4, 6, 5 } }) |mode| {
+        var re: f128 = 0;
+        var im: f128 = 0;
+        for (0..13) |a| for (0..13) |b| for (0..13) |c| {
+            const residue = (mode[0] * a + mode[1] * b + mode[2] * c) % 13;
+            const angle = -2 * @as(f128, std.math.pi) * @as(f128, @floatFromInt(residue)) / 13;
+            const value: f128 = x[(a * 13 + b) * 13 + c];
+            re += value * @cos(angle);
+            im += value * @sin(angle);
+        };
+        const result = y[(mode[0] * 13 + mode[1]) * 7 + mode[2]];
+        try E.expectApproxEqAbs(@as(R, @floatCast(re)), result.re, eps);
+        try E.expectApproxEqAbs(@as(R, @floatCast(im)), result.im, eps);
+    }
+    try plan.backwardReal(Z, &y, &restored, work[0..used]);
+    for (x, restored[0..n]) |v, actual| try E.expectApproxEqAbs(v * n, actual, eps * 8);
+    try E.expectEqual(@as(R, 999), y[bins].re);
+    try E.expectEqual(@as(R, 777), restored[n]);
+    try E.expectEqual(@as(@TypeOf(work[0].re), 555), work[used].re);
+    const saved = y;
+    x[7] = std.math.nan(R);
+    try E.expectError(error.NonFiniteInput, plan.forwardReal(Z, &x, &y, work[0..used]));
+    try E.expectEqualDeep(saved, y);
+    try plan.forwardRealPolicy(Z, &x, &y, work[0..used], .ieee);
+    for (y[0..bins]) |v| try E.expect(std.math.isNan(v.re) or std.math.isNan(v.im));
+}
+
 test "FFTW admitted real volume roundtrip preserves physical padding and guards" {
+    inline for (.{ Core.internal.numerics.Scalar.ComplexF32, C }) |Z| try checkShortPrimeVolume(Z);
     inline for (.{ Core.internal.numerics.Scalar.ComplexF32, C }) |Z| try checkSmoothRealVolume(Z);
     var probe: Probe = .{};
     var reference_owner: FixtureReferenceContext = undefined;
@@ -600,6 +806,59 @@ fn checkCosineIIImpulse(comptime Z: type) !void {
     try plan.execute(Z, &input, &input, work[0..n]);
     try E.expectEqualSlices(R, result[0..n], input[0..n]);
     try E.expectEqual(@as(R, 777), input[n]);
+
+    // The standard IEEE path uses the same public workspace and may use a
+    // native-width transform. Compare against the checked oracle.
+    @memset(input[0..n], 0);
+    input[n - 1] = 1;
+    try plan.executePolicy(Z, &input, &input, work[0..n], .ieee);
+    for (result[0..n], input[0..n]) |reference, actual| try E.expectApproxEqAbs(reference, actual, if (R == f64) 2e-15 else 3e-7);
+    try E.expectEqual(@as(R, 777), input[n]);
+    try E.expectEqual(@as(@TypeOf(work[0].re), 555), work[n].re);
+
+    // A constant DCT has exactly one nonzero mode, including in place.
+    @memset(input[0..n], 3);
+    try plan.executePolicy(Z, &input, &input, work[0..n], .ieee);
+    try E.expectEqual(@as(R, 6 * n), input[0]);
+    for (input[1..n]) |value| try E.expectEqual(@as(R, 0), value);
+    try E.expectEqual(@as(R, 777), input[n]);
+
+    if (Z == C) {
+        // Bin 1 is 2 (x[0] cos(t) + x[1] cos(3t)), t = pi / 2048.
+        // The reference is rounded once after high-precision cancellation.
+        const pair_plan = try F.core.RealTransformPlan.init(1024, .cosine_ii);
+        @memset(input[0..1024], 0);
+        input[0] = 0x1p38;
+        input[1] = -0x1.00009dea3d98dp+38;
+        try pair_plan.executePolicy(C, input[0..1024], result[0..1024], work[0..1024], .ieee);
+        if (Core.internal.numerics.RecurrenceArithmetic.defaultWideControls()) {
+            try E.expectApproxEqAbs(@as(f64, 0.9999825237665751), result[1], 2e-14);
+        } else {
+            try pair_plan.execute(C, input[0..1024], input[0..1024], work[0..1024]);
+            try E.expectEqualSlices(f64, input[0..1024], result[0..1024]);
+        }
+
+        // A symmetric dominant pair cancels in every odd mode. Retain a
+        // perturbation beyond ordinary binary64 cancellation and a still
+        // deeper perturbation that should retain the widened fallback.
+        const tiny_n = 64;
+        const tiny_plan = try F.core.RealTransformPlan.init(tiny_n, .cosine_ii);
+        for ([_]f64{ 0x1p-60, 0x1p-100 }) |tiny| {
+            @memset(input[0..tiny_n], 0);
+            input[0] = 1;
+            input[tiny_n - 1] = 1;
+            input[1] = tiny;
+            try tiny_plan.executePolicy(Z, input[0..tiny_n], result[0..tiny_n], work[0..tiny_n], .ieee);
+            for (1..tiny_n / 2 + 1) |j| {
+                const k = 2 * j - 1;
+                const angle = @as(f128, std.math.pi) * @as(f128, @floatFromInt(3 * k)) / (2 * tiny_n);
+                const expected: f64 = @floatCast(2 * @as(f128, tiny) * @cos(angle));
+                // Relative to the known small perturbation, independently
+                // of the much larger input pair and the other frequencies.
+                try E.expectApproxEqAbs(expected, result[k], tiny * (if (tiny > 0x1p-80) @as(f64, 2e-9) else 2e-3));
+            }
+        }
+    }
 }
 
 test "Real transform all eleven kinds preserve guards and inverse normalization for both scalar families" {

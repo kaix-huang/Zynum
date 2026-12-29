@@ -54,7 +54,7 @@ C++20 consumers against relocated static and shared SDKs. Run the CBLAS
 and GNU Fortran compatibility examples for the advertised platforms and
 check their symbols and calling conventions. These are separate from
 the optional benchmark and reference checks.
-[Staged contributor checks](../distribution/standalone/repository/docs/contributors/README.md) · [C SDK and compatibility recipes](../distribution/standalone/repository/docs/users/c-interfaces.md)
+[Staged contributor checks](../distribution/standalone/repository/docs/contributors/README.md) · [C SDK and compatibility recipes](users/c-interfaces.md)
 
 ## License and package contents
 

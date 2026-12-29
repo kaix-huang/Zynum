@@ -28,6 +28,9 @@ endif()
 if(NOT DEFINED Zynum_VERSION OR Zynum_VERSION STREQUAL "")
     message(FATAL_ERROR "Unexpected source package version: ${Zynum_VERSION}")
 endif()
+if(NOT Zynum_TARGET MATCHES "^(aarch64|x86_64)-(linux|macos|windows)-(gnu|musl|none|msvc)$")
+    message(FATAL_ERROR "Unexpected Zynum archive target: ${Zynum_TARGET}")
+endif()
 foreach(_target IN ITEMS core standalone device)
     if(TARGET Zynum::${_target})
         get_target_property(_keys Zynum::${_target} COMPATIBLE_INTERFACE_STRING)
@@ -93,7 +96,9 @@ endif()
 if("device" IN_LIST _linked_components)
     # Build the same descriptor checks as C11 and C++20, using only Zynum::device.
     set(device_cpp "${CMAKE_CURRENT_BINARY_DIR}/native_device_gemm.cpp")
-    string(CONFIGURE [=[#include "@CMAKE_CURRENT_SOURCE_DIR@/../native_device_gemm.c"
+    string(CONFIGURE [=[#include <heteris_device_kernel.h>
+static_assert(HETERIS_KERNEL_ABI_VERSION == 1, "Heteris device kernel compatibility");
+#include "@CMAKE_CURRENT_SOURCE_DIR@/../native_device_gemm.c"
 ]=] device_cpp_source @ONLY)
     file(GENERATE OUTPUT "${device_cpp}" CONTENT "${device_cpp_source}")
     add_executable(package_device_c ../native_device_gemm.c)

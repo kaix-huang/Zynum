@@ -57,6 +57,7 @@ bench/tools/run_windows_comparison.py
 bindings/blas/ZynumBLASConfig.cmake
 bindings/blas/cmake-consumer/CMakeLists.txt
 bindings/blas/cmake-consumer/consumer.c
+bindings/blas/cmake-consumer/native.f90
 bindings/cpu/ZynumCPUConfig.cmake
 bindings/cpu/build.zig
 bindings/cpu/build.zig.zon
@@ -100,6 +101,8 @@ bindings/lapacke/cmake-consumer/consumer.c
 bindings/lapacke/diagnostics.zig
 bindings/lapacke/generate.py
 bindings/lapacke/lapacke.h.in
+bindings/sdk-check/CMakeLists.txt
+bindings/sdk_config.py
 bindings/standard/README.md
 bindings/standard/ZynumStandardConfig.cmake
 bindings/standard/build.zig
@@ -138,10 +141,17 @@ docs/internals/cpu/level2.md
 docs/internals/cpu/scheduling.md
 docs/internals/cpu/threading.md
 docs/internals/cpu/x86_64.md
+docs/internals/gpu-kernels.md
 docs/kernel_coverage.json
 docs/performance/benchmarking.md
+docs/performance/gpu.md
 docs/performance/tuning.md
+docs/users/c-interfaces.md
 docs/users/fortran.md
+docs/users/gpu.md
+docs/users/linear-algebra.md
+docs/users/patterns.md
+docs/users/transforms.md
 examples/README.md
 examples/cblas/README.md
 examples/cblas/compile_flags.txt
@@ -338,6 +348,7 @@ src/facades/explicit.zig
 src/facades/lapack.zig
 src/facades/sparse.zig
 src/facades/zynum.zig
+src/fft/compensated.zig
 src/fft/core.zig
 src/fft/hartley_axis.zig
 src/fft/managed.zig

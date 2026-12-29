@@ -36,7 +36,7 @@ target_link_libraries(myapp PRIVATE ZynumStandard::shared)
 
 For checked sparse products, caller-owned views and workspace, use
 [Zynum CPU](docs/standalone.md#cpu-c-interface) with `<zynum/cpu.h>`.
-The [C interface guide](distribution/standalone/repository/docs/users/c-interfaces.md)
+The [C interface guide](docs/users/c-interfaces.md)
 lists the individual packages, targets and supported platforms.
 
 ### BLAS compatibility

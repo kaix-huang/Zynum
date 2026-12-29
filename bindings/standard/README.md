@@ -48,11 +48,41 @@ For pkg-config, add `$prefix/lib/pkgconfig` to `PKG_CONFIG_PATH` and use
 dependencies when selecting the archive. Configure the runtime search path
 when distributing a shared installation.
 
+CMake verifies that the installed declaration files and ABI manifest
+match this build before publishing either target. Keep them together when
+relocating or upgrading an installation. This detects mixed development
+files. Check the linked library and exported symbols separately.
+
+## Choose a CPU build
+
+The Standard, FFTW and LAPACKE packages accept the same CPU options.
+
+| Build flags | Where to run the library |
+| --- | --- |
+| Default (`-Ddispatch=auto`) without `-Dcpu` | On the selected platform. The library selects available CPU kernels at runtime. |
+| `-Ddispatch=dynamic` | Same portable build, even if a parent build supplies CPU features. |
+| `-Dcpu=native` or another explicit CPU with automatic dispatch | Only on machines supporting the selected features. |
+| `-Ddispatch=specialized` | Fixed CPU, using the baseline if no CPU was specified. |
+
+The manifest identifies the calling convention and platform. It cannot verify
+the CPU features of a deployment machine. For a portable binary, leave the CPU
+unspecified. To compare dispatched kernels, set `ZYNUM_MAX_ISA=baseline`
+before starting a fresh process. This limits the selected kernels and cannot
+make a specialized binary portable.
+
+The default macOS build uses Zig's platform deployment range. To pin a
+minimum version, pass the same value to Zig and the consumer. For example,
+use `-Dtarget=aarch64-macos.15.0` for the library and
+`-DCMAKE_OSX_DEPLOYMENT_TARGET=15.0` for the application. The explicit
+`-Dtarget=native` can require the build host's OS patch version.
+
 ## Switching providers
 
 1. Compile against one consistent set of LP64 headers. CBLAS dimensions and
    LAPACKE integers are signed 32-bit. CBLAS index returns use `size_t`.
    Match complex representation, enum size and Fortran string conventions.
+   For Linux oneMKL, a native GNU Fortran caller requires the
+   [GNU LP64 interface](../../docs/users/fortran.md#selecting-the-linux-onemkl-interface).
 2. Select a single definition of each symbol in a process. Use this combined
    library on its own, or link the program to the required external providers.
    Do not mix static and shared copies, separate Zynum compatibility libraries

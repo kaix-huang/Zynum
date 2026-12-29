@@ -3,6 +3,13 @@
 cmake_minimum_required(VERSION 3.22)
 project(ZynumBLASConsumer LANGUAGES C CXX)
 enable_testing()
+option(ZYNUM_BLAS_CHECK_FORTRAN "Also verify native GNU Fortran LP64 calls" OFF)
+if(ZYNUM_BLAS_CHECK_FORTRAN)
+    enable_language(Fortran)
+    if(NOT CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+        message(FATAL_ERROR "This test requires GNU Fortran with its native return convention")
+    endif()
+endif()
 # Attempt discovery with an incompatible consumer before importing any targets.
 # A failed quiet lookup must not create a target or reserve the SDK prefix.
 set(saved_pointer_size "${CMAKE_SIZEOF_VOID_P}")
@@ -31,7 +38,7 @@ foreach(linkage IN ITEMS static shared)
     endif()
 endforeach()
 
-set(ZYNUM_BLAS_PEER_LIBRARY "" CACHE FILEPATH "Optional LP64 library exporting the same CBLAS symbols")
+set(ZYNUM_BLAS_PEER_LIBRARY "" CACHE FILEPATH "Optional LP64 library exporting the selected BLAS entry points")
 set(backends shared static)
 if(ZYNUM_BLAS_PEER_LIBRARY)
     if(NOT IS_ABSOLUTE "${ZYNUM_BLAS_PEER_LIBRARY}" OR NOT EXISTS "${ZYNUM_BLAS_PEER_LIBRARY}")
@@ -45,7 +52,13 @@ add_library(c11 OBJECT consumer.c)
 add_library(cxx20 OBJECT "${CMAKE_CURRENT_BINARY_DIR}/consumer.cpp")
 set_target_properties(c11 PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
 set_target_properties(cxx20 PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
-foreach(client IN ITEMS c11 cxx20)
+set(clients c11 cxx20)
+if(ZYNUM_BLAS_CHECK_FORTRAN)
+    add_library(f2008 OBJECT native.f90)
+    set_target_properties(f2008 PROPERTIES Fortran_STANDARD 2008 Fortran_STANDARD_REQUIRED YES)
+    list(APPEND clients f2008)
+endif()
+foreach(client IN LISTS clients)
     target_include_directories(${client} PRIVATE
         "$<TARGET_PROPERTY:ZynumBLAS::static,INTERFACE_INCLUDE_DIRECTORIES>")
     foreach(backend IN LISTS backends)
@@ -66,3 +79,13 @@ foreach(client IN ITEMS c11 cxx20)
         endif()
     endforeach()
 endforeach()
+
+if(NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME installed-declarations COMMAND "${CMAKE_COMMAND}"
+        -S "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk-check"
+        -B "${CMAKE_CURRENT_BINARY_DIR}/sdk-check" -G "${CMAKE_GENERATOR}"
+        "-DPACKAGE=ZynumBLAS" "-DPACKAGE_DIR=${ZynumBLAS_DIR}"
+        "-DSHARED_LIBRARY=$<TARGET_FILE:ZynumBLAS::shared>"
+        "-DIMPORT_LIBRARY=$<TARGET_LINKER_FILE:ZynumBLAS::shared>"
+        "-DMINGW=${MINGW}" "-DMSVC=${MSVC}")
+endif()

@@ -543,9 +543,13 @@ pub export fn cblas_zaxpby(n: c_int, alpha: *const ComplexF64, x: [*]const Compl
     f.internal_admitted.zaxpby_(&operation, &nn, alpha, x, &ix, beta, y, &iy);
 }
 
+// Reference BLAS requires positive INCX for SCAL and ASUM. Apply the
+// rule at the external boundary, after admission. The native operations
+// and other BLAS routines such as NRM2 retain their signed increments.
 pub export fn cblas_sscal(n: c_int, alpha: f32, x: [*]f32, incx: c_int) callconv(.c) void {
     var operation = execution.beginDefault();
     defer operation.end();
+    if (incx <= 0) return;
     var nn = asBlasInt(n);
     var ix = asBlasInt(incx);
     f.internal_admitted.sscal_(&operation, &nn, &alpha, x, &ix);
@@ -553,6 +557,7 @@ pub export fn cblas_sscal(n: c_int, alpha: f32, x: [*]f32, incx: c_int) callconv
 pub export fn cblas_dscal(n: c_int, alpha: f64, x: [*]f64, incx: c_int) callconv(.c) void {
     var operation = execution.beginDefault();
     defer operation.end();
+    if (incx <= 0) return;
     var nn = asBlasInt(n);
     var ix = asBlasInt(incx);
     f.internal_admitted.dscal_(&operation, &nn, &alpha, x, &ix);
@@ -560,6 +565,7 @@ pub export fn cblas_dscal(n: c_int, alpha: f64, x: [*]f64, incx: c_int) callconv
 pub export fn cblas_cscal(n: c_int, alpha: *const ComplexF32, x: [*]ComplexF32, incx: c_int) callconv(.c) void {
     var operation = execution.beginDefault();
     defer operation.end();
+    if (incx <= 0) return;
     var nn = asBlasInt(n);
     var ix = asBlasInt(incx);
     f.internal_admitted.cscal_(&operation, &nn, alpha, x, &ix);
@@ -567,6 +573,7 @@ pub export fn cblas_cscal(n: c_int, alpha: *const ComplexF32, x: [*]ComplexF32, 
 pub export fn cblas_zscal(n: c_int, alpha: *const ComplexF64, x: [*]ComplexF64, incx: c_int) callconv(.c) void {
     var operation = execution.beginDefault();
     defer operation.end();
+    if (incx <= 0) return;
     var nn = asBlasInt(n);
     var ix = asBlasInt(incx);
     f.internal_admitted.zscal_(&operation, &nn, alpha, x, &ix);
@@ -574,6 +581,7 @@ pub export fn cblas_zscal(n: c_int, alpha: *const ComplexF64, x: [*]ComplexF64, 
 pub export fn cblas_csscal(n: c_int, alpha: f32, x: [*]ComplexF32, incx: c_int) callconv(.c) void {
     var operation = execution.beginDefault();
     defer operation.end();
+    if (incx <= 0) return;
     var nn = asBlasInt(n);
     var ix = asBlasInt(incx);
     f.internal_admitted.csscal_(&operation, &nn, &alpha, x, &ix);
@@ -581,6 +589,7 @@ pub export fn cblas_csscal(n: c_int, alpha: f32, x: [*]ComplexF32, incx: c_int) 
 pub export fn cblas_zdscal(n: c_int, alpha: f64, x: [*]ComplexF64, incx: c_int) callconv(.c) void {
     var operation = execution.beginDefault();
     defer operation.end();
+    if (incx <= 0) return;
     var nn = asBlasInt(n);
     var ix = asBlasInt(incx);
     f.internal_admitted.zdscal_(&operation, &nn, &alpha, x, &ix);
@@ -667,6 +676,7 @@ pub export fn cblas_dznrm2(n: c_int, x: [*]const ComplexF64, incx: c_int) callco
 pub export fn cblas_sasum(n: c_int, x: [*]const f32, incx: c_int) callconv(.c) f32 {
     var operation = execution.beginDefault();
     defer operation.end();
+    if (incx <= 0) return 0;
     var nn = asBlasInt(n);
     var ix = asBlasInt(incx);
     return f.internal_admitted.sasum_(&operation, &nn, x, &ix);
@@ -674,6 +684,7 @@ pub export fn cblas_sasum(n: c_int, x: [*]const f32, incx: c_int) callconv(.c) f
 pub export fn cblas_dasum(n: c_int, x: [*]const f64, incx: c_int) callconv(.c) f64 {
     var operation = execution.beginDefault();
     defer operation.end();
+    if (incx <= 0) return 0;
     var nn = asBlasInt(n);
     var ix = asBlasInt(incx);
     return f.internal_admitted.dasum_(&operation, &nn, x, &ix);
@@ -681,6 +692,7 @@ pub export fn cblas_dasum(n: c_int, x: [*]const f64, incx: c_int) callconv(.c) f
 pub export fn cblas_scasum(n: c_int, x: [*]const ComplexF32, incx: c_int) callconv(.c) f32 {
     var operation = execution.beginDefault();
     defer operation.end();
+    if (incx <= 0) return 0;
     var nn = asBlasInt(n);
     var ix = asBlasInt(incx);
     return f.internal_admitted.scasum_(&operation, &nn, x, &ix);
@@ -688,6 +700,7 @@ pub export fn cblas_scasum(n: c_int, x: [*]const ComplexF32, incx: c_int) callco
 pub export fn cblas_dzasum(n: c_int, x: [*]const ComplexF64, incx: c_int) callconv(.c) f64 {
     var operation = execution.beginDefault();
     defer operation.end();
+    if (incx <= 0) return 0;
     var nn = asBlasInt(n);
     var ix = asBlasInt(incx);
     return f.internal_admitted.dzasum_(&operation, &nn, x, &ix);

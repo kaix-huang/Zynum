@@ -2548,6 +2548,8 @@ class BuildInventoryTests(unittest.TestCase):
         files.update(CHECKER.EXECUTION_SOURCE_SHA256)
         files.update(CHECKER.INJECTION_SOURCE_SHA256)
         files.update(CHECKER.COMMON_CORE_SOURCE_SHA256)
+        files.update(CHECKER.STANDARD_SDK_DECLARATION_SOURCE_SHA256)
+        files.update(CHECKER.PORTABLE_SDK_DECLARATION_SOURCE_SHA256)
         files.update(CHECKER.MANAGED_LAPACKE_SOURCE_SHA256)
         files.update(CHECKER.MANAGED_SPARSE_SOURCE_SHA256)
         files.update(CHECKER.EXECUTION_OBJECT_SOURCE_SHA256)
@@ -2856,6 +2858,12 @@ class BuildInventoryTests(unittest.TestCase):
         for relative, old, new in (
             (sdk_root, "standard_sdk.install(b, .fftw)", "standard_sdk.install(b, .lapacke)"),
             (CHECKER.STANDARD_SDK_HELPER_PATH, '"--localize-hidden"', '"--globalize-symbol=*"'),
+            (CHECKER.STANDARD_SDK_HELPER_PATH, '.auto => !b.user_input_options.contains("cpu")', '.auto => false'),
+            (CHECKER.STANDARD_SDK_HELPER_PATH, '!b.user_input_options.contains("target")', 'b.user_input_options.contains("target")'),
+            ("bindings/sdk_config.py", "sha256(data).hexdigest()", '"0" * 64'),
+            ("bindings/fftw/ZynumFFTWConfig.cmake", "HEADER_DIGESTS", "OMIT_DIGESTS"),
+            ("bindings/lapacke/cmake-consumer/CMakeLists.txt", "installed-declarations", "unchecked-declarations"),
+            ("bindings/sdk-check/CMakeLists.txt", 'reject("Mismatched")', 'reject(".*")'),
         ):
             with self.subTest(path=relative):
                 path = self.root / relative
@@ -2871,7 +2879,7 @@ class BuildInventoryTests(unittest.TestCase):
 
         for relative, old, new in (
             ("build.zig", "sdk.cmakeConfig(b, target)", "sdk.cmakeConfig(b, b.graph.host)"),
-            (CHECKER.CHECKED_CPU_BUILD_ROOT, "@tagName(target.result.abi)", "@tagName(target.result.os.tag)"),
+            (CHECKER.CHECKED_CPU_BUILD_ROOT, '"include/zynum/", &headers', '"include/zynum/blas/", &headers'),
         ):
             with self.subTest(portable_config=relative):
                 path = self.root / relative
@@ -2885,15 +2893,61 @@ class BuildInventoryTests(unittest.TestCase):
                 finally:
                     path.write_text(original, encoding="utf-8")
 
+        for root, relative, old, new in (
+            (CHECKER.CHECKED_CPU_BUILD_ROOT, CHECKER.STANDARD_SDK_HELPER_PATH,
+             'Hash.hash(bytes, &digest, .{});', 'Hash.hash("", &digest, .{});'),
+            (CHECKER.CHECKED_CPU_BUILD_ROOT, "include/zynum/cpu.h",
+             "#ifndef", "#ifdef"),
+            ("build.zig", "bindings/blas/cmake-consumer/CMakeLists.txt",
+             'installed-declarations', 'unchecked-declarations'),
+        ):
+            with self.subTest(portable_declaration=relative):
+                path = self.root / relative
+                original = path.read_text(encoding="utf-8")
+                self.assertIn(old, original)
+                path.write_text(original.replace(old, new, 1), encoding="utf-8")
+                try:
+                    context = CHECKER._make_discovery_context(self.root, self.inventory_path)
+                    with self.assertRaisesRegex(CHECKER.InventoryError, "portable SDK declaration source bytes drifted"):
+                        CHECKER._discover_build_root(self.root, root, context)
+                finally:
+                    path.write_text(original, encoding="utf-8")
+
+        path = self.root / CHECKER.CHECKED_CPU_BUILD_ROOT
+        original = path.read_text(encoding="utf-8")
+        old = '"spectral.h", "fourier.h"'
+        self.assertEqual(1, original.count(old))
+        path.write_text(original.replace(old, '"spectral.h", "status.h"'), encoding="utf-8")
+        try:
+            context = CHECKER._make_discovery_context(self.root, self.inventory_path)
+            with self.assertRaisesRegex(CHECKER.InventoryError, "portable SDK declaration installation contract changed"):
+                CHECKER._discover_build_root(self.root, CHECKER.CHECKED_CPU_BUILD_ROOT, context)
+        finally:
+            path.write_text(original, encoding="utf-8")
+
         path = self.root / "build/sdk_targets.cmake"
         original = path.read_text(encoding="utf-8")
-        old = "if(NOT match)"
+        old = '_zynum_sdk_portable_target("${spec_PORTABLE_TARGET}" match)\n        if(NOT match)'
         self.assertEqual(1, original.count(old))
-        path.write_text(original.replace(old, "if(match)", 1), encoding="utf-8")
+        path.write_text(original.replace(old, old.replace("if(NOT match)", "if(match)"), 1), encoding="utf-8")
         try:
             context = CHECKER._make_discovery_context(self.root, self.inventory_path)
             with self.assertRaisesRegex(CHECKER.InventoryError, "shared facade source bytes drifted"):
                 CHECKER._discover_build_root(self.root, "build.zig", context)
+        finally:
+            path.write_text(original, encoding="utf-8")
+
+        path = self.root / "integrations/heteris/tests/installed/check_package.py"
+        original = path.read_text(encoding="utf-8")
+        old = "foreignarch-unknown-unknown"
+        self.assertIn(old, original)
+        path.write_text(original.replace(old, "aarch64-apple-darwin", 1), encoding="utf-8")
+        try:
+            context = CHECKER._make_discovery_context(self.root, self.inventory_path)
+            with self.assertRaisesRegex(
+                CHECKER.InventoryError, "native injection source-only bytes drifted: .*check_package.py"
+            ):
+                CHECKER._numerics_resources_source_contract(context)
         finally:
             path.write_text(original, encoding="utf-8")
 
@@ -18898,7 +18952,7 @@ class DevelopmentManifestTests(unittest.TestCase):
                 self.assertEqual((REPOSITORY_ROOT / path).read_bytes(), reference.encode())
                 digest.update(path.encode() + b"\0" + hashlib.sha256(text.encode()).digest())
         # The v1 digest covers the selected plans and their reviewed source files.
-        self.assertEqual(digest.hexdigest(), "af19ec1e53367d940bc865b147714e9edf6daa9a81174a43d49b7329f4cc5d18")
+        self.assertEqual(digest.hexdigest(), "da38060fc9453415e1173509d16e061f5372fe0545d5fbce368c93d054b8bdfa")
 
     def test_package_manifests_have_live_producers_and_install_edges(self):
         inventory = json.loads((REPOSITORY_ROOT / "tools/build_inventory.json").read_bytes())

@@ -10,12 +10,12 @@ contains the same reader paths.
 
 | Need | Reference |
 | --- | --- |
-| Add Zynum to a Zig project or select resources | [Public Zig guide source](../../distribution/standalone/repository/docs/users/README.md) |
+| Add Zynum to a Zig project or select resources | [Zig setup guide](../../distribution/standalone/repository/docs/users/README.md) |
 | Call dense, grid, Fourier or spectral operations through C | [CPU SDK](../standalone.md#cpu-c-interface) |
 | Link a conventional BLAS application | [Fortran and CBLAS ABI](fortran.md) |
 | Use an experimental checked or finite generated interface | [Interop in the development checkout](../interop/README.md) |
 | Use the external resource provider | [Heteris SDK integration](../native_runtime_provider.md) |
-| Start a native GPU session | [GPU guide source](../../distribution/standalone/repository/docs/users/gpu.md) |
+| Start a native GPU session | [GPU guide](gpu.md) |
 
 ## Run the first numerical calculation
 
@@ -44,8 +44,11 @@ Poisson solve that removes the RHS mean of 17. Both examples use explicit
 execution contexts. Their sources are also
 available from the [example index](../../examples/README.md).
 
-The stage includes the public user guides. In your own application, follow
-the dependency setup in the [staged Zig guide source](../../distribution/standalone/repository/docs/users/README.md#add-a-dependency).
+## Add a dependency
+
+Use the standalone source tree produced above as the dependency in your
+application. The [Zig setup guide](../../distribution/standalone/repository/docs/users/README.md#add-a-dependency)
+shows how to register the package and import its modules.
 Start with a correctly sized serial resource owner, then choose concurrency
 and precision appropriate to your error tolerance and the surrounding
 application.
@@ -54,15 +57,15 @@ application.
 
 | Application task | Entry point and guide |
 | --- | --- |
-| Multiply dense matrices or apply repeated factorizations | [Dense matrix views and LU/Cholesky](../../distribution/standalone/repository/docs/users/linear-algebra.md) |
-| Reuse a sparse matrix or stencil with multiple vectors | [Prepared sparse products and real panels](../../distribution/standalone/repository/docs/users/linear-algebra.md#prepared-sparse-products) |
-| Transform a periodic field | [FFT](../../distribution/standalone/repository/docs/users/transforms.md#fourier-transforms) |
-| Solve a periodic Poisson equation | [Periodic Poisson](../../distribution/standalone/repository/docs/users/transforms.md#periodic-poisson) |
-| Compute eigenvalues and optionally eigenvectors | [Eigensolvers](../../distribution/standalone/repository/docs/users/linear-algebra.md#eigensolvers) |
-| Apply a polynomial, Chebyshev filtering, Lanczos or BiCGStab to an operator | [Operator patterns](../../distribution/standalone/repository/docs/users/patterns.md) |
-| Execute through the independent CPU C SDK | [Installed C interfaces](../../distribution/standalone/repository/docs/users/c-interfaces.md#cpu-sdk) |
+| Multiply dense matrices or apply repeated factorizations | [Dense matrix views and LU/Cholesky](linear-algebra.md) |
+| Reuse a sparse matrix or stencil with multiple vectors | [Prepared sparse products and real panels](linear-algebra.md#prepared-sparse-products) |
+| Transform a periodic field | [FFT](transforms.md#fourier-transforms) |
+| Solve a periodic Poisson equation | [Periodic Poisson](transforms.md#periodic-poisson) |
+| Compute eigenvalues and optionally eigenvectors | [Eigensolvers](linear-algebra.md#eigensolvers) |
+| Apply a polynomial, Chebyshev filtering, Lanczos or BiCGStab to an operator | [Operator patterns](patterns.md) |
+| Execute through the independent CPU C SDK | [Installed C interfaces](c-interfaces.md#cpu-sdk) |
 | Integrate with a resource owner shared by other scientific libraries | [Native RuntimeProvider](../native_runtime_provider.md) |
-| Execute a supported operation on a CUDA GPU | [GPU execution](../../distribution/standalone/repository/docs/users/gpu.md) |
+| Execute a supported operation on a CUDA GPU | [GPU execution](gpu.md) |
 
 For each operation inspect the shape, layout, scalar type and workspace
 requirements before calling it. For example, the typed dense matrices

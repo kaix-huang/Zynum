@@ -58,3 +58,13 @@ foreach(linkage IN ITEMS shared static)
         endif()
     endforeach()
 endforeach()
+
+if(NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME installed-declarations COMMAND "${CMAKE_COMMAND}"
+        -S "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk-check"
+        -B "${CMAKE_CURRENT_BINARY_DIR}/sdk-check" -G "${CMAKE_GENERATOR}"
+        "-DPACKAGE=ZynumCPU" "-DPACKAGE_DIR=${ZynumCPU_DIR}"
+        "-DSHARED_LIBRARY=$<TARGET_FILE:ZynumCPU::shared>"
+        "-DIMPORT_LIBRARY=$<TARGET_LINKER_FILE:ZynumCPU::shared>"
+        "-DMINGW=${MINGW}" "-DMSVC=${MSVC}")
+endif()

@@ -208,8 +208,9 @@ alive and at the same address. After all uses, call
 during close. For a single pass, `apply` with the corresponding action
 avoids the copy.
 
-See the [executable examples](../../test/numerics/real_panels.zig) and
-[benchmark](../../bench/README.md#real-panels).
+Run the [real panel benchmark](../../bench/real_panels.zig) to compare layouts.
+The standalone source package also includes executable examples in
+`test/numerics/real_panels.zig`.
 
 ## Eigensolvers
 

@@ -9,7 +9,7 @@ can install the separate [Zynum Standard SDK](../bindings/standard/README.md)
 from Zig. That serial compatibility library owns its reference context.
 CMake checks `ZYNUM_EXECUTION_OWNER` to prevent combining it with the explicit
 provider in one link. The versioned C CPU SDK and other conventional
-packages are listed in the [foreign-language guide](../distribution/standalone/repository/docs/users/c-interfaces.md).
+packages are listed in the [foreign-language guide](users/c-interfaces.md).
 
 ```sh
 cmake -S . -B /external/build/zynum -G Ninja \
@@ -32,13 +32,26 @@ and `heteris_runtime_provider.h`, without source-relative forwarding includes.
 The existing embedded build may instead obtain canonical inputs from the
 owning Heteris target. No additional ABI source copies are maintained in Zynum.
 
+For the CMake producer, Zig 0.17.1 reports its actual native architecture,
+operating system and ABI. The CMake compiler target must match. The installed
+package records this target in `Zynum_TARGET` and checks the consumer before
+creating any imported target. Each archive contains a single architecture.
+Use a matching GNU or musl ABI on Linux and a matching GNU or MSVC ABI on
+Windows wherever the selected native Zig target supports it. CMake's native
+SDK integration does not select a cross-compilation target. Windows
+consumers need compiler metadata that identifies the GNU or MSVC ABI. The
+native CMake checks described below cover Linux and macOS. Windows native
+integration requires separate qualification.
+
 For native arm64 macOS builds, check `xcrun --find nmedit` before configuring
-the static library. The CMake integration selects the host architecture.
-`CMAKE_OSX_ARCHITECTURES` alone does not retarget Zig. Direct Zig builds
-with an explicit arm64 macOS target also need the Apple Command Line Tools
-on the build host. The [symbol isolation step](native_runtime_provider.md)
-affects the producer only. Installed C and C++ consumers can use the normal system
-linker without additional flags.
+and select a single matching Apple slice. The explicit Apple slice takes
+precedence over the architecture in the compiler target. Direct Zig builds with an explicit
+arm64 macOS target also need the Apple Command Line Tools. The
+[symbol isolation step](native_runtime_provider.md) affects the producer only.
+Installed C and C++ consumers can use the normal system linker. The check
+distinguishes architecture and ABI families. OS and libc minimum versions
+and specialized CPU instruction requirements remain the distributor's
+responsibility.
 
 Release uses Zig ReleaseSafe and `ZYNUM_CPU=auto`. The portable x86-64
 core selects AVX2/FMA or AVX-512 for real panels when the CPU and OS
@@ -88,7 +101,10 @@ are computed from the installed prefix; no source/build path is exported.
 The installed archive is the configuration selected by `cmake --install --config`
 (or `CMAKE_BUILD_TYPE` for single-config Ninja). Configurations installed to one
 prefix replace that same archive; use separate prefixes to retain both Debug and
-Release. Missing archives or public contract headers reject discovery.
+Release. Missing or empty required artifacts and archives without a self-contained
+static-archive signature reject discovery. A quiet failed lookup leaves imported
+targets untouched and permits trying a different installation. Successful
+discovery establishes one installation for the build tree.
 
 The source version comes from `build.zig.zon`, currently `0.0.1-beta`. The former
 integration-only CMake label was `0.1.0`; it now derives the numeric coordinate
@@ -100,9 +116,15 @@ The full prerelease string remains `Zynum_VERSION`; range requests and numeric
 Installed `share/licenses/zynum` retains Zynum's LICENSE, COPYING, upstream source
 record and Zig MIT notice. Bundled Heteris contracts remain exact copies of the
 selected Data, resource and provider headers, plus the device contract
-when enabled. `HeterisContractHeaders.sha256` records each of those inputs
-once. The selected Heteris source has no separate top-level license file; this package does
-not infer or relabel its licensing. Distribution provenance/permissions remain a
+when enabled. The producer and installed package verify a single literal
+ABI version 1 declaration in the selected Data and Runtime Provider headers.
+The optional device component also requires version 1 of the kernel contract.
+A missing or ambiguous declaration or an incompatible version rejects that
+component. The `HeterisContractHeaders.sha256` manifest records each
+producer input once for provenance. The package checks declarations and
+archive format. Full ABI and binary integrity require the installed consumer
+and release qualification tests. The selected Heteris source has no separate
+top-level license file. Distribution provenance and permissions remain a
 separate delivery responsibility.
 
 ## Focused checks
@@ -120,7 +142,10 @@ python3 integrations/heteris/tests/installed/check_package.py \
 
 The four Debug/Release and standalone OFF/ON builds exercise C11 and C++20
 consumers, the explicit provider lifecycle, x86-64 complex ABI, component
-discovery, symbol visibility and relocation under `lib64`. The harness
+discovery, symbol visibility and relocation under `lib64`. Negative cases
+check incompatible compiler targets and Heteris versions at the producer
+and installation. Quiet failed lookups are followed by a successful retry.
+The harness
 checks every installed contract header against its source and requires
 exactly one manifest entry per selected header.
 

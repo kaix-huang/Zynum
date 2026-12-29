@@ -67,3 +67,11 @@ get_target_property(sdk_headers ZynumLAPACKE::static INTERFACE_INCLUDE_DIRECTORI
 add_test(NAME lapacke-exports COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/check_exports.py" --nm "${CMAKE_NM}" --format "${object_format}"
     "${sdk_headers}/abi_manifest.json" $<TARGET_FILE:ZynumLAPACKE::shared> $<TARGET_FILE:ZynumLAPACKE::static>)
+
+if(NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME installed-declarations COMMAND "${CMAKE_COMMAND}"
+        -S "${CMAKE_CURRENT_SOURCE_DIR}/../../sdk-check"
+        -B "${CMAKE_CURRENT_BINARY_DIR}/sdk-check" -G "${CMAKE_GENERATOR}"
+        "-DPACKAGE=ZynumLAPACKE" "-DPACKAGE_DIR=${ZynumLAPACKE_DIR}"
+        "-DSHARED_LIBRARY=$<TARGET_FILE:ZynumLAPACKE::shared>")
+endif()

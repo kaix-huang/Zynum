@@ -387,19 +387,30 @@ fn f64SkinnyTile(comptime mode: SkinnyArithmetic, comptime lanes: usize, comptim
 // Only borrowed A and C pointers advance; B, leading dimensions and
 // ascending-K arithmetic retain their original meanings.
 pub fn f64TallNN(comptime lanes: usize, task: gemm_task.Task(f64)) void {
-    f64TallNNImpl(.gemm, lanes, task);
+    f64TallNNImpl(.gemm, lanes, 16, task);
 }
 
 pub fn f64TallNNAccumulate(comptime lanes: usize, task: gemm_task.Task(f64)) void {
     switch (task.ordered_f64) {
-        .accumulate_nn_fused => f64TallNNImpl(.accumulate_fused, lanes, task),
-        .accumulate_nn_separate => f64TallNNImpl(.accumulate_separate, lanes, task),
+        .accumulate_nn_fused => f64TallNNImpl(.accumulate_fused, lanes, 16, task),
+        .accumulate_nn_separate => f64TallNNImpl(.accumulate_separate, lanes, 16, task),
         else => unreachable,
     }
 }
 
-fn f64TallNNImpl(comptime mode: SkinnyArithmetic, comptime lanes: usize, task: gemm_task.Task(f64)) void {
+/// Short contractions on register-constrained CPUs can split the assigned
+/// columns evenly to keep all accumulators and input vectors in registers.
+pub fn f64TallNNBalanced(comptime lanes: usize, comptime max_columns: usize, task: gemm_task.Task(f64)) void {
+    f64TallNNImpl(.gemm, lanes, max_columns, task);
+}
+
+fn f64TallNNImpl(comptime mode: SkinnyArithmetic, comptime lanes: usize, comptime max_columns: usize, task: gemm_task.Task(f64)) void {
     const rows_per_panel = 192;
+    const panel_width = if (comptime max_columns == 16) 16 else blk: {
+        const columns = task.n1 - task.n0;
+        if (columns == 0) return;
+        break :blk @divCeil(columns, @divCeil(columns, max_columns));
+    };
     var row: usize = 0;
     while (row < task.m) {
         var panel = task;
@@ -407,7 +418,7 @@ fn f64TallNNImpl(comptime mode: SkinnyArithmetic, comptime lanes: usize, task: g
         panel.a = task.a + row;
         panel.c = task.c + row;
         while (panel.n0 < task.n1) {
-            panel.n1 = panel.n0 + @min(16, task.n1 - panel.n0);
+            panel.n1 = panel.n0 + @min(panel_width, task.n1 - panel.n0);
             f64SkinnyMode(mode, lanes, panel);
             panel.n0 = panel.n1;
         }

@@ -15,6 +15,10 @@ From the Zynum source root with Zig 0.17.1 and Python 3 installed:
 (cd bindings/fftw && zig build -Doptimize=fast --prefix /path/to/sdk)
 ```
 
+The default build selects CPU kernels at runtime. See
+[CPU build options](../standard/README.md#choose-a-cpu-build) before
+supplying `-Dcpu` or `-Ddispatch`.
+
 For GNU/Linux x86-64 static archives the producer additionally uses GNU or
 LLVM `objcopy`. Supply `-Dobjcopy=/path/to/llvm-objcopy` when needed.
 Apple arm64 static archives use the Apple Command Line Tools to isolate the

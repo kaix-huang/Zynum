@@ -7,4 +7,5 @@ _zynum_sdk_targets(ZynumCPU CPU
     INCLUDES .
     HEADERS zynum/cpu.h zynum/dense.h zynum/fourier.h zynum/grid.h
             zynum/sparse.h zynum/spectral.h zynum/status.h zynum/views.h
+    HEADER_DIGESTS @ZYNUM_HEADER_DIGESTS@
     PROPERTIES ZYNUM_CPU_CSR_ABI 1)
