@@ -1355,18 +1355,75 @@ fn tryNativeComplex(input: []const NativeComplex, output: []NativeComplex, direc
 // the even and odd output sequences into one half-length compensated FFT.
 // Exact reflection, including the endpoints, is required: a small mismatch
 // can carry a meaningful imaginary spectrum.
-fn exactHermitian(input: []const NativeComplex, admission: ComplexAdmission) bool {
-    const n = input.len;
-    if (!powerOfTwo(n) or admission.norm < 0x1p-400) return false;
-    const m = n / 2;
-    if (input[0].im != 0 or input[m].im != 0) return false;
-    for (1..m) |j| {
-        if (input[j].re != input[n - j].re or input[j].im != -input[n - j].im) return false;
-    }
-    return @import("../numerics/floating_point.zig").defaultWideControls();
+fn exactHermitian(input: []const NativeComplex) bool {
+    return hermitianStride(input, false) != null;
 }
 
-fn tryCompensatedHermitian(input: []const NativeComplex, output: []NativeComplex, direction: Direction, work: []WorkspaceScalar(NativeComplex), admission: ComplexAdmission, comptime extended: bool) bool {
+fn hermitianStride(input: []const NativeComplex, comptime find_support: bool) ?usize {
+    const n = input.len;
+    if (n < 16 or n > 1 << 20 or !powerOfTwo(n)) return null;
+    const m = n / 2;
+    if (input[0].im != 0 or input[m].im != 0) return null;
+    var stride = if (find_support and input[m].re != 0) m else n;
+    for (1..m) |j| {
+        if (input[j].re != input[n - j].re or input[j].im != -input[n - j].im) return null;
+        if (find_support and stride > 1 and (input[j].re != 0 or input[j].im != 0)) stride = @min(stride, @as(usize, 1) << @intCast(@ctz(j)));
+    }
+    return if (@import("../numerics/floating_point.zig").defaultWideControls()) stride else null;
+}
+
+inline fn scaledComplex(z: NativeComplex, exponent: i32) NativeComplex {
+    return .{
+        .re = if (z.re == 0) z.re else std.math.ldexp(z.re, exponent),
+        .im = if (z.im == 0) z.im else std.math.ldexp(z.im, exponent),
+    };
+}
+
+fn tryScaledHermitian(input: []const NativeComplex, output: []NativeComplex, direction: Direction, work: []WorkspaceScalar(NativeComplex)) bool {
+    const stride = hermitianStride(input, true) orelse return false;
+    const period = input.len / stride;
+    var largest: f64 = 0;
+    for (input) |z| {
+        if (!complex.finite(NativeComplex, z)) return false;
+        largest = @max(largest, @abs(z.re), @abs(z.im));
+    }
+    if (largest == 0) return false;
+    const exponent = std.math.frexp(largest).exponent;
+    var octants: HermitianOctants = .{};
+    var norm: f64 = 0;
+    // Verify reversible scaling and accumulate all exact octant weights
+    // on the original binary64 values in the same pass.
+    for (input, 0..) |original, j| {
+        const value = scaledComplex(original, -exponent);
+        const restored = scaledComplex(value, exponent);
+        if (restored.re != original.re or restored.im != original.im) return false;
+        norm += @abs(value.re) + @abs(value.im);
+        octants.add(j / stride, original);
+    }
+    const correction = octants.rounded(direction, true);
+    const admission: ComplexAdmission = .{
+        .dc = .{ .re = correction[0].?, .im = 0 },
+        .nyquist = .{ .re = correction[8 * ((input.len / 2) % period) / period].?, .im = 0 },
+        .quarter = .{
+            .{ .re = correction[8 * ((input.len / 4) % period) / period].?, .im = 0 },
+            .{ .re = correction[8 * ((3 * input.len / 4) % period) / period].?, .im = 0 },
+        },
+        .norm = norm,
+        .range_admitted = false,
+        .native = false,
+    };
+    // The original input may alias output. Compute exact octant
+    // coefficients first, apply them only after the trial succeeds.
+    if (!tryCompensatedHermitian(input, output, direction, work, admission, true, true, exponent)) return false;
+    for (correction, 0..) |value, octant| if (value) |v| {
+        if (octant * period % 8 != 0) continue;
+        var k = octant * period / 8;
+        while (k < input.len) : (k += period) output[k] = .{ .re = v, .im = 0 };
+    };
+    return true;
+}
+
+fn tryCompensatedHermitian(input: []const NativeComplex, output: []NativeComplex, direction: Direction, work: []WorkspaceScalar(NativeComplex), admission: ComplexAdmission, comptime extended: bool, comptime scaled: bool, exponent: i32) bool {
     const n = input.len;
     const m = n / 2;
     // For k < m, transform E_k = x_k + x_(k+m) and
@@ -1381,8 +1438,8 @@ fn tryCompensatedHermitian(input: []const NativeComplex, output: []NativeComplex
     var root: F.Complex = .{ .re = .{ .hi = 1 }, .im = .{ .hi = 0 } };
     for (data, 0..) |*z, k| {
         if (k == n / 4) root = .{ .re = .{ .hi = 0 }, .im = .{ .hi = -1 } } else if (!extended and k % 64 == 0) root = rootPhase(k, n);
-        const a = input[k];
-        const b = input[m + k];
+        const a = if (scaled) scaledComplex(input[k], -exponent) else input[k];
+        const b = if (scaled) scaledComplex(input[m + k], -exponent) else input[m + k];
         const even: F.Complex = .{ .re = addInput(a.re, b.re), .im = addInput(a.im, b.im) };
         const odd: F.Complex = .{ .re = addInput(a.re, -b.re), .im = addInput(a.im, -b.im) };
         const shifted = F.complexProduct(root, odd);
@@ -1400,16 +1457,178 @@ fn tryCompensatedHermitian(input: []const NativeComplex, output: []NativeComplex
     for (data, 0..) |z, j| {
         if (j % (m / 4) != 0 and @abs(z.re.hi) < floor) return false;
         if (@abs(z.im.hi) < floor or !std.math.isFinite(z.re.hi) or !std.math.isFinite(z.im.hi)) return false;
+        // Restoring a near-overflow coefficient through binary128 can
+        // round across the binary64 midpoint. Leave such ambiguous bins
+        // to the original widened transform; exact octants are corrected
+        // after that fallback. This makes admission transactional.
+        if (scaled and exponent >= 1002 and (nearOverflowMidpoint(z.re, exponent) or nearOverflowMidpoint(z.im, exponent))) return false;
     }
     for (data, 0..) |z, j| {
         const k = 2 * j;
         const even = if (direction == .forward or k == 0) k else n - k;
         const odd = if (direction == .forward) k + 1 else n - k - 1;
-        output[even] = .{ .re = z.re.hi + if (extended) z.re.mid + z.re.lo else z.re.lo, .im = 0 };
-        output[odd] = .{ .re = z.im.hi + if (extended) z.im.mid + z.im.lo else z.im.lo, .im = 0 };
+        output[even] = .{ .re = if (scaled) unscaleExpansion(z.re, exponent) else z.re.hi + if (extended) z.re.mid + z.re.lo else z.re.lo, .im = 0 };
+        output[odd] = .{ .re = if (scaled) unscaleExpansion(z.im, exponent) else z.im.hi + if (extended) z.im.mid + z.im.lo else z.im.lo, .im = 0 };
     }
     admission.apply(output);
     return true;
+}
+
+inline fn restoredExpansion(z: CompensatedFFT.Extended.Scalar, exponent: i32) f128 {
+    const value = @as(f128, z.hi) + (@as(f128, z.mid) + z.lo);
+    return if (value == 0) value else std.math.ldexp(value, exponent);
+}
+
+inline fn unscaleExpansion(z: CompensatedFFT.Extended.Scalar, exponent: i32) f64 {
+    return @floatCast(restoredExpansion(z, exponent));
+}
+
+inline fn nearOverflowMidpoint(z: CompensatedFFT.Extended.Scalar, exponent: i32) bool {
+    // Near 2^1024, binary128's spacing is 2^911. Leave a margin
+    // beyond this rounding and the bounded compensated recurrence.
+    const midpoint = @as(f128, std.math.floatMax(f64)) + 0x1p970;
+    return @abs(@abs(restoredExpansion(z, exponent)) - midpoint) <= 0x1p916;
+}
+
+// At the eight octant bins, exact Hermitian input has real weights
+// 0, ±1 and ±sqrt(1/2). Collect the integer coefficients of both groups
+// in binary64's smallest units, before evaluating any irrational term.
+const HermitianOctants = struct {
+    const Sum = FullHartleyEndpointSum;
+    const Integer = Sum.Total;
+    const Square = i4352;
+    re: [8]Sum = @splat(.{}),
+    im: [8]Sum = @splat(.{}),
+
+    fn add(self: *HermitianOctants, j: usize, z: NativeComplex) void {
+        self.re[j & 7].add(z.re);
+        self.im[j & 7].add(z.im);
+    }
+
+    fn rounded(self: *const HermitianOctants, direction: Direction, broad: bool) [8]?f64 {
+        var real: [8]Integer = undefined;
+        var imag: [8]Integer = undefined;
+        for (0..8) |j| {
+            real[j] = self.re[j].total();
+            imag[j] = if (direction == .forward) self.im[j].total() else -self.im[j].total();
+        }
+        var result: [8]?f64 = @splat(null);
+        for (0..8) |octant| {
+            var axial: Integer = 0;
+            var diagonal: Integer = 0;
+            for (real, imag, 0..) |r, i, j| {
+                switch ((j * octant) & 7) {
+                    0 => axial += r,
+                    1 => diagonal += r + i,
+                    2 => axial += i,
+                    3 => diagonal += i - r,
+                    4 => axial -= r,
+                    5 => diagonal -= r + i,
+                    6 => axial -= i,
+                    7 => diagonal += r - i,
+                    else => unreachable,
+                }
+            }
+            if (diagonal == 0) result[octant] = Sum.rounded(axial) else if (broad) result[octant] = roundMixed(axial, diagonal);
+        }
+        return result;
+    }
+
+    // Keep the exact wide product in one bounded limb loop rather
+    // than expanding a multi-thousand-bit multiply at each call site.
+    noinline fn square(value: Integer) Square {
+        const limb_count = @bitSizeOf(Integer) / 64;
+        const magnitude = @abs(value);
+        var limbs: [limb_count]u64 = @bitCast(magnitude);
+        if (comptime @import("builtin").target.cpu.arch.endian() == .big) std.mem.reverse(u64, &limbs);
+        const active = limbs[0 .. (@bitSizeOf(Integer) - @clz(magnitude) + 63) / 64];
+        var product: [2 * limb_count]u64 = @splat(0);
+        for (active, 0..) |a, i| {
+            var carry: u128 = 0;
+            for (active, 0..) |b, j| {
+                // The two limb-sized addends and product fit in u128.
+                const sum = @as(u128, a) * b + product[i + j] + carry;
+                product[i + j] = @truncate(sum);
+                carry = sum >> 64;
+            }
+            product[i + active.len] = @intCast(carry);
+        }
+        if (comptime @import("builtin").target.cpu.arch.endian() == .big) std.mem.reverse(u64, &product);
+        return @bitCast(product);
+    }
+
+    // Convert only the correctly rounded leading 113 integer bits;
+    // the LLVM backend does not convert multi-thousand-bit integers
+    // directly to binary128.
+    fn wideInteger(value: anytype) f128 {
+        const magnitude = @abs(value);
+        if (magnitude == 0) return 0;
+        const U = @TypeOf(magnitude);
+        const bits = @bitSizeOf(U) - @as(usize, @clz(magnitude));
+        const shift = bits -| 113;
+        var leading: u128 = @intCast(magnitude >> @intCast(shift));
+        if (shift != 0) {
+            const discarded = magnitude - (@as(U, leading) << @intCast(shift));
+            const midpoint = @as(U, 1) << @intCast(shift - 1);
+            if (discarded > midpoint or (discarded == midpoint and leading & 1 != 0)) leading += 1;
+        }
+        const wide = std.math.ldexp(@as(f128, @floatFromInt(leading)), @intCast(shift));
+        return if (value < 0) -wide else wide;
+    }
+
+    // A + B/sqrt(2). Opposite signs can nearly cancel, so rationalize
+    // the numerator in exact integer arithmetic before wide division.
+    // The denominator 2A - sqrt(2)B then has no cancellation.
+    fn roundMixed(axial: Integer, diagonal: Integer) f64 {
+        const a = wideInteger(axial);
+        const b = wideInteger(diagonal);
+        const sqrt_two = @sqrt(@as(f128, 2));
+        const value = if ((axial < 0 and diagonal > 0) or (axial > 0 and diagonal < 0))
+            wideInteger(2 * square(axial) - square(diagonal)) / (2 * a - sqrt_two * b)
+        else
+            a + b / sqrt_two;
+        const candidate: f64 = @floatCast(std.math.ldexp(value, -1074));
+        // The binary128 result may round a near-midpoint coefficient to
+        // the wrong side of the finite/overflow boundary. Compare the
+        // algebraic value to that midpoint using exact integer squares.
+        if (@abs(candidate) == std.math.floatMax(f64) or std.math.isInf(candidate)) {
+            const negative = value < 0;
+            const ar = if (negative) -axial else axial;
+            const br = if (negative) -diagonal else diagonal;
+            const twice_midpoint: Integer = (@as(Integer, 1) << 2098) + (@as(Integer, (1 << 53) - 1) << 2045);
+            const delta = twice_midpoint - 2 * ar;
+            const overflow = if (br > 0 and delta <= 0)
+                true
+            else if (br < 0 and delta >= 0)
+                false
+            else if (br > 0)
+                2 * square(br) > square(delta)
+            else
+                2 * square(br) < square(delta);
+            const magnitude = if (overflow) std.math.inf(f64) else std.math.floatMax(f64);
+            return if (negative) -magnitude else magnitude;
+        }
+        return candidate;
+    }
+};
+
+fn correctHermitianOctants(input: []const NativeComplex, data: []WorkspaceScalar(NativeComplex), direction: Direction, broad: bool) void {
+    const stride = hermitianStride(input, true) orelse return;
+    const period = input.len / stride;
+    var octants: HermitianOctants = .{};
+    for (input, 0..) |z, j| {
+        if (!complex.finite(NativeComplex, z)) return;
+        octants.add(j / stride, z);
+    }
+    for (octants.rounded(direction, broad), 0..) |value, octant| if (value) |v| {
+        if (octant * period % 8 != 0) continue;
+        var k = octant * period / 8;
+        while (k < input.len) : (k += period) {
+            const bin = &data[k];
+            // Preserve existing signed zeros when no correction is needed.
+            if (@as(f64, @floatCast(bin.re)) != v or @as(f64, @floatCast(bin.im)) != 0) bin.* = .{ .re = v, .im = 0 };
+        }
+    };
 }
 
 pub fn executePreparedComplex(plan: ComplexPlan, input: []const NativeComplex, output: []NativeComplex, work: []WorkspaceScalar(NativeComplex), phases: []const NativeComplex) Error!void {
@@ -1454,18 +1673,24 @@ pub const ComplexPlan = struct {
         // Both policies retain exact axial weights. Only the IEEE binding
         // may evaluate the remaining bins in native precision.
         const admission = if (C == NativeComplex) ComplexAdmission.inspect(input[0..n], self.direction) else null;
-        if (value_policy == .ieee) if (admission) |a| {
-            if (exactHermitian(input[0..n], a)) {
-                if (a.range_admitted) {
-                    if (try tryNativeComplex(input[0..n], output[0..n], self.direction, workspace[0..used], prepared, a, true)) return;
-                    if (tryCompensatedHermitian(input[0..n], output[0..n], self.direction, workspace[0..used], a, false)) return;
-                }
-                if (tryCompensatedHermitian(input[0..n], output[0..n], self.direction, workspace[0..used], a, true)) return;
-            } else if (a.native and try tryNativeComplex(input[0..n], output[0..n], self.direction, workspace[0..used], prepared, a, false)) return;
-        };
+        if (value_policy == .ieee and C == NativeComplex) {
+            if (admission) |a| {
+                if (a.norm >= 0x1p-400 and exactHermitian(input[0..n])) {
+                    if (a.range_admitted) {
+                        if (try tryNativeComplex(input[0..n], output[0..n], self.direction, workspace[0..used], prepared, a, true)) return;
+                        if (tryCompensatedHermitian(input[0..n], output[0..n], self.direction, workspace[0..used], a, false, false, 0)) return;
+                    }
+                    if (tryCompensatedHermitian(input[0..n], output[0..n], self.direction, workspace[0..used], a, true, false, 0)) return;
+                } else if (a.native and try tryNativeComplex(input[0..n], output[0..n], self.direction, workspace[0..used], prepared, a, false)) return;
+            }
+            if (admission == null or admission.?.norm < 0x1p-400) {
+                if (tryScaledHermitian(input[0..n], output[0..n], self.direction, workspace[0..used])) return;
+            }
+        }
         const data = workspace[0..n];
         for (data, input[0..n]) |*d, x| d.* = complex.widen(C, x);
         try transform(C, data, self.direction, workspace[n..used]);
+        if (comptime value_policy == .ieee and C == NativeComplex) correctHermitianOctants(input[0..n], data, self.direction, admission == null or admission.?.norm < 0x1p-400);
         if (comptime value_policy == .checked) for (data) |x| if (complex.narrow(C, x) == null) return error.NonFiniteResult;
         for (output[0..n], data) |*o, x| o.* = narrowResult(C, x, value_policy);
         if (admission) |a| a.apply(output[0..n]);

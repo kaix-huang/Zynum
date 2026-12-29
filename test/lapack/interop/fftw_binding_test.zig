@@ -656,6 +656,7 @@ test "FFTW finite final overflow propagates through IEEE while checked output is
     try checkIeeeHermitianConcurrent();
     try checkIeeeHermitianParityCancellation();
     try checkIeeeHermitianFallback();
+    try checkIeeeHermitianScale();
 }
 fn checkIeeeHermitianNative() !void {
     const n = 128;
@@ -860,6 +861,204 @@ fn checkIeeeHermitianFallback() !void {
         if (tiny == 0x1p-53) {
             const expected: f64 = @floatCast(@as(f128, tiny) * 0.25 * @cos(2 * @as(f128, std.math.pi) / n));
             try E.expectApproxEqRel(expected, output[1].im, 2e-12);
+        }
+    }
+}
+
+fn checkIeeeHermitianScale() !void {
+    const alloc = E.allocator;
+    for ([_]usize{ 16, 256, 4096 }) |n| {
+        const input = try alloc.alloc(C, n);
+        defer alloc.free(input);
+        const result = try alloc.alloc(C, n);
+        defer alloc.free(result);
+        for ([_]F.core.Direction{ .forward, .backward }) |direction| {
+            const plan = try F.core.ComplexPlan.init(n, direction);
+            const work = try alloc.alloc(F.core.WorkspaceScalar(C), try plan.workspaceLength(C));
+            defer alloc.free(work);
+            const sign: f64 = if (direction == .forward) -1 else 1;
+            for ([_]i32{ 0, -970, 970 }) |exponent| {
+                const scale = std.math.ldexp(@as(f64, 1), exponent);
+
+                // Matching sine and cosine at the eighth turn cancel
+                // exactly. The retained term can itself be subnormal.
+                @memset(input, .{ .re = 0, .im = 0 });
+                const tiny = std.math.ldexp(@as(f64, 0x1p-77), exponent);
+                input[0].re = tiny;
+                input[1] = .{ .re = scale, .im = -sign * scale };
+                input[n - 1] = .{ .re = scale, .im = sign * scale };
+                try plan.executePolicy(C, input, result, work, .ieee);
+                try E.expectEqual(input[0], result[3 * n / 8]);
+                try E.expectEqual(input[0], result[7 * n / 8]);
+
+                // The even non-DC Fourier modes of a half-period pulse
+                // with half-weight endpoints cancel, leaving the midpoint.
+                @memset(input, .{ .re = 0, .im = 0 });
+                for (0..n / 4) |j| {
+                    input[j].re = scale;
+                    if (j != 0) input[n - j].re = scale;
+                }
+                input[n / 4].re = 0.5 * scale;
+                input[3 * n / 4].re = 0.5 * scale;
+                const midpoint = std.math.ldexp(@as(f64, @floatFromInt(n)) * 0x1p-78, exponent);
+                input[n / 2].re = midpoint;
+                try plan.executePolicy(C, input, result, work, .ieee);
+                var k: usize = 2;
+                while (k < n) : (k += 2) try E.expectEqual(@as(C, .{ .re = midpoint, .im = 0 }), result[k]);
+
+                // A quarter-turn pair retains both bits at extreme
+                // scales and in-place execution changes no other storage.
+                @memset(input, .{ .re = 0, .im = 0 });
+                input[0].re = std.math.ldexp(@as(f64, 0x1p-28 + 0x1p-54), exponent);
+                input[n / 2].re = scale;
+                input[n / 8].im = 0.5 * sign * scale;
+                input[7 * n / 8].im = -0.5 * sign * scale;
+                const expected = input[0];
+                try plan.executePolicy(C, input, input, work, .ieee);
+                try E.expectEqual(expected, input[2]);
+            }
+        }
+    }
+
+    // The same non-axial irrational residual used by the native
+    // cancellation regression, independently summed in binary128.
+    const n = 256;
+    var input: [n]C = @splat(.{ .re = 0, .im = 0 });
+    var output: [n]C = undefined;
+    var work: [n]F.core.WorkspaceScalar(C) = undefined;
+    const plan = try F.core.ComplexPlan.init(n, .forward);
+    const center: f64 = -0x1.ffd885f84cd0dp+0;
+    const reference = @as(f128, center) + 2 * @cos(2 * @as(f128, std.math.pi) / n);
+    for ([_]i32{ -970, 970 }) |exponent| {
+        input[0].re = std.math.ldexp(center, exponent);
+        input[1].re = std.math.ldexp(@as(f64, 1), exponent);
+        input[n - 1].re = input[1].re;
+        const expected: f64 = @floatCast(std.math.ldexp(reference, exponent));
+        try plan.executePolicy(C, &input, &output, &work, .ieee);
+        try E.expectApproxEqRel(expected, output[1].re, 2e-12);
+    }
+
+    // The final narrowing happens once at the original exponent.
+    // Axial overflow is IEEE infinity, and gradual underflow keeps
+    // the nearest subnormal rather than flushing the whole spectrum.
+    @memset(&input, .{ .re = 0, .im = 0 });
+    input[0].re = 0x1p1023;
+    input[1].re = 0x1p1022;
+    input[n - 1].re = input[1].re;
+    try plan.executePolicy(C, &input, &output, &work, .ieee);
+    try E.expect(std.math.isPositiveInf(output[0].re));
+    try E.expectEqual(@as(C, .{ .re = 0, .im = 0 }), output[n / 2]);
+    @memset(&output, .{ .re = 777, .im = -888 });
+    try E.expectError(error.NonFiniteResult, plan.execute(C, &input, &output, &work));
+    for (output) |value| try E.expectEqual(@as(C, .{ .re = 777, .im = -888 }), value);
+
+    @memset(&input, .{ .re = 0, .im = 0 });
+    const subnormal = std.math.floatTrueMin(f64);
+    input[0].re = subnormal;
+    input[1].im = subnormal;
+    input[n - 1].im = -subnormal;
+    try plan.executePolicy(C, &input, &output, &work, .ieee);
+    for (output, 0..) |value, k| {
+        const theta = 2 * @as(f128, std.math.pi) * @as(f128, @floatFromInt(k)) / n;
+        const expected: f64 = @floatCast(@as(f128, subnormal) * (1 + 2 * @sin(theta)));
+        try E.expectEqual(expected, value.re);
+        try E.expectEqual(@as(f64, 0), value.im);
+    }
+
+    // Exact octant groups must be combined before narrowing. Exercise
+    // both sides of the overflow midpoint and a nonzero diagonal whose
+    // large components have cancelled, leaving a subnormal irrational sum.
+    const count = 16;
+    const maximum = std.math.floatMax(f64);
+    var edge: [count]C = undefined;
+    var edge_result: [count]C = undefined;
+    var edge_work: [count]F.core.WorkspaceScalar(C) = undefined;
+    for ([_]F.core.Direction{ .forward, .backward }) |direction| {
+        const edge_plan = try F.core.ComplexPlan.init(count, direction);
+        const sign: f64 = if (direction == .forward) -1 else 1;
+
+        @memset(&edge, .{ .re = 0, .im = 0 });
+        edge[0].re = maximum;
+        edge[8].re = -0x1p900;
+        edge[4].re = -0x1p969;
+        edge[12].re = edge[4].re;
+        edge[1] = .{ .re = 0x1p970, .im = -sign * 0x1p970 };
+        edge[15] = .{ .re = edge[1].re, .im = -edge[1].im };
+        try edge_plan.executePolicy(C, &edge, &edge_result, &edge_work, .ieee);
+        try E.expectEqual(maximum, edge_result[6].re);
+        edge[8].re = 0x1p900;
+        try edge_plan.executePolicy(C, &edge, &edge_result, &edge_work, .ieee);
+        try E.expect(std.math.isPositiveInf(edge_result[6].re));
+
+        // An off-octant coefficient close to the same overflow midpoint
+        // must retry the original widened transform before publishing.
+        @memset(&edge, .{ .re = 0, .im = 0 });
+        edge[0].re = maximum;
+        edge[8].re = 0x1p900;
+        edge[4].im = -sign * 0x1p969;
+        edge[12].im = -edge[4].im;
+        edge[2] = .{ .re = 0x1p970, .im = sign * 0x1p970 };
+        edge[14] = .{ .re = edge[2].re, .im = -edge[2].im };
+        try edge_plan.executePolicy(C, &edge, &edge_result, &edge_work, .ieee);
+        try E.expectEqual(maximum, edge_result[1].re);
+        // The support is divisible by two, so the next variant's
+        // off-octant coefficient is an effective eighth-turn weight.
+        edge[2].re = -edge[2].re;
+        edge[2].im = -edge[2].im;
+        edge[14].re = edge[2].re;
+        edge[14].im = -edge[2].im;
+        try edge_plan.executePolicy(C, &edge, &edge_result, &edge_work, .ieee);
+        try E.expectEqual(maximum, edge_result[1].re);
+        try E.expectEqual(maximum, edge_result[9].re);
+
+        @memset(&edge, .{ .re = 0, .im = 0 });
+        edge[0].re = subnormal;
+        edge[1] = .{ .re = maximum, .im = -sign * maximum };
+        edge[15] = .{ .re = edge[1].re, .im = -edge[1].im };
+        edge[3].im = -sign * subnormal;
+        edge[13].im = -edge[3].im;
+        try edge_plan.executePolicy(C, &edge, &edge_result, &edge_work, .ieee);
+        try E.expectEqual(@as(C, .{ .re = 2 * subnormal, .im = 0 }), edge_result[6]);
+    }
+
+    // No lossy scale is allowed for a full-range mixed exponent input.
+    @memset(&input, .{ .re = 0, .im = 0 });
+    input[0].re = 0x1p970;
+    input[1].re = std.math.floatTrueMin(f64);
+    input[n - 1].re = input[1].re;
+    var checked: [n]C = undefined;
+    try plan.execute(C, &input, &checked, &work);
+    try plan.executePolicy(C, &input, &output, &work, .ieee);
+    try E.expectEqualSlices(u8, std.mem.asBytes(&checked), std.mem.asBytes(&output));
+
+    // Eighth-turn cancellation remains exact beyond the third-term
+    // acceptance floor, including an input whose exponent span cannot
+    // be normalized reversibly. The octant coefficients are grouped
+    // exactly; broad-range irrational combinations are then evaluated
+    // in widened arithmetic without cancelling their large terms.
+    for ([_]usize{ 16, 128, 4096 }) |length| {
+        const signal = try alloc.alloc(C, length);
+        defer alloc.free(signal);
+        const spectrum = try alloc.alloc(C, length);
+        defer alloc.free(spectrum);
+        for ([_]F.core.Direction{ .forward, .backward }) |direction| {
+            const deep = try F.core.ComplexPlan.init(length, direction);
+            const temp = try alloc.alloc(F.core.WorkspaceScalar(C), try deep.workspaceLength(C));
+            defer alloc.free(temp);
+            const sign: f64 = if (direction == .forward) -1 else 1;
+            for ([_]f64{ 1, 0x1p970 }) |amplitude| {
+                @memset(signal, .{ .re = 0, .im = 0 });
+                signal[0].re = if (amplitude == 1) 0x1p-120 else std.math.floatTrueMin(f64);
+                signal[1] = .{ .re = amplitude, .im = -sign * amplitude };
+                signal[length - 1] = .{ .re = amplitude, .im = sign * amplitude };
+                const exact = signal[0];
+                try deep.executePolicy(C, signal, spectrum, temp, .ieee);
+                try E.expectEqual(exact, spectrum[3 * length / 8]);
+                try E.expectEqual(exact, spectrum[7 * length / 8]);
+                try deep.executePolicy(C, signal, signal, temp, .ieee);
+                try E.expectEqual(exact, signal[3 * length / 8]);
+                try E.expectEqual(exact, signal[7 * length / 8]);
+            }
         }
     }
 }
