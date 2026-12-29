@@ -1,0 +1,89 @@
+# Zynum Standard
+
+Use this serial CPU library when one application calls several conventional
+numerical interfaces. The C and C++ sources use the usual header and function
+names. Choose the provider at link time. All families in this library share
+a single Zynum Core with a one-thread limit.
+
+| Header | Implemented surface | Exports |
+| --- | --- | ---: |
+| `<cblas.h>` | LP64 CBLAS, including GEMMTR and the four AXPBY extensions | 157 |
+| `<blas.h>` | GNU Fortran BLAS calling convention and companion entries | 161 |
+| `<lapacke.h>` | Seven drivers, their work routines and the complex constructor | 15 |
+| `<fftw3.h>` | Serial double-precision complex, real and real-to-real FFTW3 | 48 |
+
+The installed `include/zynum/standard/abi_manifest.json` lists the 381 exported
+names and identifies the target. The supported producer targets are GNU/Linux
+x86-64 and macOS arm64. Only the documented subsets are interchangeable.
+A program using additional symbols, an ILP64 ABI or another Fortran calling
+convention needs a corresponding provider.
+
+## Install and link
+
+From the source root with Zig 0.17.1, Python 3 and platform build tools
+(GNU or LLVM objcopy on Linux, Apple Command Line Tools on macOS):
+
+```sh
+prefix="$PWD/../zynum-standard"
+(cd bindings/standard && zig build -Doptimize=ReleaseFast --prefix "$prefix")
+```
+
+Pass `-DCMAKE_PREFIX_PATH="$prefix"` when configuring the consumer. With
+CMake 3.22 or newer:
+
+```cmake
+find_package(ZynumStandard 0.0.1 CONFIG REQUIRED COMPONENTS shared)
+target_link_libraries(myapp PRIVATE ZynumStandard::shared)
+```
+
+For archive linkage use `COMPONENTS static` and `ZynumStandard::static`.
+Both imported targets set the include path and platform link dependencies.
+When other SDKs add generic headers to the same search path, include
+`<zynum/standard/cblas.h>`, `<zynum/standard/lapacke.h>` and
+`<zynum/standard/fftw3.h>` to select the provider explicitly. The headers
+identify ABI 1 through `ZYNUM_CBLAS_ABI_VERSION`, `ZYNUM_LAPACKE_ABI_VERSION`
+and `ZYNUM_FFTW_ABI_VERSION`.
+For pkg-config, add `$prefix/lib/pkgconfig` to `PKG_CONFIG_PATH` and use
+`pkg-config --cflags --libs zynum_standard`. Use `--static` for private
+dependencies when selecting the archive. Configure the runtime search path
+when distributing a shared installation.
+
+## Switching providers
+
+1. Compile against one consistent set of LP64 headers. CBLAS dimensions and
+   LAPACKE integers are signed 32-bit. CBLAS index returns use `size_t`.
+   Match complex representation, enum size and Fortran string conventions.
+2. Select a single definition of each symbol in a process. Use this combined
+   library on its own, or link the program to the required external providers.
+   Do not mix static and shared copies, separate Zynum compatibility libraries
+   or another Core owner in that link. The CMake targets check declared
+   interface properties. Raw library paths and transitive vendor dependencies
+   require a separate link and loader audit.
+3. Query workspace sizes from the selected provider. Check LAPACKE INFO and
+   FFTW plan creation. Keep plans, buffers, allocation and destruction with
+   the same provider. Keep the library loaded for the lifetime of the process.
+   A provider change requires relinking or a compatible replacement at process
+   startup. Hot switching a live context is unsupported.
+
+The [LAPACKE](../lapacke/README.md) and [FFTW](../fftw/README.md) contracts
+describe matrix storage, work queries, supported flags, normalization and
+failure modes. For applications that need explicit execution grants, checked
+spans or device storage use the corresponding native APIs separately.
+
+## Verify a consumer
+
+```sh
+build="$PWD/../zynum-standard-client"
+cmake -S bindings/standard/cmake-consumer -B "$build" \
+  -DCMAKE_PREFIX_PATH="$prefix" -DCMAKE_BUILD_TYPE=Release
+cmake --build "$build"
+ctest --test-dir "$build" --output-on-failure
+```
+
+The tests use the same C11 and C++20 objects for both linkage choices and
+check the defining image of every shared export. To relink those objects with
+an independent provider, configure a fresh build with, for example,
+`-DZYNUM_STANDARD_PEER_LIBRARIES="/path/libopenblas.so;/path/libfftw3.so"`.
+The peer must supply every entry used by the example, including LAPACKE.
+This exercise verifies the selected calls. Compare numerical results with
+problem-specific tolerances when switching a production workload.

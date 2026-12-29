@@ -90,7 +90,7 @@ pub fn build(b: *std.Build) void {
             .{}).step);
     }
 
-    for ([_][]const u8{ "status.h", "views.h", "cpu.h", "dense.h", "grid.h", "spectral.h", "fourier.h" }) |header| {
+    for ([_][]const u8{ "status.h", "views.h", "cpu.h", "dense.h", "grid.h", "sparse.h", "spectral.h", "fourier.h" }) |header| {
         const path = b.fmt("zynum/{s}", .{header});
         install.dependOn(&b.addInstallFileWithDir(core_package.path(b.fmt("include/{s}", .{path})), .header, path).step);
     }
@@ -101,6 +101,8 @@ pub fn build(b: *std.Build) void {
     install.dependOn(&b.addInstallFileWithDir(target_package_config, .lib, "pkgconfig/zynum_cpu.pc").step);
     if (target.result.os.tag == .linux or target.result.os.tag == .windows or target.result.os.tag == .macos) {
         install.dependOn(&b.addInstallFileWithDir(b.path("ZynumCPUConfig.cmake"), .lib, "cmake/ZynumCPU/ZynumCPUConfig.cmake").step);
+        install.dependOn(&b.addInstallFileWithDir(core_package.path("build/sdk_version.cmake"), .lib, "cmake/ZynumCPU/ZynumCPUConfigVersion.cmake").step);
+        install.dependOn(&b.addInstallFileWithDir(core_package.path("build/sdk_targets.cmake"), .lib, "cmake/ZynumCPU/ZynumSDKTargets.cmake").step);
     }
     install.dependOn(&b.addInstallFileWithDir(core_package.path("src/numerics/execution/ZIG-MIT"), .prefix, "share/licenses/zynum/ZIG-MIT").step);
     for ([_][]const u8{ "LICENSE", "COPYING" }) |notice| {

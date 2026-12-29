@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 
-SYMBOL = re.compile(r"zynum_(?:dense|grid|spectral|fft)_[a-z0-9_]+_v1")
+SYMBOL = re.compile(r"zynum_(?:dense|grid|spectral|fft|csr)_[a-z0-9_]+_v1")
 
 
 def significant_lines(path, comment):
@@ -21,7 +21,7 @@ def expected_exports():
     definition = significant_lines(directory.parents[1] / "src/cpu_exports.def", ";")
     names = definition[2:]
     if (definition[:2] != ["LIBRARY zynum_cpu", "EXPORTS"]
-            or len(names) != 24 or len(set(names)) != len(names)
+            or len(names) != 30 or len(set(names)) != len(names)
             or any(not SYMBOL.fullmatch(name) for name in names)):
         raise ValueError("invalid CPU SDK export definition")
 

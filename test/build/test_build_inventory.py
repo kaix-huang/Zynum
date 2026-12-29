@@ -2851,6 +2851,38 @@ class BuildInventoryTests(unittest.TestCase):
             "numerics resources owner/source/target/attachment graph drifted"
         )
 
+    def test_standard_sdk_roots_are_exact_source_bound(self) -> None:
+        sdk_root = "bindings/fftw/build.zig"
+        for relative, old, new in (
+            (sdk_root, "standard_sdk.install(b, .fftw)", "standard_sdk.install(b, .lapacke)"),
+            (CHECKER.STANDARD_SDK_HELPER_PATH, '"--localize-hidden"', '"--globalize-symbol=*"'),
+        ):
+            with self.subTest(path=relative):
+                path = self.root / relative
+                original = path.read_text(encoding="utf-8")
+                self.assertIn(old, original)
+                path.write_text(original.replace(old, new, 1), encoding="utf-8")
+                try:
+                    context = CHECKER._make_discovery_context(self.root, self.inventory_path)
+                    with self.assertRaisesRegex(CHECKER.InventoryError, "standard SDK build source bytes drifted"):
+                        CHECKER._discover_build_root(self.root, sdk_root, context)
+                finally:
+                    path.write_text(original, encoding="utf-8")
+
+    def test_standard_sdk_cli_argv_changes_require_review(self) -> None:
+        relative = "bindings/fftw/cmake-consumer/check_exports.py"
+        path = self.root / relative
+        original = path.read_text(encoding="utf-8")
+        old = "[args.nm, *flags, str(path)]"
+        self.assertIn(old, original)
+        path.write_text(original.replace(old, "[args.nm, '-c', str(path)]", 1), encoding="utf-8")
+        try:
+            context = CHECKER._make_discovery_context(self.root, self.inventory_path)
+            with self.assertRaisesRegex(CHECKER.InventoryError, "reviewed SDK CLI command contract changed"):
+                CHECKER._discover_python_launches(self.root, context)
+        finally:
+            path.write_text(original, encoding="utf-8")
+
     def test_unlisted_build_launch_fails_closed(self) -> None:
         self._append_to_build(
             'const fixture_launch = b.addSystemCommand(&.{ "python3", "-V" });'
@@ -7389,6 +7421,8 @@ class BuildInventoryTests(unittest.TestCase):
             '            BuildInventoryTests.test_unlisted_named_step_fails_closed \\\n'
             '            BuildInventoryTests.test_unlisted_conditional_link_edge_fails_closed \\\n'
             '            BuildInventoryTests.test_unlisted_workflow_run_block_fails_closed \\\n'
+            '            BuildInventoryTests.test_standard_sdk_roots_are_exact_source_bound \\\n'
+            '            BuildInventoryTests.test_standard_sdk_cli_argv_changes_require_review \\\n'
             '            BuildInventoryTests.test_test_inventory_public_files_are_strictly_classified'
         )
         test_ci_command = (
@@ -11382,7 +11416,7 @@ class BuildInventoryTests(unittest.TestCase):
             ("winmode=0x00000900", "winmode=0", gate_id),
             ("kernel32.GetModuleFileNameW", "kernel32.GetModuleHandleW", gate_id),
             (
-                "len(export_names) != 311 or len(set(export_names)) != 311",
+                "len(export_names) != 318 or len(set(export_names)) != 318",
                 "len(export_names) < 1",
                 gate_id,
             ),
@@ -11403,8 +11437,8 @@ class BuildInventoryTests(unittest.TestCase):
                 gate_id,
             ),
             (
-                "if len(set(encoded_export_names)) != 311:",
-                "if len(encoded_export_names) != 311:",
+                "if len(set(encoded_export_names)) != 318:",
+                "if len(encoded_export_names) != 318:",
                 gate_id,
             ),
             (
@@ -18781,7 +18815,7 @@ class DevelopmentManifestTests(unittest.TestCase):
                 self.assertEqual((REPOSITORY_ROOT / path).read_bytes(), reference.encode())
                 digest.update(path.encode() + b"\0" + hashlib.sha256(text.encode()).digest())
         # The v1 digest covers the selected plans and their reviewed source files.
-        self.assertEqual(digest.hexdigest(), "7dcb3aa33b446a16cfd4c130b92fda2a7692040902bf0129143551c44d677b38")
+        self.assertEqual(digest.hexdigest(), "7c3d04ff77da55a288bd21cbac5bd25cb947d9d408020342a48bd9105b4ece36")
 
     def test_package_manifests_have_live_producers_and_install_edges(self):
         inventory = json.loads((REPOSITORY_ROOT / "tools/build_inventory.json").read_bytes())

@@ -185,6 +185,126 @@ test "FFTW IEEE semantic policy shares all leaves without weakening checked call
         }
     }
 }
+fn checkIeeeComplexNativeTrial() !void {
+    const alloc = E.allocator;
+    for ([_]usize{ 17, 32, 63, 64, 129 }) |n| {
+        const input = try alloc.alloc(C, n + 1);
+        defer alloc.free(input);
+        const expected = try alloc.alloc(C, n);
+        defer alloc.free(expected);
+        const output = try alloc.alloc(C, n + 1);
+        defer alloc.free(output);
+        for (input[0..n], 0..) |*value, i| {
+            const x: f64 = @floatFromInt(i + 1);
+            value.* = .{ .re = @cos(x * 0.37) + 0.01 * x, .im = @sin(x * 0.91) };
+        }
+        input[n] = .{ .re = 777, .im = -888 };
+        for ([_]F.core.Direction{ .forward, .backward }) |direction| {
+            const plan = try F.core.ComplexPlan.init(n, direction);
+            const work = try alloc.alloc(F.core.WorkspaceScalar(C), try plan.workspaceLength(C));
+            defer alloc.free(work);
+            output[n] = input[n];
+            try plan.execute(C, input[0..n], expected, work);
+            try plan.executePolicy(C, input, output, work, .ieee);
+            for (output[0..n], expected) |actual, reference| {
+                try E.expectApproxEqAbs(reference.re, actual.re, 5e-12);
+                try E.expectApproxEqAbs(reference.im, actual.im, 5e-12);
+            }
+            try E.expectEqual(input[n], output[n]);
+            @memcpy(output, input);
+            try plan.executePolicy(C, output, output, work, .ieee);
+            for (output[0..n], expected) |actual, reference| {
+                try E.expectApproxEqAbs(reference.re, actual.re, 5e-12);
+                try E.expectApproxEqAbs(reference.im, actual.im, 5e-12);
+            }
+            try E.expectEqual(input[n], output[n]);
+        }
+    }
+
+    // A power-of-two transform with a severely cancelling spectrum, all-zero
+    // signed components, tiny inputs and extreme range must retain the
+    // widened path. Compare every output bit, including the zero signs.
+    const n = 64;
+    const plan = try F.core.ComplexPlan.init(n, .forward);
+    var input: [n]C = undefined;
+    var ieee: [n]C = undefined;
+    var checked: [n]C = undefined;
+    var work: [n]F.core.WorkspaceScalar(C) = undefined;
+    for (0..4) |kind| {
+        @memset(&input, switch (kind) {
+            0 => .{ .re = 1, .im = 0 },
+            1 => .{ .re = -0.0, .im = 0.0 },
+            2 => .{ .re = std.math.floatTrueMin(f64), .im = 0 },
+            else => .{ .re = 0, .im = 0 },
+        });
+        if (kind == 3) {
+            input[0].re = 0x1p700;
+            input[1].re = 0x1p-700;
+        }
+        try plan.execute(C, &input, &checked, &work);
+        try plan.executePolicy(C, &input, &ieee, &work, .ieee);
+        try E.expectEqualSlices(u8, std.mem.sliceAsBytes(&checked), std.mem.sliceAsBytes(&ieee));
+    }
+
+    // Close DC cancellation has exactly axial weights. A small nonzero
+    // contribution must survive when the large terms cancel. Nyquist's
+    // alternating weights receive the same treatment.
+    @memset(&input, .{ .re = 0, .im = 0 });
+    input[0] = .{ .re = 1, .im = 1 };
+    input[1] = .{ .re = -1, .im = -1 };
+    input[2] = .{ .re = 1e-14, .im = 1e-14 };
+    try plan.executePolicy(C, &input, &ieee, &work, .ieee);
+    try E.expectEqual(input[2], ieee[0]);
+    try E.expectEqual(@as(C, .{ .re = 2 + 1e-14, .im = 2 + 1e-14 }), ieee[n / 2]);
+    @memset(&input, .{ .re = 0, .im = 0 });
+    input[0] = .{ .re = 1, .im = 1 };
+    input[1] = .{ .re = 1e-100, .im = 2 };
+    input[2] = .{ .re = -1, .im = 3 };
+    try plan.execute(C, &input, &checked, &work);
+    try plan.executePolicy(C, &input, &ieee, &work, .ieee);
+    try E.expectEqual(@as(C, .{ .re = 1e-100, .im = 6 }), ieee[0]);
+    try E.expectEqual(@as(C, .{ .re = -1e-100, .im = 2 }), ieee[n / 2]);
+    try E.expectEqualSlices(u8, std.mem.sliceAsBytes(&checked), std.mem.sliceAsBytes(&ieee));
+
+    // The actual positive-time DOS transform shape pads 512 time points to
+    // 10,239 frequency bins. Compare selected complex values with direct
+    // summation rather than paying for an additional large widened FFT.
+    const size = 10239;
+    const active = 512;
+    const large_plan = try F.core.ComplexPlan.init(size, .backward);
+    const padded = try alloc.alloc(C, size);
+    defer alloc.free(padded);
+    const transformed = try alloc.alloc(C, size + 1);
+    defer alloc.free(transformed);
+    const workspace = try alloc.alloc(F.core.WorkspaceScalar(C), try large_plan.workspaceLength(C));
+    defer alloc.free(workspace);
+    @memset(padded, .{ .re = 0, .im = 0 });
+    for (padded[0..active], 0..) |*value, i| {
+        const t: f64 = @floatFromInt(i);
+        const x = t / (active - 1);
+        const window = @exp(-4 * x * x);
+        const trap: f64 = if (i == 0 or i == active - 1) 1 else 2;
+        const phase: f64 = if (i % 2 == 0) 1 else -1;
+        const weight = trap * phase * window;
+        value.* = .{ .re = weight * (@cos(0.321 * t) + @cos(1.123 * t)), .im = weight * (@sin(0.321 * t) + @sin(1.123 * t)) };
+    }
+    transformed[size] = .{ .re = 777, .im = -888 };
+    try large_plan.executePolicy(C, padded, transformed, workspace, .ieee);
+    for ([_]usize{ 0, 1, 42, 511, 1024, 4093, 5119, size - 1 }) |k| {
+        var expected: F.core.WorkspaceScalar(C) = .{ .re = 0, .im = 0 };
+        for (padded[0..active], 0..) |value, j| {
+            const theta = 2 * std.math.pi * @as(f64, @floatFromInt((j * k) % size)) / @as(f64, @floatFromInt(size));
+            const c: f128 = @cos(theta);
+            const si: f128 = @sin(theta);
+            expected.re += @as(f128, value.re) * c - @as(f128, value.im) * si;
+            expected.im += @as(f128, value.re) * si + @as(f128, value.im) * c;
+        }
+        try E.expectApproxEqAbs(@as(f64, @floatCast(expected.re)), transformed[k].re, 2e-11);
+        try E.expectApproxEqAbs(@as(f64, @floatCast(expected.im)), transformed[k].im, 2e-11);
+    }
+    try E.expectEqual(@as(C, .{ .re = 777, .im = -888 }), transformed[size]);
+}
+
 test "FFTW finite final overflow propagates through IEEE while checked output is transactional" {
     var input: [2]C = @splat(.{ .re = std.math.floatMax(f64), .im = 0 });
     var output: [3]C = @splat(.{ .re = 777, .im = 777 });
@@ -195,6 +315,7 @@ test "FFTW finite final overflow propagates through IEEE while checked output is
     try p.executePolicy(C, &input, &output, &work, .ieee);
     try E.expect(std.math.isPositiveInf(output[0].re));
     try E.expectEqual(@as(f64, 777), output[2].re);
+    try checkIeeeComplexNativeTrial();
 }
 test "FFTW same immutable plan concurrently executes on independent arrays through one Core" {
     var reference_owner: FixtureReferenceContext = undefined;

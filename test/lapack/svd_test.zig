@@ -843,3 +843,211 @@ test "rank least squares explicit IEEE driver carries residual and real nonconve
         try std.testing.expectEqualSlices(T, &.{ 66, 66 }, &s);
     }
 }
+
+test "tall rank least squares uses linear rectangular workspace and preserves residual norms" {
+    const numerics = @import("zynum-core").internal.numerics;
+    const core = numerics.RankLeastSquares;
+    const m = 40;
+    const n = 3;
+    const rhs_count = 2;
+    const lda = m + 1;
+    const ldb = m + 2;
+    const ldx = n + 3;
+    const ldr = m - n + 2;
+    inline for (.{ f32, f64 }) |T| {
+        const W = core.WorkspaceScalar(T);
+        const p = try core.planWithResidual(T, m, n, rhs_count, true);
+        const large = try core.planWithResidual(T, 140608, 7, 3, true);
+        try std.testing.expectEqual(@as(usize, 0), p.scalar_elements);
+        try std.testing.expectEqual(@as(usize, 140608 * (7 + 3 + 1) + 3 * 7 * 7 + 3 * 7), large.wide_elements);
+        try std.testing.expectError(error.SizeOverflow, core.plan(T, std.math.maxInt(usize), 2, 1));
+        const wide = try std.testing.allocator.alloc(W, p.wide_elements + 1);
+        defer std.testing.allocator.free(wide);
+        @memset(wide, 88);
+        var a: [lda * n]T = @splat(81);
+        var b: [ldb * rhs_count]T = @splat(82);
+        var x: [ldx * rhs_count]T = @splat(77);
+        var s: [n + 1]T = @splat(66);
+        var tail: [ldr * rhs_count]T = @splat(99);
+        const scales = [_]T{ 4, 2, 1 };
+        const solutions = [rhs_count][n]T{ .{ 1, -2, 3 }, .{ -1, 0.5, 4 } };
+        const errors = [_]T{ 0.25, -0.5 };
+        for (0..m) |i| {
+            const first: T = if (i & 1 == 0) 1 else -1;
+            const second: T = if (i & 2 == 0) 1 else -1;
+            a[i] = scales[0];
+            a[i + lda] = first * scales[1];
+            a[i + 2 * lda] = second * scales[2];
+            for (0..rhs_count) |j| {
+                b[i + j * ldb] = first * second * errors[j];
+                for (0..n) |k| b[i + j * ldb] += a[i + k * lda] * solutions[j][k];
+            }
+        }
+        const a_saved = a;
+        const b_saved = b;
+        const matrix: numerics.Dense.ConstMatrix(T) = .{ .values = &a, .row_count = m, .column_count = n, .leading_dimension = lda };
+        const rhs: numerics.Dense.ConstMatrix(T) = .{ .values = &b, .row_count = m, .column_count = rhs_count, .leading_dimension = ldb };
+        const output: numerics.Dense.Matrix(T) = .{ .values = &x, .row_count = n, .column_count = rhs_count, .leading_dimension = ldx };
+        const remaining: numerics.Dense.Matrix(T) = .{ .values = &tail, .row_count = m - n, .column_count = rhs_count, .leading_dimension = ldr };
+        const tol: T = if (T == f32) 2e-5 else 2e-12;
+        try std.testing.expectError(error.BufferTooSmall, core.solveWithResidual(T, matrix, rhs, output, &s, remaining, -1, &.{}, wide[0 .. p.wide_elements - 1], .{}));
+        const result = try core.solveWithResidual(T, matrix, rhs, output, &s, remaining, -1, &.{}, wide, .{});
+        try std.testing.expectEqual(.converged, result.status);
+        try std.testing.expectEqual(@as(usize, n), result.rank);
+        for (scales, s[0..n]) |scale, got| try std.testing.expectApproxEqAbs(scale * @sqrt(@as(T, m)), got, tol);
+        for (0..rhs_count) |j| {
+            for (solutions[j], x[j * ldx ..][0..n]) |want, got| try std.testing.expectApproxEqAbs(want, got, tol);
+            var squared: T = 0;
+            for (tail[j * ldr ..][0 .. m - n]) |value| squared += value * value;
+            try std.testing.expectApproxEqAbs(@as(T, m) * errors[j] * errors[j], squared, tol);
+            for (x[j * ldx + n ..][0 .. ldx - n]) |value| try std.testing.expectEqual(@as(T, 77), value);
+            for (tail[j * ldr + m - n ..][0 .. ldr - (m - n)]) |value| try std.testing.expectEqual(@as(T, 99), value);
+        }
+        try std.testing.expectEqual(@as(T, 66), s[n]);
+        try std.testing.expectEqual(@as(W, 88), wide[p.wide_elements]);
+        @memset(&tail, 99);
+        const truncated = try core.solveWithResidual(T, matrix, rhs, output, &s, remaining, 0.3, &.{}, wide, .{});
+        try std.testing.expectEqual(.converged, truncated.status);
+        try std.testing.expectEqual(@as(usize, 2), truncated.rank);
+        for (0..rhs_count) |j| try std.testing.expectApproxEqAbs(@as(T, 0), x[j * ldx + 2], tol);
+        for (tail) |value| try std.testing.expectEqual(@as(T, 99), value);
+        try std.testing.expectEqualSlices(T, &a_saved, &a);
+        try std.testing.expectEqualSlices(T, &b_saved, &b);
+    }
+}
+
+test "tall rank least squares handles minimum norm and cutoff across native exponent range" {
+    const numerics = @import("zynum-core").internal.numerics;
+    const core = numerics.RankLeastSquares;
+    const m = 12;
+    const n = 2;
+    inline for (.{ f32, f64 }) |T| {
+        const p = try core.planWithResidual(T, m, n, 1, true);
+        const wide = try std.testing.allocator.alloc(core.WorkspaceScalar(T), p.wide_elements);
+        defer std.testing.allocator.free(wide);
+        var a: [m * n]T = @splat(0);
+        var b: [m]T = @splat(0);
+        var x: [n]T = @splat(77);
+        var s: [n]T = @splat(66);
+        var tail: [m - n]T = @splat(99);
+        const matrix: numerics.Dense.ConstMatrix(T) = .{ .values = &a, .row_count = m, .column_count = n, .leading_dimension = m };
+        const rhs: numerics.Dense.ConstMatrix(T) = .{ .values = &b, .row_count = m, .column_count = 1, .leading_dimension = m };
+        const output: numerics.Dense.Matrix(T) = .{ .values = &x, .row_count = n, .column_count = 1, .leading_dimension = n };
+        const remaining: numerics.Dense.Matrix(T) = .{ .values = &tail, .row_count = m - n, .column_count = 1, .leading_dimension = m - n };
+        const tol: T = if (T == f32) 2e-5 else 2e-12;
+        // Dependent columns require the minimum-norm solution, not just a
+        // solution with a small residual.
+        for (0..m) |i| {
+            a[i] = @floatFromInt(i + 1);
+            a[i + m] = 2 * a[i];
+            b[i] = 3 * a[i];
+        }
+        const deficient = try core.solveWithResidual(T, matrix, rhs, output, &s, remaining, -1, &.{}, wide, .{});
+        try std.testing.expectEqual(.converged, deficient.status);
+        try std.testing.expectEqual(@as(usize, 1), deficient.rank);
+        try std.testing.expectApproxEqAbs(@as(T, 0.6), x[0], tol);
+        try std.testing.expectApproxEqAbs(@as(T, 1.2), x[1], tol);
+        for (tail) |value| try std.testing.expectEqual(@as(T, 99), value);
+
+        @memset(&a, 0);
+        @memset(&b, 0);
+        const huge: T = if (T == f32) 1e35 else 1e245;
+        const tiny: T = if (T == f32) 1e-35 else 1e-175;
+        a[0] = huge;
+        a[1] = huge;
+        a[2 + m] = tiny;
+        a[3 + m] = tiny;
+        b[0] = 2 * huge;
+        b[1] = 2 * huge;
+        b[2] = -3 * tiny;
+        b[3] = -3 * tiny;
+        const extreme = try core.solve(T, matrix, rhs, output, &s, 0, &.{}, wide, .{});
+        try std.testing.expectEqual(.converged, extreme.status);
+        try std.testing.expectEqual(@as(usize, 2), extreme.rank);
+        try std.testing.expectApproxEqAbs(@as(T, 2), x[0], tol);
+        try std.testing.expectApproxEqAbs(@as(T, -3), x[1], tol);
+        try std.testing.expectApproxEqAbs(@sqrt(@as(T, 2)), s[0] / huge, tol);
+        try std.testing.expectApproxEqAbs(@sqrt(@as(T, 2)), s[1] / tiny, tol);
+
+        // Permuting a zero equation cannot change the least-squares fit,
+        // even if its residual exceeds the scale of every other row.
+        for ([_]usize{ 0, 1, m - 1 }) |zero| {
+            for (0..m) |i| {
+                const k: T = @floatFromInt(i + @as(usize, @intFromBool(i < zero)));
+                a[i] = if (i == zero) 0 else tiny;
+                a[i + m] = k * a[i];
+                b[i] = if (i == zero) huge else (1 + k) * tiny;
+            }
+            const fit = try core.solveWithResidual(T, matrix, rhs, output, &s, remaining, -1, &.{}, wide, .{});
+            try std.testing.expectEqual(.converged, fit.status);
+            try std.testing.expectEqual(@as(usize, 2), fit.rank);
+            for (x) |entry| try std.testing.expectApproxEqAbs(@as(T, 1), entry, tol);
+            var residual_sq: T = 0;
+            for (tail) |value| residual_sq += (value / huge) * (value / huge);
+            try std.testing.expectApproxEqAbs(@as(T, 1), residual_sq, tol);
+        }
+
+        @memset(&a, 0);
+        @memset(&b, 0);
+        const cutoff = std.math.floatEps(T);
+        a[0] = 1;
+        a[m + 1] = cutoff;
+        b[0] = 2;
+        b[1] = -3 * cutoff;
+        const tied = try core.solve(T, matrix, rhs, output, &s, cutoff, &.{}, wide, .{});
+        try std.testing.expectEqual(.converged, tied.status);
+        try std.testing.expectEqual(@as(usize, 1), tied.rank);
+        try std.testing.expectEqual(@as(T, 0), x[1]);
+        const retained = try core.solve(T, matrix, rhs, output, &s, cutoff * 0.5, &.{}, wide, .{});
+        try std.testing.expectEqual(.converged, retained.status);
+        try std.testing.expectEqual(@as(usize, 2), retained.rank);
+        try std.testing.expectApproxEqAbs(@as(T, -3), x[1], tol);
+    }
+}
+
+test "tall rank least squares preserves outputs on overflow nonfinite input and convergence exhaustion" {
+    const numerics = @import("zynum-core").internal.numerics;
+    const core = numerics.RankLeastSquares;
+    const m = 12;
+    const n = 2;
+    inline for (.{ f32, f64 }) |T| {
+        const p = try core.planWithResidual(T, m, n, 2, true);
+        const wide = try std.testing.allocator.alloc(core.WorkspaceScalar(T), p.wide_elements);
+        defer std.testing.allocator.free(wide);
+        var a: [m * n]T = @splat(0);
+        var b: [m * 2]T = @splat(0);
+        var x: [n * 2]T = @splat(77);
+        var s: [n]T = @splat(66);
+        var tail: [(m - n) * 2]T = @splat(99);
+        const matrix: numerics.Dense.ConstMatrix(T) = .{ .values = &a, .row_count = m, .column_count = n, .leading_dimension = m };
+        const rhs: numerics.Dense.ConstMatrix(T) = .{ .values = &b, .row_count = m, .column_count = 2, .leading_dimension = m };
+        const output: numerics.Dense.Matrix(T) = .{ .values = &x, .row_count = n, .column_count = 2, .leading_dimension = n };
+        const remaining: numerics.Dense.Matrix(T) = .{ .values = &tail, .row_count = m - n, .column_count = 2, .leading_dimension = m - n };
+        a[0] = 1;
+        a[2] = 1;
+        a[m + 1] = 1;
+        b[0] = 1;
+        b[2] = 1;
+        b[m] = std.math.floatMax(T);
+        b[m + 2] = -std.math.floatMax(T);
+        // The second RHS residual is outside the native exponent range.
+        const overflow = try core.solveWithResidual(T, matrix, rhs, output, &s, remaining, -1, &.{}, wide, .{});
+        try std.testing.expectEqual(.non_finite_result, overflow.status);
+        try std.testing.expectEqualSlices(T, &.{ 77, 77, 77, 77 }, &x);
+        try std.testing.expectEqualSlices(T, &.{ 66, 66 }, &s);
+        for (tail) |value| try std.testing.expectEqual(@as(T, 99), value);
+        b[m] = std.math.nan(T);
+        try std.testing.expectError(error.NonFiniteInput, core.solveWithResidual(T, matrix, rhs, output, &s, remaining, -1, &.{}, wide, .{}));
+        try std.testing.expectEqualSlices(T, &.{ 77, 77, 77, 77 }, &x);
+        try std.testing.expectEqualSlices(T, &.{ 66, 66 }, &s);
+        @memset(&b, 1);
+        a[m] = 1;
+        const exhausted = try core.solveWithResidual(T, matrix, rhs, output, &s, remaining, -1, &.{}, wide, .{ .max_steps = 0 });
+        try std.testing.expectEqual(.no_convergence, exhausted.status);
+        try std.testing.expectEqual(@as(usize, 0), exhausted.steps);
+        try std.testing.expect(exhausted.unconverged > 0);
+        try std.testing.expectEqualSlices(T, &.{ 77, 77, 77, 77 }, &x);
+        try std.testing.expectEqualSlices(T, &.{ 66, 66 }, &s);
+        for (tail) |value| try std.testing.expectEqual(@as(T, 99), value);
+    }
+}

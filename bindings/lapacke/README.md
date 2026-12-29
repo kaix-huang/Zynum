@@ -1,0 +1,80 @@
+# Zynum LAPACKE compatibility SDK
+
+This CPU SDK provides seven LAPACKE LP64 drivers and their `_work` entries.
+
+| Driver | Operation |
+| --- | --- |
+| `LAPACKE_dgesv` | Real general solve with one-based pivots |
+| `LAPACKE_dpotrf`, `LAPACKE_zpotrf` | Real and complex Cholesky |
+| `LAPACKE_dstev` | Real symmetric tridiagonal eigenproblem |
+| `LAPACKE_dgelsd` | Real rank-revealing least squares |
+| `LAPACKE_dgesvd` | Real singular value decomposition |
+| `LAPACKE_dsyevd` | Real symmetric eigenproblem |
+
+Supports Apple arm64 and GNU Linux x86-64. Scalars use signed 32-bit
+LAPACKE integers and signed C char. Complex matrices contain adjacent
+doubles in real, imaginary order with eight-byte alignment. C uses
+`double _Complex` by default, C++ uses `std::complex<double>`. Clients may
+select `LAPACK_COMPLEX_STRUCTURE`. The standard constructor
+`lapack_make_complex_double` is exported using the accepted C complex
+return ABI. The header inlines construction for C, C++ and structure
+complex modes, so the same objects can also link to LP64 providers without
+an exported constructor. The conventional `<lapacke.h>` is scoped
+to the installed package.
+
+## Build and use
+
+```sh
+prefix="$PWD/../zynum-lapacke-install"
+zig build --build-file "$PWD/bindings/lapacke/build.zig" --release=fast --prefix "$prefix"
+```
+
+Use Zig and Python 3. The macOS build uses the native Clang linker,
+and Linux uses GNU objcopy for archive isolation (select it using
+`-Dobjcopy=...`). No vendor numerical library runtime is required.
+
+```cmake
+find_package(ZynumLAPACKE 0.0.1 CONFIG REQUIRED COMPONENTS shared)
+target_link_libraries(myapp PRIVATE ZynumLAPACKE::shared)
+```
+
+Set `CMAKE_PREFIX_PATH` to the installation. Select the `static` component
+to link its archive and platform dependencies instead. pkg-config clients
+can use `zynum_lapacke` with `PKG_CONFIG_PATH=$prefix/lib/pkgconfig`. Use one
+provider for these LAPACKE symbols in the executable.
+
+## Contract
+
+Foreign callers supply valid backing storage and leading dimensions.
+The package preserves existing bridge validation, work queries, cleanup
+and numerical INFO. The standalone reference context owns internal
+allocations and execution. The work interface may request additional
+internal staging workspace. Query recommendations can differ across
+providers. Only the queried lengths and INFO are portable query outputs.
+Zynum preserves the supplied rank and singular values on a GELSD query.
+Use rank and singular values from a successful solve for numerical work.
+An unrepresentable LP64 work request returns
+`LAPACK_WORK_MEMORY_ERROR` (−1010). Query the selected provider before
+allocating work, including after a backend change. Invalid scalar arguments follow LAPACKE INFO conventions, and
+high-level functions perform the existing NaN checks. Resource or invariant
+faults outside the bridge's INFO contract can terminate the call after
+managed cleanup. GELSD and GESVD retain existing finite representability
+and convergence limits. ILP64, Fortran LAPACK exports and other LAPACKE
+drivers are outside this subset. The explicit provider API
+uses the separate native explicit-resource interfaces.
+
+## Consumer verification
+
+```sh
+cmake -S bindings/lapacke/cmake-consumer -B /tmp/zynum-lapacke-consumer \
+    -DCMAKE_PREFIX_PATH="$prefix" -DCMAKE_BUILD_TYPE=Release
+cmake --build /tmp/zynum-lapacke-consumer
+ctest --test-dir /tmp/zynum-lapacke-consumer --output-on-failure
+```
+
+Set `ZYNUM_LAPACKE_PEER_LIBRARY` to an OpenBLAS library with LAPACKE to
+relink the same C and C++ object files with an independent implementation.
+Checks cover signatures, residuals, rank, one-based pivots, eigenvectors,
+singular vectors, padding, work queries, and selected rejection paths.
+The ABI manifest records the target contract and reviewed forwarding
+source identities.

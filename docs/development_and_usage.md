@@ -59,7 +59,9 @@ query. A native row without an observation stays pending. Cross-compilation,
 emulation and other target classes provide separate evidence. An enumerator
 must execute on its matching native target. The Linux ARM64 baseline
 enumeration is complete for Debug, ReleaseSafe and ReleaseFast. Enumeration
-records test names and order. Test body results require a separate run.
+records test names and order. Test body results require a separate run. The
+checker and native runner both bound inventory files to 8 MiB, allowing complete
+archived namesets to be retained.
 
 For POSIX structure-gated foreign compilation and linkage, run
 `test-inventory-link` with the declared target and optimize mode under the

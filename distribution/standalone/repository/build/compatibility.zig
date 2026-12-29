@@ -37,15 +37,16 @@ pub fn installBlas(b: *std.Build, abi: *std.Build.Module, target: std.Build.Reso
     const headers = b.option(bool, "compat-headers", "Install the CBLAS and Fortran declarations") orelse true;
     @import("host_checks.zig").add(b, target, libraries, headers, bench_tools);
     if (headers) {
-        for ([_][]const u8{ "cblas.h", "blas.h", "blas.f90", "abi_manifest.json" }) |file| {
-            const path = b.fmt("include/zynum/blas/{s}", .{file});
-            libraries.dependOn(&b.addInstallFileWithDir(b.path(path), .prefix, path).step);
-        }
-        const package_config = if (target.result.os.tag == .linux)
-            b.addWriteFiles().add("zynum_blas.pc", @embedFile("../pkgconfig/zynum_blas.pc") ++ "Libs.private: -lm -pthread\n")
+        const sdk = @import("blas_install.zig");
+        for (sdk.headers) |file| libraries.dependOn(&b.addInstallFileWithDir(b.path(file), .prefix, file).step);
+        const pc = if (target.result.os.tag == .linux)
+            b.addWriteFiles().add("zynum_blas.pc", sdk.linux_pc)
         else
             b.path("pkgconfig/zynum_blas.pc");
-        libraries.dependOn(&b.addInstallFileWithDir(package_config, .lib, "pkgconfig/zynum_blas.pc").step);
+        libraries.dependOn(&b.addInstallFileWithDir(pc, .lib, "pkgconfig/zynum_blas.pc").step);
+        libraries.dependOn(&b.addInstallFileWithDir(b.path("bindings/blas/ZynumBLASConfig.cmake"), .lib, "cmake/ZynumBLAS/ZynumBLASConfig.cmake").step);
+        libraries.dependOn(&b.addInstallFileWithDir(b.path("build/sdk_version.cmake"), .lib, "cmake/ZynumBLAS/ZynumBLASConfigVersion.cmake").step);
+        libraries.dependOn(&b.addInstallFileWithDir(b.path("build/sdk_targets.cmake"), .lib, "cmake/ZynumBLAS/ZynumSDKTargets.cmake").step);
     }
     return libraries;
 }

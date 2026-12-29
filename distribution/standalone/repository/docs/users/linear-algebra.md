@@ -96,6 +96,10 @@ descriptor live and immutable. Its `asOperator()` result can serve as a
 
 ## Prepared sparse products
 
+For a C or C++ application with existing CSR storage, see
+[checked SpMV and SpMM](c-interfaces.md#sparse-products). The prepared Zig
+path below is useful when a context can reuse an operator across calls.
+
 `zynum.explicit.PreparedCsrVector(T, I)` snapshots a real F32 or F64 CSR matrix
 with a caller-supplied allocator. Reuse `plan.execute` for rectangular or square
 products. A square plan can also return an operator through `plan.asOperator()`.

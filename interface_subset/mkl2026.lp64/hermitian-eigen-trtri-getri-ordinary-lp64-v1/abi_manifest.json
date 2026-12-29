@@ -4,5 +4,5 @@
   "profile": "mkl2026.lp64",
   "selection": "hermitian-eigen-trtri-getri-ordinary-lp64-v1",
   "target": "apple-arm64-default-c-v1",
-  "semantic_sha256": "76d9c8f395dd6702af61856b3bf74a7788948bec45cedb976a3f0229258f7836"
+  "semantic_sha256": "b792031b5f9209a0a8e461d006719c7528eb3a0862bfcbb0ae680936f2c3bf9e"
 }

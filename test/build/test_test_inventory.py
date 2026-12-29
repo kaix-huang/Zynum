@@ -2502,12 +2502,16 @@ class TestInventoryTests(unittest.TestCase):
         gemm_names = {}
         for mode in ("mode:debug", "mode:safe", "mode:fast"):
             expected = sets_by_id[gemm[mode]]
-            self.assertEqual(48, expected["count"])
+            self.assertEqual(49, expected["count"])
             gemm_names[mode] = [test["name"] for test in expected["tests"]]
-            self.assertEqual(48, len(gemm_names[mode]))
-            self.assertEqual(48, len(set(gemm_names[mode])))
+            self.assertEqual(49, len(gemm_names[mode]))
+            self.assertEqual(49, len(set(gemm_names[mode])))
             self.assertIn(
                 "kernels.arch.aarch64.matrix_matrix.sme_ordered.test.ordered SME declines any live mode or ABI TPIDR2 block",
+                gemm_names[mode],
+            )
+            self.assertIn(
+                "kernels.arch.aarch64.matrix_matrix.sme_ordered.test.ordered NN tests the entire exact grid when the first dot leaves IXC clear",
                 gemm_names[mode],
             )
         self.assertEqual(set(gemm_names["mode:debug"]), set(gemm_names["mode:safe"]))
@@ -9338,7 +9342,11 @@ class TestInventoryTests(unittest.TestCase):
         compare_features = "!builtin.target.cpu.features.eql(baseline_cpu.features)"
         resolver_error = "canonical baseline resolver contract changed"
         attestation_error = "runner CPU attestation contract changed"
+        capacity_mib = CHECKER.MAX_TEST_LEDGER_BYTES // (1024 * 1024)
         cpu_mutations = (
+            ("capacity-mismatch", f"maximum_inventory_bytes = {capacity_mib} * 1024 * 1024",
+             f"maximum_inventory_bytes = {capacity_mib - 1} * 1024 * 1024",
+             "inventory capacity must match the checker"),
             ("reintroduce-features", resolve_cpu,
              f"query.cpu_features_add = target.cpu.features;\n    {resolve_cpu}", resolver_error),
             ("inherit-features", "query.cpu_features_sub = .empty;",

@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
+const std = @import("std");
 const types = @import("zynum-core").blas.types;
 const core = @import("zynum-core").internal.blas_pointer_kernels;
 const execution = @import("zynum-core").internal.numerics.Execution;
@@ -116,7 +117,7 @@ fn asBlasInt(x: c_int) BlasInt {
     return @intCast(x);
 }
 
-fn cblasIndex(i: BlasInt) c_int {
+fn cblasIndex(i: BlasInt) usize {
     return if (i <= 0) 0 else @intCast(i - 1);
 }
 
@@ -401,6 +402,15 @@ fn rowMajorConjTpsv(comptime T: type, uplo: c_int, diag: c_int, n_: BlasInt, ap:
 }
 
 // Level 1 CBLAS wrappers.
+
+pub export fn cblas_scabs1(c: *const ComplexF32) callconv(.c) f32 {
+    return core.abs1(ComplexF32, c.*);
+}
+
+pub export fn cblas_dcabs1(z: *const ComplexF64) callconv(.c) f64 {
+    return core.abs1(ComplexF64, z.*);
+}
+
 pub export fn cblas_sswap(n: c_int, x: [*]f32, incx: c_int, y: [*]f32, incy: c_int) callconv(.c) void {
     var operation = execution.beginDefault();
     defer operation.end();
@@ -683,28 +693,28 @@ pub export fn cblas_dzasum(n: c_int, x: [*]const ComplexF64, incx: c_int) callco
     return f.internal_admitted.dzasum_(&operation, &nn, x, &ix);
 }
 
-pub export fn cblas_isamax(n: c_int, x: [*]const f32, incx: c_int) callconv(.c) c_int {
+pub export fn cblas_isamax(n: c_int, x: [*]const f32, incx: c_int) callconv(.c) usize {
     var operation = execution.beginDefault();
     defer operation.end();
     var nn = asBlasInt(n);
     var ix = asBlasInt(incx);
     return cblasIndex(f.internal_admitted.isamax_(&operation, &nn, x, &ix));
 }
-pub export fn cblas_idamax(n: c_int, x: [*]const f64, incx: c_int) callconv(.c) c_int {
+pub export fn cblas_idamax(n: c_int, x: [*]const f64, incx: c_int) callconv(.c) usize {
     var operation = execution.beginDefault();
     defer operation.end();
     var nn = asBlasInt(n);
     var ix = asBlasInt(incx);
     return cblasIndex(f.internal_admitted.idamax_(&operation, &nn, x, &ix));
 }
-pub export fn cblas_icamax(n: c_int, x: [*]const ComplexF32, incx: c_int) callconv(.c) c_int {
+pub export fn cblas_icamax(n: c_int, x: [*]const ComplexF32, incx: c_int) callconv(.c) usize {
     var operation = execution.beginDefault();
     defer operation.end();
     var nn = asBlasInt(n);
     var ix = asBlasInt(incx);
     return cblasIndex(f.internal_admitted.icamax_(&operation, &nn, x, &ix));
 }
-pub export fn cblas_izamax(n: c_int, x: [*]const ComplexF64, incx: c_int) callconv(.c) c_int {
+pub export fn cblas_izamax(n: c_int, x: [*]const ComplexF64, incx: c_int) callconv(.c) usize {
     var operation = execution.beginDefault();
     defer operation.end();
     var nn = asBlasInt(n);
@@ -1670,6 +1680,165 @@ pub export fn cblas_zhpr2(layout: c_int, uplo: c_int, n: c_int, alpha: *const Co
     f.internal_admitted.zhpr2_(&operation, &uu, &nn, alpha, x, &ix, y, &iy, ap);
 }
 
+// GEMMTR updates only the selected triangle of C. Normalize to column
+// major once so all off-diagonal blocks can use the ordinary GEMM kernels.
+//
+// A and B are regular BLAS pointer arguments, so we can prove arithmetic
+// representability but the caller is responsible for actual backing storage.
+fn gemmTriangleSpan(comptime T: type, rows: BlasInt, cols: BlasInt, ld: BlasInt) ?usize {
+    if (rows == 0 or cols == 0) return 0;
+    const last_column = std.math.mul(usize, @intCast(cols - 1), @intCast(ld)) catch return null;
+    const elements = std.math.add(usize, last_column, @intCast(rows)) catch return null;
+    const bytes = std.math.mul(usize, elements, @sizeOf(T)) catch return null;
+    if (bytes > std.math.maxInt(isize)) return null;
+    return bytes;
+}
+
+fn gemmTriangleAddressValid(ptr: anytype, bytes: usize) bool {
+    return @intFromPtr(ptr) <= std.math.maxInt(usize) - bytes;
+}
+
+fn gemmTriangleOrder(comptime T: type, trans: c_int) core.Order {
+    return switch (trans) {
+        CblasNoTrans => .no_trans,
+        CblasTrans => .trans,
+        CblasConjTrans => if (core.isComplex(T)) .conj_trans else .trans,
+        else => unreachable, // validated by the CBLAS entry point
+    };
+}
+
+fn GemmTriangle(comptime T: type) type {
+    return struct {
+        const Self = @This();
+        const diagonal_leaf = 16;
+
+        operation: *const execution.context.Operation,
+        upper: bool,
+        transa: core.Order,
+        transb: core.Order,
+        k: BlasInt,
+        alpha: T,
+        a: [*]const T,
+        lda: BlasInt,
+        b: [*]const T,
+        ldb: BlasInt,
+        beta: T,
+        c: [*]T,
+        ldc: BlasInt,
+
+        fn rectangle(self: Self, row: usize, col: usize, m: usize, n: usize) void {
+            const a = self.a + if (self.transa == .no_trans) row else core.matIndex(self.lda, 0, row);
+            const b = self.b + if (self.transb == .no_trans) core.matIndex(self.ldb, 0, col) else col;
+            const c = self.c + core.matIndex(self.ldc, row, col);
+            if (comptime core.isComplex(T)) {
+                core.gemmComplexAdmitted(T, self.operation, self.transa, self.transb, @intCast(m), @intCast(n), self.k, self.alpha, a, self.lda, b, self.ldb, self.beta, c, self.ldc);
+            } else {
+                core.gemmRealAdmitted(T, self.operation, self.transa, self.transb, @intCast(m), @intCast(n), self.k, self.alpha, a, self.lda, b, self.ldb, self.beta, c, self.ldc);
+            }
+        }
+
+        fn diagonal(self: Self, start: usize, size: usize) void {
+            if (size > diagonal_leaf) {
+                const left = size / 2;
+                const right = size - left;
+                const mid = start + left;
+                // The two diagonal blocks and the active rectangular block
+                // are disjoint and together cover exactly the requested triangle.
+                if (self.upper)
+                    self.rectangle(start, mid, left, right)
+                else
+                    self.rectangle(mid, start, right, left);
+                self.diagonal(start, left);
+                self.diagonal(mid, right);
+                return;
+            }
+            const end = start + size;
+            for (start..end) |j| {
+                const first = if (self.upper) start else j;
+                const last = if (self.upper) j + 1 else end;
+                for (first..last) |i| {
+                    var sum = core.zero(T);
+                    for (0..@as(usize, @intCast(self.k))) |p| {
+                        const av = core.matrixValue(T, self.transa, self.a, self.lda, i, p);
+                        const bv = core.matrixValue(T, self.transb, self.b, self.ldb, p, j);
+                        sum = core.add(T, sum, core.mul(T, av, bv));
+                    }
+                    const ci = core.matIndex(self.ldc, i, j);
+                    const prior = if (core.isZero(T, self.beta)) core.zero(T) else core.mul(T, self.beta, self.c[ci]);
+                    self.c[ci] = core.add(T, core.mul(T, self.alpha, sum), prior);
+                }
+            }
+        }
+    };
+}
+
+fn gemmTriangleColumn(comptime T: type, upper: bool, transa: core.Order, transb: core.Order, n: BlasInt, k: BlasInt, alpha: *const T, a: [*]const T, lda: BlasInt, b: [*]const T, ldb: BlasInt, beta: *const T, c: [*]T, ldc: BlasInt) void {
+    const arows = if (transa == .no_trans) n else k;
+    const acols = if (transa == .no_trans) k else n;
+    const brows = if (transb == .no_trans) k else n;
+    const bcols = if (transb == .no_trans) n else k;
+    if (lda < max1(arows) or ldb < max1(brows) or ldc < max1(n)) return;
+    if (n == 0) return;
+    const a_bytes = gemmTriangleSpan(T, arows, acols, lda) orelse return;
+    const b_bytes = gemmTriangleSpan(T, brows, bcols, ldb) orelse return;
+    const c_bytes = gemmTriangleSpan(T, n, n, ldc) orelse return;
+    if (!gemmTriangleAddressValid(c, c_bytes)) return;
+
+    const av = if (k == 0) core.zero(T) else alpha.*;
+    const bv = beta.*;
+    if (core.isZero(T, av)) {
+        if (core.isOne(T, bv)) return;
+        // Neither operand is needed for a degenerate product. In particular
+        // avoid forming submatrix pointers into either unread input buffer.
+        const count: usize = @intCast(n);
+        const beta_zero = core.isZero(T, bv);
+        for (0..count) |j| {
+            const first = if (upper) 0 else j;
+            const last = if (upper) j + 1 else count;
+            const column = c + core.matIndex(ldc, 0, j);
+            if (beta_zero) {
+                @memset(column[first..last], core.zero(T));
+            } else {
+                for (column[first..last]) |*entry| entry.* = core.mul(T, bv, entry.*);
+            }
+        }
+        return;
+    }
+    if (!gemmTriangleAddressValid(a, a_bytes) or !gemmTriangleAddressValid(b, b_bytes)) return;
+
+    var operation = execution.beginDefault();
+    defer operation.end();
+    const work = GemmTriangle(T){
+        .operation = &operation,
+        .upper = upper,
+        .transa = transa,
+        .transb = transb,
+        .k = k,
+        .alpha = av,
+        .a = a,
+        .lda = lda,
+        .b = b,
+        .ldb = ldb,
+        .beta = bv,
+        .c = c,
+        .ldc = ldc,
+    };
+    work.diagonal(0, @intCast(n));
+}
+
+fn gemmTriangle(comptime T: type, layout: c_int, uplo: c_int, transa: c_int, transb: c_int, n: c_int, k: c_int, alpha: *const T, a: [*]const T, lda: c_int, b: [*]const T, ldb: c_int, beta: *const T, c: [*]T, ldc: c_int) void {
+    if (!validLayout(layout) or !validUplo(uplo) or !validTrans(transa) or !validTrans(transb) or n < 0 or k < 0) return;
+    const ta = gemmTriangleOrder(T, transa);
+    const tb = gemmTriangleOrder(T, transb);
+    if (layout == CblasRowMajor) {
+        // C^T = op(B)^T op(A)^T. Each row-major input viewed as
+        // column-major is already transposed, including for ConjTrans.
+        gemmTriangleColumn(T, uplo == CblasLower, tb, ta, n, k, alpha, b, ldb, a, lda, beta, c, ldc);
+    } else {
+        gemmTriangleColumn(T, uplo == CblasUpper, ta, tb, n, k, alpha, a, lda, b, ldb, beta, c, ldc);
+    }
+}
+
 // Level 3 CBLAS wrappers.
 pub export fn cblas_sgemm(layout: c_int, transa: c_int, transb: c_int, m: c_int, n: c_int, k: c_int, alpha: f32, a: [*]const f32, lda: c_int, b: [*]const f32, ldb: c_int, beta: f32, c: [*]f32, ldc: c_int) callconv(.c) void {
     var operation = execution.beginDefault();
@@ -1729,6 +1898,22 @@ pub export fn cblas_zgemm(layout: c_int, transa: c_int, transb: c_int, m: c_int,
     var lb = asBlasInt(if (layout == CblasRowMajor) lda else ldb);
     var lc = asBlasInt(ldc);
     if (layout == CblasRowMajor) f.internal_admitted.zgemm_(&operation, &ta, &tb, &mm, &nn, &kk, alpha, b, &la, a, &lb, beta, c, &lc) else f.internal_admitted.zgemm_(&operation, &ta, &tb, &mm, &nn, &kk, alpha, a, &la, b, &lb, beta, c, &lc);
+}
+
+pub export fn cblas_sgemmtr(layout: c_int, uplo: c_int, transa: c_int, transb: c_int, n: c_int, k: c_int, alpha: f32, a: [*]const f32, lda: c_int, b: [*]const f32, ldb: c_int, beta: f32, c: [*]f32, ldc: c_int) callconv(.c) void {
+    gemmTriangle(f32, layout, uplo, transa, transb, n, k, &alpha, a, lda, b, ldb, &beta, c, ldc);
+}
+
+pub export fn cblas_dgemmtr(layout: c_int, uplo: c_int, transa: c_int, transb: c_int, n: c_int, k: c_int, alpha: f64, a: [*]const f64, lda: c_int, b: [*]const f64, ldb: c_int, beta: f64, c: [*]f64, ldc: c_int) callconv(.c) void {
+    gemmTriangle(f64, layout, uplo, transa, transb, n, k, &alpha, a, lda, b, ldb, &beta, c, ldc);
+}
+
+pub export fn cblas_cgemmtr(layout: c_int, uplo: c_int, transa: c_int, transb: c_int, n: c_int, k: c_int, alpha: *const ComplexF32, a: [*]const ComplexF32, lda: c_int, b: [*]const ComplexF32, ldb: c_int, beta: *const ComplexF32, c: [*]ComplexF32, ldc: c_int) callconv(.c) void {
+    gemmTriangle(ComplexF32, layout, uplo, transa, transb, n, k, alpha, a, lda, b, ldb, beta, c, ldc);
+}
+
+pub export fn cblas_zgemmtr(layout: c_int, uplo: c_int, transa: c_int, transb: c_int, n: c_int, k: c_int, alpha: *const ComplexF64, a: [*]const ComplexF64, lda: c_int, b: [*]const ComplexF64, ldb: c_int, beta: *const ComplexF64, c: [*]ComplexF64, ldc: c_int) callconv(.c) void {
+    gemmTriangle(ComplexF64, layout, uplo, transa, transb, n, k, alpha, a, lda, b, ldb, beta, c, ldc);
 }
 
 pub export fn cblas_ssymm(layout: c_int, side: c_int, uplo: c_int, m: c_int, n: c_int, alpha: f32, a: [*]const f32, lda: c_int, b: [*]const f32, ldb: c_int, beta: f32, c: [*]f32, ldc: c_int) callconv(.c) void {
@@ -2095,4 +2280,36 @@ pub export fn cblas_ztrsm(layout: c_int, side: c_int, uplo: c_int, transa: c_int
     var la = asBlasInt(lda);
     var lb = asBlasInt(ldb);
     f.internal_admitted.ztrsm_(&operation, &ss, &uu, &tt, &dd, &mm, &nn, alpha, a, &la, b, &lb);
+}
+
+// Keep this distinct from the Fortran error entry. A C string is
+// terminated by NUL and the variadic argument area follows the host C ABI.
+// Like the Fortran shim, diagnostics return control to the caller.
+pub export fn cblas_xerbla(p: c_int, rout: [*]const u8, form: [*]const u8, ...) callconv(.c) void {
+    const builtin = @import("builtin");
+    if (builtin.is_test) return;
+    const name = std.mem.sliceTo(rout, 0);
+    if (p > 0) std.debug.print("CBLAS: invalid parameter {d} in {s}\n", .{ p, name });
+    if (form[0] == 0) return;
+    if (comptime (builtin.cpu.arch == .x86_64 and builtin.os.tag != .windows) or
+        (builtin.cpu.arch == .aarch64 and builtin.os.tag == .macos))
+    {
+        // The SysV x86-64 C va_list array decays to a pointer in parameters.
+        // On Darwin arm64 it is already a pointer. Neither is a Zig slice.
+        const by_address = builtin.cpu.arch == .x86_64;
+        const C = struct {
+            extern "c" fn vsnprintf([*]u8, usize, [*]const u8, if (by_address) *std.lang.VaList else std.lang.VaList) c_int;
+        };
+        var args = @cVaStart();
+        defer @cVaEnd(&args);
+        var message: [1024]u8 = undefined;
+        const length = C.vsnprintf(&message, message.len, form, if (by_address) &args else args);
+        if (length > 0) {
+            const n = @min(@as(usize, @intCast(length)), message.len - 1);
+            std.debug.print("{s}", .{message[0..n]});
+        }
+    } else {
+        // Zig does not expose a working va_list on every backend.
+        std.debug.print("{s}", .{std.mem.sliceTo(form, 0)});
+    }
 }

@@ -202,6 +202,8 @@ jobs:
             BuildInventoryTests.test_unlisted_named_step_fails_closed \
             BuildInventoryTests.test_unlisted_conditional_link_edge_fails_closed \
             BuildInventoryTests.test_unlisted_workflow_run_block_fails_closed \
+            BuildInventoryTests.test_standard_sdk_roots_are_exact_source_bound \
+            BuildInventoryTests.test_standard_sdk_cli_argv_changes_require_review \
             BuildInventoryTests.test_test_inventory_public_files_are_strictly_classified
 
   test-inventory-security:
@@ -612,10 +614,10 @@ jobs:
                   ):
                       raise SystemExit(f"Windows DLL manifest export name is invalid: {name!r}")
                   export_names.append(name)
-          if len(export_names) != 311 or len(set(export_names)) != 311:
-              raise SystemExit("Windows DLL preflight requires exactly 311 unique ABI exports")
+          if len(export_names) != 318 or len(set(export_names)) != 318:
+              raise SystemExit("Windows DLL preflight requires exactly 318 unique ABI exports")
           encoded_export_names = [name.encode("ascii") for name in export_names]
-          if len(set(encoded_export_names)) != 311:
+          if len(set(encoded_export_names)) != 318:
               raise SystemExit("Windows DLL preflight requires unique ASCII export encodings")
 
           get_proc_address = kernel32.GetProcAddress

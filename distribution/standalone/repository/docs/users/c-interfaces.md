@@ -1,8 +1,42 @@
 # C, C++ and Fortran
 
-Use the BLAS library for the conventional CBLAS or Fortran interface.
-Use the separate CPU SDK for the versioned dense, grid, FFT and spectral
-interfaces. Both use caller-owned data.
+Choose the smallest interface that covers the application. All of these
+CPU interfaces borrow the caller's input and output storage.
+
+| Requirement | CMake package and shared target | Header |
+| --- | --- | --- |
+| Conventional CBLAS and GNU Fortran BLAS | `ZynumBLAS::shared` | `<cblas.h>`, `<blas.h>` |
+| Seven real or complex LAPACKE drivers | [ZynumLAPACKE::shared](../../bindings/lapacke/README.md) | `<lapacke.h>` |
+| Serial double-precision transforms | [ZynumFFTW::shared](../../bindings/fftw/README.md) | `<fftw3.h>` |
+| Several of those conventional interfaces together | [ZynumStandard::shared](../../bindings/standard/README.md) | All four headers |
+| Versioned views, checked sparse products, grids and spectral operations | `ZynumCPU::shared` | `<zynum/cpu.h>` |
+
+Use the package name before `::` in `find_package`. Choose `COMPONENTS static`
+and the corresponding `::static` target for archive linkage. The LAPACKE,
+FFTW and combined Standard packages target GNU/Linux x86-64 and macOS arm64.
+BLAS and CPU also support Windows x86-64 GNU. Install separate builds in
+separate prefixes. Select one provider for each numerical symbol and keep
+a single execution owner in a process.
+
+## Relink a conventional application
+
+The combined Standard library is a serial LP64 option. Its installed manifest
+lists the supported names. Keep dimensions within 32-bit signed limits,
+use the selected provider's headers and query the selected implementation
+for workspace sizes. A vendor extension is portable only if the other
+provider implements it with the same calling convention. The
+[consumer verification](../../bindings/standard/README.md#verify-a-consumer)
+relinks C11 and C++20 objects without recompilation.
+
+```cmake
+find_package(ZynumStandard 0.0.1 CONFIG REQUIRED COMPONENTS shared)
+target_link_libraries(myapp PRIVATE ZynumStandard::shared)
+```
+
+If dependencies add other BLAS headers before the SDK, select
+`<zynum/standard/cblas.h>` and the corresponding qualified LAPACKE and
+FFTW headers. Check the linked image separately. A successful compile alone
+does not establish which provider defines a symbol at runtime.
 
 ## CBLAS and Fortran BLAS
 
@@ -14,6 +48,14 @@ zig build install-libraries --release=fast --prefix "$prefix"
 PKG_CONFIG_PATH="$prefix/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
   pkg-config --cflags --libs zynum_blas
 ```
+
+The BLAS-only package exports 157 CBLAS and 161 Fortran-compatible
+symbols. With CMake use `find_package(ZynumBLAS CONFIG REQUIRED COMPONENTS shared)`
+and link `ZynumBLAS::shared`. Keep signed 32-bit `CBLAS_INT` dimensions,
+`size_t` index results and the standard enum sizes. The variadic
+`cblas_xerbla` entry reports a diagnostic and returns. On Windows and Linux
+arm64 the diagnostic includes the unexpanded format string. Code should
+not depend on a provider-specific error message or termination policy.
 
 C and C++ callers include `<zynum/blas/cblas.h>` or
 `<zynum/blas/blas.h>`. GNU Fortran callers can compile
@@ -80,6 +122,7 @@ Software binary128 follows the bundled Zig runtime's rounding behavior.
 | [`<zynum/grid.h>`](../../include/zynum/grid.h) | F64 periodic stencil and iterative Poisson, with optional initial guess. |
 | [`<zynum/fourier.h>`](../../include/zynum/fourier.h) | Native real and complex FFT plans and direct F64 Poisson. |
 | [`<zynum/spectral.h>`](../../include/zynum/spectral.h) | F64 Chebyshev series and raw moments, widened by default with explicit binary64 variants. |
+| [`<zynum/sparse.h>`](../../include/zynum/sparse.h) | F32, F64 and C128 CSR SpMV and SpMM. |
 
 GEMM and the periodic stencil return a status. The larger solvers and
 spectral operations also return reports. Consult the installed headers for
@@ -91,6 +134,23 @@ inputs, including padding. F64 mirrors must be bitwise equal. C128 mirrors
 must be exact conjugates with real diagonals. A failed solve preserves its
 outputs. Set `max_iterations = -1` for the default QL limit or `0` for a
 zero limit. Positive failing pivots use one-based numbering.
+
+### Sparse products
+
+`zynum_csr_spmv_{f32,f64,c128}_v1` accepts contiguous vectors.
+`zynum_csr_spmm_{f32,f64,c128}_v1` applies one CSR operator to several
+right-hand sides. Use one column per right-hand side in either storage
+layout. For example, a row-major block of 16 probes has 16 columns and a
+leading dimension of at least 16. The operation is
+`Y = alpha * op(A) * X + beta * Y`. Select no transpose, transpose or
+conjugate transpose. The constants for layout and operation match CBLAS.
+
+Provide zero-based CSR offsets and column indices. Each array may use
+signed 32-bit or 64-bit elements independently. Include the terminal row
+offset. Duplicates, explicit zeros and unsorted columns are permitted.
+Keep the entire declared output span separate from all inputs. The serial
+calls check structure and aliasing before writing and allocate no workspace.
+[Complete SpMV and SpMM examples](../../bindings/cpu/sparse_consumer.c)
 
 ### CMake consumers
 

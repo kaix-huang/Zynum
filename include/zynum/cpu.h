@@ -8,6 +8,7 @@
 #include <zynum/fourier.h>
 #include <zynum/grid.h>
 #include <zynum/spectral.h>
+#include <zynum/sparse.h>
 
 #define ZYNUM_CPU_ABI_REVISION INT32_C(1)
 

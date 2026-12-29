@@ -1,0 +1,100 @@
+/* Copyright (C) 2026 Zynum contributors
+ * SPDX-License-Identifier: LGPL-3.0-or-later
+ * Generated finite LAPACKE LP64 declarations. */
+#ifndef ZYNUM_LAPACKE_SDK_V1_H
+#define ZYNUM_LAPACKE_SDK_V1_H
+#include <limits.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <inttypes.h>
+#include <string.h>
+
+#if !((defined(__APPLE__) && defined(__aarch64__)) || \
+      (defined(__linux__) && defined(__x86_64__) && defined(__GLIBC__)))
+#error "Zynum LAPACKE supports Apple arm64 and GNU Linux x86-64"
+#endif
+#if defined(LAPACK_ILP64) || defined(MKL_ILP64) || defined(OPENBLAS_USE64BITINT) || defined(CBLAS_API64)
+#error "Zynum LAPACKE requires LP64 integers"
+#endif
+#define ZYNUM_LAPACKE_ABI_VERSION 1
+#ifndef lapack_int
+#define lapack_int int32_t
+#endif
+#ifndef lapack_logical
+#define lapack_logical lapack_int
+#endif
+#ifndef LAPACK_IFMT
+#define LAPACK_IFMT PRId32
+#endif
+#ifndef LAPACK_ROW_MAJOR
+#define LAPACK_ROW_MAJOR 101
+#endif
+#ifndef LAPACK_COL_MAJOR
+#define LAPACK_COL_MAJOR 102
+#endif
+#ifndef LAPACK_WORK_MEMORY_ERROR
+#define LAPACK_WORK_MEMORY_ERROR -1010
+#endif
+#ifndef LAPACK_TRANSPOSE_MEMORY_ERROR
+#define LAPACK_TRANSPOSE_MEMORY_ERROR -1011
+#endif
+
+#ifdef __cplusplus
+#include <complex>
+#include <type_traits>
+#define ZYNUM_LAPACKE_ASSERT static_assert
+#define ZYNUM_LAPACKE_ALIGN alignof
+static_assert(std::is_same<lapack_int, int32_t>::value, "LP64 LAPACKE integers must be signed int32_t");
+#else
+#define ZYNUM_LAPACKE_ASSERT _Static_assert
+#define ZYNUM_LAPACKE_ALIGN _Alignof
+_Static_assert(_Generic((lapack_int)0, int32_t: 1, default: 0), "LP64 LAPACKE integers must be signed int32_t");
+#endif
+ZYNUM_LAPACKE_ASSERT(CHAR_BIT == 8 && CHAR_MIN < 0, "signed char ABI");
+ZYNUM_LAPACKE_ASSERT(sizeof(void *) == 8 && sizeof(long) == 8 && sizeof(int) == 4, "LP64 host ABI");
+ZYNUM_LAPACKE_ASSERT(sizeof(double) == 8 && ZYNUM_LAPACKE_ALIGN(double) == 8, "double ABI");
+ZYNUM_LAPACKE_ASSERT(LAPACK_ROW_MAJOR == 101 && LAPACK_COL_MAJOR == 102, "LAPACKE layout enum");
+
+#ifndef lapack_complex_double
+#if defined(LAPACK_COMPLEX_STRUCTURE)
+typedef struct { double real, imag; } zynum_lapacke_complex_double;
+#define lapack_complex_double zynum_lapacke_complex_double
+#define lapack_complex_double_real(z) ((z).real)
+#define lapack_complex_double_imag(z) ((z).imag)
+ZYNUM_LAPACKE_ASSERT(offsetof(lapack_complex_double, real) == 0 &&
+                     offsetof(lapack_complex_double, imag) == 8, "interleaved complex ABI");
+#elif defined(__cplusplus)
+#define lapack_complex_double std::complex<double>
+#define lapack_complex_double_real(z) ((z).real())
+#define lapack_complex_double_imag(z) ((z).imag())
+#else
+#include <complex.h>
+#define lapack_complex_double double _Complex
+#define lapack_complex_double_real(z) (creal(z))
+#define lapack_complex_double_imag(z) (cimag(z))
+#endif
+#endif
+ZYNUM_LAPACKE_ASSERT(sizeof(lapack_complex_double) == 16 &&
+                     ZYNUM_LAPACKE_ALIGN(lapack_complex_double) == 8,
+                     "interleaved complex double ABI");
+#undef ZYNUM_LAPACKE_ASSERT
+#undef ZYNUM_LAPACKE_ALIGN
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+@DECLARATIONS@
+/* Some LP64 providers expose only the computational routines. Inline this
+ * scalar conversion in every language so callers can relink unchanged.
+ * Zynum still exports the C99 constructor for existing client objects. */
+static inline lapack_complex_double lapack_make_complex_double(double re, double im) {
+    const double parts[2] = { re, im };
+    lapack_complex_double result;
+    memcpy((void *)&result, parts, sizeof(result));
+    return result;
+}
+#ifdef __cplusplus
+}
+#endif
+
+#endif

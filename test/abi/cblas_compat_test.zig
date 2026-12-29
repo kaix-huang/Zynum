@@ -506,9 +506,30 @@ test "cblas complex axpy and axpby with complex alpha support strides" {
 }
 
 test "cblas amax empty input returns cblas zero index" {
-    var input_vector = [_]f64{1};
-    try std.testing.expectEqual(@as(c_int, 0), cblas.cblas_idamax(0, &input_vector, 1));
-    try std.testing.expectEqual(@as(c_int, 0), cblas.cblas_idamax(1, &input_vector, 0));
+    const values = [_]f64{1};
+    try std.testing.expectEqual(@as(usize, 0), cblas.cblas_idamax(0, &values, 1));
+}
+
+test "CBLAS IAMAX returns size_t and a zero-based index" {
+    const real32 = [_]f32{ 1, -4, 2, 4 };
+    const real64 = [_]f64{ 1, -4, 2, 4 };
+    const complex32 = [_]cblas.ComplexF32{ complexF32(1, 1), complexF32(2, -3), complexF32(0, 3), complexF32(-2, 3) };
+    const complex64 = [_]cblas.ComplexF64{ complexF64(1, 1), complexF64(2, -3), complexF64(0, 3), complexF64(-2, 3) };
+
+    // Force an ABI check rather than relying on expectEqual's type coercion.
+    comptime {
+        if (@TypeOf(cblas.cblas_isamax) != fn (c_int, [*]const f32, c_int) callconv(.c) usize or
+            @TypeOf(cblas.cblas_idamax) != fn (c_int, [*]const f64, c_int) callconv(.c) usize or
+            @TypeOf(cblas.cblas_icamax) != fn (c_int, [*]const cblas.ComplexF32, c_int) callconv(.c) usize or
+            @TypeOf(cblas.cblas_izamax) != fn (c_int, [*]const cblas.ComplexF64, c_int) callconv(.c) usize)
+            @compileError("CBLAS IAMAX must return an unsigned pointer-sized index");
+    }
+    try std.testing.expectEqual(@as(usize, 1), cblas.cblas_isamax(4, &real32, 1));
+    try std.testing.expectEqual(@as(usize, 1), cblas.cblas_idamax(4, &real64, 1));
+    try std.testing.expectEqual(@as(usize, 1), cblas.cblas_icamax(4, &complex32, 1));
+    try std.testing.expectEqual(@as(usize, 1), cblas.cblas_izamax(4, &complex64, 1));
+    try std.testing.expectEqual(@as(usize, 1), cblas.cblas_idamax(2, &real64, 2));
+    try std.testing.expectEqual(@as(usize, 0), cblas.cblas_idamax(4, &real64, 0));
 }
 
 test "cblas row-major complex gemv conjugate transpose" {
@@ -1206,7 +1227,7 @@ test "CBLAS Fortran delegation borrows one operation through stores and returns"
     // The returned index is assigned after finishing; its conversion still
     // occurs under the outer CBLAS token. Fortran returns 2, CBLAS returns 1.
     Observe.watch(f64, &.{}, &.{});
-    try std.testing.expectEqual(@as(c_int, 1), cblas.cblas_izamax(2, &x, 1));
+    try std.testing.expectEqual(@as(usize, 1), cblas.cblas_izamax(2, &x, 1));
     try Observe.checkNext();
     const real_x = [_]f64{ 1, 2 };
     const real_y = [_]f64{ 3, 4 };
@@ -1791,6 +1812,212 @@ test "cblas row-major Hermitian edges retain strides zero-scale nonreads and poi
                         };
                     }
                 }
+            }
+        }
+    }
+}
+
+// GEMMTR and CABS1 public entry points.
+const TriangleOracle = struct {
+    re: f64,
+    im: f64,
+
+    fn add(a: TriangleOracle, b: TriangleOracle) TriangleOracle {
+        return .{ .re = a.re + b.re, .im = a.im + b.im };
+    }
+
+    fn mul(a: TriangleOracle, b: TriangleOracle) TriangleOracle {
+        return .{ .re = a.re * b.re - a.im * b.im, .im = a.re * b.im + a.im * b.re };
+    }
+};
+
+fn triangleTestScalar(comptime T: type, re: f64, im: f64) T {
+    if (T == f32 or T == f64) return @floatCast(re);
+    return .{ .re = @floatCast(re), .im = @floatCast(im) };
+}
+
+fn triangleOracleValue(comptime T: type, value: T) TriangleOracle {
+    if (T == f32 or T == f64) return .{ .re = value, .im = 0 };
+    return .{ .re = value.re, .im = value.im };
+}
+
+fn triangleIndex(layout: c_int, ld: usize, row: usize, col: usize) usize {
+    return if (layout == cblas.CblasRowMajor) row * ld + col else col * ld + row;
+}
+
+fn triangleOracleOperand(comptime T: type, values: []const T, layout: c_int, trans: c_int, ld: usize, row: usize, col: usize) TriangleOracle {
+    const i = if (trans == cblas.CblasNoTrans) triangleIndex(layout, ld, row, col) else triangleIndex(layout, ld, col, row);
+    var result = triangleOracleValue(T, values[i]);
+    if (trans == cblas.CblasConjTrans) result.im = -result.im;
+    return result;
+}
+
+fn triangleCall(comptime T: type, layout: c_int, uplo: c_int, ta: c_int, tb: c_int, n: c_int, k: c_int, alpha: T, a: [*]const T, lda: c_int, b: [*]const T, ldb: c_int, beta: T, c: [*]T, ldc: c_int) void {
+    if (T == f32) return cblas.cblas_sgemmtr(layout, uplo, ta, tb, n, k, alpha, a, lda, b, ldb, beta, c, ldc);
+    if (T == f64) return cblas.cblas_dgemmtr(layout, uplo, ta, tb, n, k, alpha, a, lda, b, ldb, beta, c, ldc);
+    if (T == cblas.ComplexF32) return cblas.cblas_cgemmtr(layout, uplo, ta, tb, n, k, &alpha, a, lda, b, ldb, &beta, c, ldc);
+    return cblas.cblas_zgemmtr(layout, uplo, ta, tb, n, k, &alpha, a, lda, b, ldb, &beta, c, ldc);
+}
+
+const TriangleScale = enum { normal, alpha_zero, beta_zero, both_zero, no_change };
+
+fn triangleTestCase(comptime T: type, n: usize, k: usize, layout: c_int, uplo: c_int, ta: c_int, tb: c_int, scales: TriangleScale) !void {
+    const row_major = layout == cblas.CblasRowMajor;
+    const arows = if (ta == cblas.CblasNoTrans) n else k;
+    const acols = if (ta == cblas.CblasNoTrans) k else n;
+    const brows = if (tb == cblas.CblasNoTrans) k else n;
+    const bcols = if (tb == cblas.CblasNoTrans) n else k;
+    const lda = @max(1, if (row_major) acols else arows) + 2;
+    const ldb = @max(1, if (row_major) bcols else brows) + 3;
+    const ldc = @max(1, n) + 4;
+    const allocator = std.testing.allocator;
+    const a = try allocator.alloc(T, 1 + lda * (if (row_major) arows else acols));
+    defer allocator.free(a);
+    const b = try allocator.alloc(T, 1 + ldb * (if (row_major) brows else bcols));
+    defer allocator.free(b);
+    const c = try allocator.alloc(T, 1 + ldc * n);
+    defer allocator.free(c);
+    const before = try allocator.alloc(T, c.len);
+    defer allocator.free(before);
+    const alpha_zero = scales == .alpha_zero or scales == .both_zero or scales == .no_change;
+    const beta_zero = scales == .beta_zero or scales == .both_zero;
+    const alpha = if (alpha_zero) triangleTestScalar(T, 0, 0) else triangleTestScalar(T, 1.25, 0.5);
+    const beta = if (beta_zero) triangleTestScalar(T, 0, 0) else if (scales == .no_change) triangleTestScalar(T, 1, 0) else triangleTestScalar(T, -0.5, 0.25);
+    const poison = triangleTestScalar(T, std.math.nan(f64), std.math.nan(f64));
+    const sentinel = triangleTestScalar(T, -532.5, 348.25);
+
+    // Padding is poisoned on entry, while the independent oracle operates
+    // only on logical entries. All finite fixtures are exactly representable.
+    @memset(a, poison);
+    @memset(b, poison);
+    @memset(c, sentinel);
+    if (!alpha_zero) {
+        for (0..arows) |i| for (0..acols) |j| {
+            const re = @as(f64, @floatFromInt((i * 3 + j * 5) % 11)) - 5;
+            const im = @as(f64, @floatFromInt((i * 2 + j * 7) % 9)) - 4;
+            a[triangleIndex(layout, lda, i, j)] = triangleTestScalar(T, re * 0.5, im * 0.25);
+        };
+        for (0..brows) |i| for (0..bcols) |j| {
+            const re = @as(f64, @floatFromInt((i * 5 + j * 4) % 13)) - 6;
+            const im = @as(f64, @floatFromInt((i * 9 + j) % 7)) - 3;
+            b[triangleIndex(layout, ldb, i, j)] = triangleTestScalar(T, re * 0.25, im * 0.5);
+        };
+    }
+    for (0..n) |i| for (0..n) |j| {
+        const ci = triangleIndex(layout, ldc, i, j);
+        if (if (uplo == cblas.CblasUpper) i <= j else i >= j) {
+            c[ci] = if (beta_zero) poison else triangleTestScalar(T, @floatFromInt((i + j) % 5), @floatFromInt((i * j) % 5));
+        } else {
+            // Preserve inactive entries bitwise, including zeros and NaNs.
+            c[ci] = if ((i + j) % 2 == 0) poison else triangleTestScalar(T, -0.0, -0.0);
+        }
+    };
+    @memcpy(before, c);
+    triangleCall(T, layout, uplo, ta, tb, @intCast(n), @intCast(k), alpha, a.ptr, @intCast(lda), b.ptr, @intCast(ldb), beta, c.ptr, @intCast(ldc));
+    for (0..n) |i| for (0..n) |j| {
+        const ci = triangleIndex(layout, ldc, i, j);
+        if (if (uplo == cblas.CblasUpper) i <= j else i >= j) {
+            var product: TriangleOracle = .{ .re = 0, .im = 0 };
+            if (!alpha_zero) {
+                for (0..k) |p| {
+                    const av = triangleOracleOperand(T, a, layout, ta, lda, i, p);
+                    const bv = triangleOracleOperand(T, b, layout, tb, ldb, p, j);
+                    product = product.add(av.mul(bv));
+                }
+                product = triangleOracleValue(T, alpha).mul(product);
+            }
+            const prior: TriangleOracle = if (beta_zero) .{ .re = 0, .im = 0 } else triangleOracleValue(T, beta).mul(triangleOracleValue(T, before[ci]));
+            const got = triangleOracleValue(T, c[ci]);
+            const want = product.add(prior);
+            try std.testing.expectEqual(want.re, got.re);
+            try std.testing.expectEqual(want.im, got.im);
+        } else {
+            try std.testing.expectEqualSlices(u8, std.mem.asBytes(&before[ci]), std.mem.asBytes(&c[ci]));
+        }
+    };
+    for (0..n) |major| {
+        const start = major * ldc + n;
+        try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(before[start .. start + ldc - n]), std.mem.sliceAsBytes(c[start .. start + ldc - n]));
+    }
+    try std.testing.expectEqualSlices(u8, std.mem.asBytes(&before[c.len - 1]), std.mem.asBytes(&c[c.len - 1]));
+    if (scales == .no_change) try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(before), std.mem.sliceAsBytes(c));
+}
+
+test "cblas GEMMTR real and complex triangular outputs match an independent oracle" {
+    const layouts = [_]c_int{ cblas.CblasRowMajor, cblas.CblasColMajor };
+    const triangles = [_]c_int{ cblas.CblasUpper, cblas.CblasLower };
+    const transforms = [_]c_int{ cblas.CblasNoTrans, cblas.CblasTrans, cblas.CblasConjTrans };
+    const sizes = [_][2]usize{ .{ 0, 3 }, .{ 1, 0 }, .{ 1, 5 }, .{ 8, 7 }, .{ 16, 6 }, .{ 17, 5 }, .{ 35, 9 }, .{ 65, 13 } };
+    inline for (.{ f32, f64, cblas.ComplexF32, cblas.ComplexF64 }) |T| {
+        for (layouts) |layout| for (triangles) |uplo| for (transforms) |ta| for (transforms) |tb| {
+            for (sizes) |size| {
+                for ([_]TriangleScale{ .normal, .alpha_zero, .beta_zero, .both_zero, .no_change }) |scales| {
+                    triangleTestCase(T, size[0], size[1], layout, uplo, ta, tb, scales) catch |err| {
+                        std.debug.print("GEMMTR {s} n={d} k={d} layout={d} uplo={d} ta={d} tb={d} scales={s}\n", .{ @typeName(T), size[0], size[1], layout, uplo, ta, tb, @tagName(scales) });
+                        return err;
+                    };
+                }
+            }
+        };
+    }
+}
+
+test "cblas GEMMTR rejects invalid or unrepresentable arguments before mutation" {
+    const good = cblas.CblasNoTrans;
+    const major = cblas.CblasColMajor;
+    const upper = cblas.CblasUpper;
+    const largest = std.math.maxInt(c_int);
+    inline for (.{ f32, f64, cblas.ComplexF32, cblas.ComplexF64 }) |T| {
+        const one = triangleTestScalar(T, 1, 0);
+        const zero = triangleTestScalar(T, 0, 0);
+        const a = [_]T{ one, one, one, one };
+        const b = a;
+        var output = a;
+        // Layout/uplo/transpose, negative dimensions, and each leading dimension.
+        const invalid = [_][9]c_int{
+            .{ -1, upper, good, good, 2, 2, 2, 2, 2 },
+            .{ major, -1, good, good, 2, 2, 2, 2, 2 },
+            .{ major, upper, -1, good, 2, 2, 2, 2, 2 },
+            .{ major, upper, good, -1, 2, 2, 2, 2, 2 },
+            .{ major, upper, good, good, -1, 2, 2, 2, 2 },
+            .{ major, upper, good, good, 2, -1, 2, 2, 2 },
+            .{ major, upper, good, good, 2, 2, 1, 2, 2 },
+            .{ major, upper, good, good, 2, 2, 2, 1, 2 },
+            .{ major, upper, good, good, 2, 2, 2, 2, 1 },
+            .{ cblas.CblasRowMajor, upper, good, good, 3, 2, 1, 3, 3 },
+            .{ cblas.CblasRowMajor, upper, good, good, 3, 2, 2, 2, 3 },
+            .{ major, upper, good, good, largest, largest, largest, largest, largest },
+        };
+        for (invalid) |v| {
+            triangleCall(T, v[0], v[1], v[2], v[3], v[4], v[5], zero, &a, v[6], &b, v[7], zero, &output, v[8]);
+            try std.testing.expectEqualSlices(u8, std.mem.asBytes(&a), std.mem.asBytes(&output));
+        }
+        // Byte count is representable, but adding it to the input address
+        // would wrap. The deliberately invalid address must never be read.
+        const bad_pointer: [*]const T = @ptrFromInt(std.math.maxInt(usize) & ~@as(usize, @alignOf(T) - 1));
+        triangleCall(T, major, upper, good, good, 2, 2, one, bad_pointer, 2, &b, 2, zero, &output, 2);
+        try std.testing.expectEqualSlices(u8, std.mem.asBytes(&a), std.mem.asBytes(&output));
+    }
+}
+
+test "cblas CABS1 returns the sum of absolute real and imaginary components" {
+    inline for (.{ cblas.ComplexF32, cblas.ComplexF64 }) |T| {
+        const Real = if (T == cblas.ComplexF32) f32 else f64;
+        const cases = [_]T{
+            triangleTestScalar(T, -3, 4),
+            triangleTestScalar(T, 3, -4),
+            triangleTestScalar(T, -0.0, -0.0),
+            triangleTestScalar(T, std.math.inf(f64), -1),
+            triangleTestScalar(T, 1, std.math.nan(f64)),
+        };
+        for (cases, 0..) |v, i| {
+            const result = if (T == cblas.ComplexF32) cblas.cblas_scabs1(&v) else cblas.cblas_dcabs1(&v);
+            switch (i) {
+                0, 1 => try std.testing.expectEqual(@as(Real, 7), result),
+                2 => try std.testing.expectEqual(@as(Real, 0), result),
+                3 => try std.testing.expect(std.math.isInf(result)),
+                4 => try std.testing.expect(std.math.isNan(result)),
+                else => unreachable,
             }
         }
     }

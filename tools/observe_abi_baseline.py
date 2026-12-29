@@ -202,7 +202,7 @@ LEVEL2 = frozenset(
     "gemv gbmv hemv hbmv hpmv symv sbmv spmv trmv tbmv tpmv trsv tbsv tpsv "
     "ger geru gerc her hpr her2 hpr2 syr spr syr2 spr2".split()
 )
-LEVEL3 = frozenset("gemm symm hemm syrk herk syr2k her2k trmm trsm".split())
+LEVEL3 = frozenset("gemm gemmtr symm hemm syrk herk syr2k her2k trmm trsm".split())
 RETAINED = frozenset("axpby iamax_sub".split())
 UTILITY = frozenset(("lsame", "xerbla", "xerbla_array", "scabs1", "dcabs1"))
 RUNTIME = frozenset(("zynum_blas_shutdown",))
@@ -920,6 +920,11 @@ CPU_SOURCE_EXPORTS = {
         "zynum_spectral_chebyshev_series_native_f64_v1",
         "zynum_spectral_chebyshev_moments_native_f64_v1",
     }),
+    "src/cpu_sparse.zig": frozenset(
+        f"zynum_csr_{operation}_{scalar}_v1"
+        for operation in ("spmv", "spmm")
+        for scalar in ("f32", "f64", "c128")
+    ),
     "src/cpu_fourier.zig": frozenset({
         "zynum_fft_requirements_v1", "zynum_fft_init_v1", "zynum_fft_execute_v1",
         "zynum_grid_fourier_requirements_f64_v1",

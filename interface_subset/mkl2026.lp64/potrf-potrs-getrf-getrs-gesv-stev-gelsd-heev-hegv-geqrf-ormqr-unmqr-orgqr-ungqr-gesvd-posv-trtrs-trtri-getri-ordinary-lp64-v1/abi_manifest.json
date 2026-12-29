@@ -4,5 +4,5 @@
   "profile": "mkl2026.lp64",
   "selection": "potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-geqrf-ormqr-unmqr-orgqr-ungqr-gesvd-posv-trtrs-trtri-getri-ordinary-lp64-v1",
   "target": "apple-arm64-default-c-v1",
-  "semantic_sha256": "67bd751be8fc0b7c2b5146495a6e15c9948f1841db0364effd733f5dfcde6ef8"
+  "semantic_sha256": "afef2641b877194c775c974c124328446b8162c1f0749bdc52e48689deebdd83"
 }

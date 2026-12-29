@@ -908,6 +908,6 @@ int main(void) {
     CHECK(chebyshev(workspace, 0) == 0);
     CHECK(chebyshev(workspace, 1) == 0);
     CHECK(rejection_paths(workspace) == 0);
-    puts("Zynum CPU v1: 24 operations and rejection checks passed");
+    puts("Zynum CPU v1: dense, grid, transform and spectral checks passed");
     return 0;
 }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 const std = @import("std");
+pub const standard_sdk = @import("build/standard_sdk.zig");
 
 const Profiles = @import("build/blas_profiles.zig").Profiles;
 const dispatch = @import("build/dispatch.zig");

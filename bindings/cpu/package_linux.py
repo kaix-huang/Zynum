@@ -29,6 +29,7 @@ FILES = (
     "include/zynum/cpu.h",
     "include/zynum/dense.h",
     "include/zynum/grid.h",
+    "include/zynum/sparse.h",
     "include/zynum/spectral.h",
     "include/zynum/fourier.h",
     "lib/pkgconfig/zynum_cpu.pc",
@@ -71,7 +72,8 @@ def installed_file(prefix, relative):
 
 def installed_metadata(prefix):
     if os.path.lexists(prefix / CMAKE_CONFIG):
-        return (*FILES, CMAKE_CONFIG)
+        return (*FILES, CMAKE_CONFIG, "lib/cmake/ZynumCPU/ZynumCPUConfigVersion.cmake",
+                "lib/cmake/ZynumCPU/ZynumSDKTargets.cmake")
     return FILES
 
 

@@ -305,7 +305,7 @@ def main():
         if blas != reviewed or blas.get('schema') != 1 or blas.get('blas_integer_abi') != 'LP64':
             parser.error('unsupported existing LP64 BLAS declaration contract')
         blas_exports = []
-        for section, count, prefix in (('fortran', 161, ''), ('cblas', 150, 'cblas_')):
+        for section, count, prefix in (('fortran', 161, ''), ('cblas', 157, 'cblas_')):
             group = blas.get(section, {})
             rows = group.get('exports', [])
             names = [row.get('name') for row in rows if isinstance(row, dict)]

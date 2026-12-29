@@ -1,0 +1,260 @@
+// Copyright (C) 2026 Zynum contributors
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+//! Host-only compatibility SDKs. All selected frontends receive the same
+//! Core module. The explicit execution build never calls this installer.
+const std = @import("std");
+const Build = std.Build;
+const Path = Build.LazyPath;
+const Family = enum { fftw, lapacke, standard };
+const base = "interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-complex-gelsd-gesvd-ordinary-lp64-v1";
+const evd = "interface_components/mkl2026.lp64/evd-v1";
+
+const Setup = struct {
+    b: *Build,
+    package: *Build.Dependency,
+    target: Build.ResolvedTarget,
+    optimize: std.lang.Optimize,
+    python: []const u8,
+    contract: []const u8,
+    core: *Build.Module,
+
+    fn module(self: Setup, source: Path) *Build.Module {
+        return self.b.createModule(.{
+            .root_source_file = source,
+            .target = self.target,
+            .optimize = self.optimize,
+            .link_libc = true,
+        });
+    }
+
+    fn binding(self: Setup, source: []const u8) *Build.Module {
+        const owner = self.module(self.package.path(source));
+        owner.addImport("zynum-core", self.core);
+        return owner;
+    }
+
+    fn generate(self: Setup, source: []const u8) *Build.Step.Run {
+        const run = self.b.addSystemCommand(&.{ self.python, "-B" });
+        run.addFileArg(self.package.path(source));
+        return run;
+    }
+
+    fn fftw(self: Setup) Path {
+        const run = self.generate("bindings/fftw/generate.py");
+        run.addFileArg(self.package.path("tools/fftw_profile.json"));
+        run.addFileArg(self.package.path("tools/interface_templates/fftw_exports.zig.in"));
+        run.addArg(self.contract);
+        const out = run.addOutputDirectoryArg("fftw-sdk");
+        const layout = self.b.createModule(.{ .target = self.target, .optimize = self.optimize, .link_libc = true });
+        layout.addIncludePath(out);
+        layout.addCSourceFile(.{ .file = self.package.path("bindings/fftw/layout.c"), .flags = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror" } });
+        const check = self.b.addObject(.{ .name = "fftw-layout-check", .root_module = layout });
+        self.b.getInstallStep().dependOn(&check.step);
+        return out;
+    }
+
+    fn lapacke(self: Setup) Path {
+        const run = self.generate("bindings/lapacke/generate.py");
+        run.addArgs(&.{ "--target", self.contract });
+        for ([_][]const u8{ base ++ "/exports.zig", base ++ "/subset.h", evd ++ "/exports.zig", evd ++ "/lapacke_evd.h", "bindings/lapacke/lapacke.h.in" }) |input| {
+            run.addFileArg(self.package.path(input));
+        }
+        return run.addOutputDirectoryArg("lapacke-sdk");
+    }
+
+    fn combined(self: Setup, lp: Path, fft: Path) Path {
+        const run = self.generate("bindings/standard/manifest.py");
+        run.addFileArg(self.package.path("include/zynum/blas/abi_manifest.json"));
+        run.addFileArg(lp.path(self.b, "abi_manifest.json"));
+        run.addFileArg(fft.path(self.b, "abi_manifest.json"));
+        return run.addOutputDirectoryArg("standard-sdk");
+    }
+};
+
+const Profile = struct {
+    api: []const u8,
+    library: []const u8,
+    source: Path,
+    imports: []const Build.Module.Import,
+    exports: Path,
+
+    fn root(self: Profile, setup: Setup) *Build.Module {
+        const m = setup.module(self.source);
+        for (self.imports) |item| m.addImport(item.name, item.module);
+        return m;
+    }
+};
+
+pub fn install(b: *Build, comptime family: Family) void {
+    const target = b.standardTargetOptions(.{ .default_target = .{ .cpu_model = .baseline } });
+    const optimize = b.standardOptimizeOption(.{});
+    const linux = target.result.cpu.arch == .x86_64 and target.result.os.tag == .linux and target.result.abi == .gnu;
+    const apple = target.result.cpu.arch == .aarch64 and target.result.os.tag == .macos;
+    if (!linux and !apple) std.process.fatal("This SDK requires Linux x86-64 GNU or macOS arm64", .{});
+    // A caller may already own a parallel region. Bound the compatibility
+    // provider even when a process-wide environment setting asks for more.
+    const package = b.dependency("zynum", .{
+        .target = target,
+        .optimize = optimize,
+        .@"thread-limit" = @as(usize, 1),
+    });
+    const setup: Setup = .{
+        .b = b,
+        .package = package,
+        .target = target,
+        .optimize = optimize,
+        .python = b.option([]const u8, "host-python", "Python 3 interpreter for declaration generation") orelse "python3",
+        .contract = if (linux) "linux-x86_64-sysv-lp64-v1" else "apple-arm64-default-c-v1",
+        .core = package.module("zynum").import_table.get("zynum-core").?,
+    };
+    const stem = @tagName(family);
+    const api = switch (family) {
+        .standard => "ZynumStandard",
+        .fftw => "ZynumFFTW",
+        .lapacke => "ZynumLAPACKE",
+    };
+    const lib = "zynum_" ++ stem;
+    const fft = if (family != .lapacke) setup.fftw() else {};
+    const lp = if (family != .fftw) setup.lapacke() else {};
+    const exports = switch (family) {
+        .fftw => fft,
+        .lapacke => lp,
+        .standard => setup.combined(lp, fft),
+    };
+    const fft_import = if (family != .lapacke) Build.Module.Import{
+        .name = "fftw-interface-owner",
+        .module = setup.binding("src/interop/fftw_binding.zig"),
+    } else {};
+    const lapack_import = if (family != .fftw) Build.Module.Import{
+        .name = "lapacke-interface-owner",
+        .module = setup.binding("src/interop/lapacke_binding.zig"),
+    } else {};
+    const diagnostics = if (family != .fftw) Build.Module.Import{
+        .name = "lapacke-diagnostics",
+        .module = setup.module(package.path("bindings/lapacke/diagnostics.zig")),
+    } else {};
+    const profile: Profile = .{
+        .api = api,
+        .library = lib,
+        .source = switch (family) {
+            .fftw => fft.path(b, "exports.zig"),
+            .lapacke => lp.path(b, "root.zig"),
+            .standard => package.path("bindings/standard/standard.zig"),
+        },
+        .imports = switch (family) {
+            .fftw => &.{fft_import},
+            .lapacke => &.{ lapack_import, diagnostics },
+            .standard => blk: {
+                const fft_symbols = setup.module(fft.path(b, "exports.zig"));
+                fft_symbols.addImport(fft_import.name, fft_import.module);
+                const lapack_symbols = setup.module(lp.path(b, "root.zig"));
+                lapack_symbols.addImport(lapack_import.name, lapack_import.module);
+                lapack_symbols.addImport(diagnostics.name, diagnostics.module);
+                break :blk &.{
+                    .{ .name = "zynum-core", .module = setup.core },
+                    .{ .name = "zynum-blas-abi", .module = setup.binding("src/blas/abi/root.zig") },
+                    fft_import,
+                    lapack_import,
+                    .{ .name = "fftw-exports", .module = fft_symbols },
+                    .{ .name = "lapacke-exports", .module = lapack_symbols },
+                };
+            },
+        },
+        .exports = exports,
+    };
+    installLibraries(setup, profile, linux);
+
+    const step = b.getInstallStep();
+    const include = "zynum/" ++ stem ++ "/";
+    if (family != .lapacke) step.dependOn(&b.addInstallFileWithDir(fft.path(b, "fftw3.h"), .header, include ++ "fftw3.h").step);
+    if (family != .fftw) step.dependOn(&b.addInstallFileWithDir(lp.path(b, "lapacke.h"), .header, include ++ "lapacke.h").step);
+    if (family == .standard) {
+        inline for (.{ "cblas.h", "blas.h", "blas.f90" }) |file| {
+            step.dependOn(&b.addInstallFileWithDir(package.path("include/zynum/blas/" ++ file), .header, include ++ file).step);
+        }
+    }
+    step.dependOn(&b.addInstallFileWithDir(exports.path(b, "abi_manifest.json"), .header, include ++ "abi_manifest.json").step);
+    const dir = "cmake/" ++ api ++ "/";
+    step.dependOn(&b.addInstallFileWithDir(b.path(api ++ "Config.cmake"), .lib, dir ++ api ++ "Config.cmake").step);
+    step.dependOn(&b.addInstallFileWithDir(package.path("build/sdk_version.cmake"), .lib, dir ++ api ++ "ConfigVersion.cmake").step);
+    step.dependOn(&b.addInstallFileWithDir(package.path("build/sdk_targets.cmake"), .lib, dir ++ "ZynumSDKTargets.cmake").step);
+    const pc = "prefix=${pcfiledir}/../..\nlibdir=${prefix}/lib\nincludedir=${prefix}/include/zynum/" ++ stem ++
+        "\n\nName: " ++ lib ++ "\nDescription: " ++ api ++ " serial compatibility library\nVersion: 0.0.1-beta\nLibs: -L${libdir} -l" ++ lib ++ "\nCflags: -I${includedir}" ++ (if (family == .standard) " -I${prefix}/include\n" else "\n");
+    const metadata = b.addWriteFiles().add(lib ++ ".pc", if (linux) pc ++ "Libs.private: -lm -pthread\n" else pc);
+    step.dependOn(&b.addInstallFileWithDir(metadata, .lib, "pkgconfig/" ++ lib ++ ".pc").step);
+    for ([_][]const u8{ "LICENSE", "COPYING", "src/numerics/execution/ZIG-MIT" }) |file| {
+        const name = b.fmt("share/licenses/zynum/{s}", .{std.fs.path.basename(file)});
+        step.dependOn(&b.addInstallFileWithDir(package.path(file), .prefix, name).step);
+    }
+}
+
+fn installLibraries(setup: Setup, profile: Profile, linux: bool) void {
+    const b = setup.b;
+    const name = b.fmt("lib{s}.a", .{profile.library});
+    const archive_root = profile.root(setup);
+    if (linux) archive_root.addAssemblyFile(setup.package.path("src/numerics/execution/linux_x86_64_gnu_stack_probe.S"));
+    const archive = b.addLibrary(.{ .name = profile.library, .linkage = .static, .root_module = archive_root });
+    archive.bundle_compiler_rt = true;
+
+    const step = b.getInstallStep();
+    if (linux) {
+        const shared = b.addLibrary(.{
+            .name = profile.library,
+            .linkage = .dynamic,
+            .version = .{ .major = 1, .minor = 0, .patch = 0 },
+            .root_module = profile.root(setup),
+            .use_llvm = true,
+            .use_lld = true,
+        });
+        shared.setVersionScript(profile.exports.path(b, "exports.map"));
+        b.installArtifact(shared);
+        const merge = b.addSystemCommand(&.{ b.graph.zig_exe, "ld.lld", "-r", "--whole-archive" });
+        merge.addFileArg(archive.getEmittedBin());
+        merge.addArgs(&.{ "--no-whole-archive", "-o" });
+        const merged = merge.addOutputFileArg("merged.o");
+        const objcopy = b.option([]const u8, "objcopy", "GNU objcopy or compatible LLVM objcopy") orelse "objcopy";
+        const localize = b.addSystemCommand(&.{ objcopy, "--localize-hidden" });
+        localize.addFileArg(merged);
+        const isolated = localize.addOutputFileArg("local.o");
+        const assemble = b.addSystemCommand(&.{ b.graph.zig_exe, "ar", "rcsD" });
+        const library = assemble.addOutputFileArg(name);
+        assemble.addFileArg(isolated);
+        step.dependOn(&b.addInstallFileWithDir(library, .lib, name).step);
+    } else {
+        // Darwin's partial link and nmedit keep internal compiler-rt and
+        // implementation symbols private in the static archive too.
+        const repack = b.addSystemCommand(&.{setup.python});
+        repack.addFileArg(setup.package.path("tools/repack_darwin_archive.py"));
+        repack.addArg(b.graph.zig_exe);
+        repack.addFileArg(archive.getEmittedBin());
+        const rebuilt = repack.addOutputFileArg(name);
+        const minimum = b.fmt("{f}", .{setup.target.result.os.version_range.semver.min});
+        const merge = b.addSystemCommand(&.{ "xcrun", "ld", "-r", "-arch", "arm64", "-platform_version", "macos", minimum, minimum, "-all_load" });
+        merge.addFileArg(rebuilt);
+        merge.addArg("-o");
+        const merged = merge.addOutputFileArg("merged.o");
+        const localize = b.addSystemCommand(&.{ "xcrun", "nmedit", "-s" });
+        localize.addFileArg(profile.exports.path(b, "exports.macho"));
+        localize.addFileArg(merged);
+        localize.addArg("-o");
+        const local = localize.addOutputFileArg("local.o");
+        const assemble = b.addSystemCommand(&.{ "xcrun", "libtool", "-static", "-D", "-o" });
+        const library = assemble.addOutputFileArg(name);
+        assemble.addFileArg(local);
+        step.dependOn(&b.addInstallFileWithDir(library, .lib, name).step);
+
+        // Use the same object for both linkage choices.
+        const dylib = b.fmt("lib{s}.dylib", .{profile.library});
+        const link = b.addSystemCommand(&.{
+            "xcrun",                                       "clang",    "-target",                "arm64-apple-macos", "-dynamiclib",
+            "-current_version",                            "1.0.0",    "-compatibility_version", "1.0.0",             b.fmt("-Wl,-install_name,@rpath/{s}", .{dylib}),
+            b.fmt("-mmacosx-version-min={s}", .{minimum}), "-Xlinker", "-exported_symbols_list", "-Xlinker",
+        });
+        link.addFileArg(profile.exports.path(b, "exports.macho"));
+        link.addFileArg(local);
+        link.addArg("-o");
+        const output = link.addOutputFileArg(dylib);
+        step.dependOn(&b.addInstallFileWithDir(output, .lib, dylib).step);
+    }
+}

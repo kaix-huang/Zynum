@@ -9,6 +9,16 @@ Link `zynum_blas` and use the declarations installed under
 | C or C++ using Fortran symbols | `<zynum/blas/blas.h>` | `dgemm_` takes scalar arguments by address |
 | Fortran 2003 or newer | `blas.f90` defines `zynum_blas_fortran` | [Build and link the module](../../examples/fortran/README.md) |
 
+## Moving from the earlier preview
+
+Keep signed 32-bit dimensions, increments and leading dimensions. The four
+CBLAS index-of-maximum routines return a zero-based `CBLAS_INDEX` of type
+`size_t`. The previous preview used a signed 32-bit result. Recompile C and
+C++ objects against the matching header and update foreign declarations
+and function pointers before changing libraries. The Fortran `i?amax_`
+entry points still return a one-based 32-bit index, or zero for invalid
+input. A provider built for ILP64 needs a separate caller.
+
 ## Fortran calls
 
 The [matrix product](../../examples/fortran/dgemm.f90) shows storage order
@@ -53,6 +63,11 @@ and `blas_complex_f64`.
 Classic BLAS reports invalid scalar parameters through `xerbla_`.
 An invalid CBLAS enum or layout leaves output unchanged and returns
 without calling `xerbla_`. Callers must supply valid storage in either ABI.
+
+The variadic `cblas_xerbla` reports a diagnostic and returns. On Windows
+and Linux arm64 the diagnostic prints the unexpanded format string. Treat
+diagnostics as provider-specific and validate the arguments before calling
+an external implementation.
 
 ## Shared library lifetime
 

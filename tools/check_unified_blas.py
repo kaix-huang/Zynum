@@ -26,8 +26,8 @@ def main():
     source = Path(__file__).resolve().parent.parent / 'test/headers/unified_blas_smoke.c'
     manifest = json.loads((prefix / 'include/zynum/blas/abi_manifest.json').read_text())
     names = {row['name'] for family in ('cblas','fortran') for row in manifest[family]['exports']}
-    if manifest.get('blas_integer_abi') != 'LP64' or len(names) != 311:
-        parser.error('requires the installed existing 311-entry LP64 BLAS interface')
+    if manifest.get('blas_integer_abi') != 'LP64' or len(names) != 318:
+        parser.error('requires the installed existing 318-entry LP64 BLAS interface')
     shared = prefix / 'lib/libzynum_abplas_lp64.dylib'
     static = prefix / 'lib/libzynum_abplas_lp64.a'
     symbols = subprocess.check_output(['nm','-gU',str(shared)], text=True)
@@ -86,7 +86,7 @@ def main():
             print(label,threads,'numerical/boundary/lifetime checks passed',flush=True)
     receipt = dict(status='passed-installed-unified-BLAS-C-Cpp-static-shared-two-thread-settings',
                    prefix=str(prefix),actual_runs=len(rows),runs=rows,artifacts=contexts,
-                   existing_BLAS_exports=311,unified_shared_exports=len(observed),
+                   existing_BLAS_exports=318,unified_shared_exports=len(observed),
                    source_sha256=sha(source),performance_measured=False,ABP_compiled=False)
     (args.output/'receipt.json').write_text(json.dumps(receipt,indent=2)+'\n')
 

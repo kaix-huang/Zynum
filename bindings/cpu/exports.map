@@ -27,5 +27,11 @@
         zynum_grid_fourier_requirements_f64_v1;
         zynum_grid_fourier_init_f64_v1;
         zynum_grid_fourier_poisson_f64_v1;
+        zynum_csr_spmv_f32_v1;
+        zynum_csr_spmv_f64_v1;
+        zynum_csr_spmv_c128_v1;
+        zynum_csr_spmm_f32_v1;
+        zynum_csr_spmm_f64_v1;
+        zynum_csr_spmm_c128_v1;
     local: *;
 };

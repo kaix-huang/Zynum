@@ -1,0 +1,13 @@
+# Copyright (C) 2026 Zynum contributors
+# SPDX-License-Identifier: LGPL-3.0-or-later
+
+include("${CMAKE_CURRENT_LIST_DIR}/ZynumSDKTargets.cmake")
+_zynum_sdk_targets(ZynumStandard STANDARD
+    LP64
+    INCLUDES zynum/standard .
+    HEADERS zynum/standard/cblas.h zynum/standard/blas.h zynum/standard/lapacke.h
+            zynum/standard/fftw3.h zynum/standard/abi_manifest.json
+    TARGET_MANIFEST zynum/standard/abi_manifest.json
+    PROPERTIES ZYNUM_BLAS_ABI 1 ZYNUM_BLAS_INTEGER_BITS 32 ZYNUM_CBLAS_INDEX_TYPE size_t
+               ZYNUM_LAPACKE_ABI 1 ZYNUM_LAPACKE_INTEGER_BITS 32 ZYNUM_FFTW_ABI 1
+               ZYNUM_FFTW_PROFILE fftw3.f64.serial-v1)

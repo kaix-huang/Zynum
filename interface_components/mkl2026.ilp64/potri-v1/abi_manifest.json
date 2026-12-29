@@ -4,5 +4,5 @@
   "profile": "mkl2026.ilp64",
   "selection": "potri",
   "target": "apple-arm64-default-c-v1",
-  "semantic_sha256": "6bebde1fb4e99210f20a8e6aedaa236eebc09fcaef67afdac74df6b35cea8b58"
+  "semantic_sha256": "7b1ee4df3490c352dd8042af512acc73fbee5dd70581496efbafe3187750f54d"
 }

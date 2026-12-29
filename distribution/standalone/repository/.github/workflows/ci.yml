@@ -60,6 +60,26 @@ jobs:
         with:
           version: 0.17.1
           use-cache: false
+      - if: runner.os != 'Windows'
+        name: Verify installed standard providers and single-family compatibility SDKs
+        shell: bash
+        env:
+          ZIG_GLOBAL_CACHE_DIR: ${{ runner.temp }}/standard-global
+          ZIG_LOCAL_CACHE_DIR: ${{ runner.temp }}/standard-local
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "$RUNNER_TEMP/standard.XXXXXXXX")
+          for family in standard lapacke fftw; do
+            prefix="$scratch/relocated $family"
+            (cd "bindings/$family" && zig build -Doptimize=ReleaseFast -j2 --prefix "$scratch/install")
+            mv "$scratch/install" "$prefix"
+            cmake -S "bindings/$family/cmake-consumer" -B "$scratch/test-$family" \
+              -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$prefix"
+            cmake --build "$scratch/test-$family" --parallel 2
+            ctest --test-dir "$scratch/test-$family" --output-on-failure
+          done
+          python3 -B bindings/fftw/cmake-consumer/check_package.py "$scratch/relocated fftw"
+          python3 -B bindings/fftw/cmake-consumer/check_exports.py "$scratch/relocated fftw"
       - if: runner.os == 'Linux'
         name: Verify relocated CBLAS and Fortran compatibility libraries
         shell: bash
@@ -79,6 +99,9 @@ jobs:
           diff -ru "$generated/include/zynum/blas" "$prefix/include/zynum/blas"
           python3 -B .github/scripts/check_blas_exports.py --prefix "$prefix"
 
+          cmake -S bindings/blas/cmake-consumer -B "$scratch/blas-client" -G Ninja "-DCMAKE_PREFIX_PATH=$prefix"
+          cmake --build "$scratch/blas-client"
+          ctest --test-dir "$scratch/blas-client" --output-on-failure
           examples="$PWD/examples"
           mkdir -p "$prefix/bin" "$scratch/fortran"
           cd "$scratch"
@@ -119,7 +142,7 @@ jobs:
             -Dexplicit-core=true -Doptimize=ReleaseFast --prefix "$original"
           mv -- "$original" "$prefix"
           mkdir "$scratch/consumer"
-          cp -- "$interface/consumer.c" "$interface/cmake-consumer/CMakeLists.txt" "$scratch/consumer/"
+          cp -- "$interface/consumer.c" "$interface/sparse_consumer.c" "$interface/cmake-consumer/CMakeLists.txt" "$scratch/consumer/"
           unset LD_LIBRARY_PATH LD_PRELOAD PKG_CONFIG_PATH
           export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
           static_flags=$(cd "$PKG_CONFIG_LIBDIR" && PKG_CONFIG_LIBDIR=. pkg-config --static --libs-only-l --libs-only-other zynum_cpu)

@@ -299,7 +299,7 @@ class SourceTests(unittest.TestCase):
             ),
         )
         self.assertEqual(
-            150,
+            157,
             sum(
                 item["source_path"] == "src/blas/abi/cblas.zig" for item in declarations
             ),
@@ -335,7 +335,7 @@ class SourceTests(unittest.TestCase):
         )
         public, hidden = observer.artifact_source_symbol_sets(declarations)
         cpu = [item for item in declarations if item["category"] == "separate_cpu_interface"]
-        self.assertEqual(24, len(cpu))
+        self.assertEqual(30, len(cpu))
         self.assertTrue(all(item["callconv"] == "c" and item["visibility"] == "default" for item in cpu))
         self.assertEqual(
             {(path, name) for path, names in observer.CPU_SOURCE_EXPORTS.items() for name in names},
@@ -366,7 +366,7 @@ class SourceTests(unittest.TestCase):
         self.assertTrue(all(item["callconv"] == "c" and item["visibility"] == "default" for item in planner))
         self.assertTrue(set(planner_paths).isdisjoint(public | hidden))
         self.assertEqual(67, len(device))
-        self.assertEqual(362 if STANDALONE_SOURCE_PACKAGE else 503,
+        self.assertEqual(375 if STANDALONE_SOURCE_PACKAGE else 516,
                          len(declarations) - len(device) - len(planner))
         self.assertTrue(all(item["visibility"] == "default" for item in device))
         generated = [item for item in device if item["exported_name"] == "not_observed"]
@@ -447,8 +447,8 @@ class SourceTests(unittest.TestCase):
 
         projection, _, counts = observer.observe_projections(ROOT)
         self.assertEqual(161, counts["manifest_fortran"])
-        self.assertEqual(150, counts["manifest_cblas"])
-        self.assertEqual(311, counts["c_prototypes"])
+        self.assertEqual(157, counts["manifest_cblas"])
+        self.assertEqual(318, counts["c_prototypes"])
         self.assertEqual(161, counts["fortran_procedures"])
         self.assertEqual([], projection["missing"])
         self.assertEqual({"c": [], "fortran": []}, projection["extra"])
@@ -1153,7 +1153,7 @@ class SourceTests(unittest.TestCase):
         with mock.patch.object(observer, "run_command", side_effect=AssertionError("subprocess")):
             observation = observer.source_classification(arguments())
         self.assertEqual("zynum.abi-source-classification", observation["schema"]["name"])
-        self.assertEqual(311, observation["projection_counts"]["c_prototypes"])
+        self.assertEqual(318, observation["projection_counts"]["c_prototypes"])
         self.assertEqual([], observation["projections"]["missing"])
         self.assertNotIn("artifact_build_configuration", observation)
         self.assertNotIn("artifacts", observation)

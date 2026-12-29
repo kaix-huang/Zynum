@@ -19,7 +19,7 @@ def check(prefix: Path, require_fortran: bool) -> None:
     api = json.loads(manifest.read_text(encoding="utf-8"))
     if api["schema"] != 1 or api["blas_integer_abi"] != "LP64":
         raise ValueError("Expected the Zynum LP64 BLAS manifest")
-    for family, count in (("fortran", 161), ("cblas", 150)):
+    for family, count in (("fortran", 161), ("cblas", 157)):
         entries = api[family]
         if entries["export_count"] != count or len({r["name"] for r in entries["exports"]}) != count:
             raise ValueError(f"Unexpected {family} export set")
@@ -46,6 +46,26 @@ def check(prefix: Path, require_fortran: bool) -> None:
     else:
         print("Skipped Fortran consumer because gfortran is unavailable")
     with tempfile.TemporaryDirectory(prefix="zynum-installed-") as directory:
+        # An override that changes LP64 input widths or the C index result
+        # must fail at compile time even when the platform registers coincide.
+        for compiler, std, language in (("cc", "c11", "c"), ("c++", "c++20", "c++")):
+            for flag, reason in (("-fshort-enums", "CBLAS enums"), ("-DCBLAS_API64", "CBLAS_API64")):
+                probe = subprocess.run(
+                    [compiler, "-std=" + std, "-x", language, "-fsyntax-only",
+                     "-I", include / "zynum/blas", flag, "-"],
+                    input="#include <cblas.h>\n", text=True, capture_output=True, cwd=directory,
+                )
+                if not probe.returncode or reason not in probe.stderr:
+                    raise ValueError(f"{compiler} did not diagnose {flag}: {probe.stderr}")
+            for macro, wrong in (("CBLAS_INT", "int64_t"), ("CBLAS_INT", "uint32_t"),
+                                 ("CBLAS_INDEX", "uint32_t"), ("CBLAS_INDEX", "ptrdiff_t")):
+                probe = subprocess.run(
+                    [compiler, "-std=" + std, "-x", language, "-fsyntax-only",
+                     "-I", include / "zynum/blas", "-D" + macro + "=" + wrong, "-"],
+                    input="#include <cblas.h>\n", text=True, capture_output=True, cwd=directory,
+                )
+                if not probe.returncode or macro not in probe.stderr:
+                    raise ValueError(f"{compiler} did not diagnose {macro}={wrong}: {probe.stderr}")
         for name, command in tests:
             exe = Path(directory) / name
             subprocess.run(

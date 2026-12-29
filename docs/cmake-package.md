@@ -3,6 +3,14 @@
 Zynum's CMake integration installs an independent `Zynum` config package.
 It does not require the Scientific Platform superproject package.
 
+Use `Zynum::core` here for an explicit execution context and the Heteris
+contract. Applications using conventional CBLAS, LAPACKE or FFTW symbols
+can install the separate [Zynum Standard SDK](../bindings/standard/README.md)
+from Zig. That serial compatibility library owns its reference context.
+CMake checks `ZYNUM_EXECUTION_OWNER` to prevent combining it with the explicit
+provider in one link. The versioned C CPU SDK and other conventional
+packages are listed in the [foreign-language guide](../distribution/standalone/repository/docs/users/c-interfaces.md).
+
 ```sh
 cmake -S . -B /external/build/zynum -G Ninja \
   -DHETERIS_ABI_INCLUDE_DIR=/selected/flat-contract-sdk/include \

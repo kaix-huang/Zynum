@@ -12,6 +12,7 @@ const ComplexF64 = core.ComplexF64;
 
 comptime {
     _ = @import("cpu_fourier.zig");
+    _ = @import("cpu_sparse.zig");
     if (core.lapack.PivotInt != core.BlasInt)
         @compileError("CPU matrix views and LAPACK must use the same index width");
     if (@sizeOf(ComplexF64) != 16 or @alignOf(ComplexF64) != 8)

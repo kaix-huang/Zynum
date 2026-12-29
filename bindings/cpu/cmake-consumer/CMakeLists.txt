@@ -5,23 +5,30 @@ cmake_minimum_required(VERSION 3.22)
 project(ZynumCPUConsumer LANGUAGES C CXX)
 
 find_package(ZynumCPU CONFIG REQUIRED COMPONENTS shared)
-find_package(ZynumCPU CONFIG REQUIRED COMPONENTS static)
+find_package(ZynumCPU 0.0.1 CONFIG REQUIRED COMPONENTS static)
 
 set(consumer_source "${CMAKE_CURRENT_SOURCE_DIR}/consumer.c")
 if(NOT EXISTS "${consumer_source}")
     set(consumer_source "${CMAKE_CURRENT_SOURCE_DIR}/../consumer.c")
 endif()
+get_filename_component(consumer_dir "${consumer_source}" DIRECTORY)
 configure_file("${consumer_source}" consumer.cpp COPYONLY)
 enable_testing()
 
 foreach(linkage IN ITEMS shared static)
+    get_target_property(abi ZynumCPU::${linkage} ZYNUM_CPU_ABI)
+    get_target_property(csr ZynumCPU::${linkage} ZYNUM_CPU_CSR_ABI)
+    if(NOT abi STREQUAL "1" OR NOT csr STREQUAL "1")
+        message(FATAL_ERROR "The CPU SDK requires v1 dense and CSR APIs")
+    endif()
     add_executable(c11-${linkage} "${consumer_source}")
     add_executable(cxx20-${linkage} "${CMAKE_CURRENT_BINARY_DIR}/consumer.cpp")
-    set_target_properties(c11-${linkage} PROPERTIES
+    add_executable(csr-${linkage} "${consumer_dir}/sparse_consumer.c")
+    set_target_properties(c11-${linkage} csr-${linkage} PROPERTIES
         C_STANDARD 11 C_STANDARD_REQUIRED TRUE C_EXTENSIONS FALSE)
     set_target_properties(cxx20-${linkage} PROPERTIES
         CXX_STANDARD 20 CXX_STANDARD_REQUIRED TRUE CXX_EXTENSIONS FALSE)
-    foreach(consumer IN ITEMS c11-${linkage} cxx20-${linkage})
+    foreach(consumer IN ITEMS c11-${linkage} cxx20-${linkage} csr-${linkage})
         target_link_libraries(${consumer} PRIVATE ZynumCPU::${linkage})
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             # The independent DFT and residual oracles call libm directly.

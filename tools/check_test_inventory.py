@@ -860,7 +860,8 @@ FROZEN_STATE = "frozen-compiler-enumeration"
 PENDING_STATE = "requires-native-enumeration"
 MAX_PROTOCOL_BYTES = 4 * 1024 * 1024
 MAX_INVENTORY_BYTES = 4 * 1024 * 1024
-MAX_TEST_LEDGER_BYTES = 5 * 1024 * 1024
+# Allow complete archived namesets while matching the native runner limit.
+MAX_TEST_LEDGER_BYTES = 8 * 1024 * 1024
 MAX_PROTOCOL_BLOCKS = 64
 MAX_PROTOCOL_TESTS_PER_BLOCK = 4096
 MAX_PROTOCOL_TOTAL_TESTS = MAX_PROTOCOL_BLOCKS * MAX_PROTOCOL_TESTS_PER_BLOCK
@@ -870,9 +871,9 @@ MAX_JSON_DEPTH = 128
 MAX_JSON_NODES = 262_144
 NATIVE_PROJECTION_SCHEMA_ID = "zynum-reviewed-native-test-projection-v1"
 NATIVE_PROJECTION_SCHEMA_VERSION = 1
-CURRENT_TEST_INVENTORY_SHA256 = '27c68b03ed8f9cedc70dfdff2582296f969ec7e9e6088310102624902614a29c'
+CURRENT_TEST_INVENTORY_SHA256 = '0ffb22c11f9f99662bb64c72fc74b3bee0afa18ffa81172b5f88eb30a52e5732'
 NEXT_TEST_INVENTORY_SHA256 = None
-CURRENT_NATIVE_PROJECTION_SHA256 = '20968da06237aae88f5509a4efb5224e1fe102b22e4eb79732d4e2fa7ac79d1c'
+CURRENT_NATIVE_PROJECTION_SHA256 = 'a47e9ecf6e4785060e008377e13810219e278cf95b6d5071e11fa807862d80c9'
 NEXT_NATIVE_PROJECTION_SHA256: str | None = None
 RETIRED_NATIVE_SECTION = "retired_native_observations"
 TOP_LEVEL_KEYS = {
@@ -4351,6 +4352,10 @@ def _validate_runner_source(context: Any) -> list[str]:
         for item in requirements
         if item not in text
     ]
+    capacity = re.findall(r"^const maximum_inventory_bytes = ([0-9]+) \* 1024 \* 1024;$",
+                          masked, flags=re.MULTILINE)
+    if capacity != [str(MAX_TEST_LEDGER_BYTES // (1024 * 1024))]:
+        errors.append(f"{path}: inventory capacity must match the checker")
     if function_contract("resolvedCanonicalBaselineCpu") != compact(resolver_contract):
         errors.append(f"{path}: canonical baseline resolver contract changed")
     if not function_contract("validateEnvironmentProfile").startswith(compact(environment_prefix)):
@@ -5714,6 +5719,12 @@ def _reviewed_architecture_source_refresh(
 # inventory and the independent discovery. Only the listed source facts can
 # differ when validating the old snapshot. Native evidence is checked separately.
 SOURCE_REFRESH_FIELDS = {
+    # Public CBLAS compatibility and rectangular least-squares declarations,
+    # plus SDK build-inventory negative controls. Retain the prior native
+    # namesets; affected target rows require separate compiler enumeration.
+    ("27c68b03ed8f9cedc70dfdff2582296f969ec7e9e6088310102624902614a29c",
+     "1dd7139c6dc1ea52216c12f55cf56ff55b310b869d6c84c86cc92be2bd026e3c"):
+        ("zig_test_files", "python_test_modules", "expected_test_sets", "test_mode_rows"),
     # Dedicated W8/W16 CTA32 raw launch planner metadata. Historical native namesets are unchanged.
     ("f31a678643b5dce2fca9d02f3e0604efb092ca3db31e2d8da8701709490e207b", "d26ac2571209789659c63399c6559d4365b3496032011443714a90f61f169d41"): ("correctness_only_roots",),
     # Fused panel widths change the reviewed stencil header and

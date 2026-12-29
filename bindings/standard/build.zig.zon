@@ -1,0 +1,11 @@
+// Copyright (C) 2026 Zynum contributors
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+.{
+    .name = .zynum_standard,
+    .fingerprint = 0x66b32e5b7ea2dd67,
+    .version = "0.0.1-beta",
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{ .zynum = .{ .path = "../.." } },
+    .paths = .{ "build.zig", "build.zig.zon", "standard.zig", "manifest.py", "ZynumStandardConfig.cmake", "cmake-consumer", "README.md" },
+}

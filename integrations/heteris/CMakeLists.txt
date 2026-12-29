@@ -241,7 +241,9 @@ function(_zynum_import_archive target archive)
     add_dependencies(${target} zynum_build)
 endfunction()
 
+include("${CMAKE_CURRENT_SOURCE_DIR}/../../interfaces/production/build/cmake/ZynumTargetABI.cmake")
 _zynum_import_archive(zynum "${ZYNUM_CORE_FILENAME}")
+_zynum_target_abi(zynum core publish)
 target_include_directories(zynum INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/../../include")
 # Keep build-tree and installed static consumers equivalent. Zig's hosted
 # standard library references pthread even when the caller runs serially.
@@ -257,10 +259,12 @@ target_link_libraries(zynum INTERFACE
     ${ZYNUM_HETERIS_RESOURCE_TARGET} ${ZYNUM_PACKAGE_SYSTEM_LIBRARIES})
 if(ZYNUM_BUILD_STANDALONE)
     _zynum_import_archive(zynum_standalone_provider "${ZYNUM_STANDALONE_FILENAME}")
+    _zynum_target_abi(zynum_standalone_provider standalone publish)
     target_link_libraries(zynum_standalone_provider INTERFACE zynum)
 endif()
 if(ZYNUM_BUILD_DEVICE)
     _zynum_import_archive(zynum_device "${ZYNUM_DEVICE_FILENAME}")
+    _zynum_target_abi(zynum_device device publish)
     target_include_directories(zynum_device INTERFACE
         "${CMAKE_CURRENT_SOURCE_DIR}/../../include" "${ZYNUM_ZIG_HETERIS_RESOURCE_INCLUDE}")
 endif()
@@ -417,6 +421,7 @@ configure_file(
     "${CMAKE_CURRENT_BINARY_DIR}/ZynumConfigVersion.cmake" @ONLY)
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/ZynumConfig.cmake"
               "${CMAKE_CURRENT_BINARY_DIR}/ZynumConfigVersion.cmake"
+              "${ZYNUM_PACKAGE_TEMPLATE_DIR}/ZynumTargetABI.cmake"
         DESTINATION "${ZYNUM_PACKAGE_CMAKE_DIR}")
 
 # Preserve the exact producer-selected contract identity without exporting

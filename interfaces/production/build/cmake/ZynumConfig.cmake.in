@@ -55,6 +55,12 @@ if(DEFINED Zynum_FOUND AND NOT Zynum_FOUND)
     return()
 endif()
 
+get_filename_component(_zynum_origin "${CMAKE_CURRENT_LIST_DIR}" REALPATH)
+get_property(_zynum_previous GLOBAL PROPERTY ZYNUM_CORE_CONFIG_DIR)
+if(_zynum_previous AND NOT _zynum_origin STREQUAL _zynum_previous)
+    message(FATAL_ERROR "Zynum target origin conflict: select one installation per build tree")
+endif()
+include("${CMAKE_CURRENT_LIST_DIR}/ZynumTargetABI.cmake")
 # Repeated discovery may add standalone to the same installation. Existing
 # targets must still describe this selected package, rather than another prefix
 # or a caller-created target silently overriding the selected archive/includes.
@@ -120,6 +126,8 @@ function(_zynum_require_matching_target target library links)
             message(FATAL_ERROR "Zynum target origin conflict: ${target} ${_property} differs from the selected package.")
         endif()
     endforeach()
+    string(REPLACE "Zynum::" "" _family "${target}")
+    _zynum_target_abi(${target} "${_family}" check)
 endfunction()
 _zynum_require_matching_target(Zynum::core "${Zynum_CORE_LIBRARY}" "@ZYNUM_PACKAGE_SYSTEM_LIBRARIES@")
 if(TARGET Zynum::standalone)
@@ -138,6 +146,7 @@ endif()
 
 if(NOT TARGET Zynum::core)
     add_library(Zynum::core STATIC IMPORTED)
+    _zynum_target_abi(Zynum::core core publish)
     set_target_properties(Zynum::core PROPERTIES
         IMPORTED_LOCATION "${Zynum_CORE_LIBRARY}"
         INTERFACE_INCLUDE_DIRECTORIES "${Zynum_INCLUDE_DIR}"
@@ -146,6 +155,7 @@ endif()
 # An installed optional archive is never selected by a default/core-only request.
 if("standalone" IN_LIST Zynum_FIND_COMPONENTS AND Zynum_standalone_FOUND AND NOT TARGET Zynum::standalone)
     add_library(Zynum::standalone STATIC IMPORTED)
+    _zynum_target_abi(Zynum::standalone standalone publish)
     set_target_properties(Zynum::standalone PROPERTIES
         IMPORTED_LOCATION "${Zynum_STANDALONE_LIBRARY}"
         INTERFACE_INCLUDE_DIRECTORIES "${Zynum_INCLUDE_DIR}"
@@ -153,8 +163,12 @@ if("standalone" IN_LIST Zynum_FIND_COMPONENTS AND Zynum_standalone_FOUND AND NOT
 endif()
 if("device" IN_LIST Zynum_FIND_COMPONENTS AND Zynum_device_FOUND AND NOT TARGET Zynum::device)
     add_library(Zynum::device STATIC IMPORTED)
+    _zynum_target_abi(Zynum::device device publish)
     set_target_properties(Zynum::device PROPERTIES
         IMPORTED_LOCATION "${Zynum_DEVICE_LIBRARY}"
         INTERFACE_INCLUDE_DIRECTORIES "${Zynum_INCLUDE_DIR}")
 endif()
+set_property(GLOBAL PROPERTY ZYNUM_CORE_CONFIG_DIR "${_zynum_origin}")
+unset(_zynum_origin)
+unset(_zynum_previous)
 unset(_zynum_component)

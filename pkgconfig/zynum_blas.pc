@@ -7,4 +7,4 @@ Name: zynum_blas
 Description: Zynum BLAS compatibility library
 Version: 0.0.1-beta
 Libs: -L${libdir} -lzynum_blas
-Cflags: -I${includedir}
+Cflags: -I${includedir}/zynum/blas -I${includedir}

@@ -14,7 +14,7 @@ import subprocess
 import sys
 
 MANIFEST = Path("include/zynum/blas/abi_manifest.json")
-COUNTS = {"fortran": 161, "cblas": 150}
+COUNTS = {"fortran": 161, "cblas": 157}
 PLATFORMS = {"Linux": "linux", "Darwin": "macos", "Windows": "windows"}
 SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 

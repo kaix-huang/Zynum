@@ -21,7 +21,7 @@ const abi_sources = struct {
 
 const expected_export_counts = struct {
     const fortran = 161;
-    const cblas = 150;
+    const cblas = 157;
 };
 
 pub fn main(init: std.process.Init) !void {
@@ -201,6 +201,10 @@ fn appendArg(
 ) !void {
     const arg = trim(raw);
     if (arg.len == 0) return;
+    if (std.mem.eql(u8, fn_name, "cblas_xerbla") and std.mem.eql(u8, arg, "...")) {
+        try args.append(allocator, .{ .name = "...", .type = "..." });
+        return;
+    }
     const separator = std.mem.indexOfScalar(u8, arg, ':') orelse {
         std.process.fatal("Bad argument in {s}: {s}", .{ fn_name, arg });
     };
@@ -266,7 +270,9 @@ fn generateCblasHeader(allocator: std.mem.Allocator, exports: []const Export) ![
         \\ */
         \\#ifndef ZYNUM_BLAS_CBLAS_H
         \\#define ZYNUM_BLAS_CBLAS_H
+        \\#define ZYNUM_CBLAS_ABI_VERSION 1
         \\
+        \\#include <inttypes.h>
         \\#include <stddef.h>
         \\#include <stdint.h>
         \\
@@ -279,12 +285,21 @@ fn generateCblasHeader(allocator: std.mem.Allocator, exports: []const Export) ![
     try writeCblasCommonTypes(w);
     try w.writeAll(
         \\
-        \\typedef enum CBLAS_ORDER {
+        \\#ifdef CBLAS_LAYOUT
+        \\#error "Zynum CBLAS defines the CBLAS_LAYOUT enum tag"
+        \\#endif
+        \\typedef enum CBLAS_LAYOUT {
         \\    CblasRowMajor = 101,
         \\    CblasColMajor = 102,
-        \\} CBLAS_ORDER;
+        \\} CBLAS_LAYOUT;
         \\
-        \\typedef CBLAS_ORDER CBLAS_LAYOUT;
+        \\/* Standard CBLAS_LAYOUT spelling, with the older CBLAS_ORDER alias. */
+        \\#ifndef CBLAS_ORDER
+        \\#define CBLAS_ORDER CBLAS_LAYOUT
+        \\#else
+        \\typedef enum CBLAS_LAYOUT zynum_cblas_required_layout;
+        \\typedef enum CBLAS_ORDER zynum_cblas_required_layout;
+        \\#endif
         \\
         \\typedef enum CBLAS_TRANSPOSE {
         \\    CblasNoTrans = 111,
@@ -306,6 +321,16 @@ fn generateCblasHeader(allocator: std.mem.Allocator, exports: []const Export) ![
         \\    CblasLeft = 141,
         \\    CblasRight = 142,
         \\} CBLAS_SIDE;
+        \\
+        \\/* Short enums are not compatible with this LP64 calling convention. */
+        \\#ifdef __cplusplus
+        \\static_assert(
+        \\#else
+        \\_Static_assert(
+        \\#endif
+        \\    sizeof(CBLAS_LAYOUT) == 4 && sizeof(CBLAS_TRANSPOSE) == 4 &&
+        \\    sizeof(CBLAS_UPLO) == 4 && sizeof(CBLAS_DIAG) == 4 && sizeof(CBLAS_SIDE) == 4,
+        \\    "CBLAS enums must be 32-bit");
         \\
     );
     try w.writeByte('\n');
@@ -486,12 +511,28 @@ fn writeCblasCommonTypes(w: *std.Io.Writer) !void {
     try writeProjectCommonTypes(w);
     try w.writeAll(
         \\
-        \\/* Zynum BLAS currently exports the LP64/32-bit BLAS integer ABI. */
+        \\/* LP64 BLAS sizes and strides are signed 32-bit. CBLAS indices use size_t. */
+        \\#if defined(CBLAS_API64) || defined(MKL_ILP64) || defined(OPENBLAS_USE64BITINT) || defined(LAPACK_ILP64)
+        \\#error "Zynum LP64 does not support ILP64 or CBLAS_API64"
+        \\#endif
+        \\#ifndef CBLAS_IFMT
+        \\#define CBLAS_IFMT PRId32
+        \\#endif
         \\#ifndef CBLAS_INT
         \\#define CBLAS_INT zynum_blas_int
         \\#endif
         \\#ifndef CBLAS_INDEX
-        \\#define CBLAS_INDEX zynum_blas_int
+        \\#define CBLAS_INDEX size_t
+        \\#endif
+        \\#ifdef __cplusplus
+        \\/* Redeclaring these typedefs with a different type is ill-formed in C++. */
+        \\typedef int32_t zynum_cblas_required_int32_t;
+        \\typedef CBLAS_INT zynum_cblas_required_int32_t;
+        \\typedef size_t zynum_cblas_required_size_t;
+        \\typedef CBLAS_INDEX zynum_cblas_required_size_t;
+        \\#else
+        \\_Static_assert(_Generic((CBLAS_INT)0, int32_t: 1, default: 0), "Zynum CBLAS requires CBLAS_INT = int32_t");
+        \\_Static_assert(_Generic((CBLAS_INDEX)0, size_t: 1, default: 0), "Zynum CBLAS requires CBLAS_INDEX = size_t");
         \\#endif
     );
 }
@@ -519,7 +560,12 @@ fn writeCblasPrototype(w: *std.Io.Writer, exported: Export) !void {
     try w.writeByte('\n');
     for (exported.args, 0..) |arg, i| {
         try w.writeAll("    ");
-        try writeCblasDeclarationType(w, exported.name, arg.type, arg.name);
+        if (std.mem.eql(u8, arg.type, "...")) {
+            if (i == 0 or i + 1 != exported.args.len) return error.InvalidVarargs;
+            try w.writeAll("...");
+        } else {
+            try writeCblasDeclarationType(w, arg.type, arg.name);
+        }
         try w.writeAll(if (i + 1 == exported.args.len) "\n" else ",\n");
     }
     try w.writeAll(");\n");
@@ -561,7 +607,6 @@ fn writeDeclarationType(
 
 fn writeCblasDeclarationType(
     w: *std.Io.Writer,
-    fn_name: []const u8,
     zig_type: []const u8,
     name: []const u8,
 ) !void {
@@ -592,11 +637,7 @@ fn writeCblasDeclarationType(
     } else if (std.mem.startsWith(u8, zig_type_trimmed, "*")) {
         const inner = zig_type_trimmed[1..];
         if (isComplexBaseType(inner)) {
-            if (isCblasConstComplexArgument(fn_name, name)) {
-                try w.print("const void *{s}", .{name});
-            } else {
-                try w.print("void *{s}", .{name});
-            }
+            try w.print("void *{s}", .{name});
         } else {
             try w.print("{s} *{s}", .{ cblasBaseType(inner, name), name });
         }
@@ -619,7 +660,10 @@ fn baseType(zig_type: []const u8, int_type: []const u8) []const u8 {
 }
 
 fn cblasReturnType(exported: Export) []const u8 {
-    if (std.mem.eql(u8, trim(exported.ret), "c_int") and isCblasIndexFunction(exported.name)) {
+    if (isCblasIndexFunction(exported.name)) {
+        if (!std.mem.eql(u8, trim(exported.ret), "usize")) {
+            std.process.fatal("CBLAS index function must return usize: {s}", .{exported.name});
+        }
         return "CBLAS_INDEX";
     }
     return cblasBaseType(exported.ret, "");
@@ -649,11 +693,6 @@ fn cblasIntegerType(arg_name: []const u8) []const u8 {
 fn isComplexBaseType(zig_type: []const u8) bool {
     const zig_type_trimmed = trim(zig_type);
     return std.mem.eql(u8, zig_type_trimmed, "ComplexF32") or std.mem.eql(u8, zig_type_trimmed, "ComplexF64");
-}
-
-fn isCblasConstComplexArgument(fn_name: []const u8, arg_name: []const u8) bool {
-    return (std.mem.eql(u8, fn_name, "cblas_crotg") or std.mem.eql(u8, fn_name, "cblas_zrotg")) and
-        std.mem.eql(u8, arg_name, "b");
 }
 
 fn isCblasIndexFunction(name: []const u8) bool {

@@ -5,6 +5,7 @@
 
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -224,6 +225,12 @@ def stage_source(root, parent):
         repository_files[dest] = inputs[relative]
 
     outputs = {name: inputs[name] for name in listing}
+    # Share only the canonical declaration data. The public generator checks
+    # this projection and its export template independently of the source tree.
+    profile = "tools/fftw_profile.json"
+    fields = ("functions", "r2r_kinds", "constants")
+    source = json.loads(inputs[profile])
+    outputs[profile] = (json.dumps({key: source[key] for key in fields}, indent=2) + "\n").encode()
     generated = {
         **repository_files,
         "README.md": inputs[(TEMPLATE / "README.md").as_posix()],

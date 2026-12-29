@@ -7,6 +7,11 @@ const c = @import("compat-headers");
 
 test "compatibility headers import through Zig" {
     comptime {
+        if (c.CBLAS_LAYOUT != c.CBLAS_ORDER) @compileError("CBLAS layout aliases differ");
+        if (c.CBLAS_INDEX != usize) @compileError("CBLAS_INDEX must be size_t");
+        // The C and C++ consumers check the exact function type. Referencing
+        // the extern here also emits an ELF debug relocation in a header-only test.
+        if (!@hasDecl(c, "cblas_idamax")) @compileError("missing cblas_idamax");
         if (!@hasDecl(c, "cblas_saxpy")) @compileError("missing cblas_saxpy");
         if (!@hasDecl(c, "cblas_dgemv")) @compileError("missing cblas_dgemv");
         if (!@hasDecl(c, "cblas_cgemm")) @compileError("missing cblas_cgemm");

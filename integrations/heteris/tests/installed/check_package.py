@@ -315,6 +315,10 @@ endmacro()
               'message(FATAL_ERROR "Repeated discovery lost targets")\nendif()\n')
         conflict = "Zynum target origin conflict"
         probe("two-prefix-core", find(selected) + find(other), 1, conflict)
+        for key in ("ZYNUM_NATIVE_ABI", "HETERIS_RUNTIME_PROVIDER_ABI", "INTERFACE_HETERIS_DATA_ABI"):
+            probe("mismatched-" + key, find(selected) +
+                  "set_property(TARGET Zynum::core PROPERTY " + key + " 2)\n" +
+                  find(selected), 1, conflict)
         standalone = ('add_library(Zynum::standalone STATIC IMPORTED)\n'
                       'set_target_properties(Zynum::standalone PROPERTIES IMPORTED_LOCATION "' +
                       str(selected / "lib64/libzynum-standalone.a") +
@@ -395,6 +399,12 @@ endmacro()
                              str(other / "lib64/libzynum-standalone.a") +
                              '" INTERFACE_INCLUDE_DIRECTORIES "' + str(other / "include") +
                              '" INTERFACE_LINK_LIBRARIES Zynum::core)\n')
+                # Mirror the package ABI on the synthetic controls. Each
+                # negative probe changes only the selected usage property.
+                body += ('include("' + str(other / "share/cmake/Zynum/ZynumTargetABI.cmake") + '")\n'
+                         '_zynum_target_abi(Zynum::core core publish)\n')
+                if kind == "standalone":
+                    body += '_zynum_target_abi(Zynum::standalone standalone publish)\n'
             if property_name:
                 values = {
                     "INTERFACE_LINK_LIBRARIES_DIRECT": "foreign_dependency",

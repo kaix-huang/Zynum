@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 const std = @import("std");
+pub const standard_sdk = @import("build/standard_sdk.zig");
 const bench_options = @import("build/bench_options.zig");
 const contract_headers = @import("interfaces/production/build/heteris_contract_headers.zig");
 const inventory_runner = @import("tools/test_inventory_runner.zig");
@@ -1153,11 +1154,17 @@ pub fn configure(b: *std.Build) ImplementationGraph {
 
     const install_compat_headers = b.option(bool, "compat-headers", "Install Zynum BLAS CBLAS and BLAS/Fortran compatibility headers/modules") orelse true;
     if (install_compat_headers) {
-        b.installFile("include/zynum/blas/cblas.h", "include/zynum/blas/cblas.h");
-        b.installFile("include/zynum/blas/blas.h", "include/zynum/blas/blas.h");
-        b.installFile("include/zynum/blas/blas.f90", "include/zynum/blas/blas.f90");
-        b.installFile("include/zynum/blas/abi_manifest.json", "include/zynum/blas/abi_manifest.json");
-        b.installFile("pkgconfig/zynum_blas.pc", "lib/pkgconfig/zynum_blas.pc");
+        const sdk = @import("build/blas_install.zig");
+        for (sdk.headers) |file| install_libraries_step.dependOn(&b.addInstallFileWithDir(b.path(file), .prefix, file).step);
+        const pc = if (target.result.os.tag == .linux)
+            b.addWriteFiles().add("zynum_blas.pc", sdk.linux_pc)
+        else
+            b.path("pkgconfig/zynum_blas.pc");
+        install_libraries_step.dependOn(&b.addInstallFileWithDir(pc, .lib, "pkgconfig/zynum_blas.pc").step);
+        install_libraries_step.dependOn(&b.addInstallFileWithDir(b.path("bindings/blas/ZynumBLASConfig.cmake"), .lib, "cmake/ZynumBLAS/ZynumBLASConfig.cmake").step);
+        install_libraries_step.dependOn(&b.addInstallFileWithDir(b.path("build/sdk_version.cmake"), .lib, "cmake/ZynumBLAS/ZynumBLASConfigVersion.cmake").step);
+        install_libraries_step.dependOn(&b.addInstallFileWithDir(b.path("build/sdk_targets.cmake"), .lib, "cmake/ZynumBLAS/ZynumSDKTargets.cmake").step);
+        b.getInstallStep().dependOn(install_libraries_step);
     }
 
     const generate_headers_tool = b.addExecutable(.{
@@ -1729,7 +1736,7 @@ pub fn configure(b: *std.Build) ImplementationGraph {
     const abi_manifest_smoke_test = b.addSystemCommand(&.{
         "python3",
         "-c",
-        "import json, pathlib, sys; data=json.loads(pathlib.Path(sys.argv[1]).read_text()); assert data['schema'] == 1; assert data['blas_integer_abi'] == 'LP64'; assert data['fortran']['export_count'] == 161; assert data['cblas']['export_count'] == 150; names={item['name'] for section in ('fortran','cblas') for item in data[section]['exports']}; assert {'dgemm_', 'cdotc_sub_', 'cblas_dgemm', 'cblas_zher2k'} <= names",
+        "import json, pathlib, sys; data=json.loads(pathlib.Path(sys.argv[1]).read_text()); assert data['schema'] == 1; assert data['blas_integer_abi'] == 'LP64'; assert data['fortran']['export_count'] == 161; assert data['cblas']['export_count'] == 157; names={item['name'] for section in ('fortran','cblas') for item in data[section]['exports']}; assert {'dgemm_', 'cdotc_sub_', 'cblas_dgemm', 'cblas_zher2k', 'cblas_xerbla', 'cblas_dgemmtr', 'cblas_scabs1'} <= names",
     });
     abi_manifest_smoke_test.addFileArg2(b.path("include/zynum/blas/abi_manifest.json"), .{});
     const c_header_smoke_test = b.addSystemCommand(&.{ "cc", "-std=c11", "-I" });

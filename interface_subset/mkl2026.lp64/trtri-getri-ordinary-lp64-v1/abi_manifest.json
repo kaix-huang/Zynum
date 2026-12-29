@@ -4,5 +4,5 @@
   "profile": "mkl2026.lp64",
   "selection": "trtri-getri-ordinary-lp64-v1",
   "target": "apple-arm64-default-c-v1",
-  "semantic_sha256": "7494b7af5787fa5db6db7cf4927cf98eb5ea9404fb2a0bb70c4e85f320e2b57c"
+  "semantic_sha256": "af6ad524a3ee273a3b42fcbc28c5615e2a22d2ff2f65ca7ff0192aae7780149a"
 }

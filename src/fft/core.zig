@@ -841,6 +841,186 @@ fn transform(comptime C: type, data: []WorkspaceScalar(C), direction: Direction,
     line_fft.execute(data);
 }
 
+// FFTW's complex-double compatibility execute accepts IEEE FP64 results.
+// Preserve the checked widened algorithm and use it for exceptionally
+// scaled or severely cancelling transforms. This trial uses only the
+// caller's existing workspace and commits no output until admission and
+// numerical guards have passed.
+const NativeComplex = complex.scalar.ComplexF64;
+fn nativeProduct(a: NativeComplex, b: NativeComplex) NativeComplex {
+    return .{
+        .re = @mulAdd(f64, a.re, b.re, -a.im * b.im),
+        .im = @mulAdd(f64, a.re, b.im, a.im * b.re),
+    };
+}
+
+// Reduce the rational phase to within pi/4 of a quadrant before evaluating
+// trigonometric functions. Integer arithmetic keeps the axial roots exact
+// and avoids argument reduction of inaccurately rounded large angles.
+fn nativePhase(numerator: usize, denominator: usize, direction: Direction) NativeComplex {
+    const quarter = (4 * numerator + denominator / 2) / denominator;
+    const residual = @as(i64, @intCast(4 * numerator)) - @as(i64, @intCast(quarter * denominator));
+    const angle = (@as(f64, std.math.pi) / 2) * @as(f64, @floatFromInt(residual)) / @as(f64, @floatFromInt(denominator));
+    const c = @cos(angle);
+    const s = @sin(angle);
+    var result: NativeComplex = switch (quarter % 4) {
+        0 => .{ .re = c, .im = s },
+        1 => .{ .re = -s, .im = c },
+        2 => .{ .re = -c, .im = -s },
+        3 => .{ .re = s, .im = -c },
+        else => unreachable,
+    };
+    if (direction == .forward) result.im = -result.im;
+    return result;
+}
+
+fn nativeRoots(roots: []NativeComplex) void {
+    for (roots, 0..) |*root, k| root.* = nativePhase(k, 2 * roots.len, .forward);
+}
+
+fn nativeRadix(data: []NativeComplex, roots: []const NativeComplex, comptime direction: Direction) void {
+    const n = data.len;
+    std.debug.assert(roots.len == n / 2);
+    var j: usize = 0;
+    for (1..n) |i| {
+        var bit = n >> 1;
+        while (j & bit != 0) {
+            j ^= bit;
+            bit >>= 1;
+        }
+        j ^= bit;
+        if (i < j) std.mem.swap(NativeComplex, &data[i], &data[j]);
+    }
+    var len: usize = 2;
+    while (len <= n) {
+        const half = len / 2;
+        const root_stride = n / len;
+        var base: usize = 0;
+        while (base < n) : (base += len) {
+            for (0..half) |k| {
+                const u = data[base + k];
+                var w = roots[k * root_stride];
+                if (comptime direction == .backward) w.im = -w.im;
+                const v = nativeProduct(data[base + k + half], w);
+                data[base + k] = .{ .re = u.re + v.re, .im = u.im + v.im };
+                data[base + k + half] = .{ .re = u.re - v.re, .im = u.im - v.im };
+            }
+        }
+        if (len == n) break;
+        len *= 2;
+    }
+}
+
+fn nativeTransform(input: []const NativeComplex, direction: Direction, scratch: []NativeComplex) Error![]NativeComplex {
+    const n = input.len;
+    const m = try convolutionLength(n);
+    if (m == 0) {
+        const data = scratch[0..n];
+        const roots = scratch[n..][0 .. n / 2];
+        @memcpy(data, input);
+        nativeRoots(roots);
+        switch (direction) {
+            .forward => nativeRadix(data, roots, .forward),
+            .backward => nativeRadix(data, roots, .backward),
+        }
+        return data;
+    }
+
+    const data = scratch[0..m];
+    const kernel = scratch[m..][0..m];
+    const roots = scratch[2 * m ..][0 .. m / 2];
+    const chirps = scratch[2 * m + roots.len ..][0..n];
+    nativeRoots(roots);
+    @memset(data[n..], .{ .re = 0, .im = 0 });
+    @memset(kernel, .{ .re = 0, .im = 0 });
+    for (input, chirps, 0..) |value, *chirp_value, k| {
+        const squared = @as(u64, @intCast(k)) * @as(u64, @intCast(k)) % (2 * @as(u64, @intCast(n)));
+        const c = nativePhase(@intCast(squared), 2 * n, direction);
+        chirp_value.* = c;
+        data[k] = nativeProduct(value, c);
+        kernel[k] = .{ .re = c.re, .im = -c.im };
+        if (k != 0) kernel[m - k] = kernel[k];
+    }
+    nativeRadix(data, roots, .forward);
+    nativeRadix(kernel, roots, .forward);
+    for (data, kernel) |*value, weight| value.* = nativeProduct(value.*, weight);
+    nativeRadix(data, roots, .backward);
+    const scale = 1 / @as(f64, @floatFromInt(m));
+    for (data[0..n], chirps) |*value, c| {
+        const v = nativeProduct(value.*, c);
+        value.* = .{ .re = v.re * scale, .im = v.im * scale };
+    }
+    return data[0..n];
+}
+
+fn tryNativeComplex(input: []const NativeComplex, output: []NativeComplex, direction: Direction, work: []WorkspaceScalar(NativeComplex)) Error!bool {
+    // This cap also bounds every integer phase calculation and the largest
+    // intermediate Bluestein convolution. Zero padding is common in spectra.
+    const n = input.len;
+    if (n < 16 or n > (1 << 20)) return false;
+
+    var component_norm: NativeComplex = .{ .re = 0, .im = 0 };
+    var largest: f64 = 0;
+    var smallest: f64 = std.math.inf(f64);
+    var dc: WorkspaceScalar(NativeComplex) = .{ .re = 0, .im = 0 };
+    var nyquist: WorkspaceScalar(NativeComplex) = .{ .re = 0, .im = 0 };
+    for (input, 0..) |value, k| {
+        if (!complex.finite(NativeComplex, value)) return false;
+        const real = @abs(value.re);
+        const imag = @abs(value.im);
+        const magnitude = @max(real, imag);
+        if (magnitude == 0) continue;
+        if (magnitude > 0x1p400 or (real != 0 and real < 0x1p-400) or (imag != 0 and imag < 0x1p-400)) return false;
+        largest = @max(largest, magnitude);
+        smallest = @min(smallest, magnitude);
+        component_norm.re += real;
+        component_norm.im += imag;
+
+        // The axial frequencies have exactly representable weights. Retain
+        // widened summation and check cancellation separately per component.
+        dc.re += @as(f128, value.re);
+        dc.im += @as(f128, value.im);
+        if (n % 2 == 0) {
+            if (k % 2 == 0) {
+                nyquist.re += @as(f128, value.re);
+                nyquist.im += @as(f128, value.im);
+            } else {
+                nyquist.re -= @as(f128, value.re);
+                nyquist.im -= @as(f128, value.im);
+            }
+        }
+    }
+    // Bound the relative range of nonzero complex values. Each component
+    // was already checked against safe absolute exponents. A small quadrature
+    // component on a finite value does not make the entire DFT ill-conditioned.
+    if (largest == 0 or smallest < largest * 0x1p-48) return false;
+    for ([_]WorkspaceScalar(NativeComplex){ dc, nyquist }, 0..) |axis, k| {
+        if (k == 1 and n % 2 != 0) continue;
+        if (@abs(axis.re) < @as(f128, component_norm.re) * 0x1p-40 or
+            @abs(axis.im) < @as(f128, component_norm.im) * 0x1p-40) return false;
+    }
+    const scratch = std.mem.bytesAsSlice(NativeComplex, std.mem.sliceAsBytes(work));
+    const candidate = try nativeTransform(input, direction, scratch);
+    // Retain the widened algorithm for severe cancellation of a complete
+    // complex result or an exceptionally small component. The latter guard
+    // is relevant to callers that consume only real or imaginary spectra.
+    // The exact DC/Nyquist weights were handled separately above.
+    const total = component_norm.re + component_norm.im;
+    const cancellation_floor = total * 0x1p-30;
+    const component_floor = total * 0x1p-40;
+    for (candidate, 0..) |value, k| {
+        if (!complex.finite(NativeComplex, value)) return false;
+        if (k == 0 or (n % 2 == 0 and k == n / 2)) continue;
+        const real = @abs(value.re);
+        const imag = @abs(value.im);
+        if (@max(real, imag) < cancellation_floor or @min(real, imag) < component_floor) return false;
+    }
+    candidate[0] = .{ .re = @floatCast(dc.re), .im = @floatCast(dc.im) };
+    if (n % 2 == 0) candidate[n / 2] = .{ .re = @floatCast(nyquist.re), .im = @floatCast(nyquist.im) };
+    @memcpy(output, candidate);
+    return true;
+}
+
 pub const ComplexPlan = struct {
     length: usize,
     direction: Direction,
@@ -869,6 +1049,9 @@ pub const ComplexPlan = struct {
         try noOverlap(C, input, WorkspaceScalar(C), workspace);
         try noOverlap(C, output, WorkspaceScalar(C), workspace);
         if (comptime value_policy == .checked) for (input[0..n]) |x| if (!complex.finite(C, x)) return error.NonFiniteInput;
+        if (comptime C == NativeComplex and value_policy == .ieee) {
+            if (try tryNativeComplex(input[0..n], output[0..n], self.direction, workspace[0..used])) return;
+        }
         const data = workspace[0..n];
         for (data, input[0..n]) |*d, x| d.* = complex.widen(C, x);
         try transform(C, data, self.direction, workspace[n..used]);

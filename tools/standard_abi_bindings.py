@@ -275,7 +275,7 @@ BINDINGS = MappingProxyType({**BINDINGS, **_records('mkl2026.lp64', _STEV_LP64_I
 SETS = MappingProxyType({**SETS, **{'potrf-potrs-getrf-getrs-gesv-stev-ordinary-' + width + '-v1': MappingProxyType({'profile': 'mkl2026.' + width, 'target': TARGET_ID, 'bindings': (*SETS['potrf-potrs-getrf-getrs-gesv-ordinary-' + width + '-v1']['bindings'], *ids)}) for width, ids in (('lp64', _STEV_LP64_IDS), ('ilp64', _STEV_ILP64_IDS))}})
 
 
-RESERVED_BLAS_MANIFEST = ('include/zynum/blas/abi_manifest.json', 'a9f41560199d642614ebe418c5cce5beff8a7392f5a179614043603f521de285')
+RESERVED_BLAS_MANIFEST = ('include/zynum/blas/abi_manifest.json', 'e9e066721f42d7ef7b212f501f1afaf94278f51dc0b10ff0b804599a42807915')
 
 STEV_SIGNATURE_INVENTORY_SHA256 = 'd6b1865cbf4f760e96bdb30ebfc0731349110833a0dfacd7d5c4befb839661e2'
 

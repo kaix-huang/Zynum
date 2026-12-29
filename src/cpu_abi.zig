@@ -73,6 +73,8 @@ pub fn statusCode(outcome: anyerror!void) Status {
         error.InvalidCoefficient => 16,
         error.NonSymmetricInput, error.NonHermitianInput => 17,
         error.CallbackRejected => 18,
+        error.InvalidRowOffsets => 21,
+        error.InvalidColumnIndex => 22,
         else => 14,
     };
 }

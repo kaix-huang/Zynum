@@ -1,0 +1,11 @@
+// Copyright (C) 2026 Zynum contributors
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+.{
+    .name = .zynum_fftw,
+    .fingerprint = 0xfcdc46128b353fac,
+    .version = "0.0.1-beta",
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{ .zynum = .{ .path = "../.." } },
+    .paths = .{ "build.zig", "build.zig.zon", "generate.py", "ZynumFFTWConfig.cmake", "layout.c", "cmake-consumer", "README.md" },
+}
