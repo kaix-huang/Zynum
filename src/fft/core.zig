@@ -1238,6 +1238,7 @@ const ComplexAdmission = struct {
     nyquist: NativeComplex,
     quarter: ?[2]NativeComplex,
     norm: f64,
+    range_admitted: bool,
     native: bool,
 
     fn apply(self: ComplexAdmission, output: []NativeComplex) void {
@@ -1302,8 +1303,9 @@ const ComplexAdmission = struct {
         }
         const dc = axial(er + orr, ei + oi);
         const nyquist = axial(er - orr, ei - oi);
+        const range_admitted = admissible;
         if (cancels(dc, norm) or (n % 2 == 0 and cancels(nyquist, norm))) admissible = false;
-        return .{ .dc = dc, .nyquist = nyquist, .quarter = quarter, .norm = norm.re + norm.im, .native = admissible };
+        return .{ .dc = dc, .nyquist = nyquist, .quarter = quarter, .norm = norm.re + norm.im, .range_admitted = range_admitted, .native = admissible };
     }
 
     fn axial(real: RealEndpointSum.Total, imag: RealEndpointSum.Total) NativeComplex {
@@ -1314,7 +1316,7 @@ const ComplexAdmission = struct {
     }
 };
 
-fn tryNativeComplex(input: []const NativeComplex, output: []NativeComplex, direction: Direction, work: []WorkspaceScalar(NativeComplex), prepared: ?[]const NativeComplex, admission: ComplexAdmission) Error!bool {
+fn tryNativeComplex(input: []const NativeComplex, output: []NativeComplex, direction: Direction, work: []WorkspaceScalar(NativeComplex), prepared: ?[]const NativeComplex, admission: ComplexAdmission, comptime real_spectrum: bool) Error!bool {
     const n = input.len;
     const scratch = std.mem.bytesAsSlice(NativeComplex, std.mem.sliceAsBytes(work));
     const candidate = try nativeTransform(input, direction, scratch, prepared);
@@ -1329,11 +1331,84 @@ fn tryNativeComplex(input: []const NativeComplex, output: []NativeComplex, direc
         if (!complex.finite(NativeComplex, value)) return false;
         if (k == 0 or (n % 2 == 0 and k == n / 2)) continue;
         const real = @abs(value.re);
-        const imag = @abs(value.im);
-        if (@max(real, imag) < cancellation_floor or @min(real, imag) < component_floor) return false;
+        if (comptime real_spectrum) {
+            // Exact reflection proves the imaginary spectrum zero, but
+            // the real coefficient can still be ill-conditioned. Restrict
+            // native evaluation to strongly noncancelling coefficients:
+            // the radix depth is at most 20 and roots are evaluated
+            // directly without a floating-point recurrence.
+            if (k % (n / 4) != 0 and real < total * 0x1p-6) return false;
+        } else {
+            const imag = @abs(value.im);
+            if (@max(real, imag) < cancellation_floor or @min(real, imag) < component_floor) return false;
+        }
     }
+    if (comptime real_spectrum) for (candidate) |*value| {
+        value.im = 0;
+    };
     admission.apply(candidate);
     @memcpy(output, candidate);
+    return true;
+}
+
+// Exactly conjugate-symmetric input has a real Fourier transform. Pack
+// the even and odd output sequences into one half-length compensated FFT.
+// Exact reflection, including the endpoints, is required: a small mismatch
+// can carry a meaningful imaginary spectrum.
+fn exactHermitian(input: []const NativeComplex, admission: ComplexAdmission) bool {
+    const n = input.len;
+    if (!powerOfTwo(n) or admission.norm < 0x1p-400) return false;
+    const m = n / 2;
+    if (input[0].im != 0 or input[m].im != 0) return false;
+    for (1..m) |j| {
+        if (input[j].re != input[n - j].re or input[j].im != -input[n - j].im) return false;
+    }
+    return @import("../numerics/floating_point.zig").defaultWideControls();
+}
+
+fn tryCompensatedHermitian(input: []const NativeComplex, output: []NativeComplex, direction: Direction, work: []WorkspaceScalar(NativeComplex), admission: ComplexAdmission, comptime extended: bool) bool {
+    const n = input.len;
+    const m = n / 2;
+    // For k < m, transform E_k = x_k + x_(k+m) and
+    // O_k = (x_k - x_(k+m)) exp(-2*pi*i*k/n). Their respective
+    // m-point spectra are the even and odd outputs of the n-point FFT.
+    // Both spectra are real by exact reflection, so transform E + i O.
+    const F = if (extended) CompensatedFFT.Extended else CompensatedFFT;
+    const rootPhase = if (extended) F.root else compensatedRoot;
+    const addInput = if (extended) F.addInput else F.twoSum;
+    const data = std.mem.bytesAsSlice(F.Complex, std.mem.sliceAsBytes(work)[0 .. m * @sizeOf(F.Complex)]);
+    const step = rootPhase(1, n);
+    var root: F.Complex = .{ .re = .{ .hi = 1 }, .im = .{ .hi = 0 } };
+    for (data, 0..) |*z, k| {
+        if (k == n / 4) root = .{ .re = .{ .hi = 0 }, .im = .{ .hi = -1 } } else if (!extended and k % 64 == 0) root = rootPhase(k, n);
+        const a = input[k];
+        const b = input[m + k];
+        const even: F.Complex = .{ .re = addInput(a.re, b.re), .im = addInput(a.im, b.im) };
+        const odd: F.Complex = .{ .re = addInput(a.re, -b.re), .im = addInput(a.im, -b.im) };
+        const shifted = F.complexProduct(root, odd);
+        z.* = .{ .re = F.scalarSub(even.re, shifted.im), .im = F.scalarAdd(even.im, shifted.re) };
+        root = F.complexProduct(root, step);
+    }
+    F.radix(data, rootPhase);
+    // The compensated transform has a normwise error bound far below
+    // native binary64. The admitted upper norm bounds the intermediate
+    // magnitudes, and its lower bound keeps accumulated underflow errors
+    // far below these floors even with subnormal inputs. Require a
+    // substantially stronger coefficient floor for two-term arithmetic,
+    // and retain the widened fallback for exact or deeper cancellation.
+    const floor = admission.norm * if (extended) 0x1p-80 else 0x1p-55;
+    for (data, 0..) |z, j| {
+        if (j % (m / 4) != 0 and @abs(z.re.hi) < floor) return false;
+        if (@abs(z.im.hi) < floor or !std.math.isFinite(z.re.hi) or !std.math.isFinite(z.im.hi)) return false;
+    }
+    for (data, 0..) |z, j| {
+        const k = 2 * j;
+        const even = if (direction == .forward or k == 0) k else n - k;
+        const odd = if (direction == .forward) k + 1 else n - k - 1;
+        output[even] = .{ .re = z.re.hi + if (extended) z.re.mid + z.re.lo else z.re.lo, .im = 0 };
+        output[odd] = .{ .re = z.im.hi + if (extended) z.im.mid + z.im.lo else z.im.lo, .im = 0 };
+    }
+    admission.apply(output);
     return true;
 }
 
@@ -1380,7 +1455,13 @@ pub const ComplexPlan = struct {
         // may evaluate the remaining bins in native precision.
         const admission = if (C == NativeComplex) ComplexAdmission.inspect(input[0..n], self.direction) else null;
         if (value_policy == .ieee) if (admission) |a| {
-            if (a.native and try tryNativeComplex(input[0..n], output[0..n], self.direction, workspace[0..used], prepared, a)) return;
+            if (exactHermitian(input[0..n], a)) {
+                if (a.range_admitted) {
+                    if (try tryNativeComplex(input[0..n], output[0..n], self.direction, workspace[0..used], prepared, a, true)) return;
+                    if (tryCompensatedHermitian(input[0..n], output[0..n], self.direction, workspace[0..used], a, false)) return;
+                }
+                if (tryCompensatedHermitian(input[0..n], output[0..n], self.direction, workspace[0..used], a, true)) return;
+            } else if (a.native and try tryNativeComplex(input[0..n], output[0..n], self.direction, workspace[0..used], prepared, a, false)) return;
         };
         const data = workspace[0..n];
         for (data, input[0..n]) |*d, x| d.* = complex.widen(C, x);

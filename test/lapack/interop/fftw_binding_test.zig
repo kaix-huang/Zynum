@@ -652,7 +652,218 @@ test "FFTW finite final overflow propagates through IEEE while checked output is
     try E.expectEqual(@as(f64, 777), output[2].re);
     try checkIeeeComplexNativeTrial();
     try checkIeeeRealNativeTrial();
+    try checkIeeeHermitianNative();
+    try checkIeeeHermitianConcurrent();
+    try checkIeeeHermitianParityCancellation();
+    try checkIeeeHermitianFallback();
 }
+fn checkIeeeHermitianNative() !void {
+    const n = 128;
+    var input: [n]C = @splat(.{ .re = 0, .im = 0 });
+    input[0].re = 8;
+    input[n / 2].re = 0.125;
+    for (1..n / 2) |j| {
+        const t: f64 = @floatFromInt(j);
+        input[j] = .{ .re = 0.01 * @cos(0.37 * t), .im = 0.01 * @sin(0.29 * t) };
+        input[n - j] = .{ .re = input[j].re, .im = -input[j].im };
+    }
+    const retained = input;
+    var output: [n]C = undefined;
+    var work: [n]F.core.WorkspaceScalar(C) = undefined;
+    for ([_]F.core.Direction{ .forward, .backward }) |direction| {
+        const plan = try F.core.ComplexPlan.init(n, direction);
+        try plan.executePolicy(C, &input, &output, &work, .ieee);
+        try E.expectEqualSlices(u8, std.mem.asBytes(&retained), std.mem.asBytes(&input));
+        for (output, 0..) |value, k| {
+            var expected: f128 = input[0].re + (if (k % 2 == 0) @as(f128, input[n / 2].re) else -@as(f128, input[n / 2].re));
+            const sign: f128 = if (direction == .forward) -1 else 1;
+            for (1..n / 2) |j| {
+                const theta = sign * 2 * @as(f128, std.math.pi) * @as(f128, @floatFromInt(j * k % n)) / n;
+                expected += 2 * (@as(f128, input[j].re) * @cos(theta) - @as(f128, input[j].im) * @sin(theta));
+            }
+            try E.expectApproxEqAbs(@as(f64, @floatCast(expected)), value.re, 2e-12);
+            try E.expectApproxEqAbs(@as(f64, 0), value.im, 2e-12);
+        }
+    }
+
+    // A cancellation just above the original native magnitude gate
+    // has a small, meaningful residual in the first and last mode.
+    const count = 256;
+    var cancelling: [count]C = @splat(.{ .re = 0, .im = 0 });
+    cancelling[0].re = -0x1.ffd885f84cd0dp+0;
+    cancelling[1].re = 1;
+    cancelling[count - 1].re = 1;
+    var result: [count]C = undefined;
+    var scratch: [count]F.core.WorkspaceScalar(C) = undefined;
+    const expected: f64 = @floatCast(@as(f128, cancelling[0].re) + 2 * @cos(2 * @as(f128, std.math.pi) / count));
+    for ([_]F.core.Direction{ .forward, .backward }) |direction| {
+        const plan = try F.core.ComplexPlan.init(count, direction);
+        try plan.executePolicy(C, &cancelling, &result, &scratch, .ieee);
+        try E.expectApproxEqRel(expected, result[1].re, 2e-12);
+        try E.expectApproxEqRel(expected, result[count - 1].re, 2e-12);
+        try E.expectEqual(@as(f64, 0), result[1].im);
+    }
+    // A quarter-turn pair cancels exactly, leaving both retained bits
+    // of the tiny input. This check needs no trigonometric oracle.
+    const alloc = E.allocator;
+    for ([_]usize{ 16, 4096 }) |length| {
+        const signal = try alloc.alloc(C, length);
+        defer alloc.free(signal);
+        const spectrum = try alloc.alloc(C, length);
+        defer alloc.free(spectrum);
+        for ([_]F.core.Direction{ .forward, .backward }) |direction| {
+            const plan = try F.core.ComplexPlan.init(length, direction);
+            const temp = try alloc.alloc(F.core.WorkspaceScalar(C), try plan.workspaceLength(C));
+            defer alloc.free(temp);
+            @memset(signal, .{ .re = 0, .im = 0 });
+            const sign: f64 = if (direction == .forward) -1 else 1;
+            signal[0].re = 0x1p-28 + 0x1p-54;
+            signal[length / 2].re = 1;
+            signal[length / 8].im = 0.5 * sign;
+            signal[7 * length / 8].im = -0.5 * sign;
+            try plan.executePolicy(C, signal, spectrum, temp, .ieee);
+            try E.expectEqual(signal[0], spectrum[2]);
+        }
+    }
+}
+
+fn checkIeeeHermitianConcurrent() !void {
+    const n = 128;
+    const tiny: f64 = 0x1p-53;
+    var reference_owner: FixtureReferenceContext = undefined;
+    reference_owner.initInPlace(std.heap.c_allocator, fixture.policy, .owned_closable, @import("zynum-execution").reference.defaultCacheDomain());
+    const owner = reference_owner.borrowedContext();
+    var initial: [n]C = @splat(.{ .re = 0, .im = 0 });
+    var result: [n]C = undefined;
+    const Worker = struct {
+        handle: B.Handle,
+        inplace: B.Handle,
+        sign: f128,
+        index: usize,
+        failed: bool = false,
+
+        fn run(self: *@This()) void {
+            const amplitude = @as(f64, @floatFromInt(self.index + 1));
+            var x: [n]C = @splat(.{ .re = 0, .im = 0 });
+            x[0].re = amplitude;
+            x[n / 2].re = amplitude;
+            x[1].im = tiny;
+            x[n - 1].im = -tiny;
+            // An extra exponent band neither changes the rounded large
+            // bins nor justifies dropping the small odd Fourier component.
+            x[2].re = std.math.floatTrueMin(f64);
+            x[n - 2].re = x[2].re;
+            const retained = x;
+            var y: [n + 1]C = @splat(.{ .re = 777, .im = -888 });
+            for (0..2) |turn| {
+                if (turn == 0) {
+                    B.executeNewArrays(self.handle, .complex, &x, &y) catch {
+                        self.failed = true;
+                        return;
+                    };
+                    if (!std.mem.eql(u8, std.mem.asBytes(&retained), std.mem.asBytes(&x))) self.failed = true;
+                } else {
+                    @memcpy(y[0..n], &x);
+                    B.executeNewArrays(self.inplace, .complex, y[0..n], y[0..n]) catch {
+                        self.failed = true;
+                        return;
+                    };
+                }
+                for (y[0..n], 0..) |v, k| {
+                    const theta = self.sign * 2 * @as(f128, std.math.pi) * @as(f128, @floatFromInt(k)) / n;
+                    const sum = if (k % 2 == 0) 2 * @as(f128, amplitude) else 0;
+                    const expected: f64 = @floatCast(sum - 2 * @as(f128, tiny) * @sin(theta));
+                    if (@abs(v.re - expected) > @abs(expected) * 2e-12 or @abs(v.im) > @abs(expected) * 2e-12) self.failed = true;
+                }
+                if (y[n].re != 777 or y[n].im != -888) self.failed = true;
+            }
+        }
+    };
+    for ([_]c_int{ -1, 1 }) |sign| {
+        const handle = B.createWithContext(owner, .complex, .{ n, 1, 1 }, &initial, &result, sign, 64).?;
+        defer B.destroy(handle);
+        const inplace = B.createWithContext(owner, .complex, .{ n, 1, 1 }, &initial, &initial, sign, 64).?;
+        defer B.destroy(inplace);
+        var workers: [8]Worker = undefined;
+        var threads: [8]std.Thread = undefined;
+        var started: usize = 0;
+        {
+            defer for (threads[0..started]) |thread| thread.join();
+            for (&workers, &threads, 0..) |*worker, *thread, j| {
+                worker.* = .{ .handle = handle, .inplace = inplace, .sign = @floatFromInt(sign), .index = j };
+                thread.* = try std.Thread.spawn(.{}, Worker.run, .{worker});
+                started += 1;
+            }
+        }
+        for (workers) |worker| try E.expect(!worker.failed);
+        try E.expectEqual(@as(usize, 4), owner.snapshot().resource_pins);
+    }
+    try finish(owner);
+}
+
+fn checkIeeeHermitianParityCancellation() !void {
+    const alloc = E.allocator;
+    const tiny: f64 = 0x1p-77;
+    for ([_]usize{ 128, 4096 }) |n| {
+        const input = try alloc.alloc(C, n);
+        defer alloc.free(input);
+        const result = try alloc.alloc(C, n);
+        defer alloc.free(result);
+        for ([_]F.core.Direction{ .forward, .backward }) |direction| {
+            const plan = try F.core.ComplexPlan.init(n, direction);
+            const work = try alloc.alloc(F.core.WorkspaceScalar(C), try plan.workspaceLength(C));
+            defer alloc.free(work);
+            for ([_]f64{ -1, 1 }) |pair| {
+                @memset(input, .{ .re = 0, .im = 0 });
+                input[0].re = tiny;
+                input[1].re = 1;
+                input[n - 1].re = 1;
+                input[n / 2 - 1].re = pair;
+                input[n / 2 + 1].re = pair;
+                try plan.executePolicy(C, input, result, work, .ieee);
+                for (result, 0..) |value, k| {
+                    if (k % 2 == @as(usize, if (pair == -1) 0 else 1)) {
+                        // The two reflected cosine pairs cancel exactly.
+                        // The other parity has a full-scale spectrum.
+                        try E.expectApproxEqRel(tiny, value.re, 2e-12);
+                        try E.expectApproxEqAbs(@as(f64, 0), value.im, tiny * 2e-12);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn checkIeeeHermitianFallback() !void {
+    const n = 128;
+    var input: [n]C = @splat(.{ .re = 0, .im = 0 });
+    var output: [n]C = undefined;
+    var checked: [n]C = undefined;
+    var work: [n]F.core.WorkspaceScalar(C) = undefined;
+    const plan = try F.core.ComplexPlan.init(n, .forward);
+    // Exact cancellation in every odd bin must still retry. Deeper tiny
+    // terms and an asymmetric imaginary term must retain the widened path.
+    for ([_]f64{ 0, 0x1p-120, 0x1p-53 }) |tiny| {
+        input[0].re = 1;
+        input[n / 2].re = 1;
+        input[1].im = tiny;
+        input[n - 1].im = if (tiny == 0x1p-53) -tiny * 0.75 else -tiny;
+        try plan.execute(C, &input, &checked, &work);
+        try plan.executePolicy(C, &input, &output, &work, .ieee);
+        try E.expectEqualSlices(u8, std.mem.sliceAsBytes(&checked), std.mem.sliceAsBytes(&output));
+        if (tiny == 0) try E.expectEqual(@as(f64, 0), output[1].re);
+        if (tiny != 0) {
+            const angle = 2 * @as(f128, std.math.pi) / n;
+            const expected: f64 = @floatCast((@as(f128, input[1].im) - input[n - 1].im) * @sin(angle));
+            try E.expectApproxEqRel(expected, output[1].re, 2e-12);
+        }
+        if (tiny == 0x1p-53) {
+            const expected: f64 = @floatCast(@as(f128, tiny) * 0.25 * @cos(2 * @as(f128, std.math.pi) / n));
+            try E.expectApproxEqRel(expected, output[1].im, 2e-12);
+        }
+    }
+}
+
 fn checkConcurrentPrepared(owner: *context.Context) !void {
     const n = 47;
     // Both Bluestein grids must be reusable in any order. Every

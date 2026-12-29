@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-//! Compensated butterflies shared by real and cosine transforms.
+//! Compensated butterflies shared by Fourier and cosine transforms.
 //! The caller owns storage, range checks and the fallback decision.
 const std = @import("std");
 
@@ -63,6 +63,11 @@ inline fn complexSub(a: Complex, b: Complex) Complex {
 /// Forward radix-2 FFT of packed pairs. Supply a phase anchor with the
 /// same sign and exact quarter turns used by the widened transform.
 pub fn radix(data: []Complex, comptime root: anytype) void {
+    radixImpl(@This(), data, root);
+}
+
+fn radixImpl(comptime Expansion: type, data: []Expansion.Complex, comptime root: anytype) void {
+    const ComplexType = Expansion.Complex;
     const n = data.len;
     var j: usize = 0;
     for (1..n) |i| {
@@ -72,19 +77,24 @@ pub fn radix(data: []Complex, comptime root: anytype) void {
             bit >>= 1;
         }
         j ^= bit;
-        if (i < j) std.mem.swap(Complex, &data[i], &data[j]);
+        if (i < j) std.mem.swap(ComplexType, &data[i], &data[j]);
     }
     const block_len = 64;
-    var roots: [block_len]Complex = undefined;
+    var roots: [block_len]ComplexType = undefined;
     var len: usize = 2;
     while (len <= n) : (len *= 2) {
         const half_len = len / 2;
         const step = root(1, len);
+        var next = ComplexType{ .re = .{ .hi = 1 }, .im = .{ .hi = 0 } };
         var first: usize = 0;
         while (first < half_len) : (first += block_len) {
             const span = @min(block_len, half_len - first);
-            roots[0] = root(first, len);
-            for (1..span) |k| roots[k] = complexProduct(roots[k - 1], step);
+            roots[0] = if (Expansion == Extended) next else root(first, len);
+            for (1..span) |k| roots[k] = Expansion.complexProduct(roots[k - 1], step);
+            // Three terms permit a complete half-period recurrence:
+            // even n steps at n <= 2^20 amplify the primitive's error
+            // by far less than the precision gained by the third term.
+            if (Expansion == Extended) next = Expansion.complexProduct(roots[span - 1], step);
             var base: usize = first;
             while (base < n) : (base += len) {
                 for (0..span) |k| {
@@ -94,11 +104,11 @@ pub fn radix(data: []Complex, comptime root: anytype) void {
                     const v = if (first + k == 0)
                         high
                     else if (4 * (first + k) == len)
-                        Complex{ .re = high.im, .im = neg(high.re) }
+                        ComplexType{ .re = high.im, .im = Expansion.neg(high.re) }
                     else
-                        complexProduct(high, roots[k]);
-                    data[index] = complexAdd(u, v);
-                    data[index + half_len] = complexSub(u, v);
+                        Expansion.complexProduct(high, roots[k]);
+                    data[index] = Expansion.complexAdd(u, v);
+                    data[index + half_len] = Expansion.complexSub(u, v);
                 }
             }
         }
@@ -147,3 +157,112 @@ pub inline fn productTail(x: f64, y: f64, rounded: f64) f64 {
     const err3 = err2 - xh * yl;
     return xl * yl - err3;
 }
+
+// A third binary64 term carries the residual of the compensated
+// butterflies. This leaves enough absolute precision to resolve small
+// real coefficients after packing the two Hermitian parity spectra.
+pub const Extended = struct {
+    const Wide = @This();
+    pub const Scalar = extern struct { hi: f64, mid: f64 = 0, lo: f64 = 0 };
+    pub const Complex = extern struct { re: Wide.Scalar, im: Wide.Scalar };
+
+    inline fn renormalize(a: f64, b: f64, c: f64) Wide.Scalar {
+        const t = twoSum(b, c);
+        const s = twoSum(a, t.hi);
+        const u = twoSum(s.lo, t.lo);
+        const v = twoSum(s.hi, u.hi);
+        const w = twoSum(v.lo, u.lo);
+        const q = twoSum(v.hi, w.hi);
+        const r = twoSum(q.lo, w.lo);
+        return if (q.hi == 0) .{ .hi = r.hi, .mid = r.lo } else .{ .hi = q.hi, .mid = r.hi, .lo = r.lo };
+    }
+
+    pub inline fn addInput(a: f64, b: f64) Wide.Scalar {
+        const s = twoSum(a, b);
+        return .{ .hi = s.hi, .mid = s.lo };
+    }
+
+    pub inline fn scalarAdd(a: Wide.Scalar, b: Wide.Scalar) Wide.Scalar {
+        @setFloatMode(.strict);
+        const s = twoSum(a.hi, b.hi);
+        const t = twoSum(a.mid, b.mid);
+        const v = twoSum(s.lo, t.hi);
+        const u = twoSum(s.hi, v.hi);
+        return renormalize(u.hi, u.lo, v.lo + t.lo + (a.lo + b.lo));
+    }
+
+    pub inline fn neg(a: Wide.Scalar) Wide.Scalar {
+        return .{ .hi = -a.hi, .mid = -a.mid, .lo = -a.lo };
+    }
+
+    pub inline fn scalarSub(a: Wide.Scalar, b: Wide.Scalar) Wide.Scalar {
+        return Wide.scalarAdd(a, Wide.neg(b));
+    }
+
+    inline fn product(a: Wide.Scalar, b: Wide.Scalar) Wide.Scalar {
+        @setFloatMode(.strict);
+        const hh = a.hi * b.hi;
+        const hm = a.hi * b.mid;
+        const mh = a.mid * b.hi;
+        const s = twoSum(productTail(a.hi, b.hi, hh), hm);
+        const t = twoSum(s.hi, mh);
+        const u = twoSum(hh, t.hi);
+        const cross = a.hi * b.lo + a.mid * b.mid + a.lo * b.hi;
+        const tail = s.lo + t.lo + productTail(a.hi, b.mid, hm) + productTail(a.mid, b.hi, mh) + cross;
+        return renormalize(u.hi, u.lo, tail);
+    }
+
+    inline fn divideInt(a: Wide.Scalar, d: f64) Wide.Scalar {
+        @setFloatMode(.strict);
+        const q = a.hi / d;
+        const r = Wide.scalarSub(a, Wide.product(.{ .hi = q }, .{ .hi = d }));
+        const m = r.hi / d;
+        const t = Wide.scalarSub(r, Wide.product(.{ .hi = m }, .{ .hi = d }));
+        return renormalize(q, m, t.hi / d);
+    }
+
+    pub inline fn complexProduct(a: Wide.Complex, b: Wide.Complex) Wide.Complex {
+        return .{ .re = Wide.scalarSub(Wide.product(a.re, b.re), Wide.product(a.im, b.im)), .im = Wide.scalarAdd(Wide.product(a.re, b.im), Wide.product(a.im, b.re)) };
+    }
+
+    inline fn complexAdd(a: Wide.Complex, b: Wide.Complex) Wide.Complex {
+        return .{ .re = Wide.scalarAdd(a.re, b.re), .im = Wide.scalarAdd(a.im, b.im) };
+    }
+
+    inline fn complexSub(a: Wide.Complex, b: Wide.Complex) Wide.Complex {
+        return .{ .re = Wide.scalarSub(a.re, b.re), .im = Wide.scalarSub(a.im, b.im) };
+    }
+
+    pub fn radix(data: []Wide.Complex, comptime phase: anytype) void {
+        radixImpl(Wide, data, phase);
+    }
+
+    // For a power-of-two denominator the reduced angle multiplier is
+    // binary-exact. Use all three terms of pi/2 and a Taylor recurrence
+    // on [-pi/4, pi/4], including the residual of each division.
+    pub fn root(numerator: usize, denominator: usize) Wide.Complex {
+        const quarter = (4 * numerator + denominator / 2) / denominator;
+        const residue = @as(i64, @intCast(4 * numerator)) - @as(i64, @intCast(quarter * denominator));
+        const factor = @as(f64, @floatFromInt(residue)) / @as(f64, @floatFromInt(denominator));
+        const pi_over_two: Wide.Scalar = .{ .hi = 0x1.921fb54442d18p+0, .mid = 0x1.1a62633145c07p-54, .lo = -0x1.f1976b7ed8fbcp-110 };
+        const angle = Wide.product(pi_over_two, .{ .hi = factor });
+        const square = Wide.neg(Wide.product(angle, angle));
+        var si = angle;
+        var co: Wide.Scalar = .{ .hi = 1 };
+        var st = si;
+        var ct = co;
+        if (residue != 0) for (1..21) |j| {
+            st = divideInt(Wide.product(st, square), @floatFromInt((2 * j) * (2 * j + 1)));
+            ct = divideInt(Wide.product(ct, square), @floatFromInt((2 * j) * (2 * j - 1)));
+            si = Wide.scalarAdd(si, st);
+            co = Wide.scalarAdd(co, ct);
+        };
+        return switch (quarter % 4) {
+            0 => .{ .re = co, .im = Wide.neg(si) },
+            1 => .{ .re = Wide.neg(si), .im = Wide.neg(co) },
+            2 => .{ .re = Wide.neg(co), .im = si },
+            3 => .{ .re = si, .im = co },
+            else => unreachable,
+        };
+    }
+};

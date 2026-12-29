@@ -91,6 +91,15 @@ shared chirps take `3m − 2 + n` entries, plus `m` temporary entries at
 plan creation. Each execution has separate scratch space. For example,
 10,239 points require about 1.66 MiB of retained tables.
 
+For power-of-two complex transforms with exact conjugate-reflection
+symmetry, execution can use native arithmetic for strongly noncancelling
+real spectra or a two- or three-term compensated half-length FFT for
+smaller coefficients. Each execution checks symmetry and the magnitude of the
+non-axial coefficients before accepting either result. The existing
+widened transform remains available for deeper cancellation, extreme
+ranges and inputs with a nonzero imaginary spectrum. The checked native
+interface retains its own widened policy.
+
 The planner can select a smaller convolution for trailing zeros. A change
 of algorithm can alter rounding. Compare a spectrum against a trusted
 reference with a normwise bound and check small observables with a
