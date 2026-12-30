@@ -358,8 +358,8 @@ endfunction()
 # Each SDK installs this helper beside its config. Resolve only files from
 # that prefix, and expose targets after every required component has passed.
 function(_zynum_sdk_targets package family)
-    cmake_parse_arguments(PARSE_ARGV 2 spec "LP64;UNVERSIONED;PORTABLE;EXPLICIT"
-        "TARGET_MANIFEST;PORTABLE_TARGET" "HEADERS;HEADER_DIGESTS;INCLUDES;PROPERTIES")
+    cmake_parse_arguments(PARSE_ARGV 2 spec "LP64;ILP64;UNVERSIONED;PORTABLE;EXPLICIT"
+        "TARGET_MANIFEST;PORTABLE_TARGET" "HEADERS;HEADER_DIGESTS;INCLUDES;COMPILE_DEFINITIONS;PROPERTIES")
     set(${package}_FOUND FALSE PARENT_SCOPE)
     if(family MATCHES "^(BLAS|STANDARD)$")
         set(${package}_BLAS_FORTRAN_SOURCE "" PARENT_SCOPE)
@@ -379,6 +379,10 @@ function(_zynum_sdk_targets package family)
     endif()
     if(spec_LP64 AND DEFINED BLA_SIZEOF_INTEGER AND NOT "${BLA_SIZEOF_INTEGER}" MATCHES "^(4|ANY|)$")
         set(${package}_NOT_FOUND_MESSAGE "${package} requires LP64 (BLA_SIZEOF_INTEGER=4)" PARENT_SCOPE)
+        return()
+    endif()
+    if(spec_ILP64 AND DEFINED BLA_SIZEOF_INTEGER AND NOT "${BLA_SIZEOF_INTEGER}" MATCHES "^(8|ANY|)$")
+        set(${package}_NOT_FOUND_MESSAGE "${package} requires ILP64 (BLA_SIZEOF_INTEGER=8)" PARENT_SCOPE)
         return()
     endif()
     if(spec_PORTABLE)
@@ -485,6 +489,13 @@ function(_zynum_sdk_targets package family)
             if(NOT registered_includes STREQUAL includes)
                 set(${package}_NOT_FOUND_MESSAGE "${name} uses a different SDK include path" PARENT_SCOPE)
                 return()
+            endif()
+            if(spec_COMPILE_DEFINITIONS)
+                get_target_property(registered_definitions ${name} INTERFACE_COMPILE_DEFINITIONS)
+                if(NOT registered_definitions STREQUAL spec_COMPILE_DEFINITIONS)
+                    set(${package}_NOT_FOUND_MESSAGE "${name} uses different SDK compile definitions (required: ${spec_COMPILE_DEFINITIONS})" PARENT_SCOPE)
+                    return()
+                endif()
             endif()
             if(WIN32 AND kind STREQUAL "shared")
                 get_target_property(import_library ${name} IMPORTED_IMPLIB)
@@ -619,6 +630,9 @@ function(_zynum_sdk_targets package family)
             ZYNUM_${family}_INSTALL_PREFIX "${root}"
             COMPATIBLE_INTERFACE_STRING "${keys_${kind}}"
             ${metadata_${kind}})
+        if(spec_COMPILE_DEFINITIONS)
+            set_property(TARGET ${name} PROPERTY INTERFACE_COMPILE_DEFINITIONS "${spec_COMPILE_DEFINITIONS}")
+        endif()
         # In CMake 4.2 and 4.3, try_compile can reimport this target
         # under pre-CMP0200 rules. Make the generic location selected by
         # NEW explicit for that copy. Keep every named preference first.

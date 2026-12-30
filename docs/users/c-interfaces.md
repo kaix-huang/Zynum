@@ -9,7 +9,7 @@ CPU interfaces borrow the caller's input and output storage.
 | Eight real or complex LAPACKE drivers | [ZynumLAPACKE::shared](../../bindings/lapacke/README.md) | `<lapacke.h>` |
 | Serial double-precision transforms | [ZynumFFTW::shared](../../bindings/fftw/README.md) | `<fftw3.h>` |
 | [Eight GNU Fortran LAPACK drivers](fortran.md#gnu-fortran-lapack) | `ZynumStandard::shared` | External calls or `lapack.f90` |
-| LP64 Sparse BLAS handles, SpMV and SpMM | [ZynumSparse::shared](../../bindings/sparse/README.md) | `<mkl_spblas.h>` |
+| LP64 or ILP64 Sparse BLAS, SpMV and SpMM | [ZynumSparse or ZynumSparseILP64](../../bindings/sparse/README.md) | `<mkl_spblas.h>` |
 | BLAS, LAPACK, FFTW and Sparse BLAS together | [ZynumStandard::shared](../../bindings/standard/README.md) | All five C headers |
 | Versioned views, checked sparse products, grids and spectral operations | `ZynumCPU::shared` | `<zynum/cpu.h>` |
 

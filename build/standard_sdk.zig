@@ -6,8 +6,9 @@
 const std = @import("std");
 const Build = std.Build;
 const Path = Build.LazyPath;
-const Family = enum { fftw, lapacke, sparse, standard };
+const Family = enum { fftw, lapacke, sparse, sparse_ilp64, standard };
 const sparse_base = "interface_subset/mkl2026.lp64/sparse-csr-csc-mv-mm-ordinary-lp64-v1";
+const sparse_ilp64_base = "interface_subset/mkl2026.ilp64/sparse-csr-csc-mv-mm-ordinary-ilp64-v1";
 const base = "interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-complex-gelsd-gesvd-ordinary-lp64-v1";
 const evd = "interface_components/mkl2026.lp64/evd-v1";
 
@@ -91,11 +92,13 @@ const Setup = struct {
         return run.addOutputDirectoryArg("lapacke-sdk");
     }
 
-    fn sparse(self: Setup) Path {
+    fn sparse(self: Setup, comptime wide: bool) Path {
         const run = self.generate("bindings/sparse/generate.py");
+        const source = if (wide) sparse_ilp64_base else sparse_base;
         run.addArg(self.contract);
-        run.addFileArg(self.package.path(sparse_base ++ "/exports.zig"));
-        run.addFileArg(self.package.path(sparse_base ++ "/subset.h"));
+        if (wide) run.addArg("--integer-bits=64");
+        run.addFileArg(self.package.path(source ++ "/exports.zig"));
+        run.addFileArg(self.package.path(source ++ "/subset.h"));
         return run.addOutputDirectoryArg("sparse-sdk");
     }
 
@@ -171,18 +174,20 @@ pub fn install(b: *Build, comptime family: Family) void {
         .fftw => "ZynumFFTW",
         .lapacke => "ZynumLAPACKE",
         .sparse => "ZynumSparse",
+        .sparse_ilp64 => "ZynumSparseILP64",
     };
     const lib = "zynum_" ++ stem;
     const want_fft = family == .fftw or family == .standard;
     const want_lapacke = family == .lapacke or family == .standard;
-    const want_sparse = family == .sparse or family == .standard;
-    const sp = if (want_sparse) setup.sparse() else {};
+    const wide_sparse = family == .sparse_ilp64;
+    const want_sparse = family == .sparse or wide_sparse or family == .standard;
+    const sp = if (want_sparse) setup.sparse(wide_sparse) else {};
     const fft = if (want_fft) setup.fftw() else {};
     const lp = if (want_lapacke) setup.lapacke() else {};
     const exports = switch (family) {
         .fftw => fft,
         .lapacke => lp,
-        .sparse => sp,
+        .sparse, .sparse_ilp64 => sp,
         .standard => setup.combined(lp, fft, sp),
     };
     const fft_import = if (want_fft) Build.Module.Import{
@@ -205,13 +210,13 @@ pub fn install(b: *Build, comptime family: Family) void {
         .api = api,
         .library = lib,
         .source = switch (family) {
-            .fftw, .sparse => exports.path(b, "exports.zig"),
+            .fftw, .sparse, .sparse_ilp64 => exports.path(b, "exports.zig"),
             .lapacke => lp.path(b, "root.zig"),
             .standard => package.path("src/interop/standard_binding.zig"),
         },
         .imports = switch (family) {
             .fftw => &.{fft_import},
-            .sparse => &.{sparse_import},
+            .sparse, .sparse_ilp64 => &.{sparse_import},
             .lapacke => &.{ lapack_import, diagnostics },
             .standard => blk: {
                 const fft_symbols = setup.module(fft.path(b, "exports.zig"));
@@ -238,7 +243,8 @@ pub fn install(b: *Build, comptime family: Family) void {
     installLibraries(setup, profile, linux, family);
 
     const step = b.getInstallStep();
-    const include = "zynum/" ++ stem ++ "/";
+    const include_dir = if (wide_sparse) "zynum/sparse/ilp64" else "zynum/" ++ stem;
+    const include = include_dir ++ "/";
     const config = setup.generate("bindings/sdk_config.py");
     config.addFileArg(b.path(api ++ "Config.cmake"));
     if (want_sparse) installHeader(b, config, sp.path(b, "mkl_spblas.h"), include ++ "mkl_spblas.h");
@@ -262,9 +268,10 @@ pub fn install(b: *Build, comptime family: Family) void {
     step.dependOn(&b.addInstallFileWithDir(package.path("build/sdk_targets.cmake"), .lib, dir ++ "ZynumSDKTargets.cmake").step);
     // pkgconf and classic pkg-config disagree on quotes in flag bodies.
     // Expand a separate quoted variable only in flags, preserving --variable.
-    const pc = "prefix=${pcfiledir}/../..\nlibdir=${prefix}/lib\nincludedir=${prefix}/include/zynum/" ++ stem ++
+    const pc = "prefix=${pcfiledir}/../..\nlibdir=${prefix}/lib\nincludedir=${prefix}/include/" ++ include_dir ++
         "\nlib_arg=\"${libdir}\"\ninclude_arg=\"${includedir}\"\nroot_include_arg=\"${prefix}/include\"" ++
-        "\n\nName: " ++ lib ++ "\nDescription: " ++ api ++ " serial compatibility library\nVersion: 0.0.1-beta\nLibs: -L${lib_arg} -l" ++ lib ++ "\nCflags: -I${include_arg}" ++ (if (family == .standard or family == .sparse) " -I${root_include_arg}\n" else "\n");
+        "\n\nName: " ++ lib ++ "\nDescription: " ++ api ++ " serial compatibility library\nVersion: 0.0.1-beta\nLibs: -L${lib_arg} -l" ++ lib ++ "\nCflags: -I${include_arg}" ++ (if (want_sparse) " -I${root_include_arg}" else "") ++
+        (if (wide_sparse) " -DMKL_ILP64" else "") ++ "\n";
     const metadata = b.addWriteFiles().add(lib ++ ".pc", if (linux) pc ++ "Libs.private: -lm -pthread\n" else pc);
     step.dependOn(&b.addInstallFileWithDir(metadata, .lib, "pkgconfig/" ++ lib ++ ".pc").step);
     for ([_][]const u8{ "LICENSE", "COPYING", "src/numerics/execution/ZIG-MIT" }) |file| {

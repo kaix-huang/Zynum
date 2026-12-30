@@ -1,6 +1,6 @@
 # Copyright (C) 2026 Zynum contributors
 # SPDX-License-Identifier: LGPL-3.0-or-later
-"""Project the reviewed LP64 sparse handle ABI onto the selected host SDK."""
+"""Project a reviewed LP64 or ILP64 sparse handle ABI onto the host SDK."""
 
 import argparse
 from hashlib import sha256
@@ -15,6 +15,10 @@ REVIEWED = {
     "exports.zig": "0e51e3ec8c7a34194a41444caa1c0ff10e01a8fd88aa2a9ec5ee7ee111ccec18",
     "subset.h": "961ac6faa187ac1012b3d4c84382108f98f5455e21cc6e67210fd4e92a37ae0a",
 }
+REVIEWED_ILP64 = {
+    "exports.zig": "8fa24e9e6cf1f774660daf4bcdc6756435bb506e887489220ae31863d4291b0d",
+    "subset.h": "8f86f08948f60dc784799ca7cb93086aa8db414a5554ad67bc1acad734c53f79",
+}
 SYMBOLS = sorted(
     ["mkl_sparse_destroy"] +
     [f"mkl_sparse_{scalar}_{op}" for scalar in "sdcz"
@@ -22,7 +26,7 @@ SYMBOLS = sorted(
 )
 
 
-def project(source, header, target):
+def project(source, header, target, integer_bits=32):
     """Preserve the reviewed ABI while adapting host and C++ header context."""
     if target == APPLE:
         arch, os, fmt, abi = ".aarch64", ".macos", ".macho", ""
@@ -33,8 +37,14 @@ def project(source, header, target):
         guard = "!defined(__linux__) || !defined(__x86_64__) || !defined(__LP64__) || !defined(__ELF__)"
     else:
         raise ValueError("Unsupported sparse SDK target")
+    if integer_bits == 32:
+        reviewed = REVIEWED
+    elif integer_bits == 64:
+        reviewed = REVIEWED_ILP64
+    else:
+        raise ValueError("Unsupported sparse integer width")
     payloads = {"exports.zig": source, "subset.h": header}
-    if {key: sha256(data).hexdigest() for key, data in payloads.items()} != REVIEWED:
+    if {key: sha256(data).hexdigest() for key, data in payloads.items()} != reviewed:
         raise ValueError("Sparse SDK forwarding inputs changed. Review the portable ABI.")
     zig = source.decode("utf-8")
     h = header.decode("utf-8")
@@ -65,29 +75,33 @@ def project(source, header, target):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", choices=(APPLE, LINUX))
+    parser.add_argument("--integer-bits", type=int, choices=(32, 64), default=32)
     parser.add_argument("source", type=Path)
     parser.add_argument("header", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    zig, h = project(args.source.read_bytes(), args.header.read_bytes(), args.target)
+    zig, h = project(
+        args.source.read_bytes(), args.header.read_bytes(), args.target, args.integer_bits
+    )
+    wide = args.integer_bits == 64
     out = args.output
     out.mkdir(parents=True, exist_ok=True)
     (out / "exports.zig").write_text(zig)
     (out / "mkl_spblas.h").write_text(h)
     (out / "exports.macho").write_text("".join(f"_{s}\n" for s in SYMBOLS))
     (out / "exports.map").write_text(
-        "ZYNUM_SPARSE_1 {\n    global:\n"
+        ("ZYNUM_SPARSE_ILP64_1" if wide else "ZYNUM_SPARSE_1") + " {\n    global:\n"
         + "".join(f"        {s};\n" for s in SYMBOLS)
         + "    local: *;\n};\n"
     )
     (out / "abi_manifest.json").write_text(json.dumps({
         "schema": "zynum-sparse-sdk-v1",
         "target": args.target,
-        "integer_bits": 32,
-        "profile": "sparse.csr-csc.mv-mm.lp64-v1",
+        "integer_bits": args.integer_bits,
+        "profile": "sparse.csr-csc.mv-mm.ilp64-v1" if wide else "sparse.csr-csc.mv-mm.lp64-v1",
         "thread_limit": 1,
         "symbols": SYMBOLS,
-        "forwarder_inputs": REVIEWED,
+        "forwarder_inputs": REVIEWED_ILP64 if wide else REVIEWED,
     }, indent=2) + "\n")
 
 

@@ -1,15 +1,20 @@
 # Zynum Sparse
 
-Use the oneMKL Sparse BLAS spelling for LP64 products with a sparse matrix
-and one or several dense vectors. This serial package exports 25 symbols.
-For each of `s`, `d`, `c` and `z` it provides CSR and CSC creation and
-export, `mv` and `mm`. All four types share `mkl_sparse_destroy`.
-The installed `include/zynum/sparse/abi_manifest.json` lists the entry
-points for `sparse.csr-csc.mv-mm.lp64-v1`.
+Use the oneMKL Sparse BLAS interface for a matrix times a vector or a
+dense panel. Choose the integer width your caller uses. The default LP64
+package and the separate ILP64 package each export 25 ordinary symbols.
+Each supports `s`, `d`, `c` and `z` CSR and CSC creation and export, `mv`
+and `mm`, plus `mkl_sparse_destroy`. See the exact names, integer width
+and profile in `abi_manifest.json` beside the installed header.
 
-For an application that also uses BLAS, LAPACK or FFTW, choose
-[Zynum Standard](../standard/README.md). It includes this entire sparse
-profile. Use one library for the lifetime of all handles.
+| Caller | CMake package | pkg-config | `MKL_INT` |
+| --- | --- | --- | --- |
+| LP64 (default) | `ZynumSparse` | `zynum_sparse` | 32 bits |
+| ILP64 | `ZynumSparseILP64` | `zynum_sparse_ilp64` | 64 bits |
+
+For an LP64 application that also uses BLAS, LAPACK or FFTW, choose
+[Zynum Standard](../standard/README.md). It supplies the same LP64
+operations with a single execution context.
 
 ## Build and use
 
@@ -35,6 +40,38 @@ link dependencies. Either build system exposes `<mkl_spblas.h>` and
 `<zynum/sparse/mkl_spblas.h>`. Keep the original provider's include
 directory off the search path when selecting this header.
 
+### Use existing ILP64 code
+
+Select this package if the application already calls the ordinary names
+with 64-bit integers. Install into a fresh prefix. An older Apple-only
+package with optional sparse solves has a different operation set.
+
+```sh
+prefix="$PWD/../zynum-sparse-ilp64"
+(cd bindings/sparse && zig build -Dinteger-bits=64 -Doptimize=ReleaseFast --prefix "$prefix")
+```
+
+```cmake
+find_package(ZynumSparseILP64 0.0.1 CONFIG REQUIRED COMPONENTS shared)
+target_link_libraries(my_program PRIVATE ZynumSparseILP64::shared)
+```
+
+The target and `zynum_sparse_ilp64.pc` define `MKL_ILP64`. Use
+`<mkl_spblas.h>` or `<zynum/sparse/ilp64/mkl_spblas.h>`.
+`BLA_SIZEOF_INTEGER`, if fixed, must be `8`. Both packages expose
+`ZYNUM_SPARSE_INTEGER_BITS` on the imported targets.
+
+**Keep the integer ABI consistent.** Both widths export the same ordinary
+symbol names. Recompile every affected object when changing width.
+A successful link and the order of archives cannot verify an object's
+integer width. Never combine both sets of ordinary symbols in a process.
+If using an LP64 dense library without Sparse BLAS symbols, compile the
+ILP64 sparse code in its own target and link the ILP64 package privately
+there. Expose width-explicit types in the application header. This keeps
+the compile definition local. See the
+[oneMKL integer interface guide](https://www.intel.com/content/www/us/en/docs/onemkl/developer-guide-linux/2026-0/using-the-ilp64-interface-vs-lp64-interface.html)
+for the corresponding provider settings.
+
 ## Apply a sparse matrix to a panel
 
 The [C11 and C++17 example](cmake-consumer/consumer.c) creates a 2 by 3
@@ -59,7 +96,7 @@ arrays, including padding. Check the return status after each operation.
 | Zero with column-major or one with row-major | General CSR only |
 
 Normal, transpose and conjugate transpose apply within those combinations.
-For a stored triangle select upper or lower. Use ordinary 32-bit `MKL_INT`,
+For a stored triangle select upper or lower. Use the selected `MKL_INT`,
 default complex types, enum widths and struct alignment. For mixed-width
 offsets or explicit buffer capacities use the
 [checked sparse API](../../docs/users/c-interfaces.md#sparse-products).
@@ -75,7 +112,7 @@ and relink it. Recreate handles when loading a new library.
 The package excludes inspection hints, optimization, sparse solves and
 formats other than CSR and CSC. Error precedence for invalid arguments can
 differ across providers. To check an existing application, build this
-consumer and repeat its calculation with a compatible LP64 provider.
+consumer and repeat its calculation with a provider of the same integer width.
 
 ```sh
 build="$PWD/../zynum-sparse-client"
@@ -85,8 +122,13 @@ cmake --build "$build"
 ctest --test-dir "$build" --output-on-failure
 ```
 
+For ILP64, add `-DSPARSE_INTEGER_BITS=64` to the CMake configuration in
+a separate build directory. The ILP64 tests include CSR and CSC indices
+above `INT32_MAX` with a single stored entry.
+
 Set `-DZYNUM_SPARSE_PEER_LIBRARY=/absolute/path/to/libmkl_rt.so` to
 link the same objects to the external library. An optional
 `-DZYNUM_SPARSE_PEER_HEADER=/absolute/path/to/mkl_spblas.h` also checks
-inclusion after the original header in C and C++. Select LP64 at runtime
-and ensure the dynamic loader can find that provider and its dependencies.
+inclusion after the original header in C and C++. For `libmkl_rt` select
+the matching `MKL_INTERFACE_LAYER=LP64` or `MKL_INTERFACE_LAYER=ILP64` before
+running the peer. Ensure the loader can find the provider and its dependencies.

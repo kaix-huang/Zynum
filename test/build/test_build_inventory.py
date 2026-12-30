@@ -2859,7 +2859,10 @@ class BuildInventoryTests(unittest.TestCase):
         for relative, old, new in (
             (sdk_root, "standard_sdk.install(b, .fftw)", "standard_sdk.install(b, .lapacke)"),
             ("bindings/sparse/build.zig", "standard_sdk.install(b, .sparse)", "standard_sdk.install(b, .fftw)"),
+            ("bindings/sparse/build.zig", 'b.option(u8, "integer-bits"', 'b.option(u8, "bits"'),
+            ("bindings/sparse/ZynumSparseILP64Config.cmake", "COMPILE_DEFINITIONS MKL_ILP64", ""),
             ("bindings/sparse/generate.py", "sparse.csr-csc.mv-mm.lp64-v1", "unknown"),
+            ("bindings/sparse/generate.py", "ZYNUM_SPARSE_ILP64_1", "ZYNUM_SPARSE_1"),
             ("bindings/fftw/generate.py", "fftw3.f03", "missing.f03"),
             ("bindings/lapacke/generate.py", "pub const Work", "const Work"),
             ("bindings/standard/manifest.py", "fortran_lapack", "unknown"),

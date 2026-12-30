@@ -452,7 +452,7 @@ SOURCE_PROJECTION_FIELDS = (
     "conditional_link_guard_digests",
     "workflow_source_digests",
 )
-CURRENT_SOURCE_PROJECTION_SHA256 = 'a6fd4f98abe3e4989d5106b6c81b664db1be1d7f1b8d64ff10196ffa004b36be'
+CURRENT_SOURCE_PROJECTION_SHA256 = '26fb437a175267ac2c170e8f92994e0b70942fa47eb2be3d9e67eb0517baa0ef'
 NEXT_SOURCE_PROJECTION_SHA256 = None
 REVIEWED_TEST_INVENTORY_LOADER_CONTRACT_SHA256 = '2523922e498ca248ca4534e3bdc798141f764061e2dc77366e46179357b57a39'
 REVIEWED_TEST_INVENTORY_BOOTSTRAP_SHA256 = '6b49306b5d886d51812f5e119a3c54f662c3668a81f6e0340cb33bce72cffc54'
@@ -651,7 +651,7 @@ REQUIRED_GAP_FACT_DIGESTS = {
     "gap:process-bounds-deferred": "165ca9d0f5a67a60e33c0687c1752307caf444f89df7ff499cf7418694a22ee0",
     "gap:cross-target-benchmark-payload-execution": "b7173a413ffc971a81554ff46c4ceedaa68ae606106928b2ec03a75c9f4780a5"
 }
-REQUIRED_SECTION_FACT_DIGESTS = {'current_gaps': '781536f16eb764faa692240e7b2d052078e85efbc279e2f302ff6214aa44e0cd', 'derived_candidates': 'd3b624112579936861bf3a5d0eab993be64ce4721abaa26bf23aba6f32773aa0', 'option_surfaces': 'c8eade0f0877dc935559b92d50b2bd2bf6b47c5bef4df26b1e6657da3a3c5edd', 'repository_file_classifications': 'fb73bf58f0b6e77988a3d00ffae80a805f6005bb4b0a2792fa352ba85daec5ac'}
+REQUIRED_SECTION_FACT_DIGESTS = {'current_gaps': '781536f16eb764faa692240e7b2d052078e85efbc279e2f302ff6214aa44e0cd', 'derived_candidates': 'd3b624112579936861bf3a5d0eab993be64ce4721abaa26bf23aba6f32773aa0', 'option_surfaces': 'ae3b646678c36ff395c24ba095d2179a874c2c4db360d88ea7050c54f56781f0', 'repository_file_classifications': 'fb73bf58f0b6e77988a3d00ffae80a805f6005bb4b0a2792fa352ba85daec5ac'}
 REVIEWED_PYTHON_SCRIPT_STOP_DIGESTS = {
     # Six fixed non-option case operands; entire physical controller AST is pinned below.
     "test/runtime/run_blas_io_lifecycle.py:main": '684713805a1ac1750b35ee6985b357570c1848827f9c4b4947bd008fcb335d33',
@@ -6873,7 +6873,7 @@ def _discover_option_surface_semantics(
     for rel in active.build_roots:
         if rel in STANDARD_SDK_ROOT_SHA256:
             _standard_sdk_source_contract(active, rel)
-            for name, option_type, default, description, _ in STANDARD_SDK_OPTION_SPECS:
+            for name, option_type, default, description, _ in _sdk_option_specs(rel):
                 result[(rel, name)] = {"type": option_type, "default": default, "description": description}
             continue
         text = _reviewed_configure_projection(_frozen_regular_text(active, rel, "build root"))
@@ -8342,7 +8342,7 @@ REQUIRED_DERIVED_CANDIDATE_IDS = REQUIRED_DERIVED_CANDIDATE_IDS | {"derived:inte
 
 # Exact current B05 generated/classification facts; no historical observation edits.
 REQUIRED_SECTION_FACT_DIGESTS.update({'derived_candidates': '8277a456a4f2a62ba0b671398f0b45639d2d6eae81258e4471f7ff38e1cff6b9',
- 'repository_file_classifications': 'b4752b2a33ff12767d9ff4dd15059c7275462e43a8660997e1948bf6e141f9af'})
+ 'repository_file_classifications': 'a2186e4fa268a939bfdfb88d2a0cd01ad0e4b833f0e17403157b49a24c884d30'})
 REQUIRED_DERIVED_FACT_DIGESTS.update({'derived:include/zynum/checked/abi_manifest.json': 'f046b083b83c28ef5d5e1ba37420276cecc839c5c167e8e948a55377ab2b71cd',
  'derived:include/zynum/checked/checked.f90': '3c781236a2c83fd5f6fb5edeab331fa4dcf64ec55391fe9dfc6231c2c86e67e2',
  'derived:include/zynum/checked/checked.h': 'd60f97259e0e56b99571fbd4c0023ebfd9572d977e0e6fdf3767bdb2f4abd9b7',
@@ -8448,7 +8448,7 @@ COMMON_CORE_SOURCE_SHA256["build/blas_install.zig"] = "7fddb2e4e9d5fe3ce3e09aa3d
 PORTABLE_SDK_METADATA_SOURCE_SHA256 = {
     "bindings/blas/ZynumBLASConfig.cmake": "f1abf23105d373fb97c6a018999f8de16aab6d02be2ffd571c2c7b128aa7b6c3",
     "bindings/cpu/ZynumCPUConfig.cmake": "295a01b625fa8c9da89c5403f4cf5c3102a1bc0b29881ae83502836599af1b24",
-    "build/sdk_targets.cmake": "e91cb1d51bbe866d095572448f661b4483d055178bcf30476bc1a0de8f55db14",
+    "build/sdk_targets.cmake": "002d3c072b8cbd40919be113b911bc6bd4ad9cbfeac962c3eb499c69e90674ed",
 }
 COMMON_CORE_SOURCE_SHA256.update(PORTABLE_SDK_METADATA_SOURCE_SHA256)
 # These checked-in declarations are the actual portable package digest inputs.
@@ -19874,7 +19874,10 @@ def _validate(
             errors,
         )
     for sdk_root in STANDARD_SDK_ROOT_SHA256:
-        _require(surfaces_by_root.get(sdk_root) == example_standard_names | {"dispatch", "host-python", "objcopy"},
+        required = example_standard_names | {"dispatch", "host-python", "objcopy"}
+        if sdk_root == "bindings/sparse/build.zig":
+            required = required | {"integer-bits"}
+        _require(surfaces_by_root.get(sdk_root) == required,
                  f"{sdk_root}: standard SDK option coverage changed", errors)
     option_observation_ids = {
         item["id"]
@@ -22601,25 +22604,26 @@ def _normalize_portable_sdk_config_install(
 STANDARD_SDK_ROOT_SHA256 = {
     "bindings/fftw/build.zig": "4940edee83e3a4fa803d4a381f0d10a90dbbf7a2e7cb855a45e01c714fe4d5aa",
     "bindings/lapacke/build.zig": "a33c2da037cc18087ee8ca5488fd8846f88d82e20016ffe8be5ade17dd50e6c0",
-    "bindings/sparse/build.zig": "fe8e7d1535d8552aaad3c4aa8a4db112314adef334aeefdef3a894b55847413a",
+    "bindings/sparse/build.zig": "1b0185e9f84732408fa5f3ed9eb43229c072af3ad4850ea71a65c36026f66276",
     "bindings/standard/build.zig": "de2a10a30e7a6d5a558c8515b5cf476033e404fbaf298eabaac033efc5be0edf",
 }
 STANDARD_SDK_HELPER_PATH = "build/standard_sdk.zig"
-STANDARD_SDK_HELPER_SHA256 = "18b1eab81fc14ecdee769ef1f851354d8774cc3f5cb0f048b4a1e8dcc6be0146"
+STANDARD_SDK_HELPER_SHA256 = "db65c61da0105ae540515d13ad876ad0db85c8b47d95795129053773c6fd19c1"
 # The declaration digest generator, all package templates and the installed
 # consumer contract must remain bound to the reviewed SDK install graph.
 STANDARD_SDK_DECLARATION_SOURCE_SHA256 = {
     "bindings/standard/lapack.f90": "a16f281f4e00dfb56857ae1360b3eda70422b07de45622f862bd3e55021ae86b",
     "bindings/lapacke/generate.py": "b2db6589517452d1a6ba8ed530941e1d9585470067768e7b52e052b421b2f2ff",
     "bindings/standard/manifest.py": "cccb381863f337ab3c6a222647894789ad8cb713755f3528bc8ce652c71f884a",
-    "build/sdk_version.cmake": "1e1816bd91a88e55fd9e875dd22db606998aa0ffa57995cd56e240b2162b216f",
+    "build/sdk_version.cmake": "f8b2fb07c839bc1091dff0c8184f774b3ae26fd5164b917e43845c03e3db906b",
     "bindings/fftw/generate.py": "4cdba5d2c3253a1acddaeb15e8fd121d62706e8e0d65c88b85b995422169a17a",
     "bindings/fortran-consumer/CMakeLists.txt": "df7da27c57840e95f2576c9a283673f2c5eff9f693e084169ab18230c0508c65",
+    "bindings/sparse/ZynumSparseILP64Config.cmake": "25eca4e378a23f36d3eb806599cd6b0110575bf506497c47b53228e6b3744cf4",
     "bindings/sparse/ZynumSparseConfig.cmake": "9d8704846422cd806c0f1e2059d566517075bc7cdeecd259f41b6472888b415a",
-    "bindings/sparse/cmake-consumer/CMakeLists.txt": "a89cd7f7df5e16635a75e44e826f31f12cdbb2dcbb2dfa73b5684ab799f37d46",
-    "bindings/sparse/generate.py": "fa566dfbc237aadca28fecf2adaa3fcb0aefdbfdb5a480d0a9d52479d35ca143",
+    "bindings/sparse/cmake-consumer/CMakeLists.txt": "26ef93bed5d39bdd7ce71941df57a89f9e867607a4ca6178b8c2030624cfe291",
+    "bindings/sparse/generate.py": "17c2b8dedc5592cfeef5d99b5092267de7e264f43592f03ae4e8d8e1ed739b89",
     "bindings/sdk_config.py": "c22f79f1007e1446f6b0533a54c9ef0e042e721f050a19671576104d7590ec33",
-    "bindings/sdk-check/CMakeLists.txt": "714e2d6bee027e54777c18764d3b25f40adebb6d4813089ad0a5e5df939a7d59",
+    "bindings/sdk-check/CMakeLists.txt": "a887e87c3058d1386ec3c64e92b4e21a9886eb7577d971ac7aba57e7e8e76a25",
     "bindings/fftw/ZynumFFTWConfig.cmake": "8ee1ae8acc734114b233c0e2386b4be00675606c2b9f12c0ee71ff4f0d59edc2",
     "bindings/fftw/cmake-consumer/CMakeLists.txt": "b9789b2c7e1abf58ab2ee21d89ca927071e179961a80f101b31e5121c767a09f",
     "bindings/lapacke/ZynumLAPACKEConfig.cmake": "b3af35eab4943d8a72565a39ec253dad6a267fba7f142d7c13520937f61a7ecd",
@@ -22708,6 +22712,7 @@ STANDARD_SDK_SOURCE_CLASSIFICATIONS = [
         ("bindings/fortran-consumer/lapack_errors.f90", "foreign-language-source", "test-infrastructure"),
         ("bindings/fortran-consumer/reject_int64.f90", "foreign-language-source", "test-infrastructure"),
         ("bindings/fortran-consumer/transforms.f90", "foreign-language-source", "test-infrastructure"),
+        ("bindings/sparse/ZynumSparseILP64Config.cmake", "other-public-file", "build-composition"),
         ("bindings/sparse/README.md", "documentation", "documentation-maintainers"),
         ("bindings/sparse/generate.py", "python-source", "developer-tooling"),
         ("bindings/standard/manifest.py", "python-source", "package-metadata"),
@@ -22736,6 +22741,14 @@ STANDARD_SDK_OPTION_SPECS = (
 )
 
 
+def _sdk_option_specs(root: str):
+    if root == "bindings/sparse/build.zig":
+        return STANDARD_SDK_OPTION_SPECS + (
+            ("integer-bits", "u8", "32", "Sparse integer interface: 32 (LP64) or 64 (ILP64)", "integer-bits"),
+        )
+    return STANDARD_SDK_OPTION_SPECS
+
+
 def _standard_sdk_source_contract(context: DiscoveryContext, root_path: str) -> None:
     for path, expected in ((root_path, STANDARD_SDK_ROOT_SHA256[root_path]),
                            (STANDARD_SDK_HELPER_PATH, STANDARD_SDK_HELPER_SHA256),
@@ -22748,14 +22761,15 @@ def _standard_sdk_source_contract(context: DiscoveryContext, root_path: str) -> 
 def _standard_sdk_option_surfaces() -> list[dict[str, Any]]:
     rows = []
     for root in STANDARD_SDK_ROOT_SHA256:
-        for name, option_type, default, description, observation in STANDARD_SDK_OPTION_SPECS:
-            project = name in {"dispatch", "host-python", "objcopy"}
+        for name, option_type, default, description, observation in _sdk_option_specs(root):
+            project = name in {"dispatch", "host-python", "objcopy", "integer-bits"}
             row = {
                 "id": f"option-surface:{root}:{name}", "build_root": root, "name": name,
                 "option_kind": "project" if project else "standard", "type": option_type,
                 "default": default, "description": description,
                 "consumers": (["host declaration generator and Darwin archive repacker"] if name == "host-python" else
                               ["Linux static archive symbol isolation"] if name == "objcopy" else
+                              ["sparse handle integer ABI and installed SDK"] if name == "integer-bits" else
                               ["single original Core dependency CPU dispatch policy"] if name == "dispatch" else
                               STANDARD_SDK_CONSUMER_PARTITION["included"]),
                 "role": "independent serial compatibility SDK configuration", "conflict": "none",
@@ -22776,6 +22790,8 @@ def _standard_sdk_option_surfaces() -> list[dict[str, Any]]:
                 row["value_domain"] = ["debug", "safe", "fast", "small"]
             elif name == "dispatch":
                 row["value_domain"] = ["auto", "dynamic", "specialized"]
+            elif name == "integer-bits":
+                row["value_domain"] = ["32", "64"]
             rows.append(row)
     return rows
 
@@ -22783,15 +22799,23 @@ def _standard_sdk_option_surfaces() -> list[dict[str, Any]]:
 STANDARD_SDK_OPTION_SURFACES = _standard_sdk_option_surfaces()
 
 
-def _standard_sdk_observations(root: str) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+def _standard_sdk_observations(root: str, *, wide: bool = False) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
     family = PurePosixPath(root).parent.name
     api = {"fftw": "ZynumFFTW", "lapacke": "ZynumLAPACKE",
            "sparse": "ZynumSparse", "standard": "ZynumStandard"}[family]
     lib = "zynum_" + family
+    if wide:
+        assert family == "sparse"
+        api, lib = "ZynumSparseILP64", "zynum_sparse_ilp64"
     prefix = f"{root}:build:"
     always = "Linux x86-64 GNU or macOS arm64; SDK install reached"
     linux = "Linux x86-64 GNU; SDK install reached"
     macos = "macOS arm64; SDK install reached"
+    if family == "sparse":
+        condition = "; integer-bits=64" if wide else "; integer-bits=32"
+        always += condition
+        linux += condition
+        macos += condition
     source = ("src/interop/standard_binding.zig" if family == "standard" else
               "cache-generated Sparse exports.zig" if family == "sparse" else
               "cache-generated FFTW exports.zig" if family == "fftw" else "cache-generated LAPACKE root.zig")
@@ -22799,15 +22823,16 @@ def _standard_sdk_observations(root: str) -> tuple[list[dict[str, Any]], dict[st
     templates: dict[str, dict[str, Any]] = {}
 
     def record(category: str, symbol: str, function: str, call: str, **fields: Any) -> str:
-        identifier = f"{category}:{prefix}{symbol}"
+        label = "ilp64-" + symbol if wide else symbol
+        identifier = f"{category}:{prefix}{label}"
         observations.append({
             "id": identifier, "category": category,
-            "anchor": {"file": STANDARD_SDK_HELPER_PATH, "enclosing_function": function,
-                       "symbol": symbol, "ordinal": 1},
+            "anchor": {"file": root if function == "build" else STANDARD_SDK_HELPER_PATH,
+                       "enclosing_function": function, "symbol": label, "ordinal": 1},
             "call": call,
             "source_digest": _semantic_digest([
                 STANDARD_SDK_ROOT_SHA256[root], STANDARD_SDK_HELPER_SHA256,
-                family, function, symbol, call,
+                family, function, label, call,
                 *([STANDARD_SDK_DECLARATION_SOURCE_SHA256["bindings/sdk_config.py"],
                    STANDARD_SDK_DECLARATION_SOURCE_SHA256[f"bindings/{family}/{api}Config.cmake"]]
                   if symbol in {"generate-config", api + "Config.cmake"} else []),
@@ -22824,7 +22849,10 @@ def _standard_sdk_observations(root: str) -> tuple[list[dict[str, Any]], dict[st
         ("host-python", "install", "b.option"),
         ("objcopy", "installLibraries", "b.option"),
     ):
-        record("option", symbol, function, call)
+        if not wide:
+            record("option", symbol, function, call)
+    if family == "sparse" and not wide:
+        record("option", "integer-bits", "build", "b.option")
 
     def command(symbol: str, function: str, argv: list[str], condition: str) -> str:
         return record("launch", symbol, function, "b.addSystemCommand", command_shape="system-command",
@@ -22844,7 +22872,11 @@ def _standard_sdk_observations(root: str) -> tuple[list[dict[str, Any]], dict[st
 
     check = None
     if family in ("sparse", "standard"):
-        command("generate-sparse", "Setup.sparse", ["<host python>", "-B", "bindings/sparse/generate.py", "<target contract>", "<reviewed exports>", "<reviewed declarations>", "<output directory>"], always)
+        command("generate-sparse", "Setup.sparse", [
+            "<host python>", "-B", "bindings/sparse/generate.py", "<target contract>",
+            *(["--integer-bits=64"] if wide else []),
+            "<reviewed exports>", "<reviewed declarations>", "<output directory>",
+        ], always)
     if family in ("fftw", "standard"):
         command("generate-fftw", "Setup.fftw", ["<host python>", "-B", "bindings/fftw/generate.py", "<declarations>", "<template>", "<target contract>", "<output directory>"], always)
         check = record("compile", "fftw-layout-check", "Setup.fftw", "b.addObject", artifact_kind="object",
@@ -22885,7 +22917,7 @@ def _standard_sdk_observations(root: str) -> tuple[list[dict[str, Any]], dict[st
     install("elf-static", "installLibraries", "b.addInstallFileWithDir", elf_archive, archive, [f"lib/{archive}"], linux)
     install("macho-static", "installLibraries", "b.addInstallFileWithDir", macho_archive, archive, [f"lib/{archive}"], macos)
     install("macho-shared", "installLibraries", "b.addInstallFileWithDir", macho_shared, f"lib{lib}.dylib", [f"lib/lib{lib}.dylib"], macos)
-    include = "include/zynum/" + family + "/"
+    include = "include/zynum/sparse/ilp64/" if wide else "include/zynum/" + family + "/"
     headers = {
         "fftw": ["fftw3.h", "fftw3.f03"],
         "lapacke": ["lapacke.h"],
@@ -22909,6 +22941,13 @@ def _standard_sdk_observations(root: str) -> tuple[list[dict[str, Any]], dict[st
     install("licenses", "install", "b.addInstallFileWithDir", "repository-source", "LICENSE, COPYING and ZIG-MIT", ["share/licenses/zynum/" + name for name in ("LICENSE", "COPYING", "ZIG-MIT")], always)
     if check:
         install_edges.append({"id": check, "condition": always})
+    if family == "sparse" and not wide:
+        # Two mutually exclusive sets of outputs share a single build entry.
+        wide_rows, wide_templates = _standard_sdk_observations(root, wide=True)
+        observations.extend(wide_rows)
+        install_edges.extend(wide_templates.pop(f"step:{prefix}install")["direct_dependencies"])
+        wide_templates.pop(f"step:{prefix}uninstall")
+        templates.update(wide_templates)
     for step in ("install", "uninstall"):
         templates[f"step:{prefix}{step}"] = {
             "owner": "build-composition", "description": f"{step.capitalize()} the {api} compatibility SDK",

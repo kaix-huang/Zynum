@@ -111,6 +111,7 @@ bindings/sdk-check/CMakeLists.txt
 bindings/sdk_config.py
 bindings/sparse/README.md
 bindings/sparse/ZynumSparseConfig.cmake
+bindings/sparse/ZynumSparseILP64Config.cmake
 bindings/sparse/build.zig
 bindings/sparse/build.zig.zon
 bindings/sparse/cmake-consumer/CMakeLists.txt
@@ -194,6 +195,8 @@ include/zynum/status.h
 include/zynum/views.h
 interface_components/mkl2026.lp64/evd-v1/exports.zig
 interface_components/mkl2026.lp64/evd-v1/lapacke_evd.h
+interface_subset/mkl2026.ilp64/sparse-csr-csc-mv-mm-ordinary-ilp64-v1/exports.zig
+interface_subset/mkl2026.ilp64/sparse-csr-csc-mv-mm-ordinary-ilp64-v1/subset.h
 interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-complex-gelsd-gesvd-ordinary-lp64-v1/exports.zig
 interface_subset/mkl2026.lp64/potrf-potrs-getrf-getrs-gesv-stev-gelsd-heev-hegv-complex-gelsd-gesvd-ordinary-lp64-v1/subset.h
 interface_subset/mkl2026.lp64/sparse-csr-csc-mv-mm-ordinary-lp64-v1/exports.zig

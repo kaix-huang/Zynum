@@ -7,5 +7,5 @@
     .version = "0.0.1-beta",
     .minimum_zig_version = "0.17.1",
     .dependencies = .{ .zynum = .{ .path = "../.." } },
-    .paths = .{ "build.zig", "build.zig.zon", "generate.py", "README.md", "ZynumSparseConfig.cmake", "cmake-consumer" },
+    .paths = .{ "build.zig", "build.zig.zon", "generate.py", "README.md", "ZynumSparseConfig.cmake", "ZynumSparseILP64Config.cmake", "cmake-consumer" },
 }
