@@ -2863,6 +2863,7 @@ class BuildInventoryTests(unittest.TestCase):
             ("bindings/fftw/generate.py", "fftw3.f03", "missing.f03"),
             ("bindings/lapacke/generate.py", "pub const Work", "const Work"),
             ("bindings/standard/manifest.py", "fortran_lapack", "unknown"),
+            ("bindings/standard/lapack.f90", "integer(c_int)", "integer(8)"),
             ("bindings/standard/ZynumStandardConfig.cmake", "lapack.gnu.lp64-v1", "unsupported"),
             ("build/sdk_version.cmake", "ZynumSparseConfigVersion", "ZynumUnknownConfigVersion"),
             ("bindings/fortran-consumer/CMakeLists.txt", "LANGUAGES Fortran", "LANGUAGES C Fortran"),

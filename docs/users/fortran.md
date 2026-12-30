@@ -133,6 +133,32 @@ property `ZYNUM_LAPACK_FORTRAN_PROFILE` identifies `lapack.gnu.lp64-v1`.
 The installed ABI manifest lists the lowercase names with trailing
 underscores under `interfaces.fortran_lapack`.
 
+For new code, compile the installed `lapack.f90` with the application.
+Its `zynum_lapack_fortran` module provides explicit interfaces to the same
+symbols. The compiler can then catch an accidental 64-bit dimension or
+pivot array at the call site. Existing calls without a module remain valid.
+
+```cmake
+find_package(ZynumStandard 0.0.1 CONFIG REQUIRED COMPONENTS shared)
+add_executable(solve main.f90 "${ZynumStandard_LAPACK_FORTRAN_SOURCE}")
+target_link_libraries(solve PRIVATE ZynumStandard::shared)
+```
+
+```fortran
+program solve
+  use, intrinsic :: iso_c_binding, only: c_int, c_double
+  use zynum_lapack_fortran, only: dgesv
+  implicit none
+  integer(c_int) :: info, ipiv(2)
+  real(c_double) :: a(2,2), b(2,1)
+  a = reshape([3.0_c_double, 1.0_c_double, 1.0_c_double, 2.0_c_double], [2,2])
+  b(:,1) = [5.0_c_double, 5.0_c_double]
+  call dgesv(2_c_int, 1_c_int, a, 2_c_int, ipiv, b, 2_c_int, info)
+  if (info /= 0) error stop 'DGESV failed'
+  print *, b(:,1)  ! 1 and 2
+end program solve
+```
+
 **Query workspace from the provider in use.** Pass `LWORK = -1` where
 supported. Check `INFO` before using `WORK(1)` and any corresponding
 `IWORK(1)`. Keep the other required buffers, such as `ZHEEV`'s

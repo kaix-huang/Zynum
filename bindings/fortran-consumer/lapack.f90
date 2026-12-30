@@ -2,13 +2,13 @@
 ! SPDX-License-Identifier: LGPL-3.0-or-later
 program lapack_consumer
   use, intrinsic :: iso_c_binding, only: c_int, c_double, c_double_complex
+  use zynum_lapack_fortran
   implicit none
   integer, parameter :: dp = c_double
   real(dp), parameter :: tol = 2e-10_dp, guard = -777.0_dp
   complex(c_double_complex), parameter :: zguard = (-777.0_dp, 333.0_dp)
   real(dp), parameter :: eye(3,3) = reshape([1.0_dp,0.0_dp,0.0_dp, &
     0.0_dp,1.0_dp,0.0_dp,0.0_dp,0.0_dp,1.0_dp], [3,3])
-  external :: dgesv, dpotrf, zpotrf, dstev, dgesvd, dsyevd, zheev, dgelsd
 
   call solve()
   call cholesky()

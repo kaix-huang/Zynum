@@ -77,8 +77,9 @@ For a precise release check, compare `pkg-config --modversion zynum_standard`
 with the full version including its suffix. Pin the source revision for
 reproducible builds.
 
-GNU Fortran clients can call the eight LAPACK drivers by name. Use the
-installed `blas.f90` for BLAS and `fftw3.f03` for FFTW.
+GNU Fortran clients can call the eight LAPACK drivers by name. Compile
+the optional [`lapack.f90` module](../../docs/users/fortran.md#gnu-fortran-lapack)
+for argument checks. Use `blas.f90` for BLAS and `fftw3.f03` for FFTW.
 [Build a Fortran-only application](../../docs/users/fortran.md#cmake-with-fortran-only).
 
 ## Choose a CPU build

@@ -32,7 +32,20 @@ if(package STREQUAL "ZynumStandard" AND CMAKE_Fortran_COMPILER_ID STREQUAL "GNU"
             message(FATAL_ERROR "Expected the GNU Fortran LP64 LAPACK subset")
         endif()
     endforeach()
-    add_library(lapack OBJECT lapack.f90)
+    if(NOT EXISTS "${ZynumStandard_LAPACK_FORTRAN_SOURCE}")
+        message(FATAL_ERROR "Expected the GNU Fortran LAPACK interface source")
+    endif()
+    add_library(lapack OBJECT lapack.f90 "${ZynumStandard_LAPACK_FORTRAN_SOURCE}")
+    # The typed caller must reject 64-bit dimensions, pivots and INFO.
+    # Compile separately to keep the failing source out of default builds.
+    add_library(wrong-integer OBJECT EXCLUDE_FROM_ALL reject_int64.f90)
+    add_dependencies(wrong-integer lapack)
+    target_include_directories(wrong-integer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+    add_test(NAME reject-integer-8 COMMAND "${CMAKE_COMMAND}" --build
+        "${CMAKE_CURRENT_BINARY_DIR}" --target wrong-integer --config "$<CONFIG>")
+    set_tests_properties(reject-integer-8 PROPERTIES
+        PASS_REGULAR_EXPRESSION "INTEGER[(]8[)].*INTEGER[(]4[)]")
+    # Also exercise the traditional entry points without a Fortran module.
     add_library(lapack-errors OBJECT lapack_errors.f90)
     list(APPEND clients lapack lapack-errors)
 endif()

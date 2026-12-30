@@ -94,6 +94,7 @@ bindings/fortran-consumer/CMakeLists.txt
 bindings/fortran-consumer/dot.f90
 bindings/fortran-consumer/lapack.f90
 bindings/fortran-consumer/lapack_errors.f90
+bindings/fortran-consumer/reject_int64.f90
 bindings/fortran-consumer/transforms.f90
 bindings/lapacke/README.md
 bindings/lapacke/ZynumLAPACKEConfig.cmake
@@ -122,6 +123,7 @@ bindings/standard/build.zig.zon
 bindings/standard/cmake-consumer/CMakeLists.txt
 bindings/standard/cmake-consumer/consumer.c
 bindings/standard/cmake-consumer/origin.c
+bindings/standard/lapack.f90
 bindings/standard/manifest.py
 build/bench_options.zig
 build/blas_install.zig

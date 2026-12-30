@@ -6,7 +6,7 @@ _zynum_sdk_targets(ZynumStandard STANDARD
     LP64
     INCLUDES zynum/standard .
     HEADERS zynum/standard/cblas.h zynum/standard/blas.h zynum/standard/blas.f90
-            zynum/standard/lapacke.h
+            zynum/standard/lapacke.h zynum/standard/lapack.f90
             zynum/standard/fftw3.h zynum/standard/fftw3.f03
             zynum/standard/abi_manifest.json
     HEADER_DIGESTS @ZYNUM_HEADER_DIGESTS@

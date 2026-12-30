@@ -452,7 +452,7 @@ SOURCE_PROJECTION_FIELDS = (
     "conditional_link_guard_digests",
     "workflow_source_digests",
 )
-CURRENT_SOURCE_PROJECTION_SHA256 = '751724ba111782877595c816b4226d3c91ec34d74f57ce9ae6da260245381843'
+CURRENT_SOURCE_PROJECTION_SHA256 = 'a860aa8b83046e5919994d0c167e7f3e7fca1988f45fe91626750e28e10c9ff4'
 NEXT_SOURCE_PROJECTION_SHA256 = None
 REVIEWED_TEST_INVENTORY_LOADER_CONTRACT_SHA256 = '2523922e498ca248ca4534e3bdc798141f764061e2dc77366e46179357b57a39'
 REVIEWED_TEST_INVENTORY_BOOTSTRAP_SHA256 = '6b49306b5d886d51812f5e119a3c54f662c3668a81f6e0340cb33bce72cffc54'
@@ -8342,7 +8342,7 @@ REQUIRED_DERIVED_CANDIDATE_IDS = REQUIRED_DERIVED_CANDIDATE_IDS | {"derived:inte
 
 # Exact current B05 generated/classification facts; no historical observation edits.
 REQUIRED_SECTION_FACT_DIGESTS.update({'derived_candidates': '8277a456a4f2a62ba0b671398f0b45639d2d6eae81258e4471f7ff38e1cff6b9',
- 'repository_file_classifications': '8a8e8b1dbc3f2b21f3f482dbc6d93b094c670624b1cab9e0cba314355bfece8f'})
+ 'repository_file_classifications': '849831400720584e22be5b1420f6137868e9930e7ef648582eeb6c8daffeec12'})
 REQUIRED_DERIVED_FACT_DIGESTS.update({'derived:include/zynum/checked/abi_manifest.json': 'f046b083b83c28ef5d5e1ba37420276cecc839c5c167e8e948a55377ab2b71cd',
  'derived:include/zynum/checked/checked.f90': '3c781236a2c83fd5f6fb5edeab331fa4dcf64ec55391fe9dfc6231c2c86e67e2',
  'derived:include/zynum/checked/checked.h': 'd60f97259e0e56b99571fbd4c0023ebfd9572d977e0e6fdf3767bdb2f4abd9b7',
@@ -8448,7 +8448,7 @@ COMMON_CORE_SOURCE_SHA256["build/blas_install.zig"] = "7fddb2e4e9d5fe3ce3e09aa3d
 PORTABLE_SDK_METADATA_SOURCE_SHA256 = {
     "bindings/blas/ZynumBLASConfig.cmake": "f1abf23105d373fb97c6a018999f8de16aab6d02be2ffd571c2c7b128aa7b6c3",
     "bindings/cpu/ZynumCPUConfig.cmake": "295a01b625fa8c9da89c5403f4cf5c3102a1bc0b29881ae83502836599af1b24",
-    "build/sdk_targets.cmake": "b456cb38f213497d79396cb49eeec3816f0ebc0fb00e200739cc7e0abcc7c6a5",
+    "build/sdk_targets.cmake": "abe996d9c15060aea51148270e59bfad65a1bff86af8fb4e40a4424a68636522",
 }
 COMMON_CORE_SOURCE_SHA256.update(PORTABLE_SDK_METADATA_SOURCE_SHA256)
 # These checked-in declarations are the actual portable package digest inputs.
@@ -22602,15 +22602,16 @@ STANDARD_SDK_ROOT_SHA256 = {
     "bindings/standard/build.zig": "de2a10a30e7a6d5a558c8515b5cf476033e404fbaf298eabaac033efc5be0edf",
 }
 STANDARD_SDK_HELPER_PATH = "build/standard_sdk.zig"
-STANDARD_SDK_HELPER_SHA256 = "aefb2d8ceec784d18248200829f2d96667093a29c2c21c828412afd579e45dd6"
+STANDARD_SDK_HELPER_SHA256 = "57d7e8e76ea5743d22b27a5dd1edb7c802b47ca6a7127065b65255b65b060faf"
 # The declaration digest generator, all package templates and the installed
 # consumer contract must remain bound to the reviewed SDK install graph.
 STANDARD_SDK_DECLARATION_SOURCE_SHA256 = {
+    "bindings/standard/lapack.f90": "a16f281f4e00dfb56857ae1360b3eda70422b07de45622f862bd3e55021ae86b",
     "bindings/lapacke/generate.py": "b2db6589517452d1a6ba8ed530941e1d9585470067768e7b52e052b421b2f2ff",
     "bindings/standard/manifest.py": "a652ac62cc1397d07ca05720f5821f49c9433a56142a75cec23591a69d0d3ad2",
     "build/sdk_version.cmake": "1e1816bd91a88e55fd9e875dd22db606998aa0ffa57995cd56e240b2162b216f",
     "bindings/fftw/generate.py": "4cdba5d2c3253a1acddaeb15e8fd121d62706e8e0d65c88b85b995422169a17a",
-    "bindings/fortran-consumer/CMakeLists.txt": "563fa4dba84844f5785f1c9d8460610ba523315fff11a6831a6bd865c0db4877",
+    "bindings/fortran-consumer/CMakeLists.txt": "df7da27c57840e95f2576c9a283673f2c5eff9f693e084169ab18230c0508c65",
     "bindings/sparse/ZynumSparseConfig.cmake": "9d8704846422cd806c0f1e2059d566517075bc7cdeecd259f41b6472888b415a",
     "bindings/sparse/cmake-consumer/CMakeLists.txt": "a89cd7f7df5e16635a75e44e826f31f12cdbb2dcbb2dfa73b5684ab799f37d46",
     "bindings/sparse/generate.py": "17846b4bb0c068dd2d92f3fd7b94c31cb94fb120361f7128fcfd9e5b2127eaa3",
@@ -22620,7 +22621,7 @@ STANDARD_SDK_DECLARATION_SOURCE_SHA256 = {
     "bindings/fftw/cmake-consumer/CMakeLists.txt": "b9789b2c7e1abf58ab2ee21d89ca927071e179961a80f101b31e5121c767a09f",
     "bindings/lapacke/ZynumLAPACKEConfig.cmake": "b3af35eab4943d8a72565a39ec253dad6a267fba7f142d7c13520937f61a7ecd",
     "bindings/lapacke/cmake-consumer/CMakeLists.txt": "993ba038f9071fbaad2efdabaccb947933949bfce6a41f31d5e9b9d0a8ed20bd",
-    "bindings/standard/ZynumStandardConfig.cmake": "242e98fa79f064efe41b9342a15da2843783572e1a5250f30a8ddbd513e58692",
+    "bindings/standard/ZynumStandardConfig.cmake": "385d46bfaa744868e06db2cda406b45fd90e46b139de303b0c1b39518711ee1d",
     "bindings/standard/cmake-consumer/CMakeLists.txt": "2a8f985fcab00ca4fb813ed395e4ed211087037c398b4cfa369c0829fb14ac8c",
 }
 # These tools accept an explicit executable path for nm or CMake. Their
@@ -22702,10 +22703,12 @@ STANDARD_SDK_SOURCE_CLASSIFICATIONS = [
         ("bindings/fortran-consumer/dot.f90", "foreign-language-source", "test-infrastructure"),
         ("bindings/fortran-consumer/lapack.f90", "foreign-language-source", "test-infrastructure"),
         ("bindings/fortran-consumer/lapack_errors.f90", "foreign-language-source", "test-infrastructure"),
+        ("bindings/fortran-consumer/reject_int64.f90", "foreign-language-source", "test-infrastructure"),
         ("bindings/fortran-consumer/transforms.f90", "foreign-language-source", "test-infrastructure"),
         ("bindings/sparse/README.md", "documentation", "documentation-maintainers"),
         ("bindings/sparse/generate.py", "python-source", "developer-tooling"),
         ("bindings/standard/manifest.py", "python-source", "package-metadata"),
+        ("bindings/standard/lapack.f90", "foreign-language-source", "public-api"),
         ("bindings/standard/README.md", "documentation", "documentation-maintainers"),
         ("src/interop/lapack_fortran.zig", "zig-source", "library-source"),
         ("src/interop/standard_binding.zig", "zig-source", "library-source"),
@@ -22883,7 +22886,7 @@ def _standard_sdk_observations(root: str) -> tuple[list[dict[str, Any]], dict[st
         "fftw": ["fftw3.h", "fftw3.f03"],
         "lapacke": ["lapacke.h"],
         "sparse": ["mkl_spblas.h"],
-        "standard": ["fftw3.h", "fftw3.f03", "lapacke.h", "cblas.h", "blas.h", "blas.f90"],
+        "standard": ["fftw3.h", "fftw3.f03", "lapacke.h", "lapack.f90", "cblas.h", "blas.h", "blas.f90"],
     }[family]
     config = api + "Config.cmake"
     declarations = headers + ["abi_manifest.json"]

@@ -241,6 +241,7 @@ pub fn install(b: *Build, comptime family: Family) void {
     }
     if (want_lapacke) installHeader(b, config, lp.path(b, "lapacke.h"), include ++ "lapacke.h");
     if (family == .standard) {
+        installHeader(b, config, b.path("lapack.f90"), include ++ "lapack.f90");
         inline for (.{ "cblas.h", "blas.h", "blas.f90" }) |file| {
             installHeader(b, config, package.path("include/zynum/blas/" ++ file), include ++ file);
         }
