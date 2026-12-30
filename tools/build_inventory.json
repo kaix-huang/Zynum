@@ -2644,7 +2644,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "8841dc8bb604a4f7f903300edfdb9189667ffcc45b545b0a7786ce2071d76b0a",
+      "source_digest": "d85c4829f1755ab56f008bed728fe90d930ad47e7581157dd8d70a4cb03a9c66",
       "source_only_sdk": true
     },
     {
@@ -2686,7 +2686,7 @@
         "ordinal": 1
       },
       "call": "b.addObject",
-      "source_digest": "8eac799dc8f9da00e6f1a417fffc2d49652875c281538d09497f440ff89fb6eb",
+      "source_digest": "a59b90d372c0f8d17e913686ef088c6c82aa90bb0ac35bd19270ca5c41016f67",
       "source_only_sdk": true
     },
     {
@@ -2734,7 +2734,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "fda807ecec1552b26bfb55679511d181272953582cecdd04823bc2d1adf3de23",
+      "source_digest": "11d2890b1298535a7cee7b5f88092c64ed005b20d05a65a1c38f94aa7f813878",
       "source_only_sdk": true
     },
     {
@@ -2776,7 +2776,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "95bfaf6407a5b16c7ccd02aa83dbcf50c6946c1bcd17d452bdcd965088858a39",
+      "source_digest": "09971ce68df3e5fb779dfd369b87467a09b16656edba761b51b26fdeaa1d34cb",
       "source_only_sdk": true
     },
     {
@@ -2824,7 +2824,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "9cf9017b68f4ec6cf6356b3ec3430090cf4b59b41fb69309e912b5a323a96f76",
+      "source_digest": "e9b550aa63221cb4fc193421c3b32aa7178db4f174c5c62a790c0b422612a2a4",
       "source_only_sdk": true
     },
     {
@@ -2866,7 +2866,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "0e4bca464470d15c5f8ed0bdfe1f631dbfdda77a5ed4881f55345d7912b1da42",
+      "source_digest": "fa5b08565776c8ae0999370cd64e8b16a8d885de057eaf11c6e46269f2c4cc53",
       "source_only_sdk": true
     },
     {
@@ -2908,7 +2908,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "3295684bc967c614d0c93dc92b619d43167da64debfb3eba9abf4d65c1637b39",
+      "source_digest": "8b52fd06304d3fabd76855b20a3b481bd01ff9bf84c5c9f6ee30e60e522d405f",
       "source_only_sdk": true
     },
     {
@@ -2956,7 +2956,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "165620a8d87e151b780fee40f0e4b1dc24134e252a07a0bba92104798e0ac527",
+      "source_digest": "409d5cf6c031958a69d1a3514be81ff4a13c52e738288368ecd115843e352b7c",
       "source_only_sdk": true
     },
     {
@@ -2972,23 +2972,23 @@
       "optimize_source": "optimize",
       "condition": "Linux x86-64 GNU; SDK install reached; integer-bits=32",
       "produced_outputs": [
-        "libzynum_sparse.so.1.0.0"
+        "libzynum_sparse.so.1.1.0"
       ],
       "install_destinations": [
-        "lib/libzynum_sparse.so.1.0.0",
+        "lib/libzynum_sparse.so.1.1.0",
         "lib/libzynum_sparse.so.1",
         "lib/libzynum_sparse.so"
       ],
       "produced_outputs_by_target": {
         "elf": {
-          "primary": "libzynum_sparse.so.1.0.0"
+          "primary": "libzynum_sparse.so.1.1.0"
         },
         "macho": {},
         "windows": {}
       },
       "install_destinations_by_target": {
         "elf": {
-          "primary": "zig-out/lib/libzynum_sparse.so.1.0.0",
+          "primary": "zig-out/lib/libzynum_sparse.so.1.1.0",
           "soname": "zig-out/lib/libzynum_sparse.so.1",
           "link_name": "zig-out/lib/libzynum_sparse.so"
         },
@@ -3004,7 +3004,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "2c014c6ab0c9c4ffc2b2f1c997a80247c673ec3cfb842cf575b42b99f102b40e",
+      "source_digest": "7711af1d47315f6fb0fc2d358fb61b65a88cdc94a4bc0824e664858dbba85743",
       "source_only_sdk": true
     },
     {
@@ -3046,7 +3046,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "6d7cf5a67b8bf44e10890541eae13c213e67f94b3814058322e3eb8c751ede1d",
+      "source_digest": "d22bcf2909f3b6d5502d61e9e7f0b87aa96025500230693b77a2259d9de5d218",
       "source_only_sdk": true
     },
     {
@@ -3088,7 +3088,7 @@
         "ordinal": 1
       },
       "call": "b.addObject",
-      "source_digest": "58e08f7cb6501d2134043d94092148b9f3172099d4ba4dc72a92982586d4eda1",
+      "source_digest": "7340a3efe4a3b013771bc337449f99322c78fe6ab6076d15bf345baa4efdd5d6",
       "source_only_sdk": true
     },
     {
@@ -3104,23 +3104,23 @@
       "optimize_source": "optimize",
       "condition": "Linux x86-64 GNU; SDK install reached",
       "produced_outputs": [
-        "libzynum_standard.so.1.1.0"
+        "libzynum_standard.so.1.2.0"
       ],
       "install_destinations": [
-        "lib/libzynum_standard.so.1.1.0",
+        "lib/libzynum_standard.so.1.2.0",
         "lib/libzynum_standard.so.1",
         "lib/libzynum_standard.so"
       ],
       "produced_outputs_by_target": {
         "elf": {
-          "primary": "libzynum_standard.so.1.1.0"
+          "primary": "libzynum_standard.so.1.2.0"
         },
         "macho": {},
         "windows": {}
       },
       "install_destinations_by_target": {
         "elf": {
-          "primary": "zig-out/lib/libzynum_standard.so.1.1.0",
+          "primary": "zig-out/lib/libzynum_standard.so.1.2.0",
           "soname": "zig-out/lib/libzynum_standard.so.1",
           "link_name": "zig-out/lib/libzynum_standard.so"
         },
@@ -3136,7 +3136,7 @@
         "ordinal": 1
       },
       "call": "b.addLibrary",
-      "source_digest": "4da091328bbaaf4808dd59e95cb7009f15c103c23109d6db591a983cdd90a07f",
+      "source_digest": "c03eb44c3f3a2ced2a0d990dd37a908aa8565fb7fd97bd1a6f49a3ae53d7d719",
       "source_only_sdk": true
     },
     {
@@ -7010,7 +7010,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "b5bd471dcf65cde3e4397edb8636422e1dafcaf5a3abad67499c930644baabad"
+      "source_digest": "f8c902e4be4e6281dea0ea78acd2841255240f224524a27f84aa398d3a842eb5"
     },
     {
       "owner": "build-composition",
@@ -7216,7 +7216,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "d26747529336841c9e238cbbbf1ed2e55ad303463299b32575c31506836b5020",
+      "source_digest": "24f0c4dc8d944e58a8166bede08588a9bbadc4c9de04d34f38dec1c947c1af03",
       "source_only_sdk": true
     },
     {
@@ -7236,7 +7236,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "4f6cad7a4ed4c0f50ed5d1c0461f3a88ebc64f57776c56f45af9fe11c6098a48",
+      "source_digest": "119084425815e63e7a35c912b828ffd155d26e927224a03a85ceaef2a440e98d",
       "source_only_sdk": true
     },
     {
@@ -7256,7 +7256,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "01a2d7e75fec69ccf17ae8f023f755bca3fd1e84c1ac18f73a57778b510b2a26",
+      "source_digest": "1d00068376bd98c256b269ffb1d8e9f0f11bf08c0cbe9678336f30fe3c660fe6",
       "source_only_sdk": true
     },
     {
@@ -7278,7 +7278,7 @@
         "ordinal": 1
       },
       "call": "b.installArtifact",
-      "source_digest": "cff7cb92d8ffeb4208b537eae8a988993abb058e97c20b2b0da998c099fcaab1",
+      "source_digest": "c39b239f648e35a27ed49af403eca20a6d55f5231fb23797303020503c6d0b81",
       "source_only_sdk": true
     },
     {
@@ -7298,7 +7298,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "3ccfe4a3d454da9ce83b1e8035735cf9bf28b0e12adaa6e652a82e3a1d86ea4a",
+      "source_digest": "d32af945b2be0f14aa5006f295c35b335406b9923f61cfd44db9ab0510878012",
       "source_only_sdk": true
     },
     {
@@ -7318,7 +7318,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "f97265010701ab5b8317c77116399acdeb770de0ae626edb8af87e5c1cd7309f",
+      "source_digest": "9d075a8530cb795825639312b1e0c2c22cc460e3381de2b8ae4fe972b04594e4",
       "source_only_sdk": true
     },
     {
@@ -7338,7 +7338,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "b465ca87bb8b71f8c82be2b0ffe1c969e752aca098eae9899b2f24b9e2304f05",
+      "source_digest": "f41bc5923f84f82b6421f0d869435dbd87b2fe84f047b5f119352a6aa524c9ef",
       "source_only_sdk": true
     },
     {
@@ -7358,7 +7358,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "4ca320bef5c22dee2063b1f2c15148546fe9d1b2dae62d6dd82997e25a58d629",
+      "source_digest": "379fe8f4e9eec78e5430335845f7caf77a81be6fd38b7d650a2a39d606827ddf",
       "source_only_sdk": true
     },
     {
@@ -7380,7 +7380,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "0909a19e77be546009b4812eeee59b8942d18c17e1ce926879efe3af264fe6d1",
+      "source_digest": "7e019494133e9872f05715290b09def3a202f83a779c516353fb91d3d5facf3e",
       "source_only_sdk": true
     },
     {
@@ -7400,7 +7400,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "3d4cc4210f691317a2c3bf0b0c0e5c765da09a45fabf1cbebd5fad35b01ddf83",
+      "source_digest": "91deac0627addb48a9bc154fb656ece476514526261e1ccbc9c8af412db32f8c",
       "source_only_sdk": true
     },
     {
@@ -7420,7 +7420,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "eea0af70c703579642807e5a7fd34359e90fdef1d432c9d7515c6725d195c505",
+      "source_digest": "dd7ff3b66cced014fabc74684d26b87fab36fe94089d797b73d686635e1ceb96",
       "source_only_sdk": true
     },
     {
@@ -7440,7 +7440,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "b98704d315b146e34d74034db2ef173c54aa5fec55feaac34c80fcf8da04b262",
+      "source_digest": "581f0b900b963a605aa644300823dd2a324cd7404769d1637b0ae47572513869",
       "source_only_sdk": true
     },
     {
@@ -7460,7 +7460,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "febed769ca475e1e7988c6b3e438d853f3f30d298e3f048cd7cbb28a6e709562",
+      "source_digest": "137c517c1784759c79fd69772ac4983cdc84e94cacce25ff9b3a5a86acfde8b8",
       "source_only_sdk": true
     },
     {
@@ -7480,7 +7480,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "bfd5b5f8a477ceefeaffdffcdbd142ff341760251c73f936a9b30355f7765409",
+      "source_digest": "dff189e68fff5126947780b7b668922b3bdeb617357c29271496fd75f7d68dc7",
       "source_only_sdk": true
     },
     {
@@ -7500,7 +7500,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "86f43610d532e747b4ae0c962affdfd65a973dec2428b98586a17ad36a6a0c39",
+      "source_digest": "4d7fbe11ead84e106c08233c2de5cacf95e805317d07a4bec0c6cff72046705c",
       "source_only_sdk": true
     },
     {
@@ -7522,7 +7522,7 @@
         "ordinal": 1
       },
       "call": "b.installArtifact",
-      "source_digest": "0ce5c7fe3691869c99811a58601b57bb60083472443454601333b59fd6330140",
+      "source_digest": "b58914c3b3ba19f2b2a037f492b47e56f3bfb3ad3202ac9f2bce3e12d49b8391",
       "source_only_sdk": true
     },
     {
@@ -7542,7 +7542,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "6761bf53695ad99128a489f6dcfe94ecf6de1a8aa147bcadcc536c27dd420b73",
+      "source_digest": "19e7ef425929e98a9ff85a61c84f63305e7d611ff9c2e63e76c25f6c59c11714",
       "source_only_sdk": true
     },
     {
@@ -7562,7 +7562,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "24113220d7a90257d863eb58e3b5cee6a85b7dddb0af77cecf55c4d429dbcead",
+      "source_digest": "ce4334fb58fe382859fbd382a02102be03b7c06497199768ceb2a76a8771b723",
       "source_only_sdk": true
     },
     {
@@ -7582,7 +7582,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "5b5f365f087f3ae0db382d2326a76b2c18312b1612c35f4ae248c00eb8eb33e1",
+      "source_digest": "265d3705a0670b851e86360ae0a6a7f5345ffbe9d4186c134956d81d225708b5",
       "source_only_sdk": true
     },
     {
@@ -7604,7 +7604,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "97ac1fd3e644ca7916ffad091f5abc2e66f406db9653c54e8196f83c82a81ca5",
+      "source_digest": "bea07499963d309420f3c8b038adc89a99a59977d553f004c4720a310255d4ff",
       "source_only_sdk": true
     },
     {
@@ -7624,7 +7624,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "22e7c7b88f4e6ff844a0ff9e20c8d2402ebc360f0b8b774d37b85ebb2b08e5f0",
+      "source_digest": "312cd9b0ef66ee7d7b7bd455cf4d682d0137ca49c624d1753ed8def3aeef0628",
       "source_only_sdk": true
     },
     {
@@ -7644,7 +7644,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "c401216d40a68c2278a8ae1de58466d3f3a27d650294ec4350bf51ff31cedf37",
+      "source_digest": "8019be04b36db5c9b170d92fbd4dd29bb660eb18ebe91a287db2dadd26979632",
       "source_only_sdk": true
     },
     {
@@ -7664,7 +7664,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "9e9a74856e56b32ca00bf03dc4a01f6b33d8ac3f5e05f64c5e4e5ebcb2eebf50",
+      "source_digest": "cd9510648227b1e7b40d1e321f02f3be27806d16940a75c4acc500bae4eb7f35",
       "source_only_sdk": true
     },
     {
@@ -7684,7 +7684,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "1892c1451b6cb906fb841baa700a6671463ab92227d8adc975be77639842286d",
+      "source_digest": "2759e298afada7f7f5dcda15ad773fad2cfc9725b1cae5912c50785e803e657e",
       "source_only_sdk": true
     },
     {
@@ -7704,7 +7704,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "2133807ac3de8f0032fa59c80ba8043a2918d6978d7bc31e596cded7a4130d80",
+      "source_digest": "effae0d71633b8cba50ec0157cb51b5924f2dc65f1fecd84aee0b290154bf84d",
       "source_only_sdk": true
     },
     {
@@ -7724,7 +7724,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "9c393d5e1cbc1c711fb77a9bda2ed4b41dc2b80db3dfd30c23071d1f842141ae",
+      "source_digest": "fce59aafc85ea5d54d5c2b3cb9aa2540e170620793fd7eee2e753296e7cf9211",
       "source_only_sdk": true
     },
     {
@@ -7732,7 +7732,7 @@
       "producer": "compile:bindings/sparse/build.zig:build:shared",
       "source": "versioned shared library",
       "destination": [
-        "lib/libzynum_sparse.so.1.0.0",
+        "lib/libzynum_sparse.so.1.1.0",
         "lib/libzynum_sparse.so.1",
         "lib/libzynum_sparse.so"
       ],
@@ -7746,7 +7746,7 @@
         "ordinal": 1
       },
       "call": "b.installArtifact",
-      "source_digest": "0a136d9d9d078dd2527e544e09cc492cbf0acdd8d3ce5444aaefebde59ac3434",
+      "source_digest": "423b9699de5165d40a58f87188001efb915b93035fcaa135d970ac9558e120d5",
       "source_only_sdk": true
     },
     {
@@ -7766,7 +7766,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "2538e043d232bbc44eeff6085b702cb3dc15068cb5ec7db4d78850db3f18ef81",
+      "source_digest": "3d8753fa0ac6cf28e6f1656ef3d11699145542a012aadf4a36b945923a8fba7f",
       "source_only_sdk": true
     },
     {
@@ -7786,7 +7786,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "d47408def03c92233030fd4275b3a36d251629bb3c92a924f2832b59a9a1671e",
+      "source_digest": "3aeb222eea4f4bb6c64538d483cb426ffee1043fb825f008cc484da0f7c7b57f",
       "source_only_sdk": true
     },
     {
@@ -7806,7 +7806,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "21440fe15de525e24251e6b23c92f35aa02fe43ab66c75c72266db19ee859c0b",
+      "source_digest": "8064952455a20aa7e7b8badfd50ac6a21a70b0c98c18a0580f7816a14929f822",
       "source_only_sdk": true
     },
     {
@@ -7826,7 +7826,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "61b6d6e4e3a57d615c1cde8f49eeec6412697c69130ffa8ac2278a13b7a1cba6",
+      "source_digest": "97bce089f6e36340892ddb9f9dc67252b91374de341049bc53688f05a85c6275",
       "source_only_sdk": true
     },
     {
@@ -7846,7 +7846,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "5a3762751eb27515c8707e8f448fb9236a06a52062d6a3e7b60925192056b730",
+      "source_digest": "8a5f9ca897169cd9b33dee9dce13b9e636a3dc13a4275650220cd233e1eeadae",
       "source_only_sdk": true
     },
     {
@@ -7866,7 +7866,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "3f81f8a0dd8916d080adec168660bc73e1f3ba16b5e52ba411ba8acbc25ee38b",
+      "source_digest": "4c1f46100a9d309d9ee440fdab327e6ee003c7487d8227c137313d2956ef0042",
       "source_only_sdk": true
     },
     {
@@ -7888,7 +7888,7 @@
         "ordinal": 1
       },
       "call": "b.installArtifact",
-      "source_digest": "c61ffe05704a618eaddca0748669b47df338501ed173199e8be77bc710f25e05",
+      "source_digest": "a6c36c6981e388c4410ff36fa95a70ad75ab1ad966b339faca4fec8fd30e827f",
       "source_only_sdk": true
     },
     {
@@ -7908,7 +7908,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "371e204ba690561cf5d164eb3c199938aad25e919756e738455998fabd2ff8be",
+      "source_digest": "65b87af5418db5ca6b16a821583eb55116724efd4c065db72868f5246a56678f",
       "source_only_sdk": true
     },
     {
@@ -7928,7 +7928,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "494419f5ccd731a95bb13d60dcf0ea1157920acddc323b812f5cd0b15c276e75",
+      "source_digest": "2cb09de54322e5563ee51b300a89a61cd6a84c632849dae7e808aa9202c38d3c",
       "source_only_sdk": true
     },
     {
@@ -7948,7 +7948,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "f7ece49d7937120e61d000998216bfbaca3e7550efc7a9f95fe8c4a949f3b977",
+      "source_digest": "8864dffe1f993140bae872cfa74f17beb51139869eab503b3356fdbb3bd1c282",
       "source_only_sdk": true
     },
     {
@@ -7970,7 +7970,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "bb6a0436b523916a67a9480c7a39673f8c37749489e4e291f1937ec591fba07b",
+      "source_digest": "b483f1bab2934832855d8f906942ed84ac691255ea0c7e75cba52427db113ed5",
       "source_only_sdk": true
     },
     {
@@ -7990,7 +7990,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "cafdd8b7e279a32350ab16d7f51ef65b3620ed24b20345e7d0a995d23cca6003",
+      "source_digest": "504ee988fb6f1e7e6fe8cfff072fcf4522b80bf7af41f329dda97f068841dbeb",
       "source_only_sdk": true
     },
     {
@@ -8010,7 +8010,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "1437db12dd5c46c7d56eea8a5316eea25f1c120a10bd8cd75e61e801e9458601",
+      "source_digest": "53b041df145a376b136ffdded6e557f00c467781bca9975ad354f10a1ebd8928",
       "source_only_sdk": true
     },
     {
@@ -8030,7 +8030,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "334949b96ad37c06f7c2650ba06b537224a956dba2396de940df09087dc763a0",
+      "source_digest": "6b2269fe607c7bb9c1c98b5ee33611b8ee8a608b3e834c7512a1db15cd2a9ded",
       "source_only_sdk": true
     },
     {
@@ -8052,7 +8052,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "966f22e24b26ca0670e7d820053599d4b68538e7f0ac364a0fe3de766fc024fe",
+      "source_digest": "2030da12814dcb2b695a2cebad97db390872829d9d7e76daf97e24320d5c20af",
       "source_only_sdk": true
     },
     {
@@ -8072,7 +8072,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "56ad643cacbb36c30519b5a3feebaf289b968769d475cff8a37f2a2ae89108d9",
+      "source_digest": "dfee94884f191e0035a8f6da394ae5b631379021b1c3e5c0dbf749a7ea768b46",
       "source_only_sdk": true
     },
     {
@@ -8092,7 +8092,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "88ea9fa79924d960e1e5e46fbc5e8d502734c59eca01b05ca8716f1144d50757",
+      "source_digest": "c720f529b36d5e362e0ffa39ee4daff042d7fa4f2231299faace8df520724eb9",
       "source_only_sdk": true
     },
     {
@@ -8112,7 +8112,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "65498b39224788b4871ca05399dc560980a4542b6e8bd4b3a11fa62d7a51edda",
+      "source_digest": "d853ab9028bc1d2bbae43517fba26e8b4809123eb2acef9ddc15917ef90a307a",
       "source_only_sdk": true
     },
     {
@@ -8132,7 +8132,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "a8755419cb221ec75fde2adee27384ecbf6eb1e81546fc776fa54823abe6f316",
+      "source_digest": "2b83bafb463260ed904dac4bfe9f590d89c50fd9ccf2ddc86835326d4a996386",
       "source_only_sdk": true
     },
     {
@@ -8152,7 +8152,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "422d207729a9c6b06e6d833c807a7a01ff16cdb97725dec1ef2042a653fd1405",
+      "source_digest": "90a4cd07929d595cf0421f1eaf8349eeb72f8d678b6efdb773567370d01c6d00",
       "source_only_sdk": true
     },
     {
@@ -8172,7 +8172,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "6f914dab0d571c1273320b100008f834eb89c5870348916af31d27604352f973",
+      "source_digest": "f98f35f962921a255a8d7af068afdaac5b2d9bcba9f52692367cb1b272ac12b7",
       "source_only_sdk": true
     },
     {
@@ -8180,7 +8180,7 @@
       "producer": "compile:bindings/standard/build.zig:build:shared",
       "source": "versioned shared library",
       "destination": [
-        "lib/libzynum_standard.so.1.1.0",
+        "lib/libzynum_standard.so.1.2.0",
         "lib/libzynum_standard.so.1",
         "lib/libzynum_standard.so"
       ],
@@ -8194,7 +8194,7 @@
         "ordinal": 1
       },
       "call": "b.installArtifact",
-      "source_digest": "7436110663bf09673ac1d241dd6d2e1ea78b2503c506678b761b31b221f552b4",
+      "source_digest": "aba3d0a6d331aa001ce799d5a79b9f3afd9c824ad26f7711e57aac291c25a9fc",
       "source_only_sdk": true
     },
     {
@@ -8214,7 +8214,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "e815d0977355028d055d10acb9168936b25ad373ca0246ce356cc30a0b1e8913",
+      "source_digest": "be0310e38065d0694591bcc93767bf24a06f2eea2fe508b57094054a8f7ced1b",
       "source_only_sdk": true
     },
     {
@@ -8234,7 +8234,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "690cbf03756cce067d7e31ba5f7486de422323155d6e0c0acc03b9c2041e6d8d",
+      "source_digest": "39f3264af038b224a3d9d54a77806b796ea6679d3f006253491c5f6b7166ec7f",
       "source_only_sdk": true
     },
     {
@@ -8254,7 +8254,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "845e844811da0e57d1dfbfabb65549038476cc700bf82ec8f2a6e8e60eee92f6",
+      "source_digest": "d701a95289cf213b436cba20a1fc4d744710ca1822ad9ae63a6b1cdec5c53bce",
       "source_only_sdk": true
     },
     {
@@ -8274,7 +8274,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "b4aebf0c7b51ce407c472d18ec049309d37c9005d75b12f04da334881736b78a",
+      "source_digest": "e9ac847d81d7b03f11b7e2bfcc604561c4a61205f7ccec0af5f4c0881bb609c9",
       "source_only_sdk": true
     },
     {
@@ -8294,7 +8294,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "6a11c1eaa8426d68a504169798e683e3b92044251312bc3317472bc55b878336",
+      "source_digest": "c857147971079b6c5491975c74d59badcb4b291b0a773ef3f5fb37d4d2fba7f3",
       "source_only_sdk": true
     },
     {
@@ -8314,7 +8314,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "6a4a37524fca61ac3bb4fd84614d1a5b1d40df1df1743d83705ecab7f0a6195f",
+      "source_digest": "f6d8245515db7ad8ba473e9f40540721d14ccc9c1a22a32c8932a57205962885",
       "source_only_sdk": true
     },
     {
@@ -8334,7 +8334,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "0af6b3c3ab9f3fc5593f1427d9fd3e92e14dbded2f4860ec8eb36e85c53c11f9",
+      "source_digest": "4991164d7243e4032291442a88af1d79e5628079f1442b659a43b79a58ee200e",
       "source_only_sdk": true
     },
     {
@@ -8354,7 +8354,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "42e481c858dec295a4e69ba299f688d160b9b5c116c0c82eb32cf3188d924dc2",
+      "source_digest": "17d34ab269e30de00bf583e9e158f94df3c59604c03cc79dca51abbd324dad7b",
       "source_only_sdk": true
     },
     {
@@ -8374,7 +8374,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "43dd19a981ab7072b066e6e2508a775329c58de47cf420d94e0ee7a84d328e79",
+      "source_digest": "920fa818b520e08a7640524a1993dc8922111f22c664669946625d49d27f7f76",
       "source_only_sdk": true
     },
     {
@@ -8394,7 +8394,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "61a6abb6dbf97ba2d58d01a57a5126c8465034b8fd7ed990585e283e8bd34002",
+      "source_digest": "3233f21c51feb98193c0d553e22148636ba48c4e8555decc49b3f04ba38e8419",
       "source_only_sdk": true
     },
     {
@@ -8416,7 +8416,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "60f381cea28f6d99730a565be0e70265b3cacd769ac20f3058dae8911e9abbf4",
+      "source_digest": "c1b741b43dfdfe1107b7c731a785cdd2b98f419177706f3e8ec75a115edcc323",
       "source_only_sdk": true
     },
     {
@@ -8436,7 +8436,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "e5dba2d8d5d100d00dc28677b6ecab3fc8cf4bfa0b1250a5f9a51ba590eec238",
+      "source_digest": "a7d4b50e7d39d5724958d98984ee94dc020ece3db6f23ab5a464dfa861abb70a",
       "source_only_sdk": true
     },
     {
@@ -8456,7 +8456,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "474e208975a029f99ad6819d9df5a899cfd50fc595da509b8d2840c1906e8f37",
+      "source_digest": "e47cbc8219e3762257079af1dfb20703106e377ae28cc245071f1a8934de9c7a",
       "source_only_sdk": true
     },
     {
@@ -8476,7 +8476,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "ca7f6651da621fb991f298ba757fb4880eaec3ef7cc72f4f0f132044c8788180",
+      "source_digest": "b3312150dfc790231ee0caabe457a0076dd3879547b2ea1423f58989bf0e1b4d",
       "source_only_sdk": true
     },
     {
@@ -8895,7 +8895,7 @@
         "ordinal": 1
       },
       "call": "b.addInstallFileWithDir",
-      "source_digest": "5c66db652b69bb237743ba64761569a718a2a69de04a50010f9a515055f4ee0d"
+      "source_digest": "9b85a7e2e5414d5eb179325decf88fa4859c85edcf2f663af270cf21dfcc94c6"
     },
     {
       "owner": "build-composition",
@@ -11046,7 +11046,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "f6350298fa6eab436f3804cf51f686129bbdd70eb6b59d17e6c94df865358791",
+      "source_digest": "b9c91ae4a733b34b972395210d04f99c970ad53f3c294f60c3482b597c16dc17",
       "source_only_sdk": true
     },
     {
@@ -11074,7 +11074,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "b2caa85f1120fc7325a74d4259a16b2428045898f5f89b99f25295ede6b8c420",
+      "source_digest": "5105b5ff23d65f9033e1dda3d2672fd5aef28614651a2c47b03bf5265dc8db01",
       "source_only_sdk": true
     },
     {
@@ -11106,7 +11106,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "90441eacb74abaaef6bc33df76bcd27a77d7aa51db8422beff66ce04504ad47d",
+      "source_digest": "414fa18b78239a529bcf154d69fc8f520ec711a4ec02e200dc66bebc558e858d",
       "source_only_sdk": true
     },
     {
@@ -11138,7 +11138,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "c2c119b31f197aaeabd29491cb79bfeea92f13e6e5b5c9217bb4578d845eead4",
+      "source_digest": "c6d873b47355403573cdca75e9ef787faf82e383f4d009cc96d4bbe2b6baee6d",
       "source_only_sdk": true
     },
     {
@@ -11169,7 +11169,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "96a7d3283ffa82bb9b4b14d62ac625ec06ba0e350b626faba90b6833da2a7cea",
+      "source_digest": "fa10ebfa32c279ccef3303f0c9e49be4adf75c528932c42cb0727f5cc6c3f58e",
       "source_only_sdk": true
     },
     {
@@ -11200,7 +11200,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "75a95c9494a5d8703c121d10f65371130124ca5de76dab9a9de01d79be3f0d98",
+      "source_digest": "a18261dcbc5e064688c5d9bc3baeef086940eea76b6140d4206e3814a52c3988",
       "source_only_sdk": true
     },
     {
@@ -11242,7 +11242,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "4560d87bbd24d8cbe3657033e25a4378d7a74b5071bdc17d92cecd3f6af5f13d",
+      "source_digest": "d1fabb4852b3a95372a8f08504e706658a714b74f5a61ea52a966cd405851d98",
       "source_only_sdk": true
     },
     {
@@ -11273,7 +11273,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "d2b677f664091f3c4b09fc8a9e7accba95b6d0492a35daca477cd7c3369f18ef",
+      "source_digest": "4c4a570dc878d7d47b37443e6c832b3571dfeee144ff74ea401f8031e9c6ccc2",
       "source_only_sdk": true
     },
     {
@@ -11310,7 +11310,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "54c9f9e3b4c8f0d7fe83161cd0c9005e8ad62ad91a0bc4e2caca938babae90bb",
+      "source_digest": "f14816ddb9f2cce9a5ecb53483b8ca6f36266c0bfd0cd54c83a793cd5eef41f5",
       "source_only_sdk": true
     },
     {
@@ -11339,7 +11339,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "ccd3f2add8fe2f8b53c422dc17a5c5cdce0fc63d3832475ce0f5347a76ddcc20",
+      "source_digest": "315a9030def35722c783e4c52c4bcd363ec713c9a2628bf159dbec366308b905",
       "source_only_sdk": true
     },
     {
@@ -11368,7 +11368,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "56d4bcc1ecad29eb879ead30a268e2944999041cb3279f7bd1875508487cc49e",
+      "source_digest": "9388b2fa6b17967bb8834c140eb87a0ce5f640831a778c5aa02d0de969bc897c",
       "source_only_sdk": true
     },
     {
@@ -11396,7 +11396,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "070609f5c7c49cb17fb2acb7282476370bbf92a6367195b0b0b1ccd1369d9d44",
+      "source_digest": "88bd79b07f7ced7801c1f93cfd6dea58a379ef4635eeb25042ad1ee40843256f",
       "source_only_sdk": true
     },
     {
@@ -11428,7 +11428,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "c46f34adf03f8eb95b71f256d835e0e9fbd719c7d0032dd10ab226d5714196f1",
+      "source_digest": "171105ee69295bf8444a1af665741f67713b5cfc773a5ec1fdbb83f5e181edd7",
       "source_only_sdk": true
     },
     {
@@ -11459,7 +11459,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "919324ef21212f0d5508e0fdffa92a50a984ab161ad0b54b22b3a000673e1c5f",
+      "source_digest": "02f709e5da6115f860494994a2af3006a3b377d146d6310b558db0019c20b412",
       "source_only_sdk": true
     },
     {
@@ -11490,7 +11490,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "2f19abc5ed448f9b059cd4d411d2789466dde1cef63853c1fdadf5ea43aedbd1",
+      "source_digest": "adc1ab179e6879ad2bd3ff618d9f0f31bd530d9445f8bcd029dd88d3501d589d",
       "source_only_sdk": true
     },
     {
@@ -11521,7 +11521,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "2aa8bb58cd3abcba9fab6db11e92d5dcf70c07d43556e4deaff5c0ccd48512b8",
+      "source_digest": "e0b9c232f16d5dd4cb3b583a85cd1604fe68b0553e6a9bb11691ec9ec6e875f2",
       "source_only_sdk": true
     },
     {
@@ -11563,7 +11563,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "e0b69fdb94accdbfae050ee46cc37c8ce8052aed810f2e94ef7d7ec5350bc70d",
+      "source_digest": "af28405eee68fcbfd40c14422c00256690fa4bf25230cdaa4054ac06fd8db394",
       "source_only_sdk": true
     },
     {
@@ -11594,7 +11594,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "610c70fa44cd87bcc92e6d2e5ce2a0c5930b559a8e9e8fb6d8beed7395a28b4c",
+      "source_digest": "1c079b4d030b4ea5b94e078a739213c299efefbaa33cd5898a3db86ff4e0f9a9",
       "source_only_sdk": true
     },
     {
@@ -11631,7 +11631,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "afa1d8deb651393430865d3e7a32ed941d6ad0f374ae3ed768e3131872b8be50",
+      "source_digest": "85c00db429892fae617849df601e1a20e85d58a53ab52a90f09e084293f03207",
       "source_only_sdk": true
     },
     {
@@ -11660,7 +11660,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "c04b9f04a1241d36cd8bf105af5a85eec07f980a340bbd69b16aa3a810d6294b",
+      "source_digest": "accc3c9fed334b01bf1346504b04f5495214675a8f68f372b1e7b3267e978d32",
       "source_only_sdk": true
     },
     {
@@ -11689,7 +11689,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "493b5069403899bae21dd4e44a9e8d6c7ebcf5e560fd971f5352ad5ee61ef172",
+      "source_digest": "f0ca8aa5b6b2dc147b5e3f8b4ae42bf97709b769c07ea920f70265dba798f210",
       "source_only_sdk": true
     },
     {
@@ -11717,7 +11717,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "ed9dcaa9c346a8315eeb01f561a69e79921dc5a8c0b52a3cef306b84bc2896af",
+      "source_digest": "412fc9240fcc951d38cf202e632fd418bf9c157010cb3889ec95e6c1a961179d",
       "source_only_sdk": true
     },
     {
@@ -11749,7 +11749,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "029a4bd6c0067c0bbeb4e3d9536dbea4756677fbd9245a14f0e714e2ffc0db56",
+      "source_digest": "36bb74d42209bd100daa360bb2e232ec666bd5e553548f67d066e2b943bfadaa",
       "source_only_sdk": true
     },
     {
@@ -11780,7 +11780,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "6ed6d9e0ce05033099a6992ef53ed4c332862baf3c6a40a75d9b30fd80d8c7e7",
+      "source_digest": "490075fd27282e9a9418b2641ebda459166a13f7f65f36317b2ab0cc4cf31597",
       "source_only_sdk": true
     },
     {
@@ -11794,6 +11794,9 @@
         "-B",
         "bindings/sparse/generate.py",
         "<target contract>",
+        "--explicit64",
+        "<reviewed ILP64 exports>",
+        "<reviewed ILP64 declarations>",
         "<reviewed exports>",
         "<reviewed declarations>",
         "<output directory>"
@@ -11811,7 +11814,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "4fc3be025238c795929caba0183e9e7b24645d6e8713e5105284d78a71c9b5d9",
+      "source_digest": "ffbc406e644de85299507fe07875bd3e63dbc8ccaf3cfab69a7de8a248d7c383",
       "source_only_sdk": true
     },
     {
@@ -11840,7 +11843,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "36c4374e941efe2136b0d1b467872fe9e6996022b1ffda090b6cd9a7646fbf8c",
+      "source_digest": "c460adb370e66ac63ab4b42f64c3e95735a6934c73d6ff065ad6c5763f0bb14f",
       "source_only_sdk": true
     },
     {
@@ -11868,7 +11871,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "cde42e8962bcb01fc2b2271e590f88f25c6d98fed1e5f34c6c04882724e5ef3d",
+      "source_digest": "ffe5159f02a73051751825d26e90f858a0429c1733f0210c31bbfcf50fed633f",
       "source_only_sdk": true
     },
     {
@@ -11900,7 +11903,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "0a713bd9f79f4ae7e248a4b6dc822bd4fc580a35fe32190fb0c3c73098da18ff",
+      "source_digest": "b204bdc092ab680d4a814a3f00eb2b3d3bf7cdd87a48aa766e496ffc8d89c504",
       "source_only_sdk": true
     },
     {
@@ -11931,7 +11934,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "466ebf2856bd680ee41837d9c5bc3014aca36e7c2f32bac51675f391e53f98ad",
+      "source_digest": "20671671902a32dca47167bdf22b84e88f181b0872893701ce0ad5834cce1772",
       "source_only_sdk": true
     },
     {
@@ -11963,7 +11966,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "a6e1b62532dbb5d050abb6ac79f4d76fd0e388acde8611a8864835dfffdd8264",
+      "source_digest": "57f43c44a2c94a7cd924f676042076e8c832660a26a943b38a0887f24a00e39c",
       "source_only_sdk": true
     },
     {
@@ -11994,7 +11997,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "5f46af5c6ac9d86e47791e371102ec4833a0e9272f007cea0d911d449f98d3d9",
+      "source_digest": "a21d07eade5ab5c8d20def2853470ef3829b69a5fdfc068491b32e8f519daceb",
       "source_only_sdk": true
     },
     {
@@ -12036,7 +12039,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "89b869114502d89d1ec9af07560467dd72087f40331f16aaf144ba0e7144e26f",
+      "source_digest": "22a9ba795ca7cb1c330587b57d4269be7a20e205fe120ff563f09eaa4d5bc0e9",
       "source_only_sdk": true
     },
     {
@@ -12067,7 +12070,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "778d11feb2544e9dbd164b573660f9a06f401e92d092fbd36ce01e1fdaa09dd3",
+      "source_digest": "9618b39aafc9b71570a53d06de7068e553277b394899aaff1a742216d158e39e",
       "source_only_sdk": true
     },
     {
@@ -12104,7 +12107,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "1e05c4a7284221de42c6a17d7736a0b7a2d9560e72f81555a5f961d23af4976d",
+      "source_digest": "e7cb686cf3e10f5105475616ba0e2502f84a3c05475e25a11e2cf93da4013957",
       "source_only_sdk": true
     },
     {
@@ -12133,7 +12136,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "c9afb16a3ec52d3930e8fa84380c66db82ccb153042391e6a1ebe38c44da9814",
+      "source_digest": "d950ccfd63bf6b7fd34a57d19425da27a3ea302e996d59c7e44fd2fa681560f8",
       "source_only_sdk": true
     },
     {
@@ -12164,7 +12167,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "97ef66c6df0536cb6f7e62d556a21887802f905e4998d2e2ff0900e2404fb58b",
+      "source_digest": "d28adbc16f0f8219373607c4cefb2d6dff18420e11afa7a08a83c7a37c3c180d",
       "source_only_sdk": true
     },
     {
@@ -12180,7 +12183,7 @@
         "arm64-apple-macos",
         "-dynamiclib",
         "-current_version",
-        "1.0.0",
+        "1.1.0",
         "-compatibility_version",
         "1.0.0",
         "<rpath install name>",
@@ -12206,7 +12209,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "241f7711a4170416398aecc4a4c04db9650203108505ce56e1ced6e1bbdffed5",
+      "source_digest": "9edd9965f4f3d16ca16964d6f48c02ffecb881468263b87db9c1c8ac79559ebd",
       "source_only_sdk": true
     },
     {
@@ -12237,7 +12240,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "4427ec0e255de7a4dbacbff9caa29df25957181c9433e49ac4764fe582fc4c0c",
+      "source_digest": "7803ed68b19c5518da3fd0fb88dab6e4dd8cd3e3de66dc46ae78abc344f86d88",
       "source_only_sdk": true
     },
     {
@@ -12274,7 +12277,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "783739840fc7c100393b73da741be5db0dc5b2935a1c9f3f64587b3de9f8e780",
+      "source_digest": "8ca5bcd69bc96069bb10b38985878c209141a7e394f69de712c08469242f5718",
       "source_only_sdk": true
     },
     {
@@ -12303,7 +12306,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "c51139c022f173a943138f8a2910b7a8ba1dae5f89a1f453973edabd4bbc0dc6",
+      "source_digest": "2ba73f83246b37f6d675678e3032488b617ffde0db5e483ccd0569eebbc25143",
       "source_only_sdk": true
     },
     {
@@ -12332,7 +12335,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "83eee9fcc23430f07724e3535dab66a8f692f8059b62f5455fd4cbf2b33100fb",
+      "source_digest": "a9acf7ae95d04b107c0bf1039cfc8846988a7e0ea7fb995569fd01f3f8b7befe",
       "source_only_sdk": true
     },
     {
@@ -12360,7 +12363,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "ad38a6b9e6f5a98e8bcabd1cda63427903bb0f37f9e2853b792a52845b1f5ffd",
+      "source_digest": "3a032b0b5318e95ca85bdd24ef4f9d828cbcd8d90db8291573539bd52862caf0",
       "source_only_sdk": true
     },
     {
@@ -12392,7 +12395,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "dea80d871a33de951cf66a379f5e6f8025c8634219a2e3c139183840ed3fecf0",
+      "source_digest": "56dd2b69639a1eba8ea619f105b00bccb936d3f31467fc44b334c049a7ae6021",
       "source_only_sdk": true
     },
     {
@@ -12430,7 +12433,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "aea3d475efb41b99c5ef4712d2ae80081d367b63f984917b3d60921b5aa9cd6b",
+      "source_digest": "b5448676ef5d10e6df5f970bb7b81b348cef029fab825db57a2b3ca7dbbe23f7",
       "source_only_sdk": true
     },
     {
@@ -12461,7 +12464,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "3bd5a3fec52df4ef7c542229f224d0fa174898e2c025ad65664684edb362f382",
+      "source_digest": "3df73dcbbfd3af34a297346a61b385e05fee9f2af8a0fb7173aeabf47b5f6f23",
       "source_only_sdk": true
     },
     {
@@ -12492,7 +12495,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "6886b00afae7394e1044954269d82e07e11acad0f04ba0ef800892b0a44d5c06",
+      "source_digest": "30aef9a98c17a2714ac72237071c9dfd145b826204f1ae3f6dce2db668201863",
       "source_only_sdk": true
     },
     {
@@ -12521,7 +12524,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "68923e21267ff0af355faa2b18bdd7f996a2d96ff01810989e68733481136940",
+      "source_digest": "48569cc3900d2e384d141353d1a39ab67c13edf3fec72658bf3cbf3cdf1c2448",
       "source_only_sdk": true
     },
     {
@@ -12535,6 +12538,9 @@
         "-B",
         "bindings/sparse/generate.py",
         "<target contract>",
+        "--explicit64",
+        "<reviewed ILP64 exports>",
+        "<reviewed ILP64 declarations>",
         "<reviewed exports>",
         "<reviewed declarations>",
         "<output directory>"
@@ -12552,7 +12558,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "6739d9dac18ef1c1d65b1266d9c9581bab78b3ed6524286cc067067fad4e3e6e",
+      "source_digest": "383d97a65fc4a77cb337680a544c8734378756f25a0aa451b97d89db3cf5dc4f",
       "source_only_sdk": true
     },
     {
@@ -12583,7 +12589,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "3343b2ae90e34cdcbad6089f7e25bf89e60e28269916b37663b9849586254c9a",
+      "source_digest": "2b738494b31239641d6885df65e24757845f6a0a6393fc018e37d20f443c1de8",
       "source_only_sdk": true
     },
     {
@@ -12599,7 +12605,7 @@
         "arm64-apple-macos",
         "-dynamiclib",
         "-current_version",
-        "1.1.0",
+        "1.2.0",
         "-compatibility_version",
         "1.0.0",
         "<rpath install name>",
@@ -12625,7 +12631,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "7d314636991bb2cd96d6bd3dc946dbed1d129b7483fae9125c394a6f4171fa07",
+      "source_digest": "c91c37494ed1acd07550f9581bb9b4791185dc4a82968d444a58298894cab89d",
       "source_only_sdk": true
     },
     {
@@ -12656,7 +12662,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "2582a92d9f58f723ca94c29f60dbf506e4c126fe438b508520dfce2631283667",
+      "source_digest": "3e2f2ffa33697e162e96a38d70d75567db5832883b768694bf267d8f4da09f0a",
       "source_only_sdk": true
     },
     {
@@ -12693,7 +12699,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "4752c9c54faa1d7f2e0dfad959874e67cb85e4e0eb11e2a17b330577ae6ca588",
+      "source_digest": "2902973215c0379d56d9fe4cbc18393d0c9d124bbc89b7932b840d84b5bc732e",
       "source_only_sdk": true
     },
     {
@@ -12722,7 +12728,7 @@
         "ordinal": 1
       },
       "call": "b.addSystemCommand",
-      "source_digest": "db9c848358f6a3b919b8c8541c47aced7d816c86ad0c33ee783d89e621ebe8bb",
+      "source_digest": "5f51fd23f17a44e1d2f7aea315cf919d119302b0d0eceed38b3d81d4e3d3c165",
       "source_only_sdk": true
     },
     {
@@ -17198,7 +17204,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "d3b6e62018b0045ca1fdab07512633819a436658cbd184edec22a946ab5c20b5",
+      "source_digest": "6784b58809d6b23a1d11b6f6abd2231f8ba0b4dc06fddbc6d34490cd4c76dc91",
       "source_only_sdk": true
     },
     {
@@ -17212,7 +17218,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "4f5a5b8a41790bfe6a26e6a242f3044045c3f97ba53801aa11d68e3b4f4d80ae",
+      "source_digest": "55ec6f5cdcf55900907a732e342de61ccd80aa117dc1ba585395ea42bf5e4f2e",
       "source_only_sdk": true
     },
     {
@@ -17226,7 +17232,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "af7fdb99a38fc5742c4da81d4fa13ccd6064515cf5d47ff073fa4e11dc8d8b70",
+      "source_digest": "9eb69f30b8617f8484c194a2b7ae4d52aec3d391cf4852c798fd5450382583a1",
       "source_only_sdk": true
     },
     {
@@ -17240,7 +17246,7 @@
         "ordinal": 1
       },
       "call": "b.standardOptimizeOption",
-      "source_digest": "6ad58b9fceea8776ad71b5ba53210eeb2a39ccd0774398156ec1323eb1479b81",
+      "source_digest": "5d7fa57a9b9cfab3f695fc06b97d4a15251c9e481ad494af727b4c07ca1f84e3",
       "source_only_sdk": true
     },
     {
@@ -17254,7 +17260,7 @@
         "ordinal": 1
       },
       "call": "b.standardTargetOptionsQueryOnly",
-      "source_digest": "2e6145a117a47a5e931a60ae8a2e26f46d2dd4a85cd651203bf52d3d47b0bfc7",
+      "source_digest": "c864dd3817ad716d96776d32738cda16dab52da69f79081175a5cef58c40a9ab",
       "source_only_sdk": true
     },
     {
@@ -17268,7 +17274,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "871d12b364807949088ef25739a44d5c222306b5edd67bb259550733423aea85",
+      "source_digest": "92c6d1e61784be7d5d6f54cfafc9652466f1610efab3cc90e29ae25fe300e175",
       "source_only_sdk": true
     },
     {
@@ -17282,7 +17288,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "ce0e8d0bcbd09e8546d4d7be0459aacbf43ec036cdc8551a5850941fd5824f99",
+      "source_digest": "0a550901874cbbc53bbd152a9864f9ac195f3b78458ec4c7cfa5e2538f704fde",
       "source_only_sdk": true
     },
     {
@@ -17296,7 +17302,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "16a3a0351d502808021841015f502d05e85668a7f4f233810f054e68d067082f",
+      "source_digest": "b6db67bc5cf4fbf2bc9f037bcdd48dd8d421078a355f3087e299994968edde2e",
       "source_only_sdk": true
     },
     {
@@ -17310,7 +17316,7 @@
         "ordinal": 1
       },
       "call": "b.standardOptimizeOption",
-      "source_digest": "042a70b58969bf0113a6d91c6df52dcda931bda3e13643d12cf26529ff0c0537",
+      "source_digest": "7a721de8540bb045eca2200ceb4cb15800953488e8801012799259d1019479c7",
       "source_only_sdk": true
     },
     {
@@ -17324,7 +17330,7 @@
         "ordinal": 1
       },
       "call": "b.standardTargetOptionsQueryOnly",
-      "source_digest": "1dc949bfeffde2898565320b3cae1199e17e185b35be8461419957e832b644a2",
+      "source_digest": "f8397ebc6ab3979f8f3c73be46cb389b439a6f9f8a3a429bfdfff10d7c10ef95",
       "source_only_sdk": true
     },
     {
@@ -17338,7 +17344,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "962b685e869c4ea65b7f33c39f1753dc9b9fe9bb9c3d6b7f7c003bf0288e819b",
+      "source_digest": "fa6e0a57197003b7cea0cef6fa0b64f264e8b8e13dddb740298ceac3b5719dc1",
       "source_only_sdk": true
     },
     {
@@ -17352,7 +17358,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "707c4184d85e595df9bbfb8d137ee0cbcf68e8abe9ff1f0eeed6d57721959f4d",
+      "source_digest": "83f8ee4efc09551561c1dc50fd1f68957079796ea267d2911960b50fb2bfd9d7",
       "source_only_sdk": true
     },
     {
@@ -17366,7 +17372,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "6e042f4975ffe1c6fbf6d2b8775a9e841ab60b9155911d7a598ca97f49524272",
+      "source_digest": "de35e038ee7536722975f5fedfb1e2585f8e8bec26c8856475ef9071e2fc3810",
       "source_only_sdk": true
     },
     {
@@ -17380,7 +17386,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "5852161c6e0627b6eaef78c31b4017983ebec6a2ef42bc9f516beb06f190e44a",
+      "source_digest": "8a9c27816b9bd17f424aeba7cb683bd0c0e4b89a42e3c36f7c86440cc1338176",
       "source_only_sdk": true
     },
     {
@@ -17394,7 +17400,7 @@
         "ordinal": 1
       },
       "call": "b.standardOptimizeOption",
-      "source_digest": "1457d6e73b61b713e66c74b2cc3c2c7d95deadfa5a94217d41819862b9cffa6f",
+      "source_digest": "e90aa94d564e97276a7ccbc6ffc1fdb6b3c3df4f7ac8b5edb40940a17d6dcbe4",
       "source_only_sdk": true
     },
     {
@@ -17408,7 +17414,7 @@
         "ordinal": 1
       },
       "call": "b.standardTargetOptionsQueryOnly",
-      "source_digest": "bac0641ec1a54fa2467afdce1a4c97bee324c0b62480d928d41e827ca917e064",
+      "source_digest": "dcb17ca3854c6bb192d00ed4ad18afb3aab567d8795e59e59b11646b9c86a4c1",
       "source_only_sdk": true
     },
     {
@@ -17422,7 +17428,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "340c078f4e2bcdfb88a41b7238cdd0cc78023eb81f502728ca73fe26cab9a078",
+      "source_digest": "d15e8dafde6b5010bd312f9998067259fb67dda629eb8951ea7b27ee52818b51",
       "source_only_sdk": true
     },
     {
@@ -17436,7 +17442,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "c6572f15c47b872f8263fff480c1d07103acee894ac2e962241d3683264818e8",
+      "source_digest": "b39dde95f49b326cf6033a01c441acae509db6336a98383a53f4e44df2bccda6",
       "source_only_sdk": true
     },
     {
@@ -17450,7 +17456,7 @@
         "ordinal": 1
       },
       "call": "b.option",
-      "source_digest": "fa8e3739bb992e4868ff097ab3269d9dcc748f0b1252a97c1235d5faa29d57ea",
+      "source_digest": "0d0249e9f4262988fac2246e972e06ec2216be866a71ad27fad5eaca581795d8",
       "source_only_sdk": true
     },
     {
@@ -17464,7 +17470,7 @@
         "ordinal": 1
       },
       "call": "b.standardOptimizeOption",
-      "source_digest": "85dc4e6cc0861873cce3cb645863535e6777ba6adcbccc4742786858b5cea478",
+      "source_digest": "8ba914aa60b840172e56a38fc6d5cff066eb628888f5eafc4b793ce619b273ba",
       "source_only_sdk": true
     },
     {
@@ -17478,7 +17484,7 @@
         "ordinal": 1
       },
       "call": "b.standardTargetOptionsQueryOnly",
-      "source_digest": "8128f47a67e9c37f2ee1e82549f25688596cc5605af4cfc53aa3f3cc9e63591e",
+      "source_digest": "8e5f3fca36e46786cd0a007fee657c834697fc2c925744e3b4e2c53b15ac5c74",
       "source_only_sdk": true
     },
     {

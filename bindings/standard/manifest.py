@@ -20,6 +20,12 @@ def merge(blas, lapacke, fftw, sparse):
             or sparse["thread_limit"] != 1 or sparse["integer_bits"] != 32
             or sparse["profile"] != "sparse.csr-csc.mv-mm.lp64-v1"):
         raise ValueError("Incompatible sparse SDK")
+    wide = sparse["explicit64"]
+    ordinary = [name for name in sparse["symbols"] if not name.endswith("_64")]
+    if (wide["integer_bits"] != 64 or wide["profile"] != "sparse.csr-csc.mv-mm.explicit64-v1"
+            or wide["symbols"] != sorted(name + "_64" for name in ordinary)
+            or sparse["symbols"] != sorted(ordinary + wide["symbols"])):
+        raise ValueError("Incompatible explicit 64-bit sparse interface")
     interfaces = {
         "cblas": [item["name"] for item in blas["cblas"]["exports"]],
         "fortran_blas": [item["name"] for item in blas["fortran"]["exports"]],
@@ -30,10 +36,14 @@ def merge(blas, lapacke, fftw, sparse):
             if symbol.startswith("LAPACKE_") and symbol.endswith("_work")
         ),
         "fftw3": fftw["symbols"],
-        "sparse": sparse["symbols"],
+        "sparse": ordinary,
+        "sparse_explicit64": wide["symbols"],
     }
     names = set()
-    counts = {"cblas": 157, "fortran_blas": 161, "lapacke": 17, "fortran_lapack": 8, "fftw3": 48, "sparse": 25}
+    counts = {
+        "cblas": 157, "fortran_blas": 161, "lapacke": 17, "fortran_lapack": 8,
+        "fftw3": 48, "sparse": 25, "sparse_explicit64": 25,
+    }
     if interfaces.keys() != counts.keys():
         raise ValueError("Unexpected standard interfaces")
     for name, group in interfaces.items():
@@ -58,7 +68,8 @@ def merge(blas, lapacke, fftw, sparse):
 def version_script(profile):
     """Preserve the base symbol versions of already linked LP64 clients."""
     sparse = set(profile["interfaces"]["sparse"])
-    base = sorted(set(profile["symbols"]) - sparse)
+    wide = set(profile["interfaces"]["sparse_explicit64"])
+    base = sorted(set(profile["symbols"]) - sparse - wide)
 
     def exports(symbols):
         return "".join(f"        {symbol};\n" for symbol in symbols)
@@ -70,6 +81,8 @@ def version_script(profile):
         "    local: *;\n};\n"
         "ZYNUM_STANDARD_1.1 {\n    global:\n" + exports(sorted(sparse)) +
         "} ZYNUM_STANDARD_1;\n"
+        "ZYNUM_STANDARD_1.2 {\n    global:\n" + exports(sorted(wide)) +
+        "} ZYNUM_STANDARD_1.1;\n"
     )
 
 

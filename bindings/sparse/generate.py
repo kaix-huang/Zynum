@@ -1,6 +1,6 @@
 # Copyright (C) 2026 Zynum contributors
 # SPDX-License-Identifier: LGPL-3.0-or-later
-"""Project a reviewed LP64 or ILP64 sparse handle ABI onto the host SDK."""
+"""Project reviewed ordinary and optional explicit-width Sparse ABIs onto the host SDK."""
 
 import argparse
 from hashlib import sha256
@@ -72,37 +72,118 @@ def project(source, header, target, integer_bits=32):
     return zig, h
 
 
+def project_explicit64(header, source64, header64, target):
+    """Use the reviewed ILP64 forwarding source with the explicit _64 names."""
+    zig64, projected64 = project(source64, header64, target, 64)
+    zig64, count = re.subn(
+        r'(@export\([^\n]*\.name = ")(\w+)(")',
+        lambda match: match[1] + match[2] + "_64" + match[3],
+        zig64,
+    )
+    explicit_symbols = [name + "_64" for name in SYMBOLS]
+    exports = re.findall(r'@export\([^\n]*\.name = "(\w+)"', zig64)
+    if count != len(SYMBOLS) or sorted(exports) != explicit_symbols:
+        raise ValueError("Explicit64 export projection drift")
+
+    prototypes = re.findall(r"^sparse_status_t \w+\([^\n]*\);$", projected64, re.M)
+    declarations = [
+        re.sub(
+            r"^(sparse_status_t )(\w+)(\()", r"\g<1>\g<2>_64\g<3>",
+            re.sub(r"\bMKL_INT\b", "MKL_INT64", prototype),
+        )
+        for prototype in prototypes
+    ]
+    names = re.findall(r"^sparse_status_t (\w+)\(", "\n".join(declarations), re.M)
+    if sorted(names) != explicit_symbols:
+        raise ValueError("Explicit64 declaration projection drift")
+
+    marker = "#define ZYNUM_SPARSE_ABI_VERSION 1\n"
+    integer = "#ifndef MKL_INT\n#define MKL_INT int\n#endif\n"
+    checks = "#undef ZYNUM_SPARSE_ASSERT\n"
+    suffix = '#ifdef __cplusplus\n}\n#endif\n#endif\n'
+    if any(header.count(anchor) != 1 for anchor in (marker, integer, checks, suffix)):
+        raise ValueError("Explicit64 header insertion points changed")
+    header = header.replace(marker, marker + "#define ZYNUM_SPARSE_EXPLICIT64 1\n")
+    # This block is already inside the vendor-type guard; when vendor types
+    # are available use their existing declaration and verify its exact ABI.
+    header = header.replace(
+        integer, integer + "#ifndef MKL_INT64\n#define MKL_INT64 long long int\n#endif\n"
+    )
+    header = header.replace(
+        checks,
+        'ZYNUM_SPARSE_ASSERT(sizeof(MKL_INT64) == 8 && ZYNUM_SPARSE_ALIGN(MKL_INT64) == 8 && '
+        '((MKL_INT64)-1) < 0, "signed explicit64 integer layout");\n'
+        '#ifdef __cplusplus\n'
+        'ZYNUM_SPARSE_ASSERT((std::is_same<MKL_INT64, long long int>::value), "explicit64 integer type");\n'
+        '#else\n'
+        'ZYNUM_SPARSE_ASSERT(_Generic((MKL_INT64)0, long long int: 1, default: 0), "explicit64 integer type");\n'
+        '#endif\n' + checks,
+    )
+    header = header.replace(suffix, "\n".join(declarations) + "\n" + suffix)
+    return zig64, header, explicit_symbols
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", choices=(APPLE, LINUX))
     parser.add_argument("--integer-bits", type=int, choices=(32, 64), default=32)
+    parser.add_argument("--explicit64", nargs=2, type=Path,
+                        metavar=("ILP64_EXPORTS", "ILP64_HEADER"))
     parser.add_argument("source", type=Path)
     parser.add_argument("header", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
+    if args.explicit64 and args.integer_bits != 32:
+        parser.error("--explicit64 requires the ordinary LP64 interface")
     zig, h = project(
         args.source.read_bytes(), args.header.read_bytes(), args.target, args.integer_bits
     )
     wide = args.integer_bits == 64
-    out = args.output
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "exports.zig").write_text(zig)
-    (out / "mkl_spblas.h").write_text(h)
-    (out / "exports.macho").write_text("".join(f"_{s}\n" for s in SYMBOLS))
-    (out / "exports.map").write_text(
+    symbols = SYMBOLS
+    version_map = (
         ("ZYNUM_SPARSE_ILP64_1" if wide else "ZYNUM_SPARSE_1") + " {\n    global:\n"
         + "".join(f"        {s};\n" for s in SYMBOLS)
         + "    local: *;\n};\n"
     )
-    (out / "abi_manifest.json").write_text(json.dumps({
+    explicit_manifest = None
+    if args.explicit64:
+        source64, header64 = args.explicit64
+        zig64, h, explicit_symbols = project_explicit64(
+            h, source64.read_bytes(), header64.read_bytes(), args.target
+        )
+        zig += '\ncomptime {\n    _ = @import("explicit64.zig");\n}\n'
+        symbols = sorted(SYMBOLS + explicit_symbols)
+        version_map += (
+            "ZYNUM_SPARSE_1.1 {\n    global:\n"
+            + "".join(f"        {s};\n" for s in explicit_symbols)
+            + "} ZYNUM_SPARSE_1;\n"
+        )
+        explicit_manifest = {
+            "profile": "sparse.csr-csc.mv-mm.explicit64-v1",
+            "integer_bits": 64,
+            "symbols": explicit_symbols,
+            "forwarder_inputs": REVIEWED_ILP64,
+        }
+    out = args.output
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "exports.zig").write_text(zig)
+    if explicit_manifest is not None:
+        (out / "explicit64.zig").write_text(zig64)
+    (out / "mkl_spblas.h").write_text(h)
+    (out / "exports.macho").write_text("".join(f"_{s}\n" for s in symbols))
+    (out / "exports.map").write_text(version_map)
+    manifest = {
         "schema": "zynum-sparse-sdk-v1",
         "target": args.target,
         "integer_bits": args.integer_bits,
         "profile": "sparse.csr-csc.mv-mm.ilp64-v1" if wide else "sparse.csr-csc.mv-mm.lp64-v1",
         "thread_limit": 1,
-        "symbols": SYMBOLS,
+        "symbols": symbols,
         "forwarder_inputs": REVIEWED_ILP64 if wide else REVIEWED,
-    }, indent=2) + "\n")
+    }
+    if explicit_manifest is not None:
+        manifest["explicit64"] = explicit_manifest
+    (out / "abi_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
 
 if __name__ == "__main__":

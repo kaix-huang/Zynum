@@ -38,9 +38,11 @@ To select a library without changing the calculation, run the
 [CMake example with Zynum, OpenBLAS or oneMKL](../../examples/providers/README.md).
 
 The combined Standard library is a serial LP64 option. Its installed manifest
-lists the supported names. Keep dimensions within 32-bit signed limits,
-use the selected provider's headers and query the selected implementation
-for workspace sizes. A vendor extension is portable only if the other
+lists the supported names. For ordinary BLAS, LAPACK and Sparse BLAS,
+keep dimensions within signed 32-bit limits. For large sparse matrices,
+[use the explicit `_64` functions](../../bindings/sparse/README.md#keep-dense-calls-lp64-and-use-64-bit-sparse-indices)
+without changing the dense ABI. Use the selected provider's headers and
+query that implementation for workspace sizes. A vendor extension is portable only if the other
 provider implements it with the same calling convention. The
 [consumer verification](../../bindings/standard/README.md#verify-a-consumer)
 relinks C11 and C++20 objects without recompilation. Review

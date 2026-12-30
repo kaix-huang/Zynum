@@ -452,7 +452,7 @@ SOURCE_PROJECTION_FIELDS = (
     "conditional_link_guard_digests",
     "workflow_source_digests",
 )
-CURRENT_SOURCE_PROJECTION_SHA256 = '26fb437a175267ac2c170e8f92994e0b70942fa47eb2be3d9e67eb0517baa0ef'
+CURRENT_SOURCE_PROJECTION_SHA256 = '9c6acfcc52f5d3fc6a86a24649903caaa20a4643df05b1e13fa3f0d755eeec9b'
 NEXT_SOURCE_PROJECTION_SHA256 = None
 REVIEWED_TEST_INVENTORY_LOADER_CONTRACT_SHA256 = '2523922e498ca248ca4534e3bdc798141f764061e2dc77366e46179357b57a39'
 REVIEWED_TEST_INVENTORY_BOOTSTRAP_SHA256 = '6b49306b5d886d51812f5e119a3c54f662c3668a81f6e0340cb33bce72cffc54'
@@ -22608,28 +22608,28 @@ STANDARD_SDK_ROOT_SHA256 = {
     "bindings/standard/build.zig": "de2a10a30e7a6d5a558c8515b5cf476033e404fbaf298eabaac033efc5be0edf",
 }
 STANDARD_SDK_HELPER_PATH = "build/standard_sdk.zig"
-STANDARD_SDK_HELPER_SHA256 = "db65c61da0105ae540515d13ad876ad0db85c8b47d95795129053773c6fd19c1"
+STANDARD_SDK_HELPER_SHA256 = "15507c1f4af731d2aafaae70463b7d7a5d53ed37829acb1045e56866933f8693"
 # The declaration digest generator, all package templates and the installed
 # consumer contract must remain bound to the reviewed SDK install graph.
 STANDARD_SDK_DECLARATION_SOURCE_SHA256 = {
     "bindings/standard/lapack.f90": "a16f281f4e00dfb56857ae1360b3eda70422b07de45622f862bd3e55021ae86b",
     "bindings/lapacke/generate.py": "b2db6589517452d1a6ba8ed530941e1d9585470067768e7b52e052b421b2f2ff",
-    "bindings/standard/manifest.py": "cccb381863f337ab3c6a222647894789ad8cb713755f3528bc8ce652c71f884a",
+    "bindings/standard/manifest.py": "7d1a78de9b7e26d2480c94e7bcfae11c2729bcf18ae963f946ea95eeca93a990",
     "build/sdk_version.cmake": "f8b2fb07c839bc1091dff0c8184f774b3ae26fd5164b917e43845c03e3db906b",
     "bindings/fftw/generate.py": "4cdba5d2c3253a1acddaeb15e8fd121d62706e8e0d65c88b85b995422169a17a",
     "bindings/fortran-consumer/CMakeLists.txt": "df7da27c57840e95f2576c9a283673f2c5eff9f693e084169ab18230c0508c65",
     "bindings/sparse/ZynumSparseILP64Config.cmake": "25eca4e378a23f36d3eb806599cd6b0110575bf506497c47b53228e6b3744cf4",
-    "bindings/sparse/ZynumSparseConfig.cmake": "9d8704846422cd806c0f1e2059d566517075bc7cdeecd259f41b6472888b415a",
+    "bindings/sparse/ZynumSparseConfig.cmake": "e45177e57f25f89a443393ee887ea26f1c6d5e2831291a2f6ad620231aa8e15d",
     "bindings/sparse/cmake-consumer/CMakeLists.txt": "26ef93bed5d39bdd7ce71941df57a89f9e867607a4ca6178b8c2030624cfe291",
-    "bindings/sparse/generate.py": "17c2b8dedc5592cfeef5d99b5092267de7e264f43592f03ae4e8d8e1ed739b89",
+    "bindings/sparse/generate.py": "e4b83d8a99e75734cddb9b94217e61a650d1a7d8d7835bb02ebf62360f1e6d00",
     "bindings/sdk_config.py": "c22f79f1007e1446f6b0533a54c9ef0e042e721f050a19671576104d7590ec33",
     "bindings/sdk-check/CMakeLists.txt": "a887e87c3058d1386ec3c64e92b4e21a9886eb7577d971ac7aba57e7e8e76a25",
     "bindings/fftw/ZynumFFTWConfig.cmake": "8ee1ae8acc734114b233c0e2386b4be00675606c2b9f12c0ee71ff4f0d59edc2",
     "bindings/fftw/cmake-consumer/CMakeLists.txt": "b9789b2c7e1abf58ab2ee21d89ca927071e179961a80f101b31e5121c767a09f",
     "bindings/lapacke/ZynumLAPACKEConfig.cmake": "b3af35eab4943d8a72565a39ec253dad6a267fba7f142d7c13520937f61a7ecd",
     "bindings/lapacke/cmake-consumer/CMakeLists.txt": "993ba038f9071fbaad2efdabaccb947933949bfce6a41f31d5e9b9d0a8ed20bd",
-    "bindings/standard/ZynumStandardConfig.cmake": "0b17b9aca7c40a2a6d20578dfb241220ed0d4777db710a8a242f74fa4d51e133",
-    "bindings/standard/cmake-consumer/CMakeLists.txt": "10bd6ff9723eb334c98416cf1ef13d1ae2efec27e729c3d97cd0e145910e37db",
+    "bindings/standard/ZynumStandardConfig.cmake": "ac3443e7ec3e25714e253b815c58aab09c61d47d31da36879c902a9b81f6894d",
+    "bindings/standard/cmake-consumer/CMakeLists.txt": "5f24075f2c95d785123fcacb3ea85fb39a85babc539212fae9545b39b9134f2d",
 }
 # These tools accept an explicit executable path for nm or CMake. Their
 # entire AST is reviewed alongside the single process call, including command
@@ -22874,7 +22874,8 @@ def _standard_sdk_observations(root: str, *, wide: bool = False) -> tuple[list[d
     if family in ("sparse", "standard"):
         command("generate-sparse", "Setup.sparse", [
             "<host python>", "-B", "bindings/sparse/generate.py", "<target contract>",
-            *(["--integer-bits=64"] if wide else []),
+            *(["--integer-bits=64"] if wide else
+              ["--explicit64", "<reviewed ILP64 exports>", "<reviewed ILP64 declarations>"]),
             "<reviewed exports>", "<reviewed declarations>", "<output directory>",
         ], always)
     if family in ("fftw", "standard"):
@@ -22893,7 +22894,7 @@ def _standard_sdk_observations(root: str, *, wide: bool = False) -> tuple[list[d
     archive = f"lib{lib}.a"
     compile_library("archive", "static", {"elf": {"primary": archive}, "macho": {"primary": archive}, "windows": {}},
                                 {"elf": {}, "macho": {}, "windows": {}}, always)
-    version = "1.1.0" if family == "standard" else "1.0.0"
+    version = {"standard": "1.2.0", "sparse": "1.1.0"}.get(family, "1.0.0") if not wide else "1.0.0"
     shared_id = compile_library("shared", "dynamic", {"elf": {"primary": f"lib{lib}.so.{version}"}, "macho": {}, "windows": {}},
                                 {"elf": {"primary": f"zig-out/lib/lib{lib}.so.{version}", "soname": f"zig-out/lib/lib{lib}.so.1", "link_name": f"zig-out/lib/lib{lib}.so"}, "macho": {}, "windows": {}}, linux)
     command("elf-merge", "installLibraries", ["<build Zig>", "ld.lld", "-r", "--whole-archive", "<archive>", "--no-whole-archive", "-o", "merged.o"], linux)

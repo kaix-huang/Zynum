@@ -16,4 +16,5 @@ _zynum_sdk_targets(ZynumStandard STANDARD
                ZYNUM_LAPACK_FORTRAN_PROFILE lapack.gnu.lp64-v1
                ZYNUM_FFTW_PROFILE fftw3.f64.serial-v1
                ZYNUM_SPARSE_ABI 1 ZYNUM_SPARSE_INTEGER_BITS 32
-               ZYNUM_SPARSE_PROFILE sparse.csr-csc.mv-mm.lp64-v1)
+               ZYNUM_SPARSE_PROFILE sparse.csr-csc.mv-mm.lp64-v1
+               ZYNUM_SPARSE_EXPLICIT64 1)

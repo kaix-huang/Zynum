@@ -13,8 +13,9 @@ a single Zynum Core with a one-thread limit.
 | [Traditional LAPACK](../../docs/users/fortran.md#gnu-fortran-lapack) | GNU Fortran LP64 subroutines | 8 |
 | `<fftw3.h>` | Serial double-precision complex, real and real-to-real FFTW3 | 48 |
 | `<mkl_spblas.h>` | [LP64 Sparse BLAS](../sparse/README.md) handles, CSR/CSC SpMV and SpMM | 25 |
+| `<mkl_spblas.h>` | [Explicit `_64` sparse calls](../sparse/README.md#keep-dense-calls-lp64-and-use-64-bit-sparse-indices) in the same library | 25 |
 
-The installed `include/zynum/standard/abi_manifest.json` lists the 416 exported
+The installed `include/zynum/standard/abi_manifest.json` lists the 441 exported
 names and identifies the target. The supported producer targets are GNU/Linux
 x86-64 and macOS arm64. Only the documented subsets are interchangeable.
 A program using additional symbols, an ILP64 ABI or another Fortran calling
@@ -42,7 +43,7 @@ plan operations.
 Apply the same rule to sparse handles. Create, use and destroy each handle
 with the same provider. Keep its borrowed arrays alive until destruction.
 Link Standard alone when using both dense and sparse calls. The standalone
-Sparse package supplies the same sparse API for a sparse-only client.
+Sparse LP64 package supplies the same two families for a sparse-only client.
 Linking both libraries duplicates execution state. A vendor library added
 for unsupported operations can also intercept calls to shared symbols.
 
@@ -118,9 +119,10 @@ projects can link a small caller using the installed declarations.
 
 On GNU/Linux, the Standard shared library retains SONAME
 `libzynum_standard.so.1`. The original symbols keep `ZYNUM_STANDARD_1`.
-The 25 Sparse BLAS symbols use `ZYNUM_STANDARD_1.1`. This lets the GNU
-loader reject an older versioned library before a new caller first
-uses Sparse. No version is attached to ordinary caller objects.
+The 25 ordinary Sparse BLAS names keep `ZYNUM_STANDARD_1.1`. The 25
+explicit `_64` names use `ZYNUM_STANDARD_1.2`. The GNU loader checks these
+requirements before a new caller first uses Sparse. Ordinary object files
+retain unversioned references.
 On macOS the install name and compatibility version stay unchanged.
 Verify the deployed library on each platform.
 
@@ -222,5 +224,8 @@ The mixed example also checks `A V = V Λ` with sparse multiplication and
 reuses the handle across FFT calls. Both Zynum linkage choices run it by
 default. Add `-DZYNUM_STANDARD_COMPARE_SPARSE=ON` to run the same object
 with a peer that supplies all four interfaces, such as LP64 oneMKL.
+For a peer that also exports the `_64` functions, add
+`-DZYNUM_STANDARD_COMPARE_EXPLICIT64=ON`. This client holds both sparse
+handles simultaneously and checks each product against the dense result.
 This exercise verifies the selected calls. Compare numerical results with
 problem-specific tolerances when switching a production workload.

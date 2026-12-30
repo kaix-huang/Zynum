@@ -1,7 +1,7 @@
 /* Copyright (C) 2026 Zynum contributors
  * SPDX-License-Identifier: LGPL-3.0-or-later */
 
-/* Conventional LP64 only. This same object must run when linked to a
+/* Conventional LP64 names, with optional _64 sparse calls. Relink with a
  * compatible external BLAS + LAPACKE + FFTW installation. */
 #include <cblas.h>
 #include <lapacke.h>
@@ -52,6 +52,14 @@ int main(void) {
     REQUIRE(mkl_sparse_d_create_csr(&csr, SPARSE_INDEX_BASE_ZERO, 2, 2,
                                     row, row + 1, col, values) == SPARSE_STATUS_SUCCESS);
 #endif
+#ifdef ZYNUM_TEST_WITH_EXPLICIT64
+    /* Keep both handles live. The eigenvectors below use the LP64 drivers. */
+    REQUIRE(sizeof(MKL_INT) == 4 && sizeof(MKL_INT64) == 8);
+    MKL_INT64 rows64[] = {0, 2, 4}, cols64[] = {0, 1, 0, 1};
+    sparse_matrix_t wide = NULL;
+    REQUIRE(mkl_sparse_d_create_csr_64(&wide, SPARSE_INDEX_BASE_ZERO, 2, 2,
+                                       rows64, rows64 + 1, cols64, values) == SPARSE_STATUS_SUCCESS);
+#endif
     for (int i = 0; i < 3; ++i) {
         cblas_dgemm(CblasRowMajor, CblasNoTrans, CblasTrans, 2, 2, 2,
                     1.0, a, 3, a, 3, 0.0, g, 3);
@@ -69,6 +77,16 @@ int main(void) {
         REQUIRE(mkl_sparse_d_mm(SPARSE_OPERATION_NON_TRANSPOSE, 1.0, csr, general,
                                 SPARSE_LAYOUT_ROW_MAJOR, g, 2, 3, 0.0, y, 3)
                 == SPARSE_STATUS_SUCCESS);
+#ifdef ZYNUM_TEST_WITH_EXPLICIT64
+        double other[] = {0, 0, 23, 0, 0, 29};
+        REQUIRE(mkl_sparse_d_mm_64(SPARSE_OPERATION_NON_TRANSPOSE, 1.0, wide, general,
+                                   SPARSE_LAYOUT_ROW_MAJOR, g, 2, 3, 0.0, other, 3)
+                == SPARSE_STATUS_SUCCESS);
+        REQUIRE(other[2] == 23 && other[5] == 29);
+        for (int k = 0; k < 2; ++k) {
+            REQUIRE(close_value(y[k], other[k]) && close_value(y[3 + k], other[3 + k]));
+        }
+#endif
         for (int k = 0; k < 2; ++k) {
             REQUIRE(close_value(y[k], w[k] * g[k]));
             REQUIRE(close_value(y[3 + k], w[k] * g[3 + k]));
@@ -83,6 +101,9 @@ int main(void) {
     }
     fftw_destroy_plan(plan);
     fftw_free(out);
+#ifdef ZYNUM_TEST_WITH_EXPLICIT64
+    REQUIRE(mkl_sparse_destroy_64(wide) == SPARSE_STATUS_SUCCESS);
+#endif
 #ifdef ZYNUM_TEST_WITH_SPARSE
     REQUIRE(mkl_sparse_destroy(csr) == SPARSE_STATUS_SUCCESS);
     puts("BLAS, LAPACKE, Sparse and FFTW pipeline passed");

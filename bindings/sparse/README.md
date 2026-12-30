@@ -1,8 +1,9 @@
 # Zynum Sparse
 
 Use the oneMKL Sparse BLAS interface for a matrix times a vector or a
-dense panel. Choose the integer width your caller uses. The default LP64
-package and the separate ILP64 package each export 25 ordinary symbols.
+dense panel. Choose the integer width your caller uses. The LP64
+package exports 25 ordinary names and their 25 explicitly suffixed variants.
+The separate ILP64 package exports the 25 ordinary names.
 Each supports `s`, `d`, `c` and `z` CSR and CSC creation and export, `mv`
 and `mm`, plus `mkl_sparse_destroy`. See the exact names, integer width
 and profile in `abi_manifest.json` beside the installed header.
@@ -39,6 +40,35 @@ For pkg-config, add `$prefix/lib/pkgconfig` to `PKG_CONFIG_PATH` and use
 link dependencies. Either build system exposes `<mkl_spblas.h>` and
 `<zynum/sparse/mkl_spblas.h>`. Keep the original provider's include
 directory off the search path when selecting this header.
+
+### Keep dense calls LP64 and use 64-bit sparse indices
+
+For new code that needs large sparse dimensions, use the ordinary LP64
+package or [Zynum Standard](../standard/README.md). Both also provide
+25 functions with the oneMKL `_64` suffix. The same program can call
+`cblas_dgemm` with 32-bit dimensions and `mkl_sparse_d_mm_64` with 64-bit
+indices. Leave `MKL_ILP64` undefined.
+
+```c
+#include <mkl_spblas.h>
+
+sparse_status_t create_wide(sparse_matrix_t *matrix, MKL_INT64 m,
+                            MKL_INT64 n, MKL_INT64 *offsets,
+                            MKL_INT64 *columns, double *values) {
+    return mkl_sparse_d_create_csr_64(matrix, SPARSE_INDEX_BASE_ZERO,
+                                      m, n, offsets, offsets + 1,
+                                      columns, values);
+}
+```
+
+Use `MKL_INT64` for dimensions and index arrays. A C `int64_t` need
+not be the same type. Match the width throughout each handle's lifetime,
+including `mkl_sparse_d_export_csr_64` and `mkl_sparse_destroy_64`.
+The opaque handle type alone cannot distinguish the two families.
+
+Check `ZYNUM_SPARSE_EXPLICIT64` in the header or on the CMake target.
+With an older or externally supplied library, [probe the linked symbols](../standard/README.md#verify-a-consumer)
+you need. The sparse manifest separates these names under `explicit64`.
 
 ### Use existing ILP64 code
 

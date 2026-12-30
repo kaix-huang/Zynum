@@ -96,7 +96,14 @@ const Setup = struct {
         const run = self.generate("bindings/sparse/generate.py");
         const source = if (wide) sparse_ilp64_base else sparse_base;
         run.addArg(self.contract);
-        if (wide) run.addArg("--integer-bits=64");
+        if (wide) {
+            run.addArg("--integer-bits=64");
+        } else {
+            // The LP64 provider also accepts explicitly suffixed 64-bit calls.
+            run.addArg("--explicit64");
+            run.addFileArg(self.package.path(sparse_ilp64_base ++ "/exports.zig"));
+            run.addFileArg(self.package.path(sparse_ilp64_base ++ "/subset.h"));
+        }
         run.addFileArg(self.package.path(source ++ "/exports.zig"));
         run.addFileArg(self.package.path(source ++ "/subset.h"));
         return run.addOutputDirectoryArg("sparse-sdk");
@@ -288,7 +295,11 @@ fn installHeader(b: *Build, config: *Build.Step.Run, file: Path, destination: []
 }
 
 fn installLibraries(setup: Setup, profile: Profile, linux: bool, comptime family: Family) void {
-    const minor: usize = if (family == .standard) 1 else 0;
+    const minor: usize = switch (family) {
+        .standard => 2,
+        .sparse => 1,
+        else => 0,
+    };
     const b = setup.b;
     const name = b.fmt("lib{s}.a", .{profile.library});
     const archive_root = profile.root(setup);

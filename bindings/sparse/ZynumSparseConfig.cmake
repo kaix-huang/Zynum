@@ -8,4 +8,5 @@ _zynum_sdk_targets(ZynumSparse SPARSE
     HEADERS zynum/sparse/mkl_spblas.h zynum/sparse/abi_manifest.json
     HEADER_DIGESTS @ZYNUM_HEADER_DIGESTS@
     TARGET_MANIFEST zynum/sparse/abi_manifest.json
-    PROPERTIES ZYNUM_SPARSE_INTEGER_BITS 32 ZYNUM_SPARSE_PROFILE sparse.csr-csc.mv-mm.lp64-v1)
+    PROPERTIES ZYNUM_SPARSE_INTEGER_BITS 32 ZYNUM_SPARSE_PROFILE sparse.csr-csc.mv-mm.lp64-v1
+               ZYNUM_SPARSE_EXPLICIT64 1)
