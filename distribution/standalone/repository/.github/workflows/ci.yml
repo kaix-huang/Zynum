@@ -303,6 +303,17 @@ jobs:
         run: |
           set -euo pipefail
           zig build test-package-archive --summary all
+          # Validate the source that Zig 0.17.1 actually retains after applying .paths.
+          git archive --format=tar -o "$RUNNER_TEMP/source.tar" HEAD
+          pkg=$(zig fetch --pkg-dir "$RUNNER_TEMP/fetch" "$RUNNER_TEMP/source.tar")
+          mkdir "$RUNNER_TEMP/fetched"
+          tar -xzf "$ZIG_GLOBAL_CACHE_DIR/p/$pkg.tar.gz" -C "$RUNNER_TEMP/fetched"
+          (
+            cd "$RUNNER_TEMP/fetched/$pkg"
+            cmp "$GITHUB_WORKSPACE/SOURCE-SHA256SUMS" SOURCE-SHA256SUMS
+            sha256sum --check --strict --quiet SOURCE-SHA256SUMS
+            python3 -B tools/check_layout.py
+          )
           zig build generate-headers generate-kernel-coverage check-multiversion
           git diff --exit-code
           sha256sum --check --strict --quiet SOURCE-SHA256SUMS

@@ -63,7 +63,7 @@
       "id": "build-manifest:build.zig.zon",
       "path": "build.zig.zon",
       "build_root": "build.zig",
-      "content_sha256": "68698292c1f02f03bfc834f2e07e07f0b61bb85f384bc6d3ef011d553ef027b6"
+      "content_sha256": "ffacec685b977127f3b15a39bfb30d8ef52a14bb8ed4eecdd12a7e504d0dc4f0"
     },
     {
       "id": "build-manifest:examples/zig/build.zig.zon",
@@ -24043,7 +24043,7 @@
       "cwd_shape": "declared by call or inherited from invoking repository command",
       "owner": "test-infrastructure",
       "launch_class": "test-fixture",
-      "call_semantics_digest": "b2f076c7443a3e9f6c7da622c0eb001f32324a173af665a40da2bf68263677b9"
+      "call_semantics_digest": "be52876eb515c45562855129a724457ab92e8e8abfde9ee7966a6d6a727509f8"
     },
     {
       "detail_status": "process-lifecycle-out-of-scope",

@@ -14,6 +14,10 @@ tree. The [allowlist](../distribution/standalone/source-files.txt) selects share
 sources. The [standalone repository files](../distribution/standalone/repository)
 supply the public build helpers, tests, examples and guides. The stager
 assembles the entry points and writes a manifest of the resulting files.
+The full checkout and the staged tree each have a `build.zig.zon`. When
+adding sources, verify that `.paths` in the full checkout includes the
+staging inputs, and that `.paths` in the standalone template preserves
+every file in `SOURCE-SHA256SUMS` after `zig fetch`.
 
 ```sh
 build_root=$(mktemp -d)

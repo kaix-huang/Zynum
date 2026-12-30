@@ -4896,6 +4896,14 @@ class PackageArchiveTests(unittest.TestCase):
             standalone = "SOURCE-SHA256SUMS" in paths or not has_build_inventory
             if standalone:
                 self._assert_source_receipt(ROOT, files)
+            else:
+                # A development archive must still be able to stage the public package.
+                receipt = "distribution/standalone/source-files.txt"
+                self.assertIn(receipt, file_names)
+                required = set((ROOT / receipt).read_text(encoding="utf-8").splitlines())
+                self.assertEqual(sorted(required.difference(file_names)), [])
+                self.assertIn("CMakeLists.txt", file_names)
+                self.assertIn(".github/scripts/collect_native_inventory.py", file_names)
             if standalone and files.repository is not None:
                 publication = checker.publishable_package_files(ROOT, paths)
                 checker.create_archive(ROOT, publication, archive_path)

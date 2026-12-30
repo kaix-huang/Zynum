@@ -21,7 +21,8 @@ the source tree.
   outside it. Generate or verify `SOURCE-SHA256SUMS` using the
   [contribution instructions](../../CONTRIBUTING.md#source-manifest).
   Recheck the manifest from an independent extraction of the source
-  package. Review paths and payload contents as well as hashes.
+  package and after `zig fetch` filters the archive through `.paths`.
+  The `cpu-tooling` CI job checks both copies with the pinned Zig version. Review paths and payload contents as well as hashes.
 - Retain the LGPL v3 text in [`LICENSE`](../../LICENSE) and the companion
   GPL v3 text in [`COPYING`](../../COPYING), along with SPDX notices and
   third-party attributions. Review the corresponding licenses and
