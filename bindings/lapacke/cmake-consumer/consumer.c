@@ -1,5 +1,12 @@
 /* Copyright (C) 2026 Zynum contributors
  * SPDX-License-Identifier: LGPL-3.0-or-later */
+#ifdef ZYNUM_TEST_CUSTOM_COMPLEX
+#define LAPACK_COMPLEX_CUSTOM
+typedef struct { double real, imag; } lapack_complex_double;
+typedef lapack_complex_double caller_complex;
+#define lapack_complex_double_real(z) ((z).real)
+#define lapack_complex_double_imag(z) ((z).imag)
+#endif
 /* Legacy C++ callers may wrap C library includes. */
 #ifdef __cplusplus
 extern "C" {
@@ -29,6 +36,14 @@ typedef lapack_int (*gelsd_sig)(int,lapack_int,lapack_int,lapack_int,double*,lap
 typedef lapack_int (*gelsd_work_sig)(int,lapack_int,lapack_int,lapack_int,double*,lapack_int,double*,lapack_int,double*,double,lapack_int*,double*,lapack_int,lapack_int*);
 typedef lapack_int (*potrf_sig)(int,char,lapack_int,double*,lapack_int);
 typedef lapack_int (*zpotrf_sig)(int,char,lapack_int,lapack_complex_double*,lapack_int);
+#ifdef ZYNUM_TEST_CUSTOM_COMPLEX
+typedef lapack_int (*caller_zpotrf_sig)(int,char,lapack_int,caller_complex*,lapack_int);
+ABI_TYPE(LAPACKE_zpotrf,caller_zpotrf_sig);
+#elif defined(__cplusplus) && defined(LAPACK_COMPLEX_C99)
+__extension__ typedef __complex__ double caller_complex;
+typedef lapack_int (*caller_zpotrf_sig)(int,char,lapack_int,caller_complex*,lapack_int);
+ABI_TYPE(LAPACKE_zpotrf,caller_zpotrf_sig);
+#endif
 typedef lapack_int (*gesvd_sig)(int,char,char,lapack_int,lapack_int,double*,lapack_int,double*,double*,lapack_int,double*,lapack_int,double*);
 typedef lapack_int (*gesvd_work_sig)(int,char,char,lapack_int,lapack_int,double*,lapack_int,double*,double*,lapack_int,double*,lapack_int,double*,lapack_int);
 typedef lapack_int (*heev_sig)(int,char,char,lapack_int,lapack_complex_double*,lapack_int,double*);
@@ -218,6 +233,20 @@ static void test_stev(int layout,int work,char jobz) {
     if(jobz=='V') padding_unchanged(z,layout,ld,n,n);
 }
 static void test_zheev(int layout,int work,char jobz,char uplo) {
+    const lapack_complex_double sample[] = { lapack_make_complex_double(7.75, -31.5) };
+    int query_index = 0;
+    CHECK(LAPACK_Z2INT(sample[query_index++]) == 7);
+    CHECK(query_index == 1);
+#if defined(ZYNUM_TEST_CUSTOM_COMPLEX) || (defined(__cplusplus) && defined(LAPACK_COMPLEX_C99))
+    query_index = 0;
+    CHECK(lapack_complex_double_real(sample[query_index++]) == 7.75);
+    CHECK(query_index == 1);
+    query_index = 0;
+    CHECK(lapack_complex_double_imag(sample[query_index++]) == -31.5);
+    CHECK(query_index == 1);
+    CHECK(lapack_complex_double_real(lapack_make_complex_double(2.0, 3.0)) == 2.0);
+    CHECK(lapack_complex_double_imag(lapack_make_complex_double(2.0, 3.0)) == 3.0);
+#endif
     const int n=2,ld=padded_ld(layout,n,n);
     const pair h[4]={{2,0},{1,2},{1,-2},{4,0}};
     const pair pad={canary,-canary};
@@ -236,11 +265,12 @@ static void test_zheev(int layout,int work,char jobz,char uplo) {
         CHECK(LAPACKE_zheev_work(layout,jobz,uplo,n,a,ld,w,&query,-1,rwork)==0);
         double len=zread(query).re;
         CHECK(isfinite(len) && len>=2*n-1 && len<INT32_MAX);
-        lapack_int lwork=(lapack_int)ceil(len);
-        lapack_complex_double* ws=(lapack_complex_double*)malloc((size_t)lwork*sizeof(*ws));
+        lapack_int lwork=LAPACK_Z2INT(query);
+        CHECK((double)lwork==len);
+        lapack_complex_double* ws=(lapack_complex_double*)LAPACKE_malloc((size_t)lwork*sizeof(*ws));
         CHECK(ws);
         CHECK(LAPACKE_zheev_work(layout,jobz,uplo,n,a,ld,w,ws,lwork,rwork)==0);
-        free(ws);
+        LAPACKE_free(ws);
     } else {
         CHECK(LAPACKE_zheev(layout,jobz,uplo,n,a,ld,w)==0);
     }
@@ -265,8 +295,10 @@ static void test_zheev(int layout,int work,char jobz,char uplo) {
     }
 }
 
-static void test_syevd(int layout,int work,char jobz,char uplo) {
-    const double a[]={4,1,0.25, 1,3,0.5, 0.25,0.5,2};
+static void test_syevd(int layout,int work,char jobz,char uplo,int repeated) {
+    const double distinct[]={4,1,0.25, 1,3,0.5, 0.25,0.5,2};
+    const double degenerate[]={3,1,1, 1,3,1, 1,1,3};
+    const double* a=repeated?degenerate:distinct;
     const int n=3,ld=padded_ld(layout,n,n);
     double aw[padded_capacity],eig[3]={0,0,0};
     fill(aw,layout,ld,n,n,a);
@@ -282,6 +314,17 @@ static void test_syevd(int layout,int work,char jobz,char uplo) {
         free(iws); free(ws);
     } else CHECK(LAPACKE_dsyevd(layout,jobz,uplo,n,aw,ld,eig)==0);
     check_eigen(a,n,eig,aw,layout,ld,jobz=='V');
+    if (repeated) {
+        near(eig[0],2); near(eig[1],2); near(eig[2],5);
+        /* For 2I + 11^T the first two columns span the plane normal to
+           (1,1,1). Its projector is invariant under rotations and sign flips. */
+        if (jobz=='V') for (int i=0;i<n;++i) for (int j=0;j<n;++j) {
+            double projection=0;
+            for (int k=0;k<2;++k)
+                projection+=at(aw,layout,ld,i,k)*at(aw,layout,ld,j,k);
+            near(projection,(i==j?1.0:0.0)-1.0/3.0);
+        }
+    }
     padding_unchanged(aw,layout,ld,n,n);
 }
 
@@ -466,8 +509,10 @@ int main(int argc, char **argv) {
             test_zpotrf(layout,work,uplo);
             test_zheev(layout,work,'V',uplo);
             test_zheev(layout,work,'N',uplo);
-            test_syevd(layout,work,'V',uplo);
-            test_syevd(layout,work,'N',uplo);
+            for (int repeated=0;repeated<=1;++repeated) {
+                test_syevd(layout,work,'V',uplo,repeated);
+                test_syevd(layout,work,'N',uplo,repeated);
+            }
         }
         test_stev(layout,work,'V');
         test_stev(layout,work,'N');

@@ -81,7 +81,8 @@ CMake verifies that the installed declaration files and ABI manifest
 match this build before publishing either target. Keep them together when
 relocating or upgrading an installation. This detects mixed development
 files. Check the linked library and exported symbols separately.
-CMake version requests use the numeric part of this beta's version.
+CMake accepts the numeric version as a compatibility request. It rejects
+`0.0.1 EXACT` for this beta because the installed version has a suffix.
 For a precise release check, compare `pkg-config --modversion zynum_standard`
 with the full version including its suffix. Pin the source revision for
 reproducible builds.
@@ -178,6 +179,12 @@ provider in CMake and checks both the pivot indices and the residual.
    the same provider. Keep the library loaded for the lifetime of the process.
    A provider change requires relinking or a compatible replacement at process
    startup. Hot switching a live context is unsupported.
+4. Test the [operation flags](../../docs/users/c-interfaces.md#cblas-and-fortran-blas)
+   and numerical invariants the application needs. Compare residuals and
+   orthogonality for eigensolvers. For repeated eigenvalues compare the
+   projector `Q Q^H` of the whole eigenspace. Individual vectors can differ
+   by a rotation within that space. Use scale-aware tolerances for reductions
+   because summation order and fused arithmetic can vary.
 
 The [LAPACKE](../lapacke/README.md) and [FFTW](../fftw/README.md) contracts
 describe matrix storage, work queries, supported flags, normalization and

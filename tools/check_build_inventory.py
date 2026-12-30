@@ -22634,7 +22634,7 @@ STANDARD_SDK_DECLARATION_SOURCE_SHA256 = {
     "bindings/fftw/ZynumFFTWConfig.cmake": "0db6175f6f9da0a0bd4786ca14e395e58baa055162019bcb11e500716267d668",
     "bindings/fftw/cmake-consumer/CMakeLists.txt": "b9789b2c7e1abf58ab2ee21d89ca927071e179961a80f101b31e5121c767a09f",
     "bindings/lapacke/ZynumLAPACKEConfig.cmake": "caffc19cd534053861c3e2bf42db384da04ccff57efd419667d0af0ae0353dc1",
-    "bindings/lapacke/cmake-consumer/CMakeLists.txt": "993ba038f9071fbaad2efdabaccb947933949bfce6a41f31d5e9b9d0a8ed20bd",
+    "bindings/lapacke/cmake-consumer/CMakeLists.txt": "12c87a742d745c0fec3ed14cd7d7f6f3df70ac5bdc776252868c6526bc6d861b",
     "bindings/standard/ZynumStandardConfig.cmake": "77600ac978f9eae9ba212b1cadcf956b3ba3b6fedb5bd0547a960f0e458e8fd4",
     "bindings/standard/cmake-consumer/CMakeLists.txt": "89f00cf709519e399fc11f88c3172c42ffc9764be79ab3985bc1a5faceb542f7",
 }

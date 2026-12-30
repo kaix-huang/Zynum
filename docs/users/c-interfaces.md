@@ -95,6 +95,14 @@ and link `ZynumBLAS::shared`. Keep signed 32-bit `CBLAS_INT` dimensions,
 arm64 the diagnostic includes the unexpanded format string. Code should
 not depend on a provider-specific error message or termination policy.
 
+Use the [reference CBLAS transpose values](https://github.com/Reference-LAPACK/lapack/blob/master/CBLAS/include/cblas.h)
+accepted by each routine. The [OpenBLAS extension](https://github.com/OpenMathLib/OpenBLAS/blob/develop/cblas.h)
+`CblasConjNoTrans` (114) is outside this interface. A caller compiled with
+that extension can link successfully and leave the destination unchanged.
+For a complex product requiring conjugation without transposition, conjugate
+a separate input buffer and pass `CblasNoTrans`. `CblasConjTrans` would
+also transpose the matrix.
+
 C and C++ callers include `<zynum/blas/cblas.h>` or
 `<zynum/blas/blas.h>`. GNU Fortran callers can compile
 `include/zynum/blas/blas.f90` from the SDK. Use the published integer widths,

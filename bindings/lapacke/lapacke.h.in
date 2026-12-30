@@ -41,6 +41,7 @@
 
 #ifdef __cplusplus
 extern "C++" {
+#include <stdlib.h>
 #include <complex>
 #include <type_traits>
 }
@@ -48,6 +49,7 @@ extern "C++" {
 #define ZYNUM_LAPACKE_ALIGN alignof
 static_assert(std::is_same<lapack_int, int32_t>::value, "LP64 LAPACKE integers must be signed int32_t");
 #else
+#include <stdlib.h>
 #define ZYNUM_LAPACKE_ASSERT _Static_assert
 #define ZYNUM_LAPACKE_ALIGN _Alignof
 _Static_assert(_Generic((lapack_int)0, int32_t: 1, default: 0), "LP64 LAPACKE integers must be signed int32_t");
@@ -57,7 +59,7 @@ ZYNUM_LAPACKE_ASSERT(sizeof(void *) == 8 && sizeof(long) == 8 && sizeof(int) == 
 ZYNUM_LAPACKE_ASSERT(sizeof(double) == 8 && ZYNUM_LAPACKE_ALIGN(double) == 8, "double ABI");
 ZYNUM_LAPACKE_ASSERT(LAPACK_ROW_MAJOR == 101 && LAPACK_COL_MAJOR == 102, "LAPACKE layout enum");
 
-#ifndef lapack_complex_double
+#if !defined(lapack_complex_double) && !defined(LAPACK_COMPLEX_CUSTOM)
 #if defined(LAPACK_COMPLEX_STRUCTURE)
 typedef struct { double real, imag; } zynum_lapacke_complex_double;
 #define lapack_complex_double zynum_lapacke_complex_double
@@ -65,6 +67,14 @@ typedef struct { double real, imag; } zynum_lapacke_complex_double;
 #define lapack_complex_double_imag(z) ((z).imag)
 ZYNUM_LAPACKE_ASSERT(offsetof(lapack_complex_double, real) == 0 &&
                      offsetof(lapack_complex_double, imag) == 8, "interleaved complex ABI");
+#elif defined(__cplusplus) && defined(LAPACK_COMPLEX_C99)
+#if !defined(__GNUC__) && !defined(__clang__)
+#error "LAPACK_COMPLEX_C99 in C++ requires GNU or Clang native complex support"
+#endif
+__extension__ typedef __complex__ double zynum_lapacke_complex_double;
+#define lapack_complex_double zynum_lapacke_complex_double
+#define lapack_complex_double_real(z) (__real__ (z))
+#define lapack_complex_double_imag(z) (__imag__ (z))
 #elif defined(__cplusplus)
 #define lapack_complex_double std::complex<double>
 #define lapack_complex_double_real(z) ((z).real())
@@ -82,8 +92,25 @@ ZYNUM_LAPACKE_ASSERT(sizeof(lapack_complex_double) == 16 &&
 #undef ZYNUM_LAPACKE_ASSERT
 #undef ZYNUM_LAPACKE_ALIGN
 
+#ifndef LAPACKE_malloc
+#define LAPACKE_malloc(size) malloc((size))
+#endif
+#ifndef LAPACKE_free
+#define LAPACKE_free(p) free((p))
+#endif
+
 #ifdef __cplusplus
 extern "C" {
+#endif
+#ifndef LAPACK_Z2INT
+/* Workspace queries return their length in the real component. Copy its
+ * representation to support real-first custom types without aliasing. */
+static inline lapack_int zynum_lapacke_z2int(const lapack_complex_double *z) {
+    double re;
+    memcpy(&re, z, sizeof(re));
+    return (lapack_int)re;
+}
+#define LAPACK_Z2INT(z) zynum_lapacke_z2int(&(z))
 #endif
 @DECLARATIONS@
 /* Some LP64 providers expose only the computational routines. Inline this

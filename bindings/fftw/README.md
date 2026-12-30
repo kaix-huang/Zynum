@@ -53,6 +53,9 @@ Applications selecting several Zynum compatibility families should use a
 qualified unified compatibility artifact so those families share one Core
 owner.
 
+The shell example assumes an installation path without spaces. For paths
+with spaces use the CMake target above.
+
 ```sh
 export PKG_CONFIG_PATH=/path/to/sdk/lib/pkgconfig
 cc $(pkg-config --cflags zynum_fftw) main.c \
@@ -68,6 +71,12 @@ shared numerical libraries.
   unnormalized. A round trip requires division by its transform size.
 - Use valid FFTW dimensions, buffer spans, strides, aliases, and live plans.
   Release plans with `fftw_destroy_plan` and allocated arrays with `fftw_free`.
+- Treat the spectrum passed to a complex-to-real transform as scratch,
+  even for separate input and output arrays. `FFTW_ESTIMATE` controls
+  planning. It does not preserve the input during execution. If you need
+  the spectrum again, keep a copy or regenerate it. A multidimensional
+  [input-preserving plan](https://www.fftw.org/fftw3_doc/Planner-Flags.html)
+  may be unavailable.
 - `FFTW_ESTIMATE` and `FFTW_UNALIGNED` are supported for the tiled Hartley
   path. The planner uses fixed internal algorithms and does not persist wisdom
   or expose FFTW's complete planner, thread-control, MPI or single-precision

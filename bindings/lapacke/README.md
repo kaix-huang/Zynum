@@ -15,7 +15,12 @@ Supports Apple arm64 and GNU Linux x86-64. Scalars use signed 32-bit
 LAPACKE integers and signed C char. Complex matrices contain adjacent
 doubles in real, imaginary order with eight-byte alignment. C uses
 `double _Complex` by default, C++ uses `std::complex<double>`. Clients may
-select `LAPACK_COMPLEX_STRUCTURE`. The standard constructor
+select `LAPACK_COMPLEX_STRUCTURE`. In C++ on GCC or Clang, explicitly
+define `LAPACK_COMPLEX_C99` to select the compiler's native complex extension.
+With `LAPACK_COMPLEX_CUSTOM`, provide your own `lapack_complex_double` type
+and any required access macros before including the header. Store the real part first, followed
+by the imaginary part, with eight-byte alignment.
+The standard constructor
 `lapack_make_complex_double` is exported using the accepted C complex
 return ABI. The header inlines construction for C, C++ and structure
 complex modes, so the same objects can also link to LP64 providers without
@@ -55,6 +60,14 @@ and numerical INFO. The standalone reference context owns internal
 allocations and execution. The work interface may request additional
 internal staging workspace. Query recommendations can differ across
 providers. Only the queried lengths and INFO are portable query outputs.
+
+For complex workspace queries, `LAPACK_Z2INT` converts the real component
+to `lapack_int`. First check INFO and ensure the recommendation is
+representable. The client-side `LAPACKE_malloc` and `LAPACKE_free` macros
+default to C `malloc` and `free`. Define them before including the header
+to supply your own client allocator. These helpers do not configure the
+library's own allocator or add exported symbols.
+
 Zynum preserves the supplied rank and singular values on a GELSD query.
 Use rank and singular values from a successful solve for numerical work.
 
