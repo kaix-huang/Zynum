@@ -120,22 +120,21 @@ fn orderedOffsets(comptime O: type, offsets: []const O) bool {
 }
 
 fn checkOrdinals(comptime I: type, ordinals: []const I, base: IndexBase, minor_count: usize) Error!void {
-    if (base == .zero) {
-        // Treat signed negative ordinals as large unsigned values so a
-        // single comparison checks both bounds. In the wide-dimension case
-        // every nonnegative ordinal of I fits; signed negatives still fail.
-        const U = @Int(.unsigned, @bitSizeOf(I));
-        const limit: U = if (std.math.cast(I, minor_count)) |count| @intCast(count) else if (@typeInfo(I).int.signedness == .signed)
-            @as(U, std.math.maxInt(I)) + 1
-        else
-            return;
-        if (outOfBoundsOrdinals(I, U, ordinals, limit)) return error.InvalidOrdinal;
-    } else {
-        for (ordinals) |ordinal| _ = try ordinalToLogical(I, ordinal, base, minor_count);
-    }
+    const U = @Int(.unsigned, @bitSizeOf(I));
+    // Subtract the base in the unsigned wire type. Underflow and signed
+    // negatives then lie outside the same half-open interval as large indices.
+    const first: U = if (base == .zero) 0 else 1;
+    const limit: U = if (std.math.cast(I, minor_count)) |count|
+        @intCast(count)
+    else if (@typeInfo(I).int.signedness == .signed)
+        @as(U, std.math.maxInt(I)) + (1 - first)
+    else
+        // A wider dimension covers every unsigned zero-based ordinal.
+        if (first == 0) return else std.math.maxInt(U);
+    if (outOfBoundsOrdinals(I, U, ordinals, first, limit)) return error.InvalidOrdinal;
 }
 
-fn outOfBoundsOrdinals(comptime I: type, comptime U: type, ordinals: []const I, limit: U) bool {
+fn outOfBoundsOrdinals(comptime I: type, comptime U: type, ordinals: []const I, first: U, limit: U) bool {
     const width = 32 / @sizeOf(I);
     const V = @Vector(width, U);
     var invalid: @Vector(width, bool) = @splat(false);
@@ -143,11 +142,11 @@ fn outOfBoundsOrdinals(comptime I: type, comptime U: type, ordinals: []const I, 
     while (ordinals.len - i >= width) : (i += width) {
         const chunk: @Vector(width, I) = ordinals[i..][0..width].*;
         const bits: V = @bitCast(chunk);
-        invalid = @select(bool, bits >= @as(V, @splat(limit)), @as(@Vector(width, bool), @splat(true)), invalid);
+        invalid = @select(bool, bits -% @as(V, @splat(first)) >= @as(V, @splat(limit)), @as(@Vector(width, bool), @splat(true)), invalid);
     }
     if (@reduce(.Or, invalid)) return true;
     for (ordinals[i..]) |ordinal| {
-        if (@as(U, @bitCast(ordinal)) >= limit) return true;
+        if (@as(U, @bitCast(ordinal)) -% first >= limit) return true;
     }
     return false;
 }
@@ -171,7 +170,26 @@ pub fn Pattern(comptime O: type, comptime I: type) type {
         pub fn minorCount(self: @This()) usize {
             return if (self.major_axis == .row) self.column_count else self.row_count;
         }
+        // Common CSR/CSC callers pass a row pointer and that pointer plus
+        // one, or two arrays describing exactly the same partition. Validate
+        // the partition before examining any ordinal. Never construct a
+        // longer slice from either caller-owned span.
+        fn coversBuffer(self: @This(), starts: []const O, ends: []const O) bool {
+            const n = self.majorCount();
+            if (n == 0 or starts.len != n or ends.len != n) return false;
+            const first = baseValue(O, self.index_base);
+            const len = std.math.cast(O, self.ordinals.len) orelse return false;
+            const end = std.math.add(O, len, first) catch return false;
+            if (starts[0] != first or ends[n - 1] != end or starts[n - 1] > end) return false;
+            if (!std.mem.eql(O, starts[1..], ends[0 .. n - 1])) return false;
+            return orderedOffsets(O, starts);
+        }
+
         pub fn check(self: @This()) Error!Statistics {
+            if (self.ranges == .split and self.coversBuffer(self.ranges.split.starts, self.ranges.split.ends)) {
+                try checkOrdinals(I, self.ordinals, self.index_base, self.minorCount());
+                return .{ .referenced_entries = self.ordinals.len, .storage_extent = self.ordinals.len };
+            }
             const stats = try checkGeometry(O, self.ranges, self.index_base, self.majorCount(), self.ordinals.len);
             switch (self.ranges) {
                 .contiguous => try checkOrdinals(I, self.ordinals, self.index_base, self.minorCount()),
@@ -299,6 +317,7 @@ test "split gaps are not nonzeros and physical value locations stay explicit for
             }
         }
     }
+    try testOverlappingSplitWithGap();
 }
 
 test "internal overlapping nonmonotonic split intervals preserve logical references and duplicates" {
@@ -459,4 +478,53 @@ test "vector-sized metadata checks reject malformed chunks and scalar tails in o
         ordinals[9] = @min(std.math.maxInt(I), std.math.maxInt(usize) - 1);
         _ = try borrowed.check();
     }
+    try testFullSplitPartitions();
+}
+
+fn testFullSplitPartitions() !void {
+    const rows = 33;
+    inline for (.{ i32, u32, i64, u64 }) |I| {
+        for ([_]IndexBase{ .zero, .one }) |base| {
+            var offsets: [rows + 1]I = undefined;
+            for (&offsets, 0..) |*v, i| v.* = testIndex(I, i, base);
+            const ends = offsets[1..].*;
+            for ([_][]const I{ offsets[1..], &ends }) |endpoints| {
+                var indices: [rows]I = @splat(testIndex(I, 0, base));
+                var p: Pattern(I, I) = .{
+                    .ranges = .{ .split = .{ .starts = offsets[0..rows], .ends = endpoints } },
+                    .ordinals = &indices,
+                    .index_base = base,
+                    .row_count = rows,
+                    .column_count = 1,
+                };
+                try std.testing.expectEqual(Statistics{ .referenced_entries = rows, .storage_extent = rows }, try p.check());
+                for ([_]usize{ 0, 9, 32 }) |i| {
+                    indices[i] = testIndex(I, 1, base);
+                    try std.testing.expectError(error.InvalidOrdinal, p.check());
+                    indices[i] = testIndex(I, 0, base);
+                }
+                p.column_count = std.math.maxInt(usize);
+                indices[0] = @min(std.math.maxInt(I), std.math.maxInt(usize) - 1);
+                _ = try p.check();
+                if (base == .one or @typeInfo(I).int.signedness == .signed) {
+                    indices[0] = std.math.minInt(I);
+                    try std.testing.expectError(error.InvalidOrdinal, p.check());
+                    offsets[11] = testIndex(I, 13, base);
+                    try std.testing.expectError(error.InvalidOffsets, p.check());
+                    offsets[11] = testIndex(I, 11, base);
+                }
+            }
+        }
+    }
+}
+
+fn testOverlappingSplitWithGap() !void {
+    // Entry 1 is visited twice. The invalid ordinal in the gap at 2 is inactive.
+    const p: Pattern(i32, i32) = .{
+        .ranges = .{ .split = .{ .starts = &.{ 0, 1, 3 }, .ends = &.{ 2, 2, 4 } } },
+        .ordinals = &.{ 0, 0, -1, 0 },
+        .row_count = 3,
+        .column_count = 1,
+    };
+    try std.testing.expectEqual(Statistics{ .referenced_entries = 4, .storage_extent = 4 }, try p.check());
 }

@@ -222,7 +222,12 @@ pub fn TypedAdapter(comptime Provider: type, comptime Handles: type) type {
         /// no dimension cast until each frontend has checked its destinations.
         pub fn exportAdmitted(comptime T: type, comptime I: type, operation: *const Handles.Operation, handle: Handle, axis: Axis) Error!Handles.BorrowedExport(T, I) {
             const exported = try Handles.exportView(T, I, handle, operation, axis);
-            _ = try Access.backingExtent(I, exported.mutable.starts, exported.mutable.ends, exported.view.structure.index_base);
+            // exportView has already checked every range against the captured
+            // backing storage. With a shared offset array each interval ends
+            // exactly where the next one starts.
+            const data = exported.mutable;
+            if (data.starts.len > 1 and data.starts[1..].ptr != data.ends.ptr)
+                _ = try Access.backingExtent(I, data.starts, data.ends, exported.view.structure.index_base);
             return exported;
         }
 
