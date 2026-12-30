@@ -73,6 +73,7 @@ fn hasEntries(comptime O: type, comptime I: type, p: pattern.Pattern(O, I)) bool
 /// Split empty intervals can lie beyond values.len: no numerical slice is ever
 /// formed from an interval, so only actually referenced values are accessed.
 pub fn executeValidated(comptime T: type, comptime O: type, comptime I: type, operand: pattern.Operand(T, O, I), input: []const T, output: []T, scale: T, result_scale: T) void {
+    if (tryInterleavedRealCsrVector(T, O, I, operand, input, output, scale, result_scale)) return;
     executeLanes(T, O, I, 1, operand, .general, .{.{ .values = input, .length = input.len, .stride = 1 }}, .{.{ .values = output, .length = output.len, .stride = 1 }}, scale, result_scale);
 }
 
@@ -84,6 +85,10 @@ pub fn executeRealCsrVectorValidated(comptime T: type, comptime O: type, comptim
     @setFloatMode(.strict);
     if (operand.operation != .normal) {
         return scatterRealCsrVector(T, O, I, operand, input, output, scale, result_scale);
+    }
+    if (comptime T == f64 and builtin.target.cpu.arch == .x86_64) {
+        if (output.len >= 32 and canInterleaveSparseRows())
+            return interleavedRealCsrRows(O, I, operand, input, output, scale, result_scale);
     }
     const offsets = operand.pattern.ranges.contiguous;
     const columns = operand.pattern.ordinals.ptr;
@@ -105,8 +110,8 @@ pub fn executeRealCsrVectorValidated(comptime T: type, comptime O: type, comptim
                 const samples: V = .{ input[@as(usize, @intCast(columns[first + i]))], input[@as(usize, @intCast(columns[middle + i]))] };
                 sums += coefficients * samples;
             }
-            const first_sum = sparseRowTail(T, I, values, columns, input.ptr, first + shared, middle, sums[0]);
-            const second_sum = sparseRowTail(T, I, values, columns, input.ptr, middle + shared, end, sums[1]);
+            const first_sum = sparseRowTail(T, I, values, columns, input.ptr, 0, first + shared, middle, sums[0]);
+            const second_sum = sparseRowTail(T, I, values, columns, input.ptr, 0, middle + shared, end, sums[1]);
             storeProduct(T, &output[row], scale * first_sum, result_scale);
             storeProduct(T, &output[row + 1], scale * second_sum, result_scale);
         }
@@ -114,7 +119,7 @@ pub fn executeRealCsrVectorValidated(comptime T: type, comptime O: type, comptim
     while (row < output.len) : (row += 1) {
         const first: usize = @intCast(offsets[row]);
         const end: usize = @intCast(offsets[row + 1]);
-        const sum = sparseRowTail(T, I, values, columns, input.ptr, first, end, 0);
+        const sum = sparseRowTail(T, I, values, columns, input.ptr, 0, first, end, 0);
         storeProduct(T, &output[row], scale * sum, result_scale);
     }
 }
@@ -151,14 +156,82 @@ noinline fn scatterRealCsrVector(comptime T: type, comptime O: type, comptime I:
     }
 }
 
-inline fn sparseRowTail(comptime T: type, comptime I: type, values: [*]const T, columns: [*]const I, input: [*]const T, first: usize, end: usize, initial: T) T {
+inline fn sparseRowTail(comptime T: type, comptime I: type, values: [*]const T, columns: [*]const I, input: [*]const T, base: I, first: usize, end: usize, initial: T) T {
     @setFloatMode(.strict);
     var sum = initial;
     for (first..end) |entry| {
-        const col: usize = @intCast(columns[entry]);
+        const col: usize = @intCast(columns[entry] - base);
         sum += values[entry] * input[col];
     }
     return sum;
+}
+
+inline fn tryInterleavedRealCsrVector(comptime T: type, comptime O: type, comptime I: type, operand: pattern.Operand(T, O, I), input: []const T, output: []T, scale: T, result_scale: T) bool {
+    if (comptime T == f64 and builtin.target.cpu.arch == .x86_64) {
+        const p = operand.pattern;
+        if (p.major_axis == .row and operand.operation == .normal and output.len >= 32 and
+            canInterleaveSparseRows() and !scalar.isZero(T, scale) and hasEntries(O, I, p))
+        {
+            interleavedRealCsrRows(O, I, operand, input, output, scale, result_scale);
+            return true;
+        }
+    }
+    return false;
+}
+
+// Independent row reductions overlap multiplication and addition latency.
+// Evaluate only a common live prefix together and then finish each row's
+// actual remaining entries. Default thread controls permit reordering
+// work between independent rows, not within a stored CSR row.
+noinline fn interleavedRealCsrRows(comptime O: type, comptime I: type, operand: pattern.Operand(f64, O, I), input: []const f64, output: []f64, scale: f64, result_scale: f64) void {
+    @setFloatMode(.strict);
+    const count = 4;
+    const p = operand.pattern;
+    const base: I = if (p.index_base == .one) 1 else 0;
+    const offset_base: O = if (p.index_base == .one) 1 else 0;
+    const starts, const ends = switch (p.ranges) {
+        .contiguous => |offsets| .{ offsets.ptr, offsets[1..].ptr },
+        .split => |split| .{ split.starts.ptr, split.ends.ptr },
+    };
+    const columns = p.ordinals.ptr;
+    const values = operand.values.ptr;
+    const x = input.ptr;
+    var row: usize = 0;
+    while (output.len - row >= count) : (row += count) {
+        var ranges: [count]pattern.EntryRange = undefined;
+        var common: usize = ~@as(usize, 0);
+        inline for (0..count) |i| {
+            ranges[i] = .{
+                .begin = @intCast(starts[row + i] - offset_base),
+                .end = @intCast(ends[row + i] - offset_base),
+            };
+            common = @min(common, ranges[i].end - ranges[i].begin);
+        }
+        var sums: [count]f64 = @splat(0);
+        for (0..common) |step| {
+            inline for (0..count) |i| {
+                const entry = ranges[i].begin + step;
+                const column: usize = @intCast(columns[entry] - base);
+                sums[i] += values[entry] * x[column];
+            }
+        }
+        inline for (0..count) |i| {
+            if (ranges[i].begin + common < ranges[i].end) {
+                sums[i] = realSparseRowTail(I, values, columns, x, base, ranges[i].begin + common, ranges[i].end, sums[i]);
+            }
+            storeProduct(f64, &output[row + i], scale * sums[i], result_scale);
+        }
+    }
+    while (row < output.len) : (row += 1) {
+        const first: usize = @intCast(starts[row] - offset_base);
+        const end: usize = @intCast(ends[row] - offset_base);
+        const sum = realSparseRowTail(I, values, columns, x, base, first, end, 0);
+        storeProduct(f64, &output[row], scale * sum, result_scale);
+    }
+}
+
+noinline fn realSparseRowTail(comptime I: type, values: [*]const f64, columns: [*]const I, input: [*]const f64, base: I, first: usize, end: usize, initial: f64) f64 {
+    return sparseRowTail(f64, I, values, columns, input, base, first, end, initial);
 }
 
 const canInterleaveSparseRows = @import("../../numerics/floating_point.zig").defaultControls;
@@ -199,6 +272,7 @@ pub fn acceptsShape(semantics: MatrixSemantics, rows: usize, columns: usize) boo
 /// storage with unit diagonal is an identity, not an empty product. Empty split
 /// intervals may end beyond values.len; only referenced entries access values.
 pub fn executeStructuredValidated(comptime T: type, comptime O: type, comptime I: type, operand: pattern.Operand(T, O, I), semantics: MatrixSemantics, input: []const T, output: []T, scale: T, result_scale: T) void {
+    if (semantics == .general and tryInterleavedRealCsrVector(T, O, I, operand, input, output, scale, result_scale)) return;
     executeLanes(T, O, I, 1, operand, semantics, .{.{ .values = input, .length = input.len, .stride = 1 }}, .{.{ .values = output, .length = output.len, .stride = 1 }}, scale, result_scale);
 }
 
@@ -624,11 +698,75 @@ fn executeLanes(comptime T: type, comptime O: type, comptime I: type, comptime l
     }
 }
 
+// Independent rows have no reduction dependencies. Interleave two complete
+// complex products under default controls while preserving each row's original
+// entry order. Both ranges remain independent for unequal lengths and gaps.
+noinline fn complexNormalVector(comptime O: type, comptime I: type, operand: pattern.Operand(scalar.ComplexF64, O, I), input: []const scalar.ComplexF64, output: []scalar.ComplexF64, scale: scalar.ComplexF64, result_scale: scalar.ComplexF64) void {
+    @setFloatMode(.strict);
+    const T = scalar.ComplexF64;
+    const p = operand.pattern;
+    const values = operand.values.ptr;
+    const columns = p.ordinals.ptr;
+    const ranges: struct { starts: []const O, ends: []const O } = switch (p.ranges) {
+        .contiguous => |offsets| .{ .starts = offsets[0..output.len], .ends = offsets[1..] },
+        .split => |split| .{ .starts = split.starts, .ends = split.ends },
+    };
+    var row: usize = 0;
+    while (output.len - row >= 2) : (row += 2) {
+        const r0: pattern.EntryRange = .{ .begin = decoded(O, ranges.starts[row], p.index_base), .end = decoded(O, ranges.ends[row], p.index_base) };
+        const r1: pattern.EntryRange = .{ .begin = decoded(O, ranges.starts[row + 1], p.index_base), .end = decoded(O, ranges.ends[row + 1], p.index_base) };
+        // Very short shared prefixes cannot amortize the interleaved loop.
+        const common = @min(r0.end - r0.begin, r1.end - r1.begin);
+        const shared = if (common >= 4) common else 0;
+        const V = @Vector(4, f64);
+        var sums: V = @splat(0);
+        for (0..shared) |i| {
+            const e0 = r0.begin + i;
+            const e1 = r1.begin + i;
+            const x0 = input.ptr[decoded(I, columns[e0], p.index_base)];
+            const x1 = input.ptr[decoded(I, columns[e1], p.index_base)];
+            const term0 = scalar.multiply(T, values[e0], x0);
+            const term1 = scalar.multiply(T, values[e1], x1);
+            sums += @as(V, .{ term0.re, term0.im, term1.re, term1.im });
+        }
+        const sum0 = complexVectorTail(I, p.index_base, values, columns, input.ptr, r0.begin + shared, r0.end, .{ .re = sums[0], .im = sums[1] });
+        const sum1 = complexVectorTail(I, p.index_base, values, columns, input.ptr, r1.begin + shared, r1.end, .{ .re = sums[2], .im = sums[3] });
+        storeProduct(T, &output[row], scalar.multiply(T, scale, sum0), result_scale);
+        storeProduct(T, &output[row + 1], scalar.multiply(T, scale, sum1), result_scale);
+    }
+    while (row < output.len) : (row += 1) {
+        const range: pattern.EntryRange = .{ .begin = decoded(O, ranges.starts[row], p.index_base), .end = decoded(O, ranges.ends[row], p.index_base) };
+        const sum = complexVectorTail(I, p.index_base, values, columns, input.ptr, range.begin, range.end, scalar.zero(T));
+        storeProduct(T, &output[row], scalar.multiply(T, scale, sum), result_scale);
+    }
+}
+
+inline fn complexVectorTail(comptime I: type, base: pattern.IndexBase, values: [*]const scalar.ComplexF64, columns: [*]const I, input: [*]const scalar.ComplexF64, begin: usize, end: usize, initial: scalar.ComplexF64) scalar.ComplexF64 {
+    @setFloatMode(.strict);
+    const T = scalar.ComplexF64;
+    var sum = initial;
+    for (begin..end) |entry| {
+        const x = input[decoded(I, columns[entry], base)];
+        sum = scalar.add(T, sum, scalar.multiply(T, values[entry], x));
+    }
+    return sum;
+}
+
 fn generalLanes(comptime T: type, comptime O: type, comptime I: type, comptime lanes: usize, operand: pattern.Operand(T, O, I), inputs: [lanes]dense.ConstColumn(T), outputs: [lanes]dense.Column(T), scale: T, result_scale: T) void {
     const p = operand.pattern;
     if (scalar.isZero(T, scale) or outputs[0].length == 0 or !hasEntries(O, I, p)) {
         inline for (0..lanes) |lane| scaleColumn(T, outputs[lane], result_scale);
         return;
+    }
+    if (comptime T == scalar.ComplexF64 and lanes == 1 and builtin.target.cpu.arch == .x86_64 and
+        builtin.zig_backend == .stage2_llvm and @import("std").Target.x86.featureSetHas(builtin.target.cpu.features, .avx2))
+    {
+        if (p.major_axis == .row and operand.operation == .normal and
+            inputs[0].stride == 1 and outputs[0].stride == 1 and
+            outputs[0].length >= 32 and canInterleaveSparseRows())
+        {
+            return complexNormalVector(O, I, operand, inputs[0].values[0..inputs[0].length], outputs[0].values[0..outputs[0].length], scale, result_scale);
+        }
     }
     const gather = (p.major_axis == .row) == (operand.operation == .normal);
     if (gather) {

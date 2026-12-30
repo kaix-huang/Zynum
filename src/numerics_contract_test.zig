@@ -454,6 +454,107 @@ fn checkProductRepresentations(comptime T: type, comptime O: type, comptime I: t
     }
 }
 
+fn orderedCsrReference(comptime T: type, values: []const T, logical: []const usize, begin: usize, end: usize, input: []const T, alpha: T, beta: T, old: T) T {
+    var sum: ProductReference = .{ .re = 0, .im = 0 };
+    for (begin..end) |entry| {
+        sum = productReferenceAdd(sum, productReferenceMultiply(productReference(T, values[entry]), productReference(T, input[logical[entry]])));
+    }
+    const prior: ProductReference = if (sparse_scalar.isZero(T, beta)) .{ .re = 0, .im = 0 } else productReferenceMultiply(productReference(T, beta), productReference(T, old));
+    const ref = productReferenceAdd(prior, productReferenceMultiply(productReference(T, alpha), sum));
+    return productNumber(T, ref.re, ref.im);
+}
+
+fn checkInterleavedCsrVector(comptime T: type) !void {
+    const rows = 37;
+    const columns = 5;
+    const capacity = rows * 10;
+    const lengths = [_]usize{ 5, 6, 7, 8, 0, 1, 3, 2 };
+    const poison = productNumber(T, std.math.nan(f64), std.math.nan(f64));
+    const guard = productNumber(T, 73, -29);
+    const alpha = productNumber(T, 0.5, -0.25);
+    for ([_]bool{ false, true }) |split| {
+        for ([_]sparse_pattern.IndexBase{ .zero, .one }) |base| {
+            var starts: [rows]i64 = undefined;
+            var ends: [rows]i64 = undefined;
+            var offsets: [rows + 1]i64 = undefined;
+            var physical_starts: [rows]usize = undefined;
+            var physical_ends: [rows]usize = undefined;
+            var logical: [capacity]usize = @splat(columns);
+            var ordinals: [capacity]i32 = @splat(-1);
+            var values: [capacity]T = @splat(poison);
+            var cursor: usize = 0;
+            for (0..rows) |row| {
+                if (split) cursor += 1; // inactive numerical gaps carry poison
+                physical_starts[row] = cursor;
+                starts[row] = productIndex(i64, cursor, base);
+                offsets[row] = starts[row];
+                const count = if (row == rows - 1) 5 else lengths[row % lengths.len];
+                for (0..count) |term| {
+                    const col = if (row == 0 and term < 3) 0 else (row + 3 * term) % columns;
+                    logical[cursor] = col;
+                    ordinals[cursor] = productIndex(i32, col, base);
+                    values[cursor] = if (row == 0 and term < 3)
+                        productNumber(T, ([_]f64{ 0x1p53, 1, -0x1p53 })[term], 0)
+                    else
+                        productNumber(T, @as(f64, @floatFromInt((row + term) % 7)) - 3, @as(f64, @floatFromInt(term % 5)) - 2);
+                    cursor += 1;
+                }
+                physical_ends[row] = cursor;
+                ends[row] = productIndex(i64, cursor, base);
+            }
+            offsets[rows] = productIndex(i64, cursor, base);
+            const operand: sparse_pattern.Operand(T, i64, i32) = .{
+                .pattern = .{ .ranges = if (split) .{ .split = .{ .starts = &starts, .ends = &ends } } else .{ .contiguous = &offsets }, .ordinals = ordinals[0..cursor], .row_count = rows, .column_count = columns, .index_base = base },
+                .values = values[0..cursor],
+            };
+            _ = try operand.check();
+            const x = [_]T{ productNumber(T, 1, 0), productNumber(T, 2, -1), productNumber(T, -3, 2), productNumber(T, 0.5, -0.5), productNumber(T, -2, 1) };
+            var expected: [rows + 2]T = @splat(guard);
+            for ([_]T{ productNumber(T, 0, 0), productNumber(T, -0.5, 0.25) }) |beta| {
+                var y: [rows + 2]T = @splat(guard);
+                @memset(y[1 .. rows + 1], if (sparse_scalar.isZero(T, beta)) poison else productNumber(T, 3, 1));
+                for (0..rows) |row| {
+                    expected[row + 1] = orderedCsrReference(T, &values, &logical, physical_starts[row], physical_ends[row], &x, alpha, beta, y[row + 1]);
+                }
+                var structured = y;
+                sparse_product.executeValidated(T, i64, i32, operand, &x, y[1 .. rows + 1], alpha, beta);
+                sparse_product.executeStructuredValidated(T, i64, i32, operand, .general, &x, structured[1 .. rows + 1], alpha, beta);
+                try productBytes(T, &expected, &y);
+                try productBytes(T, &expected, &structured);
+                if (comptime T == f64) {
+                    if (!split and base == .zero) {
+                        @memset(y[1 .. rows + 1], if (sparse_scalar.isZero(T, beta)) poison else productNumber(T, 3, 1));
+                        sparse_product.executeRealCsrVectorValidated(T, i64, i32, operand, &x, y[1 .. rows + 1], alpha, beta);
+                        try productBytes(T, &expected, &y);
+                    }
+                }
+            }
+            // A column-major panel with an odd RHS takes the single-lane tail.
+            const rhs = 3;
+            var panel_input: [(columns + 1) * rhs]T = @splat(poison);
+            var panel_output: [(rows + 1) * rhs]T = @splat(guard);
+            var panel_expected = panel_output;
+            for (0..rhs) |lane| {
+                const input = panel_input[lane * (columns + 1) ..][0..columns];
+                @memcpy(input, &x);
+                input[columns - 1] = productNumber(T, @floatFromInt(lane + 1), -@as(f64, @floatFromInt(lane)));
+                const output = panel_output[lane * (rows + 1) ..][0..rows];
+                @memset(output, productNumber(T, 3, 1));
+                for (0..rows) |row| {
+                    panel_expected[lane * (rows + 1) + row] = orderedCsrReference(T, &values, &logical, physical_starts[row], physical_ends[row], input, alpha, productNumber(T, -0.5, 0.25), output[row]);
+                }
+            }
+            sparse_product.executePanelValidated(T, i64, i32, operand, .general, .{ .values = &panel_input, .shape = .{ .row_count = columns, .column_count = rhs, .leading_dimension = columns + 1, .layout = .column_major } }, .{ .values = &panel_output, .shape = .{ .row_count = rows, .column_count = rhs, .leading_dimension = rows + 1, .layout = .column_major } }, alpha, productNumber(T, -0.5, 0.25));
+            try productBytes(T, &panel_expected, &panel_output);
+            // Zero alpha must bypass all numerical inputs, even at the row gate.
+            var zero_output: [rows]T = @splat(poison);
+            const zero = productNumber(T, 0, 0);
+            sparse_product.executeStructuredValidated(T, i64, i32, operand, .general, &(@as([columns]T, @splat(poison))), &zero_output, zero, zero);
+            try productBytes(T, &(@as([rows]T, @splat(zero))), &zero_output);
+        }
+    }
+}
+
 test "compressed product independent dense reference covers mixed widths bases axes transforms and physical gaps" {
     @setEvalBranchQuota(20000);
     inline for (.{ f32, f64, sparse_checked.ComplexF32, sparse_checked.ComplexF64 }) |T| {
@@ -461,6 +562,8 @@ test "compressed product independent dense reference covers mixed widths bases a
             inline for (.{ i32, u32, i64, u64 }) |I| try checkProductRepresentations(T, O, I);
         }
     }
+    try checkInterleavedCsrVector(f64);
+    try checkInterleavedCsrVector(sparse_checked.ComplexF64);
 }
 
 test "compressed product empty ranges beyond values and zero scales do not use numerical inputs" {
