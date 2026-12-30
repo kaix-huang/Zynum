@@ -149,6 +149,9 @@ use `-Dtarget=aarch64-macos.15.0` for the library and
 
 ## Switching providers
 
+The [two-equation example](../../examples/providers/README.md) selects a
+provider in CMake and checks both the pivot indices and the residual.
+
 1. Compile against one consistent set of LP64 headers. CBLAS dimensions and
    LAPACKE integers are signed 32-bit. CBLAS index returns use `size_t`.
    Recompile callers of the earlier 32-bit CBLAS index preview against the

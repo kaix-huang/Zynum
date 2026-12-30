@@ -63,7 +63,7 @@
       "id": "build-manifest:build.zig.zon",
       "path": "build.zig.zon",
       "build_root": "build.zig",
-      "content_sha256": "05ba6ed733e2a6ff20a9794c8462caee437af484b92d325f2955b493bc79d660"
+      "content_sha256": "68698292c1f02f03bfc834f2e07e07f0b61bb85f384bc6d3ef011d553ef027b6"
     },
     {
       "id": "build-manifest:examples/zig/build.zig.zon",
@@ -40493,6 +40493,24 @@
       "class": "non-generated-source"
     },
     {
+      "path": "examples/providers/CMakeLists.txt",
+      "kind": "other-public-file",
+      "owner": "example-source",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "examples/providers/README.md",
+      "kind": "documentation",
+      "owner": "documentation-maintainers",
+      "class": "non-generated-source"
+    },
+    {
+      "path": "examples/providers/solve.c",
+      "kind": "foreign-language-source",
+      "owner": "example-source",
+      "class": "non-generated-source"
+    },
+    {
       "path": "examples/zig/README.md",
       "kind": "documentation",
       "class": "non-generated-source",
@@ -51677,7 +51695,7 @@
       "owner": "developer-tooling"
     }
   ],
-  "repository_file_classifications_digest": "849831400720584e22be5b1420f6137868e9930e7ef648582eeb6c8daffeec12",
+  "repository_file_classifications_digest": "b4752b2a33ff12767d9ff4dd15059c7275462e43a8660997e1948bf6e141f9af",
   "derived_candidates": [
     {
       "id": "derived:docs/assets/benchmarks/current/gemm-recheck.csv",

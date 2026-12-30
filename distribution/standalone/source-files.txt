@@ -173,6 +173,9 @@ examples/fortran/README.md
 examples/fortran/dgemm.f90
 examples/gpu_chebyshev.zig
 examples/operator_patterns.zig
+examples/providers/CMakeLists.txt
+examples/providers/README.md
+examples/providers/solve.c
 examples/zig/README.md
 examples/zig/build.zig
 examples/zig/build.zig.zon

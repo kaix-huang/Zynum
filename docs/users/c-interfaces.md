@@ -34,6 +34,9 @@ build may inherit the current OS patch level.
 
 ## Relink a conventional application
 
+To select a library without changing the calculation, run the
+[CMake example with Zynum, OpenBLAS or oneMKL](../../examples/providers/README.md).
+
 The combined Standard library is a serial LP64 option. Its installed manifest
 lists the supported names. Keep dimensions within 32-bit signed limits,
 use the selected provider's headers and query the selected implementation

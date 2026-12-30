@@ -452,7 +452,7 @@ SOURCE_PROJECTION_FIELDS = (
     "conditional_link_guard_digests",
     "workflow_source_digests",
 )
-CURRENT_SOURCE_PROJECTION_SHA256 = '2920804acebac050a449fea1af02400e142603e4302ae3ef2ad95e4ec774bb0e'
+CURRENT_SOURCE_PROJECTION_SHA256 = 'c557a66178904fdf88032dbe89af00504615451a49a3bdc570abc8914ce8334a'
 NEXT_SOURCE_PROJECTION_SHA256 = None
 REVIEWED_TEST_INVENTORY_LOADER_CONTRACT_SHA256 = '2523922e498ca248ca4534e3bdc798141f764061e2dc77366e46179357b57a39'
 REVIEWED_TEST_INVENTORY_BOOTSTRAP_SHA256 = '6b49306b5d886d51812f5e119a3c54f662c3668a81f6e0340cb33bce72cffc54'
@@ -8342,7 +8342,7 @@ REQUIRED_DERIVED_CANDIDATE_IDS = REQUIRED_DERIVED_CANDIDATE_IDS | {"derived:inte
 
 # Exact current B05 generated/classification facts; no historical observation edits.
 REQUIRED_SECTION_FACT_DIGESTS.update({'derived_candidates': '8277a456a4f2a62ba0b671398f0b45639d2d6eae81258e4471f7ff38e1cff6b9',
- 'repository_file_classifications': '849831400720584e22be5b1420f6137868e9930e7ef648582eeb6c8daffeec12'})
+ 'repository_file_classifications': 'b4752b2a33ff12767d9ff4dd15059c7275462e43a8660997e1948bf6e141f9af'})
 REQUIRED_DERIVED_FACT_DIGESTS.update({'derived:include/zynum/checked/abi_manifest.json': 'f046b083b83c28ef5d5e1ba37420276cecc839c5c167e8e948a55377ab2b71cd',
  'derived:include/zynum/checked/checked.f90': '3c781236a2c83fd5f6fb5edeab331fa4dcf64ec55391fe9dfc6231c2c86e67e2',
  'derived:include/zynum/checked/checked.h': 'd60f97259e0e56b99571fbd4c0023ebfd9572d977e0e6fdf3767bdb2f4abd9b7',
@@ -21589,6 +21589,9 @@ def _apply_reviewed_build_inventory_migrations(inventory: dict[str, Any]) -> Non
         ("bench/real_panels.zig", "zig-source", "example-source"),
         ("distribution/standalone/repository/test/numerics/real_panels.zig", "zig-source", "test-infrastructure"),
         ("examples/operator_patterns.zig", "zig-source", "example-source"),
+        ("examples/providers/CMakeLists.txt", "other-public-file", "example-source"),
+        ("examples/providers/README.md", "documentation", "documentation-maintainers"),
+        ("examples/providers/solve.c", "foreign-language-source", "example-source"),
         ("src/numerics/binary128.zig", "zig-source", "library-source"),
         ("distribution/standalone/repository/test/blas/binary128_product.zig", "zig-source", "test-infrastructure"),
         ("distribution/standalone/repository/test/abi/compatibility.zig", "zig-source", "test-infrastructure"),
