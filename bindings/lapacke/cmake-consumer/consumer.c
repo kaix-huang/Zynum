@@ -1,6 +1,13 @@
 /* Copyright (C) 2026 Zynum contributors
  * SPDX-License-Identifier: LGPL-3.0-or-later */
+/* Legacy C++ callers may wrap C library includes. */
+#ifdef __cplusplus
+extern "C" {
+#endif
 #include <lapacke.h>
+#ifdef __cplusplus
+}
+#endif
 #include <float.h>
 #include <math.h>
 #include <stdint.h>

@@ -22614,7 +22614,7 @@ STANDARD_SDK_DECLARATION_SOURCE_SHA256 = {
     "bindings/fortran-consumer/CMakeLists.txt": "df7da27c57840e95f2576c9a283673f2c5eff9f693e084169ab18230c0508c65",
     "bindings/sparse/ZynumSparseConfig.cmake": "9d8704846422cd806c0f1e2059d566517075bc7cdeecd259f41b6472888b415a",
     "bindings/sparse/cmake-consumer/CMakeLists.txt": "a89cd7f7df5e16635a75e44e826f31f12cdbb2dcbb2dfa73b5684ab799f37d46",
-    "bindings/sparse/generate.py": "17846b4bb0c068dd2d92f3fd7b94c31cb94fb120361f7128fcfd9e5b2127eaa3",
+    "bindings/sparse/generate.py": "fa566dfbc237aadca28fecf2adaa3fcb0aefdbfdb5a480d0a9d52479d35ca143",
     "bindings/sdk_config.py": "c22f79f1007e1446f6b0533a54c9ef0e042e721f050a19671576104d7590ec33",
     "bindings/sdk-check/CMakeLists.txt": "714e2d6bee027e54777c18764d3b25f40adebb6d4813089ad0a5e5df939a7d59",
     "bindings/fftw/ZynumFFTWConfig.cmake": "8ee1ae8acc734114b233c0e2386b4be00675606c2b9f12c0ee71ff4f0d59edc2",

@@ -23,7 +23,7 @@ SYMBOLS = sorted(
 
 
 def project(source, header, target):
-    """Preserve every declaration and call. Only the platform gates differ."""
+    """Preserve the reviewed ABI while adapting host and C++ header context."""
     if target == APPLE:
         arch, os, fmt, abi = ".aarch64", ".macos", ".macho", ""
         guard = "!defined(__APPLE__) || !defined(__aarch64__)"
@@ -54,6 +54,9 @@ def project(source, header, target):
         '#error "This finite declaration contract requires Apple arm64"',
         f'#define ZYNUM_SPARSE_ABI_VERSION 1\n#if {guard}\n#error "Wrong sparse SDK target"',
     )
+    # Some C++ clients wrap foreign C headers in an outer extern "C".
+    # Only the standard templates need C++ linkage, never the sparse API.
+    h = h.replace('#include <type_traits>', 'extern "C++" {\n#include <type_traits>\n}')
     if zig.count("wrong sparse SDK target") != 1 or h.count("Wrong sparse SDK target") != 1:
         raise ValueError("Sparse ABI target gate drift")
     return zig, h

@@ -3,7 +3,14 @@
  *
  * A single C11/C++ translation unit for the LP64 provider intersection.
  * Use only conventional declarations so the object can be relinked unchanged. */
+/* Legacy C++ callers may wrap C library includes. */
+#ifdef __cplusplus
+extern "C" {
+#endif
 #include <mkl_spblas.h>
+#ifdef __cplusplus
+}
+#endif
 #include <stdio.h>
 
 #define CHECK(expr) do { if (!(expr)) { \

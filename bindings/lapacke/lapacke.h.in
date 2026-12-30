@@ -40,8 +40,10 @@
 #endif
 
 #ifdef __cplusplus
+extern "C++" {
 #include <complex>
 #include <type_traits>
+}
 #define ZYNUM_LAPACKE_ASSERT static_assert
 #define ZYNUM_LAPACKE_ALIGN alignof
 static_assert(std::is_same<lapack_int, int32_t>::value, "LP64 LAPACKE integers must be signed int32_t");
