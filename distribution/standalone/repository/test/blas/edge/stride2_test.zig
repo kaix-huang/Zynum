@@ -209,7 +209,8 @@ fn reduction(comptime operation: []const u8, comptime T: type, n: BlasInt, x: [*
 }
 
 fn ReductionResult(comptime operation: []const u8, comptime T: type) type {
-    if (std.mem.eql(u8, operation, "amax")) return BlasInt;
+    // CBLAS_INDEX is size_t even when lengths and increments are LP64 integers.
+    if (std.mem.eql(u8, operation, "amax")) return usize;
     return if (T == f32 or T == f64) T else Real(T);
 }
 
@@ -298,7 +299,7 @@ fn checkComplexRealScale(comptime T: type) !void {
 
     const inf = std.math.inf(R);
     const guard = complexValue(T, 12345, -12345);
-    for ([_]BlasInt{ 1, 3, -3 }) |step| {
+    for ([_]BlasInt{ 1, 3 }) |step| {
         var small: [7]T = @splat(guard);
         const gap = @abs(step);
         small[0] = .{ .re = inf, .im = 1 };
@@ -312,6 +313,17 @@ fn checkComplexRealScale(comptime T: type) !void {
         for (small, 0..) |entry, index| {
             if (index != 0 and index != gap and index != 2 * gap) try std.testing.expectEqual(guard, entry);
         }
+    }
+
+    // Reference BLAS CSSCAL and ZDSCAL return immediately for INCX <= 0.
+    for ([_]BlasInt{ 0, -1, -3 }) |step| {
+        var small: [7]T = @splat(guard);
+        small[0] = .{ .re = inf, .im = 1 };
+        small[3] = .{ .re = -2, .im = -inf };
+        small[6] = .{ .re = negativeZero(R), .im = 0 };
+        const before = small;
+        realScaleComplex(T, 3, alpha, &small, step);
+        try std.testing.expectEqualSlices(u8, std.mem.asBytes(&before), std.mem.asBytes(&small));
     }
 }
 
@@ -466,7 +478,7 @@ fn checkRealReductions(comptime T: type) !void {
     const single_iamax = reduction("amax", T, n, x.ptr, inc);
     runtime.setMaxThreads(2);
     const multi_iamax = reduction("amax", T, n, x.ptr, inc);
-    try std.testing.expectEqual(@as(BlasInt, @intCast(first_max)), single_iamax);
+    try std.testing.expectEqual(@as(usize, first_max), single_iamax);
     try std.testing.expectEqual(single_iamax, multi_iamax);
     const nan_dot = dot(T, n, x.ptr, inc, y.ptr, inc, false);
     const nan_asum = reduction("asum", T, n, x.ptr, inc);
@@ -479,7 +491,7 @@ fn checkRealReductions(comptime T: type) !void {
         try std.testing.expect(std.math.isNan(nan_mixed));
     }
     x[0] = std.math.nan(T);
-    try std.testing.expectEqual(@as(BlasInt, 0), reduction("amax", T, n, x.ptr, inc));
+    try std.testing.expectEqual(@as(usize, 0), reduction("amax", T, n, x.ptr, inc));
 }
 
 fn checkComplexReductions(comptime T: type) !void {
@@ -550,7 +562,7 @@ fn checkComplexReductions(comptime T: type) !void {
     const single_iamax = reduction("amax", T, n, x.ptr, inc);
     runtime.setMaxThreads(2);
     const multi_iamax = reduction("amax", T, n, x.ptr, inc);
-    try std.testing.expectEqual(@as(BlasInt, @intCast(first_max)), single_iamax);
+    try std.testing.expectEqual(@as(usize, first_max), single_iamax);
     try std.testing.expectEqual(single_iamax, multi_iamax);
     const nan_dot = dot(T, n, x.ptr, inc, y.ptr, inc, false);
     const nan_asum = reduction("asum", T, n, x.ptr, inc);
@@ -560,7 +572,7 @@ fn checkComplexReductions(comptime T: type) !void {
     try std.testing.expect(std.math.isNan(nan_asum));
     try std.testing.expect(std.math.isNan(nan_nrm2));
     x[0] = complexValue(T, std.math.nan(R), 0);
-    try std.testing.expectEqual(@as(BlasInt, 0), reduction("amax", T, n, x.ptr, inc));
+    try std.testing.expectEqual(@as(usize, 0), reduction("amax", T, n, x.ptr, inc));
 }
 
 test "stride-two real updates match single-thread results with odd exact storage" {

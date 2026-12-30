@@ -41,7 +41,9 @@ The default build selects CPU kernels at runtime. See
 [CPU build options](../standard/README.md#choose-a-cpu-build) before
 supplying `-Dcpu` or `-Ddispatch`.
 
-Use Zig and Python 3. The macOS build uses the native Clang linker,
+Use Zig and Python 3.9 or newer. Select the host interpreter with
+`-Dhost-python=/path/to/python3` if `python3` is older.
+The macOS build uses the native Clang linker,
 and Linux uses GNU objcopy for archive isolation (select it using
 `-Dobjcopy=...`). No vendor numerical library runtime is required.
 

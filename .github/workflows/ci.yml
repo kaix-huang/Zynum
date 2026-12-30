@@ -151,6 +151,21 @@ jobs:
           ENV: /dev/null
         run: python3 tools/check_package_paths.py --archive zig-out/ci/zynum-source.tar.gz
 
+      - name: Test the standalone source package
+        shell: /usr/bin/env BASH_ENV=/dev/null ENV=/dev/null GITHUB_ENV=/dev/null GITHUB_PATH=/dev/null /bin/bash --noprofile --norc -p -eo pipefail {0}
+        env:
+          PATH: ${{ steps.trusted-posix-tools.outputs.path }}
+          BASH_ENV: /dev/null
+          ENV: /dev/null
+          ZIG_GLOBAL_CACHE_DIR: ${{ github.workspace }}/.zig-cache/global
+          ZIG_LOCAL_CACHE_DIR: ${{ github.workspace }}/.zig-cache/standalone
+        run: |
+          set -euo pipefail
+          source_dir="$(python3 -B tools/stage_standalone_source.py --output-dir "$RUNNER_TEMP")"
+          cd "$source_dir"
+          sha256sum --quiet -c SOURCE-SHA256SUMS
+          zig build test test-public-surface test-public-kernels test-public-blas-edge -Dcpu=baseline -Ddispatch=dynamic -Doptimize=ReleaseFast --summary failures
+
       - name: Regenerate compatibility headers and kernel coverage
         shell: /usr/bin/env BASH_ENV=/dev/null ENV=/dev/null GITHUB_ENV=/dev/null GITHUB_PATH=/dev/null /bin/bash --noprofile --norc -p -eo pipefail {0}
         env:

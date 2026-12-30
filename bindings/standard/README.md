@@ -69,8 +69,10 @@ for unsupported operations can also intercept calls to shared symbols.
 
 ## Install and link
 
-From the source root with Zig 0.17.1, Python 3 and platform build tools
-(GNU or LLVM objcopy on Linux, Apple Command Line Tools on macOS):
+Build from the source root with Zig 0.17.1, Python 3.9 or newer and platform
+build tools (GNU or LLVM objcopy on Linux, Apple Command Line Tools on macOS).
+The build uses `python3` to generate declarations. If needed, pass
+`-Dhost-python=/path/to/python3` to `zig build`.
 
 ```sh
 prefix="$PWD/../zynum-standard"

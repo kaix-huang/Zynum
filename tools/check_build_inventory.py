@@ -452,7 +452,7 @@ SOURCE_PROJECTION_FIELDS = (
     "conditional_link_guard_digests",
     "workflow_source_digests",
 )
-CURRENT_SOURCE_PROJECTION_SHA256 = 'e58d38ba33cf3058451c7c40b2cd19b9495a2bcd46dbe0b011581576b99dc501'
+CURRENT_SOURCE_PROJECTION_SHA256 = '9ce70fc701f8675237bd468d3ea82846a697af0cb9b759a10772ce0bb7b96bc9'
 NEXT_SOURCE_PROJECTION_SHA256 = None
 REVIEWED_TEST_INVENTORY_LOADER_CONTRACT_SHA256 = '2523922e498ca248ca4534e3bdc798141f764061e2dc77366e46179357b57a39'
 REVIEWED_TEST_INVENTORY_BOOTSTRAP_SHA256 = '6b49306b5d886d51812f5e119a3c54f662c3668a81f6e0340cb33bce72cffc54'
@@ -24654,6 +24654,7 @@ def _new_test_inventory_workflow_launch(identifier: str) -> dict[str, Any]:
     identifiers = {
         "workflow-launch:.github/workflows/ci.yml:source-checks:check-build-inventory",
         "workflow-launch:.github/workflows/ci.yml:source-checks:check-test-inventory-structure",
+        "workflow-launch:.github/workflows/ci.yml:source-checks:test-the-standalone-source-package",
         "workflow-launch:.github/workflows/ci.yml:build-inventory-security:run-build-inventory-security-suite",
         "workflow-launch:.github/workflows/ci.yml:ci-gate:require-every-ci-gate-to-succeed",
         "workflow-launch:.github/workflows/ci.yml:test-inventory-security:run-test-inventory-security-suite",
