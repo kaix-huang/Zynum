@@ -80,6 +80,22 @@ jobs:
           done
           python3 -B bindings/fftw/cmake-consumer/check_package.py "$scratch/relocated fftw"
           python3 -B bindings/fftw/cmake-consumer/check_exports.py "$scratch/relocated fftw"
+          for bits in 32 64; do
+            prefix="$scratch/relocated sparse $bits"
+            (cd bindings/sparse && zig build -Dinteger-bits="$bits" -Doptimize=ReleaseFast -j2 --prefix "$scratch/install")
+            mv "$scratch/install" "$prefix"
+            cmake -S bindings/sparse/cmake-consumer -B "$scratch/test-sparse-$bits" \
+              -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$prefix" -DSPARSE_INTEGER_BITS="$bits"
+            cmake --build "$scratch/test-sparse-$bits" --parallel 2
+            ctest --test-dir "$scratch/test-sparse-$bits" --output-on-failure
+          done
+          if [ "$RUNNER_OS" = Linux ]; then
+            cmake -S bindings/fortran-consumer -B "$scratch/test-standard-fortran" \
+              -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$scratch/relocated standard" \
+              -DCMAKE_Fortran_COMPILER=gfortran -DZYNUM_FORTRAN_PACKAGE=ZynumStandard
+            cmake --build "$scratch/test-standard-fortran" --parallel 2
+            ctest --test-dir "$scratch/test-standard-fortran" --output-on-failure
+          fi
       - if: runner.os == 'Linux'
         name: Verify relocated CBLAS and Fortran compatibility libraries
         shell: bash
