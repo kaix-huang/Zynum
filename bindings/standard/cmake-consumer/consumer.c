@@ -6,6 +6,13 @@
 #include <cblas.h>
 #include <lapacke.h>
 #include <fftw3.h>
+#ifdef ZYNUM_TEST_WITH_SPARSE
+#include <mkl_spblas.h>
+#include <zynum/standard/mkl_spblas.h>
+#if ZYNUM_SPARSE_ABI_VERSION != 1
+#error "Expected the LP64 sparse header"
+#endif
+#endif
 #if ZYNUM_CBLAS_ABI_VERSION != 1 || ZYNUM_LAPACKE_ABI_VERSION != 1 || ZYNUM_FFTW_ABI_VERSION != 1
 #error "A different provider supplied the compatibility headers"
 #endif
@@ -34,6 +41,17 @@ int main(void) {
     REQUIRE(out != NULL);
     fftw_plan plan = fftw_plan_dft_r2c_1d(2, w, out, FFTW_ESTIMATE);
     REQUIRE(plan != NULL);
+#ifdef ZYNUM_TEST_WITH_SPARSE
+    /* Keep one CSR handle alive across the full dense and FFT pipeline. */
+    MKL_INT row[] = {0, 2, 4}, col[] = {0, 1, 0, 1};
+    double values[] = {5, 4, 4, 5};
+    sparse_matrix_t csr = NULL;
+    const struct matrix_descr general = {
+        SPARSE_MATRIX_TYPE_GENERAL, SPARSE_FILL_MODE_LOWER, SPARSE_DIAG_NON_UNIT
+    };
+    REQUIRE(mkl_sparse_d_create_csr(&csr, SPARSE_INDEX_BASE_ZERO, 2, 2,
+                                    row, row + 1, col, values) == SPARSE_STATUS_SUCCESS);
+#endif
     for (int i = 0; i < 3; ++i) {
         cblas_dgemm(CblasRowMajor, CblasNoTrans, CblasTrans, 2, 2, 2,
                     1.0, a, 3, a, 3, 0.0, g, 3);
@@ -46,6 +64,17 @@ int main(void) {
             REQUIRE(close_value(5 * g[k] + 4 * g[3 + k], w[k] * g[k]));
             REQUIRE(close_value(4 * g[k] + 5 * g[3 + k], w[k] * g[3 + k]));
         }
+#ifdef ZYNUM_TEST_WITH_SPARSE
+        double y[] = {-1, -1, 17, -1, -1, 19};
+        REQUIRE(mkl_sparse_d_mm(SPARSE_OPERATION_NON_TRANSPOSE, 1.0, csr, general,
+                                SPARSE_LAYOUT_ROW_MAJOR, g, 2, 3, 0.0, y, 3)
+                == SPARSE_STATUS_SUCCESS);
+        for (int k = 0; k < 2; ++k) {
+            REQUIRE(close_value(y[k], w[k] * g[k]));
+            REQUIRE(close_value(y[3 + k], w[k] * g[3 + k]));
+        }
+        REQUIRE(y[2] == 17 && y[5] == 19 && g[2] == 71 && g[5] == 91);
+#endif
         fftw_execute(plan);
         double z[4];
         memcpy(z, out, sizeof(z));
@@ -54,6 +83,11 @@ int main(void) {
     }
     fftw_destroy_plan(plan);
     fftw_free(out);
+#ifdef ZYNUM_TEST_WITH_SPARSE
+    REQUIRE(mkl_sparse_destroy(csr) == SPARSE_STATUS_SUCCESS);
+    puts("BLAS, LAPACKE, Sparse and FFTW pipeline passed");
+#else
     puts("BLAS, LAPACKE and FFTW pipeline passed");
+#endif
     return 0;
 }

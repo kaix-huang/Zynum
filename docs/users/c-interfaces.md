@@ -9,8 +9,8 @@ CPU interfaces borrow the caller's input and output storage.
 | Eight real or complex LAPACKE drivers | [ZynumLAPACKE::shared](../../bindings/lapacke/README.md) | `<lapacke.h>` |
 | Serial double-precision transforms | [ZynumFFTW::shared](../../bindings/fftw/README.md) | `<fftw3.h>` |
 | [Eight GNU Fortran LAPACK drivers](fortran.md#gnu-fortran-lapack) | `ZynumStandard::shared` | External calls or `lapack.f90` |
-| Several of those conventional interfaces together | [ZynumStandard::shared](../../bindings/standard/README.md) | All four headers |
 | LP64 Sparse BLAS handles, SpMV and SpMM | [ZynumSparse::shared](../../bindings/sparse/README.md) | `<mkl_spblas.h>` |
+| BLAS, LAPACK, FFTW and Sparse BLAS together | [ZynumStandard::shared](../../bindings/standard/README.md) | All five C headers |
 | Versioned views, checked sparse products, grids and spectral operations | `ZynumCPU::shared` | `<zynum/cpu.h>` |
 
 Use the package name before `::` in `find_package`. Choose `COMPONENTS static`
@@ -41,7 +41,7 @@ for workspace sizes. A vendor extension is portable only if the other
 provider implements it with the same calling convention. The
 [consumer verification](../../bindings/standard/README.md#verify-a-consumer)
 relinks C11 and C++20 objects without recompilation. Review
-[provider-specific symbols and FFTW plans](../../bindings/standard/README.md#before-changing-providers)
+[provider-specific symbols, sparse handles and FFTW plans](../../bindings/standard/README.md#before-changing-providers)
 before using the same object with a new library.
 
 ```cmake
@@ -49,9 +49,14 @@ find_package(ZynumStandard 0.0.1 CONFIG REQUIRED COMPONENTS shared)
 target_link_libraries(myapp PRIVATE ZynumStandard::shared)
 ```
 
+To detect missing functions at configure time, use
+[`zynum_check_linked_symbol`](../../bindings/standard/README.md#check-a-required-function)
+with any of the imported Zynum C library targets. It requires a C or C++
+toolchain that can link an executable.
+
 If dependencies add other BLAS headers before the SDK, select
-`<zynum/standard/cblas.h>` and the corresponding qualified LAPACKE and
-FFTW headers. Check the linked image separately. A successful compile alone
+`<zynum/standard/cblas.h>` and the corresponding qualified LAPACKE,
+Sparse BLAS and FFTW headers. Check the linked image separately. A successful compile alone
 does not establish which provider defines a symbol at runtime.
 
 GNU Fortran projects can use the installed `blas.f90` and `fftw3.f03`.

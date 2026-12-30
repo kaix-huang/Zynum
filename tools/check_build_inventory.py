@@ -452,7 +452,7 @@ SOURCE_PROJECTION_FIELDS = (
     "conditional_link_guard_digests",
     "workflow_source_digests",
 )
-CURRENT_SOURCE_PROJECTION_SHA256 = 'a860aa8b83046e5919994d0c167e7f3e7fca1988f45fe91626750e28e10c9ff4'
+CURRENT_SOURCE_PROJECTION_SHA256 = '2920804acebac050a449fea1af02400e142603e4302ae3ef2ad95e4ec774bb0e'
 NEXT_SOURCE_PROJECTION_SHA256 = None
 REVIEWED_TEST_INVENTORY_LOADER_CONTRACT_SHA256 = '2523922e498ca248ca4534e3bdc798141f764061e2dc77366e46179357b57a39'
 REVIEWED_TEST_INVENTORY_BOOTSTRAP_SHA256 = '6b49306b5d886d51812f5e119a3c54f662c3668a81f6e0340cb33bce72cffc54'
@@ -8448,7 +8448,7 @@ COMMON_CORE_SOURCE_SHA256["build/blas_install.zig"] = "7fddb2e4e9d5fe3ce3e09aa3d
 PORTABLE_SDK_METADATA_SOURCE_SHA256 = {
     "bindings/blas/ZynumBLASConfig.cmake": "f1abf23105d373fb97c6a018999f8de16aab6d02be2ffd571c2c7b128aa7b6c3",
     "bindings/cpu/ZynumCPUConfig.cmake": "295a01b625fa8c9da89c5403f4cf5c3102a1bc0b29881ae83502836599af1b24",
-    "build/sdk_targets.cmake": "abe996d9c15060aea51148270e59bfad65a1bff86af8fb4e40a4424a68636522",
+    "build/sdk_targets.cmake": "94b374e95f168d81250347eaa88adc3054e67210a898b501765444a70702a8da",
 }
 COMMON_CORE_SOURCE_SHA256.update(PORTABLE_SDK_METADATA_SOURCE_SHA256)
 # These checked-in declarations are the actual portable package digest inputs.
@@ -22602,13 +22602,13 @@ STANDARD_SDK_ROOT_SHA256 = {
     "bindings/standard/build.zig": "de2a10a30e7a6d5a558c8515b5cf476033e404fbaf298eabaac033efc5be0edf",
 }
 STANDARD_SDK_HELPER_PATH = "build/standard_sdk.zig"
-STANDARD_SDK_HELPER_SHA256 = "57d7e8e76ea5743d22b27a5dd1edb7c802b47ca6a7127065b65255b65b060faf"
+STANDARD_SDK_HELPER_SHA256 = "18b1eab81fc14ecdee769ef1f851354d8774cc3f5cb0f048b4a1e8dcc6be0146"
 # The declaration digest generator, all package templates and the installed
 # consumer contract must remain bound to the reviewed SDK install graph.
 STANDARD_SDK_DECLARATION_SOURCE_SHA256 = {
     "bindings/standard/lapack.f90": "a16f281f4e00dfb56857ae1360b3eda70422b07de45622f862bd3e55021ae86b",
     "bindings/lapacke/generate.py": "b2db6589517452d1a6ba8ed530941e1d9585470067768e7b52e052b421b2f2ff",
-    "bindings/standard/manifest.py": "a652ac62cc1397d07ca05720f5821f49c9433a56142a75cec23591a69d0d3ad2",
+    "bindings/standard/manifest.py": "cccb381863f337ab3c6a222647894789ad8cb713755f3528bc8ce652c71f884a",
     "build/sdk_version.cmake": "1e1816bd91a88e55fd9e875dd22db606998aa0ffa57995cd56e240b2162b216f",
     "bindings/fftw/generate.py": "4cdba5d2c3253a1acddaeb15e8fd121d62706e8e0d65c88b85b995422169a17a",
     "bindings/fortran-consumer/CMakeLists.txt": "df7da27c57840e95f2576c9a283673f2c5eff9f693e084169ab18230c0508c65",
@@ -22616,13 +22616,13 @@ STANDARD_SDK_DECLARATION_SOURCE_SHA256 = {
     "bindings/sparse/cmake-consumer/CMakeLists.txt": "a89cd7f7df5e16635a75e44e826f31f12cdbb2dcbb2dfa73b5684ab799f37d46",
     "bindings/sparse/generate.py": "17846b4bb0c068dd2d92f3fd7b94c31cb94fb120361f7128fcfd9e5b2127eaa3",
     "bindings/sdk_config.py": "c22f79f1007e1446f6b0533a54c9ef0e042e721f050a19671576104d7590ec33",
-    "bindings/sdk-check/CMakeLists.txt": "c9b9cca9117ccc8e91f3f7477eadb75be0dad6a6c7a19d995ad8481f40e059a1",
+    "bindings/sdk-check/CMakeLists.txt": "714e2d6bee027e54777c18764d3b25f40adebb6d4813089ad0a5e5df939a7d59",
     "bindings/fftw/ZynumFFTWConfig.cmake": "8ee1ae8acc734114b233c0e2386b4be00675606c2b9f12c0ee71ff4f0d59edc2",
     "bindings/fftw/cmake-consumer/CMakeLists.txt": "b9789b2c7e1abf58ab2ee21d89ca927071e179961a80f101b31e5121c767a09f",
     "bindings/lapacke/ZynumLAPACKEConfig.cmake": "b3af35eab4943d8a72565a39ec253dad6a267fba7f142d7c13520937f61a7ecd",
     "bindings/lapacke/cmake-consumer/CMakeLists.txt": "993ba038f9071fbaad2efdabaccb947933949bfce6a41f31d5e9b9d0a8ed20bd",
-    "bindings/standard/ZynumStandardConfig.cmake": "385d46bfaa744868e06db2cda406b45fd90e46b139de303b0c1b39518711ee1d",
-    "bindings/standard/cmake-consumer/CMakeLists.txt": "2a8f985fcab00ca4fb813ed395e4ed211087037c398b4cfa369c0829fb14ac8c",
+    "bindings/standard/ZynumStandardConfig.cmake": "0b17b9aca7c40a2a6d20578dfb241220ed0d4777db710a8a242f74fa4d51e133",
+    "bindings/standard/cmake-consumer/CMakeLists.txt": "7c17f9c57c7898e20c5181d7594b992767a51a9848bddb08e7a81a9b0e8bead6",
 }
 # These tools accept an explicit executable path for nm or CMake. Their
 # entire AST is reviewed alongside the single process call, including command
@@ -22840,7 +22840,7 @@ def _standard_sdk_observations(root: str) -> tuple[list[dict[str, Any]], dict[st
                       produced_outputs_by_target=outputs, install_destinations_by_target=destinations)
 
     check = None
-    if family == "sparse":
+    if family in ("sparse", "standard"):
         command("generate-sparse", "Setup.sparse", ["<host python>", "-B", "bindings/sparse/generate.py", "<target contract>", "<reviewed exports>", "<reviewed declarations>", "<output directory>"], always)
     if family in ("fftw", "standard"):
         command("generate-fftw", "Setup.fftw", ["<host python>", "-B", "bindings/fftw/generate.py", "<declarations>", "<template>", "<target contract>", "<output directory>"], always)
@@ -22853,13 +22853,14 @@ def _standard_sdk_observations(root: str) -> tuple[list[dict[str, Any]], dict[st
     if family in ("lapacke", "standard"):
         command("generate-lapacke", "Setup.lapacke", ["<host python>", "-B", "bindings/lapacke/generate.py", "--target", "<target contract>", "<pinned declaration sources>", "<output directory>"], always)
     if family == "standard":
-        command("generate-manifest", "Setup.combined", ["<host python>", "-B", "bindings/standard/manifest.py", "<three ABI manifests>", "<output directory>"], always)
+        command("generate-manifest", "Setup.combined", ["<host python>", "-B", "bindings/standard/manifest.py", "<four ABI manifests>", "<output directory>"], always)
 
     archive = f"lib{lib}.a"
     compile_library("archive", "static", {"elf": {"primary": archive}, "macho": {"primary": archive}, "windows": {}},
                                 {"elf": {}, "macho": {}, "windows": {}}, always)
-    shared_id = compile_library("shared", "dynamic", {"elf": {"primary": f"lib{lib}.so.1.0.0"}, "macho": {}, "windows": {}},
-                                {"elf": {"primary": f"zig-out/lib/lib{lib}.so.1.0.0", "soname": f"zig-out/lib/lib{lib}.so.1", "link_name": f"zig-out/lib/lib{lib}.so"}, "macho": {}, "windows": {}}, linux)
+    version = "1.1.0" if family == "standard" else "1.0.0"
+    shared_id = compile_library("shared", "dynamic", {"elf": {"primary": f"lib{lib}.so.{version}"}, "macho": {}, "windows": {}},
+                                {"elf": {"primary": f"zig-out/lib/lib{lib}.so.{version}", "soname": f"zig-out/lib/lib{lib}.so.1", "link_name": f"zig-out/lib/lib{lib}.so"}, "macho": {}, "windows": {}}, linux)
     command("elf-merge", "installLibraries", ["<build Zig>", "ld.lld", "-r", "--whole-archive", "<archive>", "--no-whole-archive", "-o", "merged.o"], linux)
     command("elf-localize", "installLibraries", ["<objcopy>", "--localize-hidden", "merged.o", "local.o"], linux)
     elf_archive = command("elf-assemble", "installLibraries", ["<build Zig>", "ar", "rcsD", archive, "local.o"], linux)
@@ -22867,7 +22868,7 @@ def _standard_sdk_observations(root: str) -> tuple[list[dict[str, Any]], dict[st
     command("macho-merge", "installLibraries", ["xcrun", "ld", "-r", "-arch", "arm64", "-platform_version", "macos", "<minimum>", "<minimum>", "-all_load", "<rebuilt archive>", "-o", "merged.o"], macos)
     command("macho-localize", "installLibraries", ["xcrun", "nmedit", "-s", "<export list>", "merged.o", "-o", "local.o"], macos)
     macho_archive = command("macho-assemble", "installLibraries", ["xcrun", "libtool", "-static", "-D", "-o", archive, "local.o"], macos)
-    macho_shared = command("macho-link", "installLibraries", ["xcrun", "clang", "-target", "arm64-apple-macos", "-dynamiclib", "-current_version", "1.0.0", "-compatibility_version", "1.0.0", "<rpath install name>", "<minimum>", "-Xlinker", "-exported_symbols_list", "-Xlinker", "<export list>", "local.o", "-o", f"lib{lib}.dylib"], macos)
+    macho_shared = command("macho-link", "installLibraries", ["xcrun", "clang", "-target", "arm64-apple-macos", "-dynamiclib", "-current_version", version, "-compatibility_version", "1.0.0", "<rpath install name>", "<minimum>", "-Xlinker", "-exported_symbols_list", "-Xlinker", "<export list>", "local.o", "-o", f"lib{lib}.dylib"], macos)
 
     install_edges = []
 
@@ -22877,7 +22878,7 @@ def _standard_sdk_observations(root: str) -> tuple[list[dict[str, Any]], dict[st
                             destination=destinations, condition=condition)
         install_edges.append({"id": identifier, "condition": condition})
 
-    install("elf-shared", "installLibraries", "b.installArtifact", shared_id, "versioned shared library", [f"lib/lib{lib}.so.1.0.0", f"lib/lib{lib}.so.1", f"lib/lib{lib}.so"], linux)
+    install("elf-shared", "installLibraries", "b.installArtifact", shared_id, "versioned shared library", [f"lib/lib{lib}.so.{version}", f"lib/lib{lib}.so.1", f"lib/lib{lib}.so"], linux)
     install("elf-static", "installLibraries", "b.addInstallFileWithDir", elf_archive, archive, [f"lib/{archive}"], linux)
     install("macho-static", "installLibraries", "b.addInstallFileWithDir", macho_archive, archive, [f"lib/{archive}"], macos)
     install("macho-shared", "installLibraries", "b.addInstallFileWithDir", macho_shared, f"lib{lib}.dylib", [f"lib/lib{lib}.dylib"], macos)
@@ -22886,7 +22887,7 @@ def _standard_sdk_observations(root: str) -> tuple[list[dict[str, Any]], dict[st
         "fftw": ["fftw3.h", "fftw3.f03"],
         "lapacke": ["lapacke.h"],
         "sparse": ["mkl_spblas.h"],
-        "standard": ["fftw3.h", "fftw3.f03", "lapacke.h", "lapack.f90", "cblas.h", "blas.h", "blas.f90"],
+        "standard": ["mkl_spblas.h", "fftw3.h", "fftw3.f03", "lapacke.h", "lapack.f90", "cblas.h", "blas.h", "blas.f90"],
     }[family]
     config = api + "Config.cmake"
     declarations = headers + ["abi_manifest.json"]

@@ -99,11 +99,12 @@ const Setup = struct {
         return run.addOutputDirectoryArg("sparse-sdk");
     }
 
-    fn combined(self: Setup, lp: Path, fft: Path) Path {
+    fn combined(self: Setup, lp: Path, fft: Path, sp: Path) Path {
         const run = self.generate("bindings/standard/manifest.py");
         run.addFileArg(self.package.path("include/zynum/blas/abi_manifest.json"));
         run.addFileArg(lp.path(self.b, "abi_manifest.json"));
         run.addFileArg(fft.path(self.b, "abi_manifest.json"));
+        run.addFileArg(sp.path(self.b, "abi_manifest.json"));
         return run.addOutputDirectoryArg("standard-sdk");
     }
 };
@@ -174,13 +175,15 @@ pub fn install(b: *Build, comptime family: Family) void {
     const lib = "zynum_" ++ stem;
     const want_fft = family == .fftw or family == .standard;
     const want_lapacke = family == .lapacke or family == .standard;
+    const want_sparse = family == .sparse or family == .standard;
+    const sp = if (want_sparse) setup.sparse() else {};
     const fft = if (want_fft) setup.fftw() else {};
     const lp = if (want_lapacke) setup.lapacke() else {};
     const exports = switch (family) {
         .fftw => fft,
         .lapacke => lp,
-        .sparse => setup.sparse(),
-        .standard => setup.combined(lp, fft),
+        .sparse => sp,
+        .standard => setup.combined(lp, fft, sp),
     };
     const fft_import = if (want_fft) Build.Module.Import{
         .name = "fftw-interface-owner",
@@ -189,6 +192,10 @@ pub fn install(b: *Build, comptime family: Family) void {
     const lapack_import = if (want_lapacke) Build.Module.Import{
         .name = "lapacke-interface-owner",
         .module = setup.binding("src/interop/lapacke_binding.zig"),
+    } else {};
+    const sparse_import = if (want_sparse) Build.Module.Import{
+        .name = "sparse-interface-owner",
+        .module = setup.binding("src/interop/mkl_sparse_binding.zig"),
     } else {};
     const diagnostics = if (want_lapacke) Build.Module.Import{
         .name = "lapacke-diagnostics",
@@ -204,10 +211,7 @@ pub fn install(b: *Build, comptime family: Family) void {
         },
         .imports = switch (family) {
             .fftw => &.{fft_import},
-            .sparse => &.{.{
-                .name = "sparse-interface-owner",
-                .module = setup.binding("src/interop/mkl_sparse_binding.zig"),
-            }},
+            .sparse => &.{sparse_import},
             .lapacke => &.{ lapack_import, diagnostics },
             .standard => blk: {
                 const fft_symbols = setup.module(fft.path(b, "exports.zig"));
@@ -215,11 +219,15 @@ pub fn install(b: *Build, comptime family: Family) void {
                 const lapack_symbols = setup.module(lp.path(b, "root.zig"));
                 lapack_symbols.addImport(lapack_import.name, lapack_import.module);
                 lapack_symbols.addImport(diagnostics.name, diagnostics.module);
+                const sparse_symbols = setup.module(sp.path(b, "exports.zig"));
+                sparse_symbols.addImport(sparse_import.name, sparse_import.module);
                 break :blk &.{
                     .{ .name = "zynum-core", .module = setup.core },
                     .{ .name = "zynum-blas-abi", .module = setup.binding("src/blas/abi/root.zig") },
                     fft_import,
                     lapack_import,
+                    sparse_import,
+                    .{ .name = "sparse-exports", .module = sparse_symbols },
                     .{ .name = "fftw-exports", .module = fft_symbols },
                     .{ .name = "lapacke-exports", .module = lapack_symbols },
                 };
@@ -227,13 +235,13 @@ pub fn install(b: *Build, comptime family: Family) void {
         },
         .exports = exports,
     };
-    installLibraries(setup, profile, linux);
+    installLibraries(setup, profile, linux, family);
 
     const step = b.getInstallStep();
     const include = "zynum/" ++ stem ++ "/";
     const config = setup.generate("bindings/sdk_config.py");
     config.addFileArg(b.path(api ++ "Config.cmake"));
-    if (family == .sparse) installHeader(b, config, exports.path(b, "mkl_spblas.h"), include ++ "mkl_spblas.h");
+    if (want_sparse) installHeader(b, config, sp.path(b, "mkl_spblas.h"), include ++ "mkl_spblas.h");
     if (want_fft) {
         inline for (.{ "fftw3.h", "fftw3.f03" }) |file| {
             installHeader(b, config, fft.path(b, file), include ++ file);
@@ -252,8 +260,11 @@ pub fn install(b: *Build, comptime family: Family) void {
     step.dependOn(&b.addInstallFileWithDir(configured, .lib, dir ++ api ++ "Config.cmake").step);
     step.dependOn(&b.addInstallFileWithDir(package.path("build/sdk_version.cmake"), .lib, dir ++ api ++ "ConfigVersion.cmake").step);
     step.dependOn(&b.addInstallFileWithDir(package.path("build/sdk_targets.cmake"), .lib, dir ++ "ZynumSDKTargets.cmake").step);
+    // pkgconf and classic pkg-config disagree on quotes in flag bodies.
+    // Expand a separate quoted variable only in flags, preserving --variable.
     const pc = "prefix=${pcfiledir}/../..\nlibdir=${prefix}/lib\nincludedir=${prefix}/include/zynum/" ++ stem ++
-        "\n\nName: " ++ lib ++ "\nDescription: " ++ api ++ " serial compatibility library\nVersion: 0.0.1-beta\nLibs: -L${libdir} -l" ++ lib ++ "\nCflags: -I${includedir}" ++ (if (family == .standard or family == .sparse) " -I${prefix}/include\n" else "\n");
+        "\nlib_arg=\"${libdir}\"\ninclude_arg=\"${includedir}\"\nroot_include_arg=\"${prefix}/include\"" ++
+        "\n\nName: " ++ lib ++ "\nDescription: " ++ api ++ " serial compatibility library\nVersion: 0.0.1-beta\nLibs: -L${lib_arg} -l" ++ lib ++ "\nCflags: -I${include_arg}" ++ (if (family == .standard or family == .sparse) " -I${root_include_arg}\n" else "\n");
     const metadata = b.addWriteFiles().add(lib ++ ".pc", if (linux) pc ++ "Libs.private: -lm -pthread\n" else pc);
     step.dependOn(&b.addInstallFileWithDir(metadata, .lib, "pkgconfig/" ++ lib ++ ".pc").step);
     for ([_][]const u8{ "LICENSE", "COPYING", "src/numerics/execution/ZIG-MIT" }) |file| {
@@ -269,7 +280,8 @@ fn installHeader(b: *Build, config: *Build.Step.Run, file: Path, destination: []
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(file, .header, destination).step);
 }
 
-fn installLibraries(setup: Setup, profile: Profile, linux: bool) void {
+fn installLibraries(setup: Setup, profile: Profile, linux: bool, comptime family: Family) void {
+    const minor: usize = if (family == .standard) 1 else 0;
     const b = setup.b;
     const name = b.fmt("lib{s}.a", .{profile.library});
     const archive_root = profile.root(setup);
@@ -282,7 +294,7 @@ fn installLibraries(setup: Setup, profile: Profile, linux: bool) void {
         const shared = b.addLibrary(.{
             .name = profile.library,
             .linkage = .dynamic,
-            .version = .{ .major = 1, .minor = 0, .patch = 0 },
+            .version = .{ .major = 1, .minor = minor, .patch = 0 },
             .root_module = profile.root(setup),
             .use_llvm = true,
             .use_lld = true,
@@ -327,9 +339,9 @@ fn installLibraries(setup: Setup, profile: Profile, linux: bool) void {
         // Use the same object for both linkage choices.
         const dylib = b.fmt("lib{s}.dylib", .{profile.library});
         const link = b.addSystemCommand(&.{
-            "xcrun",                                       "clang",    "-target",                "arm64-apple-macos", "-dynamiclib",
-            "-current_version",                            "1.0.0",    "-compatibility_version", "1.0.0",             b.fmt("-Wl,-install_name,@rpath/{s}", .{dylib}),
-            b.fmt("-mmacosx-version-min={s}", .{minimum}), "-Xlinker", "-exported_symbols_list", "-Xlinker",
+            "xcrun",                                       "clang",                    "-target",                "arm64-apple-macos", "-dynamiclib",
+            "-current_version",                            b.fmt("1.{d}.0", .{minor}), "-compatibility_version", "1.0.0",             b.fmt("-Wl,-install_name,@rpath/{s}", .{dylib}),
+            b.fmt("-mmacosx-version-min={s}", .{minimum}), "-Xlinker",                 "-exported_symbols_list", "-Xlinker",
         });
         link.addFileArg(profile.exports.path(b, "exports.macho"));
         link.addFileArg(local);

@@ -7,6 +7,10 @@ export, `mv` and `mm`. All four types share `mkl_sparse_destroy`.
 The installed `include/zynum/sparse/abi_manifest.json` lists the entry
 points for `sparse.csr-csc.mv-mm.lp64-v1`.
 
+For an application that also uses BLAS, LAPACK or FFTW, choose
+[Zynum Standard](../standard/README.md). It includes this entire sparse
+profile. Use one library for the lifetime of all handles.
+
 ## Build and use
 
 From the source root, install to a dedicated prefix on x86-64 GNU/Linux

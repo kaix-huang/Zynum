@@ -47,6 +47,51 @@ else()
 endif()
 file(COPY_FILE "${SHARED_LIBRARY}" "${copy}")
 
+# The private prefix contains a space. Verify the actual compiler arguments
+# emitted by pkg-config, independently of the CMake package's include paths.
+if(UNIX AND NOT CMAKE_CROSSCOMPILING)
+    find_program(pkg_config NAMES pkg-config NO_CMAKE_FIND_ROOT_PATH)
+    if(pkg_config)
+        execute_process(COMMAND "${CMAKE_COMMAND}" -E env
+            --unset=PKG_CONFIG_PATH --unset=PKG_CONFIG_SYSROOT_DIR
+            --unset=PKG_CONFIG_SYSTEM_INCLUDE_PATH --unset=PKG_CONFIG_SYSTEM_LIBRARY_PATH
+            --unset=PKG_CONFIG_PRELOADED_FILES --unset=PKG_CONFIG_TOP_BUILD_DIR
+            "PKG_CONFIG_LIBDIR=${prefix}/lib/pkgconfig" PKG_CONFIG_DISABLE_UNINSTALLED=1
+            "${pkg_config}" --cflags --libs "zynum_${stem}"
+            RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE errors
+            OUTPUT_STRIP_TRAILING_WHITESPACE)
+        if(NOT result STREQUAL "0")
+            message(FATAL_ERROR "pkg-config failed for ${PACKAGE}: ${errors}")
+        endif()
+        separate_arguments(arguments UNIX_COMMAND "${output}")
+        set(actual)
+        foreach(argument IN LISTS arguments)
+            if(argument MATCHES "^(-[IL])(.+)$")
+                set(flag "${CMAKE_MATCH_1}")
+                set(path "${CMAKE_MATCH_2}")
+                cmake_path(NORMAL_PATH path)
+                if(NOT IS_DIRECTORY "${path}")
+                    message(FATAL_ERROR "Invalid ${PACKAGE} pkg-config directory: ${path}; output: ${output}")
+                endif()
+                set(argument "${flag}${path}")
+            endif()
+            list(APPEND actual "${argument}")
+        endforeach()
+        set(expected "-L${prefix}/lib" "-lzynum_${stem}")
+        if(NOT stem STREQUAL "cpu")
+            list(APPEND expected "-I${headers}")
+        endif()
+        if(stem MATCHES "^(blas|cpu|sparse|standard)$")
+            list(APPEND expected "-I${prefix}/include")
+        endif()
+        list(SORT actual)
+        list(SORT expected)
+        if(NOT actual STREQUAL expected)
+            message(FATAL_ERROR "Invalid ${PACKAGE} pkg-config flags: ${output}; expected ${expected}")
+        endif()
+    endif()
+endif()
+
 function(reject pattern)
     find_package(${PACKAGE} CONFIG QUIET COMPONENTS shared ${ARGN})
     get_property(reserved GLOBAL PROPERTY ZYNUM_${family}_INSTALL_PREFIX SET)

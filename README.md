@@ -26,7 +26,7 @@ development guide. [Source staging](docs/standalone.md#source-and-release-closur
 
 For an existing LP64 application, build [Zynum Standard](bindings/standard/README.md).
 It combines CBLAS, GNU Fortran BLAS and selected GNU Fortran LAPACK,
-LAPACKE and FFTW3 routines.
+LAPACKE, FFTW3 and LP64 Sparse BLAS routines.
 Check the supported routines and integer widths before switching libraries.
 Link a single provider for each symbol.
 
@@ -35,7 +35,9 @@ find_package(ZynumStandard 0.0.1 CONFIG REQUIRED COMPONENTS shared)
 target_link_libraries(myapp PRIVATE ZynumStandard::shared)
 ```
 
-For LP64 `mkl_sparse_*` handles and products, build [Zynum Sparse](bindings/sparse/README.md).
+For LP64 `mkl_sparse_*` handles and products alone, a smaller
+[Zynum Sparse](bindings/sparse/README.md) package is available. Access
+these calls through Standard when combining multiple interfaces.
 For checked sparse products, caller-owned views and workspace, use
 [Zynum CPU](docs/standalone.md#cpu-c-interface) with `<zynum/cpu.h>`.
 The [C interface guide](docs/users/c-interfaces.md)

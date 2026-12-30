@@ -1,9 +1,11 @@
 prefix=${pcfiledir}/../..
 libdir=${prefix}/lib
 includedir=${prefix}/include
+lib_arg="${libdir}"
+include_arg="${includedir}"
 
 Name: zynum_cpu
 Description: Zynum CPU numerical operations with caller-owned workspace
 Version: 0.0.1-beta
-Libs: -L${libdir} -lzynum_cpu
-Cflags: -I${includedir}
+Libs: -L${lib_arg} -lzynum_cpu
+Cflags: -I${include_arg}

@@ -39,6 +39,30 @@ function(zynum_require_single_owner target)
         VERBATIM)
 endfunction()
 
+# Opt-in for consumers that depend on a particular external C symbol.
+# Do not run a target binary or reuse a result after SDK files are replaced.
+function(zynum_check_linked_symbol target symbol header result)
+    if(NOT TARGET "${target}")
+        message(FATAL_ERROR "Expected an imported target, got '${target}'")
+    endif()
+    if(NOT CMAKE_C_COMPILER_LOADED AND NOT CMAKE_CXX_COMPILER_LOADED)
+        message(FATAL_ERROR "Enable C or CXX to check a C symbol")
+    endif()
+    include(CMakePushCheckState)
+    include(CheckSymbolExists)
+    cmake_push_check_state(RESET)
+    set(CMAKE_REQUIRED_LIBRARIES "${target}")
+    set(CMAKE_TRY_COMPILE_TARGET_TYPE EXECUTABLE)
+    # An archive try-compile never resolves a function reference. Also clear
+    # the check module's cache between linkage choices and reconfigurations.
+    unset(_zynum_symbol_found CACHE)
+    unset(_zynum_symbol_found)
+    check_symbol_exists("${symbol}" "${header}" _zynum_symbol_found)
+    set(${result} "${_zynum_symbol_found}" PARENT_SCOPE)
+    unset(_zynum_symbol_found CACHE)
+    cmake_pop_check_state()
+endfunction()
+
 # CMake normalizes several spelling variants in processor and compiler metadata.
 function(_zynum_sdk_architecture value out)
     string(TOLOWER "${value}" arch)

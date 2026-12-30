@@ -12,8 +12,9 @@ a single Zynum Core with a one-thread limit.
 | `<lapacke.h>` | Eight drivers, their work routines and the complex constructor | 17 |
 | [Traditional LAPACK](../../docs/users/fortran.md#gnu-fortran-lapack) | GNU Fortran LP64 subroutines | 8 |
 | `<fftw3.h>` | Serial double-precision complex, real and real-to-real FFTW3 | 48 |
+| `<mkl_spblas.h>` | [LP64 Sparse BLAS](../sparse/README.md) handles, CSR/CSC SpMV and SpMM | 25 |
 
-The installed `include/zynum/standard/abi_manifest.json` lists the 391 exported
+The installed `include/zynum/standard/abi_manifest.json` lists the 416 exported
 names and identifies the target. The supported producer targets are GNU/Linux
 x86-64 and macOS arm64. Only the documented subsets are interchangeable.
 A program using additional symbols, an ILP64 ABI or another Fortran calling
@@ -38,6 +39,13 @@ A compatible declaration permits compilation. Never pass a plan to
 another FFTW implementation or link a second provider to supply missing
 plan operations.
 
+Apply the same rule to sparse handles. Create, use and destroy each handle
+with the same provider. Keep its borrowed arrays alive until destruction.
+Link Standard alone when using both dense and sparse calls. The standalone
+Sparse package supplies the same sparse API for a sparse-only client.
+Linking both libraries duplicates execution state. A vendor library added
+for unsupported operations can also intercept calls to shared symbols.
+
 ## Install and link
 
 From the source root with Zig 0.17.1, Python 3 and platform build tools
@@ -59,10 +67,10 @@ target_link_libraries(myapp PRIVATE ZynumStandard::shared)
 For archive linkage use `COMPONENTS static` and `ZynumStandard::static`.
 Both imported targets set the include path and platform link dependencies.
 When other SDKs add generic headers to the same search path, include
-`<zynum/standard/cblas.h>`, `<zynum/standard/lapacke.h>` and
-`<zynum/standard/fftw3.h>` to select the provider explicitly. The headers
-identify ABI 1 through `ZYNUM_CBLAS_ABI_VERSION`, `ZYNUM_LAPACKE_ABI_VERSION`
-and `ZYNUM_FFTW_ABI_VERSION`.
+`<zynum/standard/cblas.h>`, `<zynum/standard/lapacke.h>`,
+`<zynum/standard/mkl_spblas.h>` and `<zynum/standard/fftw3.h>` to select the provider explicitly. The headers
+identify ABI 1 through `ZYNUM_CBLAS_ABI_VERSION`, `ZYNUM_LAPACKE_ABI_VERSION`,
+`ZYNUM_SPARSE_ABI_VERSION` and `ZYNUM_FFTW_ABI_VERSION`.
 For pkg-config, add `$prefix/lib/pkgconfig` to `PKG_CONFIG_PATH` and use
 `pkg-config --cflags --libs zynum_standard`. Use `--static` for private
 dependencies when selecting the archive. Configure the runtime search path
@@ -82,9 +90,43 @@ the optional [`lapack.f90` module](../../docs/users/fortran.md#gnu-fortran-lapac
 for argument checks. Use `blas.f90` for BLAS and `fftw3.f03` for FFTW.
 [Build a Fortran-only application](../../docs/users/fortran.md#cmake-with-fortran-only).
 
+## Check a required function
+
+When a compiler and linker are available, test the functions you use.
+For example, this CMake 3.22 project needs double-precision CSR matrix
+multiplication and links one provider.
+
+```cmake
+find_package(ZynumStandard CONFIG REQUIRED COMPONENTS shared)
+foreach(symbol IN ITEMS mkl_sparse_d_create_csr mkl_sparse_d_mm mkl_sparse_destroy)
+    zynum_check_linked_symbol(ZynumStandard::shared ${symbol} zynum/standard/mkl_spblas.h linked)
+    if(NOT linked)
+        message(FATAL_ERROR "Missing ${symbol} or unable to link the selected SDK")
+    endif()
+endforeach()
+target_link_libraries(myapp PRIVATE ZynumStandard::shared)
+```
+
+The optional helper uses [CheckSymbolExists](https://cmake.org/cmake/help/v3.22/module/CheckSymbolExists.html).
+It compiles and links an executable with the imported target on every
+configure. It never runs the executable. Enable C or C++ and use a
+toolchain that reports unresolved symbols. The probe tests ordinary
+external functions in the link closure. A macro, a second library or a
+linker allowing unresolved references can mask a missing definition.
+Check the [defining image](#verify-a-consumer) separately. Fortran-only
+projects can link a small caller using the installed declarations.
+
+On GNU/Linux, the Standard shared library retains SONAME
+`libzynum_standard.so.1`. The original symbols keep `ZYNUM_STANDARD_1`.
+The 25 Sparse BLAS symbols use `ZYNUM_STANDARD_1.1`. This lets the GNU
+loader reject an older versioned library before a new caller first
+uses Sparse. No version is attached to ordinary caller objects.
+On macOS the install name and compatibility version stay unchanged.
+Verify the deployed library on each platform.
+
 ## Choose a CPU build
 
-The Standard, FFTW and LAPACKE packages accept the same CPU options.
+The Standard, FFTW, Sparse and LAPACKE packages accept the same CPU options.
 
 | Build flags | Where to run the library |
 | --- | --- |
@@ -172,6 +214,10 @@ The tests use the same C11 and C++20 objects for both linkage choices and
 check the defining image of every shared export. To relink those objects with
 an independent provider, configure a fresh build with, for example,
 `-DZYNUM_STANDARD_PEER_LIBRARIES="/path/libopenblas.so;/path/libfftw3.so"`.
-The peer must supply every entry used by the example, including LAPACKE.
+The peer must supply every entry used by the dense example, including LAPACKE.
+The mixed example also checks `A V = V Λ` with sparse multiplication and
+reuses the handle across FFT calls. Both Zynum linkage choices run it by
+default. Add `-DZYNUM_STANDARD_COMPARE_SPARSE=ON` to run the same object
+with a peer that supplies all four interfaces, such as LP64 oneMKL.
 This exercise verifies the selected calls. Compare numerical results with
 problem-specific tolerances when switching a production workload.

@@ -9,13 +9,17 @@ from pathlib import Path
 import re
 
 
-def merge(blas, lapacke, fftw):
+def merge(blas, lapacke, fftw, sparse):
     if blas["blas_integer_abi"] != "LP64" or lapacke["abi"]["integer_bits"] != 32:
         raise ValueError("Expected 32-bit BLAS and LAPACKE integers")
     if fftw["target"] != lapacke["target"] or fftw["target"] not in {
         "linux-x86_64-sysv-lp64-v1", "apple-arm64-default-c-v1"
     }:
         raise ValueError("ABI target mismatch")
+    if (sparse["schema"] != "zynum-sparse-sdk-v1" or sparse["target"] != fftw["target"]
+            or sparse["thread_limit"] != 1 or sparse["integer_bits"] != 32
+            or sparse["profile"] != "sparse.csr-csc.mv-mm.lp64-v1"):
+        raise ValueError("Incompatible sparse SDK")
     interfaces = {
         "cblas": [item["name"] for item in blas["cblas"]["exports"]],
         "fortran_blas": [item["name"] for item in blas["fortran"]["exports"]],
@@ -26,9 +30,10 @@ def merge(blas, lapacke, fftw):
             if symbol.startswith("LAPACKE_") and symbol.endswith("_work")
         ),
         "fftw3": fftw["symbols"],
+        "sparse": sparse["symbols"],
     }
     names = set()
-    counts = {"cblas": 157, "fortran_blas": 161, "lapacke": 17, "fortran_lapack": 8, "fftw3": 48}
+    counts = {"cblas": 157, "fortran_blas": 161, "lapacke": 17, "fortran_lapack": 8, "fftw3": 48, "sparse": 25}
     if interfaces.keys() != counts.keys():
         raise ValueError("Unexpected standard interfaces")
     for name, group in interfaces.items():
@@ -50,25 +55,39 @@ def merge(blas, lapacke, fftw):
     }
 
 
+def version_script(profile):
+    """Preserve the base symbol versions of already linked LP64 clients."""
+    sparse = set(profile["interfaces"]["sparse"])
+    base = sorted(set(profile["symbols"]) - sparse)
+
+    def exports(symbols):
+        return "".join(f"        {symbol};\n" for symbol in symbols)
+
+    # A new ELF executable that uses Sparse must reject a pre-Sparse DSO
+    # even under lazy binding. Plain objects retain unversioned references.
+    return (
+        "ZYNUM_STANDARD_1 {\n    global:\n" + exports(base) +
+        "    local: *;\n};\n"
+        "ZYNUM_STANDARD_1.1 {\n    global:\n" + exports(sorted(sparse)) +
+        "} ZYNUM_STANDARD_1;\n"
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("manifests", nargs=3, type=Path, metavar="INPUT")
+    parser.add_argument("manifests", nargs=4, type=Path, metavar="INPUT")
     parser.add_argument("destination", type=Path)
     args = parser.parse_args()
     inputs = [path.read_bytes() for path in args.manifests]
     profile = merge(*(json.loads(data) for data in inputs))
     profile["input_sha256"] = dict(zip(
-        ("blas", "lapacke", "fftw"), [sha256(data).hexdigest() for data in inputs]
+        ("blas", "lapacke", "fftw", "sparse"), [sha256(data).hexdigest() for data in inputs]
     ))
     out = args.destination
     out.mkdir(parents=True, exist_ok=True)
     names = profile["symbols"]
     (out / "exports.macho").write_text("".join(f"_{symbol}\n" for symbol in names))
-    (out / "exports.map").write_text(
-        "ZYNUM_STANDARD_1 {\n    global:\n"
-        + "".join(f"        {symbol};\n" for symbol in names)
-        + "    local: *;\n};\n"
-    )
+    (out / "exports.map").write_text(version_script(profile))
     (out / "abi_manifest.json").write_text(json.dumps(profile, indent=2) + "\n")
 
 
