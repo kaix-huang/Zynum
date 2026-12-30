@@ -452,7 +452,7 @@ SOURCE_PROJECTION_FIELDS = (
     "conditional_link_guard_digests",
     "workflow_source_digests",
 )
-CURRENT_SOURCE_PROJECTION_SHA256 = 'c557a66178904fdf88032dbe89af00504615451a49a3bdc570abc8914ce8334a'
+CURRENT_SOURCE_PROJECTION_SHA256 = 'a6fd4f98abe3e4989d5106b6c81b664db1be1d7f1b8d64ff10196ffa004b36be'
 NEXT_SOURCE_PROJECTION_SHA256 = None
 REVIEWED_TEST_INVENTORY_LOADER_CONTRACT_SHA256 = '2523922e498ca248ca4534e3bdc798141f764061e2dc77366e46179357b57a39'
 REVIEWED_TEST_INVENTORY_BOOTSTRAP_SHA256 = '6b49306b5d886d51812f5e119a3c54f662c3668a81f6e0340cb33bce72cffc54'
@@ -8448,7 +8448,7 @@ COMMON_CORE_SOURCE_SHA256["build/blas_install.zig"] = "7fddb2e4e9d5fe3ce3e09aa3d
 PORTABLE_SDK_METADATA_SOURCE_SHA256 = {
     "bindings/blas/ZynumBLASConfig.cmake": "f1abf23105d373fb97c6a018999f8de16aab6d02be2ffd571c2c7b128aa7b6c3",
     "bindings/cpu/ZynumCPUConfig.cmake": "295a01b625fa8c9da89c5403f4cf5c3102a1bc0b29881ae83502836599af1b24",
-    "build/sdk_targets.cmake": "94b374e95f168d81250347eaa88adc3054e67210a898b501765444a70702a8da",
+    "build/sdk_targets.cmake": "e91cb1d51bbe866d095572448f661b4483d055178bcf30476bc1a0de8f55db14",
 }
 COMMON_CORE_SOURCE_SHA256.update(PORTABLE_SDK_METADATA_SOURCE_SHA256)
 # These checked-in declarations are the actual portable package digest inputs.
@@ -22625,7 +22625,7 @@ STANDARD_SDK_DECLARATION_SOURCE_SHA256 = {
     "bindings/lapacke/ZynumLAPACKEConfig.cmake": "b3af35eab4943d8a72565a39ec253dad6a267fba7f142d7c13520937f61a7ecd",
     "bindings/lapacke/cmake-consumer/CMakeLists.txt": "993ba038f9071fbaad2efdabaccb947933949bfce6a41f31d5e9b9d0a8ed20bd",
     "bindings/standard/ZynumStandardConfig.cmake": "0b17b9aca7c40a2a6d20578dfb241220ed0d4777db710a8a242f74fa4d51e133",
-    "bindings/standard/cmake-consumer/CMakeLists.txt": "7c17f9c57c7898e20c5181d7594b992767a51a9848bddb08e7a81a9b0e8bead6",
+    "bindings/standard/cmake-consumer/CMakeLists.txt": "10bd6ff9723eb334c98416cf1ef13d1ae2efec27e729c3d97cd0e145910e37db",
 }
 # These tools accept an explicit executable path for nm or CMake. Their
 # entire AST is reviewed alongside the single process call, including command

@@ -4,6 +4,17 @@ cmake_minimum_required(VERSION 3.22)
 project(ZynumStandardConsumer LANGUAGES C CXX)
 enable_testing()
 
+# Exercise the same named mapping in the application and in the nested
+# C/C++ link checks below. Honor an explicit policy or mapping from the user.
+if(POLICY CMP0200 AND "RelWithDebInfo" IN_LIST CMAKE_CONFIGURATION_TYPES
+   AND NOT DEFINED CMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO)
+    cmake_policy(GET CMP0200 import_policy)
+    if(NOT import_policy STREQUAL "OLD")
+        cmake_policy(SET CMP0200 NEW)
+        set(CMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release)
+    endif()
+endif()
+
 # Cross toolchains may set a compiler target without changing the host
 # processor. Reject conflicting language targets before exposing a library.
 function(check_incompatible_target)

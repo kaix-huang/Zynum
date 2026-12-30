@@ -619,6 +619,19 @@ function(_zynum_sdk_targets package family)
             ZYNUM_${family}_INSTALL_PREFIX "${root}"
             COMPATIBLE_INTERFACE_STRING "${keys_${kind}}"
             ${metadata_${kind}})
+        # In CMake 4.2 and 4.3, try_compile can reimport this target
+        # under pre-CMP0200 rules. Make the generic location selected by
+        # NEW explicit for that copy. Keep every named preference first.
+        if(selection STREQUAL "NEW" AND CMAKE_VERSION VERSION_LESS 4.4)
+            foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES CMAKE_BUILD_TYPE)
+                string(TOUPPER "${config}" config)
+                set(property "MAP_IMPORTED_CONFIG_${config}")
+                get_property(mapping TARGET ${name} PROPERTY "${property}")
+                if(NOT "${mapping}" STREQUAL "" AND NOT "" IN_LIST mapping)
+                    set_property(TARGET ${name} PROPERTY "${property}" "${mapping};")
+                endif()
+            endforeach()
+        endif()
         if(NOT spec_EXPLICIT)
             _zynum_publish_link_owner(${name})
         endif()
