@@ -43,11 +43,12 @@ directory off the search path when selecting this header.
 
 ### Keep dense calls LP64 and use 64-bit sparse indices
 
-For new code that needs large sparse dimensions, use the ordinary LP64
-package or [Zynum Standard](../standard/README.md). Both also provide
-25 functions with the oneMKL `_64` suffix. The same program can call
-`cblas_dgemm` with 32-bit dimensions and `mkl_sparse_d_mm_64` with 64-bit
-indices. Leave `MKL_ILP64` undefined.
+Choose [Zynum Standard](../standard/README.md) to call `cblas_dgemm` with
+32-bit dimensions and `mkl_sparse_d_mm_64` with 64-bit indices in the
+[same program](../standard/cmake-consumer/consumer.c). For sparse-only
+applications, `ZynumSparse` provides the same 25 functions with the
+oneMKL `_64` suffix. It supplies no CBLAS symbols. Leave `MKL_ILP64`
+undefined for either package.
 
 ```c
 #include <mkl_spblas.h>
