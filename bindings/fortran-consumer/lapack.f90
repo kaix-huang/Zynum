@@ -11,6 +11,7 @@ program lapack_consumer
     0.0_dp,1.0_dp,0.0_dp,0.0_dp,0.0_dp,1.0_dp], [3,3])
 
   call solve()
+  call complex_lu()
   call cholesky()
   call complex_cholesky()
   call tridiagonal()
@@ -43,8 +44,8 @@ contains
 
   subroutine solve()
     integer(c_int), parameter :: n=3, nrhs=2, lda=5, ldb=6
-    real(dp) :: a(lda,n), b(ldb,nrhs), original(n,n), x(n,nrhs), rhs(n,nrhs)
-    integer(c_int) :: ipiv(n), info
+    real(dp) :: a(lda,n), b(ldb,nrhs), original(n,n), x(n,nrhs), rhs(n,nrhs), factor(lda,n)
+    integer(c_int) :: ipiv(n), pivots(n), info
     original = reshape([0.0_dp,2.0_dp,1.0_dp, 3.0_dp,-1.0_dp,2.0_dp, &
       1.0_dp,1.0_dp,4.0_dp], [n,n])
     x = reshape([1.0_dp,-2.0_dp,3.0_dp, -1.0_dp,4.0_dp,2.0_dp], [n,nrhs])
@@ -62,11 +63,96 @@ contains
     a(2,2)=0
     call dgesv(n,nrhs,a,lda,ipiv,b,ldb,info)
     call require(info==2, 'dgesv singular info')
+
+    a=guard; a(1:n,:)=original
+    call dgetrf(n,n,a,lda,ipiv,info)
+    call require(info==0.and.ipiv(1)==2, 'dgetrf info and row exchange')
+    call require(all(ipiv>=[1,2,3]).and.all(ipiv<=n), 'dgetrf one-based pivots')
+    call require(all(a(n+1:,:)==guard), 'dgetrf padding')
+    factor=a; pivots=ipiv
+    b=guard; b(1:n,:)=matmul(original,x)
+    call dgetrs('N',n,nrhs,a,lda,ipiv,b,ldb,info)
+    call require(info==0.and.maxval(abs(b(1:n,:)-x))<tol, 'dgetrs normal solution')
+    b(1:n,:)=matmul(transpose(original),x)
+    call dgetrs('T',n,nrhs,a,lda,ipiv,b,ldb,info)
+    call require(info==0.and.maxval(abs(b(1:n,:)-x))<tol, 'dgetrs transpose solution')
+    b(1:n,1)=matmul(transpose(original),x(:,1))
+    call dgetrs('C',n,1_c_int,a,lda,ipiv,b,ldb,info)
+    call require(info==0.and.maxval(abs(b(1:n,:)-x))<tol, 'dgetrs real adjoint and one RHS')
+    call require(all(a==factor).and.all(ipiv==pivots), 'dgetrs factors and pivots unchanged')
+    call require(all(b(n+1:,:)==guard), 'dgetrs padding')
+
+    a=guard; a(1:n,1:2)=reshape([0.0_dp,4.0_dp,2.0_dp, 4.0_dp,0.0_dp,2.0_dp], [n,2])
+    ipiv=-1
+    call dgetrf(n,2_c_int,a,lda,ipiv,info)
+    call require(info==0.and.all(ipiv==[2,2,-1]), 'dgetrf rectangular pivots')
+    call require(maxval(abs(a(1:n,1:2)-reshape([4.0_dp,0.0_dp,0.5_dp,0.0_dp,4.0_dp,0.5_dp], [n,2])))<tol, &
+      'dgetrf rectangular factor')
+    call require(all(a(n+1:,:)==guard).and.all(a(:,3)==guard), 'dgetrf rectangular padding')
+
+    ! A singular factorization still computes the later row exchange and
+    ! elimination. Do not solve with the singular factor.
+    a=guard; a(1:n,:)=0; a(2:3,2)=[1.0_dp,4.0_dp]; a(2:3,3)=[3.0_dp,2.0_dp]
+    ipiv=-1
+    call dgetrf(n,n,a,lda,ipiv,info)
+    call require(info==1.and.all(ipiv==[1,3,3]), 'dgetrf singular pivots')
+    call require(abs(a(3,2)-0.25_dp)<tol.and.abs(a(3,3)-2.5_dp)<tol, 'dgetrf singular partial factor')
+    call require(all(a(n+1:,:)==guard), 'dgetrf singular padding')
+  end subroutine
+
+  subroutine complex_lu()
+    integer(c_int), parameter :: n=3, nrhs=2, lda=5, ldb=6
+    complex(c_double_complex) :: a(lda,n), b(ldb,nrhs), original(n,n), x(n,nrhs), factor(lda,n)
+    integer(c_int) :: ipiv(n), pivots(n), info
+    original=reshape([(0.0_dp,0.0_dp),(2.0_dp,1.0_dp),(1.0_dp,-1.0_dp), &
+      (3.0_dp,-2.0_dp),(-1.0_dp,1.0_dp),(2.0_dp,1.0_dp), &
+      (1.0_dp,0.5_dp),(1.0_dp,-1.0_dp),(4.0_dp,1.0_dp)], [n,n])
+    x=reshape([(1.0_dp,2.0_dp),(-2.0_dp,1.0_dp),(3.0_dp,-1.0_dp), &
+      (-1.0_dp,-2.0_dp),(4.0_dp,0.5_dp),(2.0_dp,1.0_dp)], [n,nrhs])
+    a=zguard; a(1:n,:)=original
+    call zgetrf(n,n,a,lda,ipiv,info)
+    call require(info==0.and.ipiv(1)==2, 'zgetrf info and row exchange')
+    call require(all(ipiv>=[1,2,3]).and.all(ipiv<=n), 'zgetrf one-based pivots')
+    call require(all(a(n+1:,:)==zguard), 'zgetrf padding')
+    factor=a; pivots=ipiv
+    b=zguard; b(1:n,:)=matmul(original,x)
+    call zgetrs('N',n,nrhs,a,lda,ipiv,b,ldb,info)
+    call require(info==0.and.maxval(abs(b(1:n,:)-x))<tol, 'zgetrs normal solution')
+    b(1:n,:)=matmul(transpose(original),x)
+    call zgetrs('T',n,nrhs,a,lda,ipiv,b,ldb,info)
+    call require(info==0.and.maxval(abs(b(1:n,:)-x))<tol, 'zgetrs transpose solution')
+    b(1:n,:)=matmul(conjg(transpose(original)),x)
+    call zgetrs('C',n,nrhs,a,lda,ipiv,b,ldb,info)
+    call require(info==0.and.maxval(abs(b(1:n,:)-x))<tol, 'zgetrs conjugate transpose solution')
+    b(1:n,1)=matmul(original,x(:,1))
+    call zgetrs('N',n,1_c_int,a,lda,ipiv,b,ldb,info)
+    call require(info==0.and.maxval(abs(b(1:n,:)-x))<tol, 'zgetrs one RHS')
+    call require(all(a==factor).and.all(ipiv==pivots), 'zgetrs factors and pivots unchanged')
+    call require(all(b(n+1:,:)==zguard), 'zgetrs padding')
+
+    a=zguard; a(1:2,:)=reshape([(0.0_dp,0.0_dp),(2.0_dp,2.0_dp), &
+      (2.0_dp,1.0_dp),(0.0_dp,0.0_dp),(3.0_dp,2.0_dp),(4.0_dp,0.0_dp)], [2,n])
+    factor=a
+    ipiv=-1
+    call zgetrf(2_c_int,n,a,lda,ipiv,info)
+    call require(info==0.and.all(ipiv==[2,2,-1]), 'zgetrf rectangular pivots')
+    call require(maxval(abs(a(1,:)-factor(2,:)))<tol.and.maxval(abs(a(2,:)-factor(1,:)))<tol, &
+      'zgetrf rectangular factor')
+    call require(all(a(3:,:)==zguard), 'zgetrf rectangular padding')
+
+    a=zguard; a(1:n,:)=0
+    a(2:3,2)=[(1.0_dp,1.0_dp),(4.0_dp,0.0_dp)]; a(2:3,3)=[(3.0_dp,1.0_dp),(2.0_dp,0.0_dp)]
+    ipiv=-1
+    call zgetrf(n,n,a,lda,ipiv,info)
+    call require(info==1.and.all(ipiv==[1,3,3]), 'zgetrf singular pivots')
+    call require(abs(a(3,2)-(0.25_dp,0.25_dp))<tol.and.abs(a(3,3)-(2.5_dp,0.5_dp))<tol, &
+      'zgetrf singular partial factor')
+    call require(all(a(n+1:,:)==zguard), 'zgetrf singular padding')
   end subroutine
 
   subroutine cholesky()
-    integer(c_int), parameter :: n=3, lda=5
-    real(dp) :: a(lda,n), l(n,n), original(n,n)
+    integer(c_int), parameter :: n=3, lda=5, ldb=6, nrhs=2
+    real(dp) :: a(lda,n), l(n,n), original(n,n), factor(lda,n), b(ldb,nrhs), x(n,nrhs)
     integer(c_int) :: info
     integer :: j
     l=0
@@ -85,14 +171,34 @@ contains
       call require(all(a(1:j-1,j)==guard), 'dpotrf triangle')
     end do
     call require(all(a(n+1:,:)==guard), 'dpotrf padding')
+    factor=a
+    x=reshape([1.0_dp,-2.0_dp,3.0_dp, -1.0_dp,4.0_dp,2.0_dp], [n,nrhs])
+    b=guard; b(1:n,:)=matmul(original,x)
+    call dpotrs('L',n,nrhs,a,lda,b,ldb,info)
+    call require(info==0.and.maxval(abs(b(1:n,:)-x))<tol, 'dpotrs lower solution')
+    b(1:n,1)=matmul(original,-x(:,1))
+    call dpotrs('L',n,1_c_int,a,lda,b,ldb,info)
+    call require(info==0.and.maxval(abs(b(1:n,1)+x(:,1)))<tol, 'dpotrs factor reuse')
+    call require(maxval(abs(b(1:n,2)-x(:,2)))<tol, 'dpotrs inactive RHS')
+    call require(all(a==factor).and.all(b(n+1:,:)==guard), 'dpotrs factors and padding')
+
+    ! Also use a caller-provided upper factor from the same SPD matrix.
+    a=guard
+    do j=1,n
+      a(1:j,j)=l(j,1:j)
+    end do
+    factor=a; b=guard; b(1:n,:)=matmul(original,x)
+    call dpotrs('U',n,nrhs,a,lda,b,ldb,info)
+    call require(info==0.and.maxval(abs(b(1:n,:)-x))<tol, 'dpotrs upper solution')
+    call require(all(a==factor).and.all(b(n+1:,:)==guard), 'dpotrs upper factors and padding')
     a(1:n,:)=eye
     a(2,2)=-1
     call dpotrf('L',n,a,lda,info)
     call require(info==2, 'dpotrf non-positive-definite info')
   end subroutine
   subroutine complex_cholesky()
-    integer(c_int), parameter :: n=3, lda=5
-    complex(c_double_complex) :: a(lda,n), u(n,n), original(n,n)
+    integer(c_int), parameter :: n=3, lda=5, ldb=6, nrhs=2
+    complex(c_double_complex) :: a(lda,n), u(n,n), original(n,n), factor(lda,n), b(ldb,nrhs), x(n,nrhs)
     integer(c_int) :: info
     integer :: j
     u=0
@@ -111,6 +217,27 @@ contains
       call require(all(a(j+1:n,j)==zguard), 'zpotrf triangle')
     end do
     call require(all(a(n+1:,:)==zguard), 'zpotrf padding')
+    factor=a
+    x=reshape([(1.0_dp,2.0_dp),(-2.0_dp,1.0_dp),(3.0_dp,-1.0_dp), &
+      (-1.0_dp,-2.0_dp),(4.0_dp,0.5_dp),(2.0_dp,1.0_dp)], [n,nrhs])
+    b=zguard; b(1:n,:)=matmul(original,x)
+    call zpotrs('U',n,nrhs,a,lda,b,ldb,info)
+    call require(info==0.and.maxval(abs(b(1:n,:)-x))<tol, 'zpotrs upper solution')
+    b(1:n,1)=matmul(original,-x(:,1))
+    call zpotrs('U',n,1_c_int,a,lda,b,ldb,info)
+    call require(info==0.and.maxval(abs(b(1:n,1)+x(:,1)))<tol, 'zpotrs factor reuse')
+    call require(maxval(abs(b(1:n,2)-x(:,2)))<tol, 'zpotrs inactive RHS')
+    call require(all(a==factor).and.all(b(n+1:,:)==zguard), 'zpotrs factors and padding')
+
+    ! L=U^H is an independent lower factor for the same Hermitian matrix.
+    a=zguard
+    do j=1,n
+      a(j:n,j)=conjg(u(j,j:n))
+    end do
+    factor=a; b=zguard; b(1:n,:)=matmul(original,x)
+    call zpotrs('L',n,nrhs,a,lda,b,ldb,info)
+    call require(info==0.and.maxval(abs(b(1:n,:)-x))<tol, 'zpotrs lower solution')
+    call require(all(a==factor).and.all(b(n+1:,:)==zguard), 'zpotrs lower factors and padding')
   end subroutine
   subroutine tridiagonal()
     integer(c_int), parameter :: n=3, ldz=5

@@ -6,9 +6,9 @@ CPU interfaces borrow the caller's input and output storage.
 | Requirement | CMake package and shared target | Header |
 | --- | --- | --- |
 | Conventional CBLAS and GNU Fortran BLAS | `ZynumBLAS::shared` | `<cblas.h>`, `<blas.h>` |
-| Eight real or complex LAPACKE drivers | [ZynumLAPACKE::shared](../../bindings/lapacke/README.md) | `<lapacke.h>` |
+| 14 real or complex LAPACKE routines | [ZynumLAPACKE::shared](../../bindings/lapacke/README.md) | `<lapacke.h>` |
 | Serial double-precision transforms | [ZynumFFTW::shared](../../bindings/fftw/README.md) | `<fftw3.h>` |
-| [Eight GNU Fortran LAPACK drivers](fortran.md#gnu-fortran-lapack) | `ZynumStandard::shared` | External calls or `lapack.f90` |
+| [14 GNU Fortran LAPACK routines](fortran.md#gnu-fortran-lapack) | `ZynumStandard::shared` | External calls or `lapack.f90` |
 | LP64 or ILP64 Sparse BLAS, SpMV and SpMM | [ZynumSparse or ZynumSparseILP64](../../bindings/sparse/README.md) | `<mkl_spblas.h>` |
 | BLAS, LAPACK, FFTW and Sparse BLAS together | [ZynumStandard::shared](../../bindings/standard/README.md) | All five C headers |
 | Versioned views, checked sparse products, grids and spectral operations | `ZynumCPU::shared` | `<zynum/cpu.h>` |

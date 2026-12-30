@@ -9,13 +9,13 @@ a single Zynum Core with a one-thread limit.
 | --- | --- | ---: |
 | `<cblas.h>` | LP64 CBLAS, including GEMMTR and the four AXPBY extensions | 157 |
 | `<blas.h>` | GNU Fortran BLAS calling convention and companion entries | 161 |
-| `<lapacke.h>` | Eight drivers, their work routines and the complex constructor | 17 |
-| [Traditional LAPACK](../../docs/users/fortran.md#gnu-fortran-lapack) | GNU Fortran LP64 subroutines | 8 |
+| `<lapacke.h>` | 14 routines, their work entries and the complex constructor | 29 |
+| [Traditional LAPACK](../../docs/users/fortran.md#gnu-fortran-lapack) | GNU Fortran LP64 subroutines | 14 |
 | `<fftw3.h>` | Serial double-precision complex, real and real-to-real FFTW3 | 48 |
 | `<mkl_spblas.h>` | [LP64 Sparse BLAS](../sparse/README.md) handles, CSR/CSC SpMV and SpMM | 25 |
 | `<mkl_spblas.h>` | [Explicit `_64` sparse calls](../sparse/README.md#keep-dense-calls-lp64-and-use-64-bit-sparse-indices) in the same library | 25 |
 
-The installed `include/zynum/standard/abi_manifest.json` lists the 441 exported
+The installed `include/zynum/standard/abi_manifest.json` lists the 459 exported
 names and identifies the target. The supported producer targets are GNU/Linux
 x86-64 and macOS arm64. Only the documented subsets are interchangeable.
 A program using additional symbols, an ILP64 ABI or another Fortran calling
@@ -87,7 +87,7 @@ For a precise release check, compare `pkg-config --modversion zynum_standard`
 with the full version including its suffix. Pin the source revision for
 reproducible builds.
 
-GNU Fortran clients can call the eight LAPACK drivers by name. Compile
+GNU Fortran clients can call the 14 LAPACK routines by name. Compile
 the optional [`lapack.f90` module](../../docs/users/fortran.md#gnu-fortran-lapack)
 for argument checks. Use `blas.f90` for BLAS and `fftw3.f03` for FFTW.
 [Build a Fortran-only application](../../docs/users/fortran.md#cmake-with-fortran-only).
@@ -121,9 +121,11 @@ projects can link a small caller using the installed declarations.
 On GNU/Linux, the Standard shared library retains SONAME
 `libzynum_standard.so.1`. The original symbols keep `ZYNUM_STANDARD_1`.
 The 25 ordinary Sparse BLAS names keep `ZYNUM_STANDARD_1.1`. The 25
-explicit `_64` names use `ZYNUM_STANDARD_1.2`. The GNU loader checks these
-requirements before a new caller first uses Sparse. Ordinary object files
-retain unversioned references.
+explicit `_64` names use `ZYNUM_STANDARD_1.2`. The real and complex
+`GETRF`, `GETRS` and `POTRS` symbols for both C and Fortran use
+`ZYNUM_STANDARD_1.3`. This lets the GNU loader detect a missing group at
+startup. Object files retain unversioned references for relinking.
+See [how to reuse LU or Cholesky factors](../lapacke/README.md#reuse-a-factorization).
 On macOS the install name and compatibility version stay unchanged.
 Verify the deployed library on each platform.
 

@@ -12,6 +12,7 @@ module zynum_lapack_fortran
   implicit none
   private
   public :: dgesv, dpotrf, zpotrf, dstev, dgesvd, dgelsd, dsyevd, zheev
+  public :: dgetrf, zgetrf, dgetrs, zgetrs, dpotrs, zpotrs
 
   ! Mutable data uses INTENT(INOUT) because a query, quick return or scalar
   ! argument error may leave it unchanged. INFO is defined on normal return.
@@ -39,6 +40,58 @@ module zynum_lapack_fortran
       complex(c_double_complex), intent(inout) :: a(lda,*)
       integer(c_int), intent(out) :: info
     end subroutine zpotrf
+
+    subroutine dgetrf(m, n, a, lda, ipiv, info)
+      import :: c_int, c_double
+      integer(c_int), intent(in) :: m, n, lda
+      real(c_double), intent(inout) :: a(lda,*)
+      integer(c_int), intent(inout) :: ipiv(*)
+      integer(c_int), intent(out) :: info
+    end subroutine dgetrf
+
+    subroutine dgetrs(trans, n, nrhs, a, lda, ipiv, b, ldb, info)
+      import :: c_int, c_double
+      character(len=1), intent(in) :: trans
+      integer(c_int), intent(in) :: n, nrhs, lda, ldb, ipiv(*)
+      real(c_double), intent(in) :: a(lda,*)
+      real(c_double), intent(inout) :: b(ldb,*)
+      integer(c_int), intent(out) :: info
+    end subroutine dgetrs
+
+    subroutine dpotrs(uplo, n, nrhs, a, lda, b, ldb, info)
+      import :: c_int, c_double
+      character(len=1), intent(in) :: uplo
+      integer(c_int), intent(in) :: n, nrhs, lda, ldb
+      real(c_double), intent(in) :: a(lda,*)
+      real(c_double), intent(inout) :: b(ldb,*)
+      integer(c_int), intent(out) :: info
+    end subroutine dpotrs
+
+    subroutine zgetrf(m, n, a, lda, ipiv, info)
+      import :: c_int, c_double_complex
+      integer(c_int), intent(in) :: m, n, lda
+      complex(c_double_complex), intent(inout) :: a(lda,*)
+      integer(c_int), intent(inout) :: ipiv(*)
+      integer(c_int), intent(out) :: info
+    end subroutine zgetrf
+
+    subroutine zgetrs(trans, n, nrhs, a, lda, ipiv, b, ldb, info)
+      import :: c_int, c_double_complex
+      character(len=1), intent(in) :: trans
+      integer(c_int), intent(in) :: n, nrhs, lda, ldb, ipiv(*)
+      complex(c_double_complex), intent(in) :: a(lda,*)
+      complex(c_double_complex), intent(inout) :: b(ldb,*)
+      integer(c_int), intent(out) :: info
+    end subroutine zgetrs
+
+    subroutine zpotrs(uplo, n, nrhs, a, lda, b, ldb, info)
+      import :: c_int, c_double_complex
+      character(len=1), intent(in) :: uplo
+      integer(c_int), intent(in) :: n, nrhs, lda, ldb
+      complex(c_double_complex), intent(in) :: a(lda,*)
+      complex(c_double_complex), intent(inout) :: b(ldb,*)
+      integer(c_int), intent(out) :: info
+    end subroutine zpotrs
 
     subroutine dstev(jobz, n, d, e, z, ldz, work, info)
       import :: c_int, c_double

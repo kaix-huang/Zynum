@@ -314,8 +314,8 @@ fn installHeader(b: *Build, config: *Build.Step.Run, file: Path, destination: []
 
 fn installLibraries(setup: Setup, profile: Profile, linux: bool, comptime family: Family, minimum: []const u8) void {
     const minor: usize = switch (family) {
-        .standard => 2,
-        .sparse => 1,
+        .standard => 3,
+        .sparse, .lapacke => 1,
         else => 0,
     };
     const b = setup.b;

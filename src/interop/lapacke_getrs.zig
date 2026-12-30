@@ -60,12 +60,12 @@ fn AdapterEngine(comptime Core: type, comptime compile_nan_scan: bool, comptime 
         }
         /// Storage/alias checks precede the complete borrowed pivot read. The
         /// stricter validStep requirement is a local safety fault, never INFO.
-        fn validateOperands(comptime T: type, comptime I: type, a: []const T, b: []T, pivots: []const I, n: usize) (common.access.Fault(access_kind) || error{InvalidPivot})!void {
-            try helpers.disjoint(T, a, b);
+        fn validateOperands(comptime T: type, comptime I: type, a: []const T, b: []T, pivots: []const I, shape: common.SolveLayout) (common.access.Fault(access_kind) || error{InvalidPivot})!void {
+            try helpers.disjointSolve(T, a, b, shape);
             try helpers.disjointMixed(T, a, I, pivots);
             try helpers.disjointMixed(T, b, I, pivots);
             for (pivots, 0..) |value, step| {
-                if (!Core.Pivot.validStep(I, .one, value, step, n)) return error.InvalidPivot;
+                if (!Core.Pivot.validStep(I, .one, value, step, shape.n)) return error.InvalidPivot;
             }
         }
         pub fn call(comptime T: type, comptime I: type, level: Level, borrowed: *const Services, args: Arguments(T, I)) Result(I) {
@@ -118,7 +118,7 @@ fn AdapterEngine(comptime Core: type, comptime compile_nan_scan: bool, comptime 
                 const a = helpers.constCapacity(T, args.a, ae) catch |err| return .{ .admission_fault = err };
                 const b = helpers.capacity(T, args.b, be) catch |err| return .{ .admission_fault = err };
                 const pivots = helpers.constCapacity(I, args.pivots, n) catch |err| return .{ .admission_fault = err };
-                validateOperands(T, I, a, b, pivots, n) catch |err| return .{ .admission_fault = err };
+                validateOperands(T, I, a, b, pivots, .{ .row_major = false, .n = n, .nrhs = nrhs, .lda = lda, .ldb = ldb }) catch |err| return .{ .admission_fault = err };
                 Core.solveGetrs(T, I, .{ .values = a, .row_count = n, .column_count = n, .leading_dimension = lda }, .{ .values = b, .row_count = n, .column_count = nrhs, .leading_dimension = ldb }, pivots, decodeOperation(args.trans).?);
                 return .{ .lapacke_info = 0 };
             }
@@ -167,9 +167,10 @@ fn AdapterEngine(comptime Core: type, comptime compile_nan_scan: bool, comptime 
             const nrhs = if (args.nrhs > 0) temp_rhs else 0;
             var a: []const T = &.{};
             var b: []T = &.{};
+            var lda: usize = 0;
             var ldb: usize = 0;
             if (n != 0) {
-                const lda = helpers.native(args.lda) catch |err| return .{ .admission_fault = err };
+                lda = helpers.native(args.lda) catch |err| return .{ .admission_fault = err };
                 const ae = Core.Storage.columnMajorExtent(n, n, lda) catch |err| return .{ .admission_fault = err };
                 a = helpers.constCapacity(T, args.a, ae) catch |err| return .{ .admission_fault = err };
                 helpers.copyGeneralToColumn(T, a, scratch.values(&a_lease), n, n, lda);
@@ -187,7 +188,7 @@ fn AdapterEngine(comptime Core: type, comptime compile_nan_scan: bool, comptime 
                 info = -@as(I, argument) - 1;
             } else if (n != 0 and nrhs != 0) {
                 const pivots = helpers.constCapacity(I, args.pivots, n) catch |err| return .{ .admission_fault = err };
-                validateOperands(T, I, a, b, pivots, n) catch |err| return .{ .admission_fault = err };
+                validateOperands(T, I, a, b, pivots, .{ .row_major = true, .n = n, .nrhs = nrhs, .lda = lda, .ldb = ldb }) catch |err| return .{ .admission_fault = err };
                 Core.solveGetrs(T, I, .{ .values = scratch.values(&a_lease), .row_count = n, .column_count = n, .leading_dimension = temp_n }, .{ .values = scratch.values(&b_lease), .row_count = n, .column_count = nrhs, .leading_dimension = temp_n }, pivots, decodeOperation(args.trans).?);
             }
             if (n != 0 and nrhs != 0) helpers.transferGeneral(T, b, scratch.values(&b_lease), n, nrhs, ldb, false);

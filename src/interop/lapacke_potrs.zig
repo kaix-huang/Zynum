@@ -99,7 +99,7 @@ fn AdapterEngine(comptime Core: type, comptime compile_nan_scan: bool, comptime 
                 const be = Core.Storage.columnMajorExtent(n, nrhs, ldb) catch |err| return .{ .admission_fault = err };
                 const a = helpers.constCapacity(T, args.a, ae) catch |err| return .{ .admission_fault = err };
                 const b = helpers.capacity(T, args.b, be) catch |err| return .{ .admission_fault = err };
-                helpers.disjoint(T, a, b) catch |err| return .{ .admission_fault = err };
+                helpers.disjointSolve(T, a, b, .{ .row_major = false, .n = n, .nrhs = nrhs, .lda = lda, .ldb = ldb }) catch |err| return .{ .admission_fault = err };
                 Core.solvePotrs(T, .{ .values = a, .row_count = n, .column_count = n, .leading_dimension = lda }, .{ .values = b, .row_count = n, .column_count = nrhs, .leading_dimension = ldb }, helpers.triangle(args.uplo).?);
                 return .{ .lapacke_info = 0 };
             }
@@ -149,9 +149,10 @@ fn AdapterEngine(comptime Core: type, comptime compile_nan_scan: bool, comptime 
             const upper = helpers.triangle(args.uplo);
             var a: []const T = &.{};
             var b: []T = &.{};
+            var lda: usize = 0;
             var ldb: usize = 0;
             if (n != 0 and upper != null) {
-                const lda = helpers.native(args.lda) catch |err| return .{ .admission_fault = err };
+                lda = helpers.native(args.lda) catch |err| return .{ .admission_fault = err };
                 const ae = Core.Storage.columnMajorExtent(n, n, lda) catch |err| return .{ .admission_fault = err };
                 a = helpers.constCapacity(T, args.a, ae) catch |err| return .{ .admission_fault = err };
                 helpers.transfer(T, a, scratch.values(&a_lease), n, lda, upper.?, true);
@@ -168,7 +169,7 @@ fn AdapterEngine(comptime Core: type, comptime compile_nan_scan: bool, comptime 
                 hook(T, services, .fortran_returning_test, .fortran_potrs, argument);
                 info = -@as(I, argument) - 1;
             } else if (n != 0 and nrhs != 0) {
-                helpers.disjoint(T, a, b) catch |err| return .{ .admission_fault = err };
+                helpers.disjointSolve(T, a, b, .{ .row_major = true, .n = n, .nrhs = nrhs, .lda = lda, .ldb = ldb }) catch |err| return .{ .admission_fault = err };
                 Core.solvePotrs(T, .{ .values = scratch.values(&a_lease), .row_count = n, .column_count = n, .leading_dimension = temp_n }, .{ .values = scratch.values(&b_lease), .row_count = n, .column_count = nrhs, .leading_dimension = temp_n }, upper.?);
             }
             if (n != 0 and nrhs != 0) helpers.transferGeneral(T, b, scratch.values(&b_lease), n, nrhs, ldb, false);

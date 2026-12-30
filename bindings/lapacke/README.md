@@ -1,10 +1,13 @@
 # Zynum LAPACKE compatibility SDK
 
-This CPU SDK provides eight LAPACKE LP64 drivers and their `_work` entries.
+This CPU SDK provides 14 LP64 LAPACKE routines and their `_work` entries.
 
-| Driver | Operation |
+| Routine | Operation |
 | --- | --- |
 | `LAPACKE_dgesv` | Real general solve with one-based pivots |
+| `LAPACKE_dgetrf`, `LAPACKE_zgetrf` | Real and complex LU factorization with row pivoting |
+| `LAPACKE_dgetrs`, `LAPACKE_zgetrs` | Solve with existing LU factors |
+| `LAPACKE_dpotrs`, `LAPACKE_zpotrs` | Solve with existing Cholesky factors |
 | `LAPACKE_dpotrf`, `LAPACKE_zpotrf` | Real and complex Cholesky |
 | `LAPACKE_dstev` | Real symmetric tridiagonal eigenproblem |
 | `LAPACKE_dgelsd` | Real rank-revealing least squares |
@@ -51,6 +54,57 @@ Set `CMAKE_PREFIX_PATH` to the installation. Select the `static` component
 to link its archive and platform dependencies instead. pkg-config clients
 can use `zynum_lapacke` with `PKG_CONFIG_PATH=$prefix/lib/pkgconfig`. Use one
 provider for these LAPACKE symbols in the executable.
+
+## Reuse a factorization
+
+Use [LAPACKE](https://www.netlib.org/lapack/lapacke.html) with the same
+layout for the factorization and each solve. For example, solve two
+systems with the same coefficients as their right-hand sides arrive.
+
+```c
+#include <lapacke.h>
+
+int main(void) {
+    double a[] = {0, 1, 2, 3};
+    lapack_int piv[2];
+    if (LAPACKE_dgetrf(LAPACK_ROW_MAJOR, 2, 2, a, 2, piv) != 0) return 1;
+
+    double first[] = {2, 8};
+    if (LAPACKE_dgetrs(LAPACK_ROW_MAJOR, 'N', 2, 1, a, 2, piv, first, 1) != 0)
+        return 2;
+    double next[] = {-1, 3};
+    if (LAPACKE_dgetrs(LAPACK_ROW_MAJOR, 'N', 2, 1, a, 2, piv, next, 1) != 0)
+        return 3;
+    return first[0] != 1 || first[1] != 2 || next[0] != 3 || next[1] != -1;
+}
+```
+
+`GETRF` overwrites the input with LU factors. Save the original matrix
+if you need it for residuals. On a rectangular matrix, reserve
+`min(m,n)` one-based pivots. A positive `INFO` identifies a zero diagonal
+entry of U. Only use a successful square factorization with `GETRS`.
+Use `'T'` for a transpose or `'C'` for a conjugate transpose.
+
+For `GETRS`, `POTRS` and `DGESV` the active rectangles of A and B
+must not overlap. They may occupy different parts of a padded array.
+For example, in a row-major augmented matrix `[A | B]` with `n` rows,
+pass `a = data`, `b = data + n` and `lda = ldb = n + nrhs`.
+Keep pivot storage separate from both arrays, including their padding.
+A pivot at one-based step `i` must satisfy `i <= ipiv[i-1] <= n`
+for a square solve. Invalid pivots or forbidden overlaps are caller
+errors and can terminate the process.
+
+For a positive definite matrix, pass the same triangle to `POTRF` and
+`POTRS`. Each solve overwrites the right-hand sides and preserves the
+factors. With several right-hand sides already available, pass them as
+columns of an `n` by `nrhs` matrix. For a compact nonempty matrix,
+`ldb` is `nrhs` in row-major order and `n` in column-major order.
+
+Both ZynumLAPACKE and ZynumStandard expose
+`ZYNUM_LAPACKE_FACTOR_REUSE` as a header macro and CMake target property.
+For an older installation, [check the linked functions](../standard/README.md#check-a-required-function)
+before calling them. The individual LAPACKE shared library keeps its
+unversioned symbols on Linux.
 
 ## Contract
 

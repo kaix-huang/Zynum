@@ -3,7 +3,7 @@
 
 //! Internal real Cholesky computation over normalized usize descriptors.
 //! Preconditions: f32/f64, valid square factor geometry/capacity, matching RHS
-//! rows, valid borrowed addresses, disjoint factor/RHS spans, and selected
+//! rows, valid borrowed addresses, disjoint active factor/RHS regions, and selected
 //! triangle interpretation supplied by the frontend. No API adapter is imported.
 //! No full-input finite scans run here. The default preserves the checked
 //! algorithm; an explicit internal policy permits POTRF-style IEEE propagation.

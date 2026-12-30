@@ -36,6 +36,12 @@ typedef lapack_int (*gelsd_sig)(int,lapack_int,lapack_int,lapack_int,double*,lap
 typedef lapack_int (*gelsd_work_sig)(int,lapack_int,lapack_int,lapack_int,double*,lapack_int,double*,lapack_int,double*,double,lapack_int*,double*,lapack_int,lapack_int*);
 typedef lapack_int (*potrf_sig)(int,char,lapack_int,double*,lapack_int);
 typedef lapack_int (*zpotrf_sig)(int,char,lapack_int,lapack_complex_double*,lapack_int);
+typedef lapack_int (*getrf_sig)(int,lapack_int,lapack_int,double*,lapack_int,lapack_int*);
+typedef lapack_int (*zgetrf_sig)(int,lapack_int,lapack_int,lapack_complex_double*,lapack_int,lapack_int*);
+typedef lapack_int (*getrs_sig)(int,char,lapack_int,lapack_int,const double*,lapack_int,const lapack_int*,double*,lapack_int);
+typedef lapack_int (*zgetrs_sig)(int,char,lapack_int,lapack_int,const lapack_complex_double*,lapack_int,const lapack_int*,lapack_complex_double*,lapack_int);
+typedef lapack_int (*potrs_sig)(int,char,lapack_int,lapack_int,const double*,lapack_int,double*,lapack_int);
+typedef lapack_int (*zpotrs_sig)(int,char,lapack_int,lapack_int,const lapack_complex_double*,lapack_int,lapack_complex_double*,lapack_int);
 #ifdef ZYNUM_TEST_CUSTOM_COMPLEX
 typedef lapack_int (*caller_zpotrf_sig)(int,char,lapack_int,caller_complex*,lapack_int);
 ABI_TYPE(LAPACKE_zpotrf,caller_zpotrf_sig);
@@ -60,6 +66,18 @@ ABI_TYPE(LAPACKE_dpotrf,potrf_sig);
 ABI_TYPE(LAPACKE_dpotrf_work,potrf_sig);
 ABI_TYPE(LAPACKE_zpotrf,zpotrf_sig);
 ABI_TYPE(LAPACKE_zpotrf_work,zpotrf_sig);
+ABI_TYPE(LAPACKE_dgetrf,getrf_sig);
+ABI_TYPE(LAPACKE_dgetrf_work,getrf_sig);
+ABI_TYPE(LAPACKE_zgetrf,zgetrf_sig);
+ABI_TYPE(LAPACKE_zgetrf_work,zgetrf_sig);
+ABI_TYPE(LAPACKE_dgetrs,getrs_sig);
+ABI_TYPE(LAPACKE_dgetrs_work,getrs_sig);
+ABI_TYPE(LAPACKE_zgetrs,zgetrs_sig);
+ABI_TYPE(LAPACKE_zgetrs_work,zgetrs_sig);
+ABI_TYPE(LAPACKE_dpotrs,potrs_sig);
+ABI_TYPE(LAPACKE_dpotrs_work,potrs_sig);
+ABI_TYPE(LAPACKE_zpotrs,zpotrs_sig);
+ABI_TYPE(LAPACKE_zpotrs_work,zpotrs_sig);
 ABI_TYPE(LAPACKE_dgesvd,gesvd_sig);
 ABI_TYPE(LAPACKE_dgesvd_work,gesvd_work_sig);
 ABI_TYPE(LAPACKE_zheev,heev_sig);
@@ -131,6 +149,91 @@ static void test_gesv(int layout, int work) {
     CHECK(solve(layout,n,nrhs,aw,lda,pivots,bw,ldb)>0);
 }
 
+/* Reuse a factor for different right sides and a transposed solve. */
+static void test_getrf_getrs(int layout, int work) {
+    const double a[]={0,2,1, 2,3,4, 5,1,2};
+    const double rhs[2][6]={{3,0,9,1,8,2}, {1,-2,4,3,2,7}};
+    const int n=3,nrhs=2,lda=padded_ld(layout,n,n),ldb=padded_ld(layout,n,nrhs);
+    double aw[padded_capacity],saved[padded_capacity],bw[padded_capacity];
+    lapack_int pivots[3], saved_pivots[3];
+    getrf_sig factor=work?LAPACKE_dgetrf_work:LAPACKE_dgetrf;
+    getrs_sig solve=work?LAPACKE_dgetrs_work:LAPACKE_dgetrs;
+    fill(aw,layout,lda,n,n,a);
+    CHECK(factor(layout,n,n,aw,lda,pivots)==0);
+    CHECK(pivots[0]==3);
+    for(int i=0;i<n;++i) CHECK(pivots[i]>=i+1 && pivots[i]<=n);
+    memcpy(saved,aw,sizeof(saved));
+    memcpy(saved_pivots,pivots,sizeof(saved_pivots));
+    padding_unchanged(aw,layout,lda,n,n);
+    for(int pass=0;pass<2;++pass) {
+        fill(bw,layout,ldb,n,nrhs,rhs[pass]);
+        CHECK(solve(layout,pass?'T':'N',n,nrhs,aw,lda,pivots,bw,ldb)==0);
+        for(int i=0;i<n;++i) for(int j=0;j<nrhs;++j) {
+            double sum=0;
+            for(int k=0;k<n;++k)
+                sum+=a[pass?k*n+i:i*n+k]*at(bw,layout,ldb,k,j);
+            near(sum,rhs[pass][i*nrhs+j]);
+        }
+        CHECK(memcmp(aw,saved,sizeof(saved))==0);
+        CHECK(memcmp(pivots,saved_pivots,sizeof(pivots))==0);
+        padding_unchanged(bw,layout,ldb,n,nrhs);
+    }
+    const double singular[]={1,0,0, 0,0,0, 0,0,2};
+    fill(aw,layout,lda,n,n,singular);
+    CHECK(factor(layout,n,n,aw,lda,pivots)==2);
+    padding_unchanged(aw,layout,lda,n,n);
+}
+
+/* A and B occupy disjoint elements of the same padded parent. Their
+ * bounding spans overlap in either layout; no active matrix entry aliases. */
+static void test_split_rhs(int layout,int work) {
+    const double matrices[2][4]={{0,2,1,3}, {4,1,1,3}};
+    const double solution[]={1,-2,3,4};
+    const int n=2,ld=5;
+    for(int method=0;method<3;++method) {
+        const double* a=matrices[method==2];
+        double parent[padded_capacity],rhs[4],factor[4];
+        double* b=parent+2;
+        lapack_int pivots[2];
+        fill(parent,layout,ld,n,n,a);
+        for(int i=0;i<n;++i) for(int j=0;j<n;++j) {
+            double sum=0;
+            for(int k=0;k<n;++k) sum+=a[i*n+k]*solution[k*n+j];
+            rhs[i*n+j]=sum;
+            b[index_at(layout,ld,i,j)]=sum;
+        }
+        if(method==0) {
+            gesv_sig solve=work?LAPACKE_dgesv_work:LAPACKE_dgesv;
+            CHECK(solve(layout,n,n,parent,ld,pivots,b,ld)==0);
+        } else {
+            if(method==1) {
+                getrf_sig decompose=work?LAPACKE_dgetrf_work:LAPACKE_dgetrf;
+                CHECK(decompose(layout,n,n,parent,ld,pivots)==0);
+            } else {
+                potrf_sig decompose=work?LAPACKE_dpotrf_work:LAPACKE_dpotrf;
+                CHECK(decompose(layout,'L',n,parent,ld)==0);
+            }
+            for(int i=0;i<n;++i) for(int j=0;j<n;++j) {
+                CHECK(at(b,layout,ld,i,j)==rhs[i*n+j]);
+                factor[i*n+j]=at(parent,layout,ld,i,j);
+            }
+            if(method==1) {
+                getrs_sig solve=work?LAPACKE_dgetrs_work:LAPACKE_dgetrs;
+                CHECK(solve(layout,'N',n,n,parent,ld,pivots,b,ld)==0);
+            } else {
+                potrs_sig solve=work?LAPACKE_dpotrs_work:LAPACKE_dpotrs;
+                CHECK(solve(layout,'L',n,n,parent,ld,b,ld)==0);
+            }
+            for(int i=0;i<n;++i) for(int j=0;j<n;++j)
+                CHECK(at(parent,layout,ld,i,j)==factor[i*n+j]);
+        }
+        for(int i=0;i<n;++i) for(int j=0;j<n;++j)
+            near(at(b,layout,ld,i,j),solution[i*n+j]);
+        for(size_t k=0;k<padded_capacity;++k)
+            if(k>=4 && (k<5 || k>=9)) CHECK(parent[k]==canary);
+    }
+}
+
 static void test_potrf(int layout,int work,char uplo) {
     const double a[] = {4,2,-2, 2,10,5, -2,5,9};
     const int n=3,ld=padded_ld(layout,n,n);
@@ -150,6 +253,22 @@ static void test_potrf(int layout,int work,char uplo) {
         }
     }
     padding_unchanged(aw,layout,ld,n,n);
+    const double rhs[2][6]={{2,1,5,-3,8,2}, {-1,2,3,4,-5,6}};
+    const int nrhs=2,ldb=padded_ld(layout,n,nrhs);
+    double saved[padded_capacity],bw[padded_capacity];
+    memcpy(saved,aw,sizeof(saved));
+    potrs_sig solve=work?LAPACKE_dpotrs_work:LAPACKE_dpotrs;
+    for(int pass=0;pass<2;++pass) {
+        fill(bw,layout,ldb,n,nrhs,rhs[pass]);
+        CHECK(solve(layout,uplo,n,nrhs,aw,ld,bw,ldb)==0);
+        for(int i=0;i<n;++i) for(int j=0;j<nrhs;++j) {
+            double sum=0;
+            for(int k=0;k<n;++k) sum+=a[i*n+k]*at(bw,layout,ldb,k,j);
+            near(sum,rhs[pass][i*nrhs+j]);
+        }
+        CHECK(memcmp(aw,saved,sizeof(saved))==0);
+        padding_unchanged(bw,layout,ldb,n,nrhs);
+    }
     const double indefinite[]= {-1,0,0, 0,1,0, 0,0,1};
     fill(aw,layout,ld,n,n,indefinite);
     CHECK(chol(layout,uplo,n,aw,ld)==1);
@@ -170,6 +289,95 @@ static pair zread(lapack_complex_double a) {
 static pair zat(const lapack_complex_double* a,int layout,int ld,int i,int j) {
     return zread(a[index_at(layout,ld,i,j)]);
 }
+static void zfill(lapack_complex_double* out,int layout,int ld,int rows,int cols,const pair* row_major) {
+    const pair pad={canary,canary};
+    for(size_t k=0;k<padded_capacity;++k) out[k]=zwire(pad);
+    for(int i=0;i<rows;++i) for(int j=0;j<cols;++j)
+        out[index_at(layout,ld,i,j)]=zwire(row_major[i*cols+j]);
+}
+static void zpadding_unchanged(const lapack_complex_double* out,int layout,int ld,int rows,int cols) {
+    int used[padded_capacity]={0};
+    for(int i=0;i<rows;++i) for(int j=0;j<cols;++j) used[index_at(layout,ld,i,j)]=1;
+    for(size_t k=0;k<padded_capacity;++k) if(!used[k]) {
+        pair value=zread(out[k]);
+        CHECK(value.re==canary && value.im==canary);
+    }
+}
+static void znear(pair actual,pair expected) {
+    near(actual.re,expected.re);
+    near(actual.im,expected.im);
+}
+static void test_zsplit_rhs(int layout,int work) {
+    const int n=2,ld=5;
+    const pair a[4]={{4,0},{1,1},{1,-1},{3,0}};
+    const pair solution[4]={{1,2},{-2,1},{3,-1},{4,3}};
+    lapack_complex_double parent[padded_capacity],saved[4];
+    lapack_complex_double* b=parent+2;
+    pair rhs[4];
+    zfill(parent,layout,ld,n,n,a);
+    for(int i=0;i<n;++i) for(int j=0;j<n;++j) {
+        pair sum={0,0};
+        for(int k=0;k<n;++k) sum=zadd(sum,zmul(a[i*n+k],solution[k*n+j]));
+        rhs[i*n+j]=sum;
+        b[index_at(layout,ld,i,j)]=zwire(sum);
+    }
+    zpotrf_sig decompose=work?LAPACKE_zpotrf_work:LAPACKE_zpotrf;
+    zpotrs_sig solve=work?LAPACKE_zpotrs_work:LAPACKE_zpotrs;
+    CHECK(decompose(layout,'L',n,parent,ld)==0);
+    for(int i=0;i<n;++i) for(int j=0;j<n;++j) {
+        znear(zat(b,layout,ld,i,j),rhs[i*n+j]);
+        saved[i*n+j]=parent[index_at(layout,ld,i,j)];
+    }
+    CHECK(solve(layout,'L',n,n,parent,ld,b,ld)==0);
+    for(int i=0;i<n;++i) for(int j=0;j<n;++j) {
+        znear(zat(b,layout,ld,i,j),solution[i*n+j]);
+        CHECK(memcmp(&parent[index_at(layout,ld,i,j)],&saved[i*n+j],sizeof(saved[0]))==0);
+    }
+    for(size_t k=0;k<padded_capacity;++k) if(k>=4 && (k<5 || k>=9)) {
+        pair value=zread(parent[k]);
+        CHECK(value.re==canary && value.im==canary);
+    }
+}
+
+static void test_zgetrf_zgetrs(int layout,int work) {
+    const pair a[9]={{0,0},{2,1},{1,-2},{2,1},{3,0},{4,1},{5,-1},{1,2},{2,0}};
+    const pair rhs[2][6]={
+        {{3,1},{0,-1},{9,2},{1,3},{8,-2},{2,1}},
+        {{1,2},{-2,1},{4,-3},{3,2},{2,1},{7,4}}
+    };
+    const int n=3,nrhs=2,lda=padded_ld(layout,n,n),ldb=padded_ld(layout,n,nrhs);
+    lapack_complex_double aw[padded_capacity],saved[padded_capacity],bw[padded_capacity];
+    lapack_int pivots[3],saved_pivots[3];
+    zgetrf_sig factor=work?LAPACKE_zgetrf_work:LAPACKE_zgetrf;
+    zgetrs_sig solve=work?LAPACKE_zgetrs_work:LAPACKE_zgetrs;
+    zfill(aw,layout,lda,n,n,a);
+    CHECK(factor(layout,n,n,aw,lda,pivots)==0);
+    CHECK(pivots[0]==3);
+    for(int i=0;i<n;++i) CHECK(pivots[i]>=i+1 && pivots[i]<=n);
+    memcpy(saved,aw,sizeof(saved));
+    memcpy(saved_pivots,pivots,sizeof(saved_pivots));
+    zpadding_unchanged(aw,layout,lda,n,n);
+    for(int pass=0;pass<2;++pass) {
+        zfill(bw,layout,ldb,n,nrhs,rhs[pass]);
+        CHECK(solve(layout,pass?'C':'N',n,nrhs,aw,lda,pivots,bw,ldb)==0);
+        for(int i=0;i<n;++i) for(int j=0;j<nrhs;++j) {
+            pair sum={0,0};
+            for(int k=0;k<n;++k) {
+                pair coefficient=pass?zconj(a[k*n+i]):a[i*n+k];
+                sum=zadd(sum,zmul(coefficient,zat(bw,layout,ldb,k,j)));
+            }
+            znear(sum,rhs[pass][i*nrhs+j]);
+        }
+        CHECK(memcmp(aw,saved,sizeof(saved))==0);
+        CHECK(memcmp(pivots,saved_pivots,sizeof(pivots))==0);
+        zpadding_unchanged(bw,layout,ldb,n,nrhs);
+    }
+    const pair singular[9]={{1,1},{0,0},{0,0},{0,0},{0,0},{0,0},{0,0},{0,0},{2,-1}};
+    zfill(aw,layout,lda,n,n,singular);
+    CHECK(factor(layout,n,n,aw,lda,pivots)==2);
+    zpadding_unchanged(aw,layout,lda,n,n);
+}
+
 static void test_zpotrf(int layout,int work,char uplo) {
     const int n=3,ld=padded_ld(layout,n,n);
     const pair l[9]={{2,0},{0,0},{0,0},{1,1},{3,0},{0,0},{2,-1},{-1,2},{2,0}};
@@ -200,6 +408,26 @@ static void test_zpotrf(int layout,int work,char uplo) {
     for(size_t k=0;k<padded_capacity;++k) if(!used[k]) {
         pair value=zread(aw[k]);
         CHECK(value.re==pad.re && value.im==pad.im);
+    }
+    const pair rhs[2][6]={
+        {{2,1},{1,-2},{5,2},{-3,1},{8,-1},{2,3}},
+        {{-1,2},{2,3},{3,-1},{4,2},{-5,-2},{6,1}}
+    };
+    const int nrhs=2,ldb=padded_ld(layout,n,nrhs);
+    lapack_complex_double saved[padded_capacity],bw[padded_capacity];
+    memcpy(saved,aw,sizeof(saved));
+    zpotrs_sig solve=work?LAPACKE_zpotrs_work:LAPACKE_zpotrs;
+    for(int pass=0;pass<2;++pass) {
+        zfill(bw,layout,ldb,n,nrhs,rhs[pass]);
+        CHECK(solve(layout,uplo,n,nrhs,aw,ld,bw,ldb)==0);
+        for(int i=0;i<n;++i) for(int j=0;j<nrhs;++j) {
+            pair sum={0,0};
+            for(int k=0;k<n;++k)
+                sum=zadd(sum,zmul(original[i*n+k],zat(bw,layout,ldb,k,j)));
+            znear(sum,rhs[pass][i*nrhs+j]);
+        }
+        CHECK(memcmp(aw,saved,sizeof(saved))==0);
+        zpadding_unchanged(bw,layout,ldb,n,nrhs);
     }
 }
 
@@ -400,6 +628,18 @@ static void test_invalid(void) {
     for(int i=0;i<4;++i) { pair value={a[i],0}; c[i]=zwire(value); }
     CHECK(LAPACKE_dgesv(0,2,1,a,2,pivots,b,2)==-1);
     CHECK(LAPACKE_dgesv_work(0,2,1,a,2,pivots,b,2)==-1);
+    CHECK(LAPACKE_dgetrf(0,2,2,a,2,pivots)==-1);
+    CHECK(LAPACKE_dgetrf_work(0,2,2,a,2,pivots)==-1);
+    CHECK(LAPACKE_zgetrf(0,2,2,c,2,pivots)==-1);
+    CHECK(LAPACKE_zgetrf_work(0,2,2,c,2,pivots)==-1);
+    CHECK(LAPACKE_dgetrs(0,'N',2,1,a,2,pivots,b,2)==-1);
+    CHECK(LAPACKE_dgetrs_work(0,'N',2,1,a,2,pivots,b,2)==-1);
+    CHECK(LAPACKE_zgetrs(0,'C',2,1,c,2,pivots,c,2)==-1);
+    CHECK(LAPACKE_zgetrs_work(0,'C',2,1,c,2,pivots,c,2)==-1);
+    CHECK(LAPACKE_dpotrs(0,'L',2,1,a,2,b,2)==-1);
+    CHECK(LAPACKE_dpotrs_work(0,'L',2,1,a,2,b,2)==-1);
+    CHECK(LAPACKE_zpotrs(0,'L',2,1,c,2,c,2)==-1);
+    CHECK(LAPACKE_zpotrs_work(0,'L',2,1,c,2,c,2)==-1);
     CHECK(LAPACKE_dpotrf(0,'L',2,a,2)==-1);
     CHECK(LAPACKE_dpotrf_work(0,'L',2,a,2)==-1);
     CHECK(LAPACKE_zpotrf(0,'L',2,c,2)==-1);
@@ -500,6 +740,10 @@ int main(int argc, char **argv) {
     CHECK(argc == 1);
     for(int layout=LAPACK_ROW_MAJOR;layout<=LAPACK_COL_MAJOR;++layout) for(int work=0;work<=1;++work) {
         test_gesv(layout,work);
+        test_split_rhs(layout,work);
+        test_zsplit_rhs(layout,work);
+        test_getrf_getrs(layout,work);
+        test_zgetrf_zgetrs(layout,work);
         test_gelsd(layout,work);
         test_gesvd(layout,work,4,3);
         test_gesvd(layout,work,2,4);
@@ -518,6 +762,6 @@ int main(int argc, char **argv) {
         test_stev(layout,work,'N');
     }
     test_invalid();
-    puts("LAPACKE LP64 eight drivers and work entries passed");
+    puts("LAPACKE LP64 fourteen drivers and work entries passed");
     return 0;
 }

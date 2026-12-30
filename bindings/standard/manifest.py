@@ -41,7 +41,7 @@ def merge(blas, lapacke, fftw, sparse):
     }
     names = set()
     counts = {
-        "cblas": 157, "fortran_blas": 161, "lapacke": 17, "fortran_lapack": 8,
+        "cblas": 157, "fortran_blas": 161, "lapacke": 29, "fortran_lapack": 14,
         "fftw3": 48, "sparse": 25, "sparse_explicit64": 25,
     }
     if interfaces.keys() != counts.keys():
@@ -69,13 +69,23 @@ def version_script(profile):
     """Preserve the base symbol versions of already linked LP64 clients."""
     sparse = set(profile["interfaces"]["sparse"])
     wide = set(profile["interfaces"]["sparse_explicit64"])
-    base = sorted(set(profile["symbols"]) - sparse - wide)
+    # The factorization and solve entry points appeared together. Give both
+    # the Fortran and LAPACKE forms the same minimum loader requirement.
+    reuse = {
+        symbol
+        for scalar in ("d", "z")
+        for op in ("getrf", "getrs", "potrs")
+        for symbol in (f"{scalar}{op}_", f"LAPACKE_{scalar}{op}", f"LAPACKE_{scalar}{op}_work")
+    }
+    if not reuse.issubset(profile["symbols"]):
+        raise ValueError("Incomplete LU and Cholesky entry points")
+    base = sorted(set(profile["symbols"]) - sparse - wide - reuse)
 
     def exports(symbols):
         return "".join(f"        {symbol};\n" for symbol in symbols)
 
-    # A new ELF executable that uses Sparse must reject a pre-Sparse DSO
-    # even under lazy binding. Plain objects retain unversioned references.
+    # Each extension has a loader requirement even under lazy binding.
+    # Plain objects retain unversioned references for provider selection.
     return (
         "ZYNUM_STANDARD_1 {\n    global:\n" + exports(base) +
         "    local: *;\n};\n"
@@ -83,6 +93,8 @@ def version_script(profile):
         "} ZYNUM_STANDARD_1;\n"
         "ZYNUM_STANDARD_1.2 {\n    global:\n" + exports(sorted(wide)) +
         "} ZYNUM_STANDARD_1.1;\n"
+        "ZYNUM_STANDARD_1.3 {\n    global:\n" + exports(sorted(reuse)) +
+        "} ZYNUM_STANDARD_1.2;\n"
     )
 
 

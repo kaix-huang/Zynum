@@ -2867,6 +2867,8 @@ class BuildInventoryTests(unittest.TestCase):
             ("bindings/lapacke/generate.py", "pub const Work", "const Work"),
             ("bindings/standard/manifest.py", "fortran_lapack", "unknown"),
             ("bindings/standard/manifest.py", "ZYNUM_STANDARD_1.2", "ZYNUM_STANDARD_1.1"),
+            ("bindings/standard/manifest.py", "ZYNUM_STANDARD_1.3", "ZYNUM_STANDARD_1.2"),
+            ("bindings/lapacke/generate.py", '"zgetrs"', '"zgetrf"'),
             ("bindings/sparse/generate.py", "ZYNUM_SPARSE_1.1", "ZYNUM_SPARSE_1"),
             (CHECKER.STANDARD_SDK_HELPER_PATH, '"--explicit64"', '"--invalid"'),
             ("bindings/standard/lapack.f90", "integer(c_int)", "integer(8)"),
@@ -18984,7 +18986,7 @@ class DevelopmentManifestTests(unittest.TestCase):
                 self.assertEqual((REPOSITORY_ROOT / path).read_bytes(), reference.encode())
                 digest.update(path.encode() + b"\0" + hashlib.sha256(text.encode()).digest())
         # The v1 digest covers the selected plans and their reviewed source files.
-        self.assertEqual(digest.hexdigest(), "9b08e42d02855b113223875b7b780fe88b6b79efc6494fe00fddaf7cd88c751e")
+        self.assertEqual(digest.hexdigest(), "2019ea1b39a6cfd096a30a79e944e974a2b24552652df661d341d427ced5ffe5")
 
     def test_package_manifests_have_live_producers_and_install_edges(self):
         inventory = json.loads((REPOSITORY_ROOT / "tools/build_inventory.json").read_bytes())

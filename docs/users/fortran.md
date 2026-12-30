@@ -119,7 +119,9 @@ No module or C layout argument is needed.
 
 | Task | Calls |
 | --- | --- |
-| Solve a real linear system, factor a positive definite matrix | `DGESV`, `DPOTRF`, `ZPOTRF` |
+| Solve a real linear system | `DGESV` |
+| Factor and solve general systems with one-based row pivots | `DGETRF`, `ZGETRF`, `DGETRS`, `ZGETRS` |
+| Factor and solve positive definite systems | `DPOTRF`, `ZPOTRF`, `DPOTRS`, `ZPOTRS` |
 | Least squares and singular values | `DGELSD`, `DGESVD` |
 | Real tridiagonal or symmetric eigenproblem, complex Hermitian eigenproblem | `DSTEV`, `DSYEVD`, `ZHEEV` |
 
@@ -131,7 +133,10 @@ stale bits even when the floating-point answer looks correct.
 Link the same caller object with one provider at a time. The CMake target
 property `ZYNUM_LAPACK_FORTRAN_PROFILE` identifies `lapack.gnu.lp64-v1`.
 The installed ABI manifest lists the lowercase names with trailing
-underscores under `interfaces.fortran_lapack`.
+underscores under `interfaces.fortran_lapack`. To [reuse the factors](../../bindings/lapacke/README.md#reuse-a-factorization),
+keep the overwritten matrix and any pivot array after a successful
+factorization. Pass fresh right-hand sides to each solve. Fortran uses
+a leading dimension of at least `max(1,n)` for each right-hand side array.
 
 For new code, compile the installed `lapack.f90` with the application.
 Its `zynum_lapack_fortran` module provides explicit interfaces to the same
@@ -173,8 +178,12 @@ Zero `INFO` indicates success. A negative argument result identifies the
 one-based Fortran parameter. A positive value retains the driver's numerical
 meaning. The [LAPACKE subset](../../bindings/lapacke/README.md#contract)
 documents numerical limits and Zynum's additional `-1010` resource error.
-Zynum returns to the caller on invalid parameters. Other libraries' error
-handlers can stop the process. Avoid relying on a custom `XERBLA`.
+Zynum returns `INFO` for invalid scalar arguments. Other libraries'
+error handlers can stop the process. Avoid relying on a custom `XERBLA`.
+Pass valid storage with disjoint active matrices and a separate pivot
+array. For `GETRS` use the pivots from a successful `GETRF`, with
+`i <= IPIV(i) <= n`. Invalid pivots or forbidden overlaps can terminate
+the process before the routine returns.
 
 ### Selecting the Linux oneMKL interface
 

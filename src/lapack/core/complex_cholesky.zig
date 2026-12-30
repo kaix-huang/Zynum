@@ -3,7 +3,7 @@
 
 //! Internal complex Cholesky computation over native-width dense operands.
 //! Preconditions: existing ComplexF32/F64 identity, valid square factor geometry,
-//! matching RHS rows, truthful stable borrowed buffers, disjoint factor/RHS spans,
+//! matching RHS rows, truthful stable borrowed buffers, disjoint active factor/RHS regions,
 //! and frontend-selected triangle interpretation. Frontends own argument and
 //! input policies; these routines perform no upfront finite/diagonal-form scan.
 //! Default checked behavior preserves its original widened arithmetic, stored

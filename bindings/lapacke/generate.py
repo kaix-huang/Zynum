@@ -19,7 +19,10 @@ INPUTS = {
     f"{EVD}/lapacke_evd.h": "a9ea0c6f1c63320a04320511c411eaac0091ec92abba854a2ff07d255a671c49",
 }
 
-BASE_ROUTINES = ("dgesv", "dstev", "dgelsd", "dpotrf", "zpotrf", "dgesvd", "zheev")
+BASE_ROUTINES = (
+    "dgesv", "dstev", "dgelsd", "dgesvd", "zheev",
+    "dgetrf", "zgetrf", "dgetrs", "zgetrs", "dpotrf", "zpotrf", "dpotrs", "zpotrs",
+)
 EVD_ROUTINES = ("dsyevd",)
 TARGETS = {
     "apple-arm64-default-c-v1": (".aarch64", ".macos", ".macho"),

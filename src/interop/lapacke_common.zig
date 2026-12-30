@@ -17,6 +17,16 @@ pub const Entry = enum { high, work, fortran_potrf, fortran_potrs, fortran_getrf
 pub const Routine = enum { potrf, potrs, getrf, getrs, gesv, stev, gelsd, heev, hegv, geqrf, ormqr, unmqr, orgqr, ungqr, lalsd, gesvd, posv, trtrs, trtri, getri, potri, syev, sygv, syevd, heevd, sygvd, hegvd, gels, gelss };
 pub const ErrorEvent = struct { kind: HookKind, entry: Entry, scalar: u8, argument: i32, routine: Routine = .potrf };
 pub const AdmissionFault = access.TypedFault;
+
+/// Geometry of the caller's A and B before any row-major conversion.
+pub const SolveLayout = struct {
+    row_major: bool,
+    n: usize,
+    nrhs: usize,
+    lda: usize,
+    ldb: usize,
+};
+
 pub fn Helpers(comptime Core: type) type {
     return HelpersWithAccess(Core, .typed);
 }
@@ -190,6 +200,33 @@ pub fn HelpersWithAccess(comptime Core: type, comptime access_kind: access.Kind)
             const ar = try Core.Storage.byteRange(@intFromPtr(a.ptr), try Core.Storage.byteLength(a.len, @sizeOf(A)));
             const br = try Core.Storage.byteRange(@intFromPtr(b.ptr), try Core.Storage.byteLength(b.len, @sizeOf(B)));
             if (Core.Storage.overlaps(ar, br)) return error.AliasingNotAllowed;
+        }
+        /// A and B have already passed the leading-dimension, extent, and
+        /// byte-end checks. Submatrices in a common parent can share padding.
+        /// Only the foreign interface permits this; the typed adapter retains
+        /// its whole-slice ownership contract.
+        pub fn disjointSolve(comptime T: type, a: []const T, b: []T, shape: SolveLayout) Fault!void {
+            if (access_kind == .typed) return disjoint(T, a, b);
+            const ar = try Core.Storage.byteRange(@intFromPtr(a.ptr), try Core.Storage.byteLength(a.len, @sizeOf(T)));
+            const br = try Core.Storage.byteRange(@intFromPtr(b.ptr), try Core.Storage.byteLength(b.len, @sizeOf(T)));
+            if (!Core.Storage.overlaps(ar, br)) return;
+
+            // Merge the ordered, contiguous runs of active bytes. Every end
+            // lies inside its checked extent, even for a single run whose
+            // unused leading dimension would overflow in bytes.
+            const width_b = if (shape.row_major) shape.nrhs else shape.n;
+            const runs_b = if (shape.row_major) shape.n else shape.nrhs;
+            var i: usize = 0;
+            var j: usize = 0;
+            while (i < shape.n and j < runs_b) {
+                const x = ar.start + i * shape.lda * @sizeOf(T);
+                const y = br.start + j * shape.ldb * @sizeOf(T);
+                if (x + shape.n * @sizeOf(T) <= y) {
+                    i += 1;
+                } else if (y + width_b * @sizeOf(T) <= x) {
+                    j += 1;
+                } else return error.AliasingNotAllowed;
+            }
         }
         pub fn disjoint(comptime T: type, a: []const T, b: []T) Fault!void {
             const ar = try Core.Storage.byteRange(@intFromPtr(a.ptr), try Core.Storage.byteLength(a.len, @sizeOf(T)));

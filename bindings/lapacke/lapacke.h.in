@@ -17,6 +17,7 @@
 #error "Zynum LAPACKE requires LP64 integers"
 #endif
 #define ZYNUM_LAPACKE_ABI_VERSION 1
+#define ZYNUM_LAPACKE_FACTOR_REUSE 1
 #ifndef lapack_int
 #define lapack_int int32_t
 #endif

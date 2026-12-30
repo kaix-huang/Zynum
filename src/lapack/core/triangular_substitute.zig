@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 //! Shared native-width Cholesky substitutions. Caller owns complete geometry,
-//! capacity, stable borrowed addresses and disjoint factor/RHS span validation.
+//! capacity, stable borrowed addresses and disjoint active factor/RHS region validation.
 //! Only selected factor entries and active RHS elements are accessed. No views,
 //! adapter, allocation, cache, runtime configuration or kernel dispatch exists.
 //! checked_v1 preserves the checked schedule/arithmetic/failing-store behavior.

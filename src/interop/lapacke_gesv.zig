@@ -49,11 +49,11 @@ fn AdapterEngine(comptime Core: type, comptime compile_nan_scan: bool, comptime 
             if (ldb < @max(@as(I, 1), n)) return 7;
             return 0;
         }
-        fn validateOperands(comptime T: type, comptime I: type, a: []T, b: []T, pivots: []I, n: usize) common.access.Fault(access_kind)!void {
-            try helpers.disjoint(T, a, b);
+        fn validateOperands(comptime T: type, comptime I: type, a: []T, b: []T, pivots: []I, shape: common.SolveLayout) common.access.Fault(access_kind)!void {
+            try helpers.disjointSolve(T, a, b, shape);
             try helpers.disjointMixed(T, a, I, pivots);
             try helpers.disjointMixed(T, b, I, pivots);
-            if (!Core.Pivot.canWriteRows(I, .one, n, n)) return error.IntegerNotRepresentable;
+            if (!Core.Pivot.canWriteRows(I, .one, shape.n, shape.n)) return error.IntegerNotRepresentable;
         }
         fn solve(comptime T: type, comptime I: type, a: Dense.Matrix(T), b: Dense.Matrix(T), pivots: []I) I {
             const info = Core.factorGetrf(T, I, a, pivots);
@@ -110,7 +110,7 @@ fn AdapterEngine(comptime Core: type, comptime compile_nan_scan: bool, comptime 
                 const a = helpers.capacity(T, args.a, ae) catch |err| return .{ .admission_fault = err };
                 const b = helpers.capacity(T, args.b, be) catch |err| return .{ .admission_fault = err };
                 const pivots = helpers.capacity(I, args.pivots, n) catch |err| return .{ .admission_fault = err };
-                validateOperands(T, I, a, b, pivots, n) catch |err| return .{ .admission_fault = err };
+                validateOperands(T, I, a, b, pivots, .{ .row_major = false, .n = n, .nrhs = nrhs, .lda = lda, .ldb = ldb }) catch |err| return .{ .admission_fault = err };
                 const info = solve(T, I, .{ .values = a, .row_count = n, .column_count = n, .leading_dimension = lda }, .{ .values = b, .row_count = n, .column_count = nrhs, .leading_dimension = ldb }, pivots);
                 return .{ .lapacke_info = info };
             }
@@ -180,7 +180,7 @@ fn AdapterEngine(comptime Core: type, comptime compile_nan_scan: bool, comptime 
                 info = -@as(I, argument) - 1;
             } else if (n != 0) {
                 const pivots = helpers.capacity(I, args.pivots, n) catch |err| return .{ .admission_fault = err };
-                validateOperands(T, I, a, b, pivots, n) catch |err| return .{ .admission_fault = err };
+                validateOperands(T, I, a, b, pivots, .{ .row_major = true, .n = n, .nrhs = nrhs, .lda = lda, .ldb = ldb }) catch |err| return .{ .admission_fault = err };
                 info = solve(T, I, .{ .values = scratch.values(&a_lease), .row_count = n, .column_count = n, .leading_dimension = temp_n }, .{ .values = scratch.values(&b_lease), .row_count = n, .column_count = nrhs, .leading_dimension = temp_n }, pivots);
             }
             if (n != 0) helpers.transferGeneral(T, a, scratch.values(&a_lease), n, n, lda, false);
