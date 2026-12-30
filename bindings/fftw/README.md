@@ -71,6 +71,9 @@ shared numerical libraries.
   unnormalized. A round trip requires division by its transform size.
 - Use valid FFTW dimensions, buffer spans, strides, aliases, and live plans.
   Release plans with `fftw_destroy_plan` and allocated arrays with `fftw_free`.
+  The SDK does not export `fftw_cleanup`. If the application also targets a
+  library with that optional shutdown step, check for the function at link
+  time and guard the call. Always destroy individual plans first.
 - Treat the spectrum passed to a complex-to-real transform as scratch,
   even for separate input and output arrays. `FFTW_ESTIMATE` controls
   planning. It does not preserve the input during execution. If you need

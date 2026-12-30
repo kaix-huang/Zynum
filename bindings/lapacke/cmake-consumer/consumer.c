@@ -465,6 +465,8 @@ static void test_zheev(int layout,int work,char jobz,char uplo) {
     int query_index = 0;
     CHECK(LAPACK_Z2INT(sample[query_index++]) == 7);
     CHECK(query_index == 1);
+    CHECK(LAPACK_Z2INT(lapack_make_complex_double(6.75 + query_index++, -31.5)) == 7);
+    CHECK(query_index == 2);
 #if defined(ZYNUM_TEST_CUSTOM_COMPLEX) || (defined(__cplusplus) && defined(LAPACK_COMPLEX_C99))
     query_index = 0;
     CHECK(lapack_complex_double_real(sample[query_index++]) == 7.75);
@@ -556,11 +558,13 @@ static void test_syevd(int layout,int work,char jobz,char uplo,int repeated) {
     padding_unchanged(aw,layout,ld,n,n);
 }
 
-static void test_gelsd(int layout,int work) {
-    const double a[]={1,0,1, 0,1,1, 1,0,1, 0,1,1, 0,0,0};
-    const double b[]={4,5,4,5,1};
-    const int m=5,n=3,nrhs=1,lda=padded_ld(layout,m,n),ldb=padded_ld(layout,m,nrhs);
+static void check_gelsd_fit(int layout, int work, int m, int n,
+                            const double *a, const double *b,
+                            const double *solution, const double *singular,
+                            int expected_rank, double residual_squared) {
+    const int nrhs=1,lda=padded_ld(layout,m,n),ldb=padded_ld(layout,m,nrhs);
     double aw[padded_capacity],bw[padded_capacity],s[3];
+    CHECK(n<=3 && n<m);
     lapack_int rank=-123;
     fill(aw,layout,lda,m,n,a);
     fill(bw,layout,ldb,m,nrhs,b);
@@ -572,18 +576,49 @@ static void test_gelsd(int layout,int work) {
         CHECK(LAPACKE_dgelsd_work(layout,m,n,nrhs,aw,lda,bw,ldb,s,1e-10,&rank,ws,len,iwork)==0);
         free(ws);
     } else CHECK(LAPACKE_dgelsd(layout,m,n,nrhs,aw,lda,bw,ldb,s,1e-10,&rank)==0);
-    CHECK(rank==2);
-    near(s[0],sqrt(6.0)); near(s[1],sqrt(2.0)); near(s[2],0);
-    for(int i=0;i<n;++i) near(at(bw,layout,ldb,i,0),(double)(i+1));
+    CHECK(rank==expected_rank);
+    for(int i=0;i<n;++i) {
+        near(s[i],singular[i]);
+        near(at(bw,layout,ldb,i,0),solution[i]);
+    }
     double error=0;
     for(int i=0;i<m;++i) {
         double sum=0;
         for(int j=0;j<n;++j) sum+=a[i*n+j]*at(bw,layout,ldb,j,0);
         error+=(sum-b[i])*(sum-b[i]);
     }
-    near(error,1);
+    near(error,residual_squared);
+    if(rank==n) {
+        /* Only the norm of the transformed residual is portable. */
+        double tail=0;
+        for(int i=n;i<m;++i) {
+            const double value=at(bw,layout,ldb,i,0);
+            tail+=value*value;
+        }
+        near(tail,residual_squared);
+    }
     padding_unchanged(aw,layout,lda,m,n);
     padding_unchanged(bw,layout,ldb,m,nrhs);
+}
+
+static void test_gelsd(int layout,int work) {
+    const double a[]={1,0,1, 0,1,1, 1,0,1, 0,1,1, 0,0,0};
+    const double b[]={4,5,4,5,1};
+    const double x[]={1,2,3}, s[]={sqrt(6.0),sqrt(2.0),0};
+    check_gelsd_fit(layout,work,5,3,a,b,x,s,2,1);
+}
+
+static void test_dense_tall_gelsd(int layout,int work) {
+    /* The Gram matrix has diagonal 200 and off-diagonal 136.
+       The centered quadratic residual is orthogonal to both columns. */
+    double a[16],b[8];
+    for(int i=0;i<8;++i) {
+        const double t=2*i-7;
+        a[2*i]=t+2; a[2*i+1]=t-2;
+        b[i]=t+6+(t*t-21)/4;
+    }
+    const double x[]={2,-1}, s[]={sqrt(336.0),8};
+    check_gelsd_fit(layout,work,8,2,a,b,x,s,2,168);
 }
 
 static void test_gesvd(int layout,int work,int m,int n) {
@@ -729,8 +764,10 @@ static void test_workspace_overflow(void) {
 int main(int argc, char **argv) {
     if (argc == 2 && (!strcmp(argv[1], "--tall") || !strcmp(argv[1], "--tall-outputs"))) {
         for (int layout = LAPACK_ROW_MAJOR; layout <= LAPACK_COL_MAJOR; ++layout)
-            for (int work = 0; work <= 1; ++work)
+            for (int work = 0; work <= 1; ++work) {
                 test_tall_gelsd(layout, work, !strcmp(argv[1], "--tall-outputs"));
+                test_dense_tall_gelsd(layout, work);
+            }
         return 0;
     }
     if (argc == 2 && strcmp(argv[1], "--overflow") == 0) {

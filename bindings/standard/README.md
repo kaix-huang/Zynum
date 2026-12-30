@@ -79,14 +79,21 @@ prefix="$PWD/../zynum-standard"
 (cd bindings/standard && zig build -Doptimize=ReleaseFast --prefix "$prefix")
 ```
 
-Pass `-DCMAKE_PREFIX_PATH="$prefix"` when configuring the consumer. With
-CMake 3.22 or newer:
+Compile clients including the C headers as C11 or C++11 or later. The ABI
+checks use C11 generic selection and compile-time assertions. In a legacy
+C99 application, a small C11 translation unit can include the headers and
+expose only the operations the rest of the application uses.
+
+Pass `-DCMAKE_PREFIX_PATH="$prefix"` when configuring the consumer. For a
+C target with CMake 3.22 or newer, select the language standard explicitly.
 
 ```cmake
 find_package(ZynumStandard 0.0.1 CONFIG REQUIRED COMPONENTS shared)
+target_compile_features(myapp PRIVATE c_std_11)
 target_link_libraries(myapp PRIVATE ZynumStandard::shared)
 ```
 
+For a C++ target use `cxx_std_11` in place of `c_std_11`.
 For archive linkage use `COMPONENTS static` and `ZynumStandard::static`.
 Both imported targets set the include path and platform link dependencies.
 When other SDKs add generic headers to the same search path, include

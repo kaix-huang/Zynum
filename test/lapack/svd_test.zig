@@ -844,6 +844,86 @@ test "rank least squares explicit IEEE driver carries residual and real nonconve
     }
 }
 
+fn checkTallMixedResidual(comptime T: type, comptime m: usize) !void {
+    const numerics = @import("zynum-core").internal.numerics;
+    const core = numerics.RankLeastSquares;
+    const n = 4;
+    // Four mutually orthogonal sign columns, mixed on the right by a
+    // normalized Hadamard matrix. The resulting A is dense, with
+    // singular values sqrt(m) * scales and condition number 8.
+    const scales = [_]T{ 8, 4, 2, 1 };
+    const mixing = [n][n]T{
+        .{ 1, 1, 1, 1 },
+        .{ 1, -1, 1, -1 },
+        .{ 1, 1, -1, -1 },
+        .{ 1, -1, -1, 1 },
+    };
+    const solution = [_]T{ 1, -2, 0.5, 0.75 };
+    var a: [m * n]T = undefined;
+    var b: [m]T = undefined;
+    var fitted: [m]T = undefined;
+    var residual_signs: [m]T = undefined;
+    for (0..m) |i| {
+        const first: T = if (i & 1 == 0) 1 else -1;
+        const second: T = if (i & 2 == 0) 1 else -1;
+        const third: T = if (i & 4 == 0) 1 else -1;
+        const signs = [_]T{ 1, first, second, third };
+        // A fourth Walsh direction, orthogonal to every column of A.
+        residual_signs[i] = first * second;
+        fitted[i] = 0;
+        for (0..n) |j| {
+            var value: T = 0;
+            for (0..n) |k| value += signs[k] * scales[k] * mixing[j][k] * 0.5;
+            a[i + j * m] = value;
+            fitted[i] += value * solution[j];
+        }
+    }
+
+    const p = try core.planWithResidual(T, m, n, 1, true);
+    const wide = try std.testing.allocator.alloc(core.WorkspaceScalar(T), p.wide_elements);
+    defer std.testing.allocator.free(wide);
+    const matrix: numerics.Dense.ConstMatrix(T) = .{ .values = &a, .row_count = m, .column_count = n, .leading_dimension = m };
+    const rhs: numerics.Dense.ConstMatrix(T) = .{ .values = &b, .row_count = m, .column_count = 1, .leading_dimension = m };
+    const tol: T = if (T == f32) 2e-5 else 2e-12;
+    // The small dyadic amplitude stresses cancellation while retaining
+    // exactly representable inputs. A relative check prevents a zero
+    // residual from passing simply because its squared norm is tiny.
+    const small: T = if (T == f32) 0x1p-14 else 0x1p-32;
+    for ([_]T{ 0.125, small }) |delta| {
+        for (&b, fitted, residual_signs) |*value, fit, sign| {
+            value.* = fit + delta * sign;
+            // Verify that forming the RHS has not rounded away the
+            // analytically known residual, even in the near-zero case.
+            try std.testing.expectEqual(@as(T, delta * sign), value.* - fit);
+        }
+
+        var plain_x: [n]T = undefined;
+        var plain_s: [n]T = undefined;
+        const plain_output: numerics.Dense.Matrix(T) = .{ .values = &plain_x, .row_count = n, .column_count = 1, .leading_dimension = n };
+        const plain = try core.solve(T, matrix, rhs, plain_output, &plain_s, -1, &.{}, wide, .{});
+        try std.testing.expectEqual(.converged, plain.status);
+        try std.testing.expectEqual(@as(usize, n), plain.rank);
+
+        var x: [n]T = undefined;
+        var singular: [n]T = undefined;
+        var tail: [m - n]T = undefined;
+        const output: numerics.Dense.Matrix(T) = .{ .values = &x, .row_count = n, .column_count = 1, .leading_dimension = n };
+        const remaining: numerics.Dense.Matrix(T) = .{ .values = &tail, .row_count = m - n, .column_count = 1, .leading_dimension = m - n };
+        const result = try core.solveWithResidual(T, matrix, rhs, output, &singular, remaining, -1, &.{}, wide, .{});
+        try std.testing.expectEqual(.converged, result.status);
+        try std.testing.expectEqual(@as(usize, n), result.rank);
+        for (solution, x) |want, got| try std.testing.expectApproxEqAbs(want, got, tol);
+        for (scales, singular) |scale, got| try std.testing.expectApproxEqAbs(scale * @sqrt(@as(T, m)), got, tol);
+        try std.testing.expectEqualSlices(u8, std.mem.asBytes(&plain_x), std.mem.asBytes(&x));
+        try std.testing.expectEqualSlices(u8, std.mem.asBytes(&plain_s), std.mem.asBytes(&singular));
+
+        var squared: f64 = 0;
+        for (tail) |entry| squared += @as(f64, entry) * @as(f64, entry);
+        const expected_squared = @as(f64, m) * @as(f64, delta) * @as(f64, delta);
+        try std.testing.expectApproxEqRel(expected_squared, squared, if (T == f32) 2e-5 else 2e-10);
+    }
+}
+
 test "tall rank least squares uses linear rectangular workspace and preserves residual norms" {
     const numerics = @import("zynum-core").internal.numerics;
     const core = numerics.RankLeastSquares;
@@ -913,6 +993,8 @@ test "tall rank least squares uses linear rectangular workspace and preserves re
         for (tail) |value| try std.testing.expectEqual(@as(T, 99), value);
         try std.testing.expectEqualSlices(T, &a_saved, &a);
         try std.testing.expectEqualSlices(T, &b_saved, &b);
+        try checkTallMixedResidual(T, 16);
+        try checkTallMixedResidual(T, 64);
     }
 }
 

@@ -77,3 +77,34 @@ pub fn restoreStructuralZeros(comptime W: type, a: anytype, column: []W, max_cor
         } else entry.* = 0;
     }
 }
+
+/// Check the growth of the stored reflectors without assuming that their
+/// construction was exact. limit leaves 1/(4n) for the binary64 norm check.
+/// With mn <= 2^38 the relative dot error is below 2^-12/n even allowing
+/// for narrowing. The leading 1 dominates the absolute subnormal errors.
+/// Thus ||v|| < 2 and ||I - tau vv^T|| <= 1 + 1/(2n) for each reflector.
+/// Every partial product, in either direction, has norm below two.
+pub fn boundedReflectors(panel: []const f128, taus: []const f128) bool {
+    const n = taus.len;
+    const m = panel.len / n;
+    const limit = 2 + 0.25 / @as(f64, @floatFromInt(n));
+    for (taus, 0..) |tau, k| {
+        if (tau == 0) continue;
+        if (!(tau > 0 and tau <= 3)) return false;
+        const tail = panel[k * m + k + 1 ..][0 .. m - k - 1];
+        const squared = squaredNorm(1, tail);
+        if (!(squared <= 3 and @as(f64, @floatCast(tau)) * squared <= limit)) return false;
+    }
+    return true;
+}
+
+/// Only used for conservative growth checks. A squared norm at most three
+/// in binary64 leaves margin to bound the exact column norm by two.
+pub fn squaredNorm(initial: f64, entries: []const f128) f64 {
+    var sum = initial;
+    for (entries) |entry| {
+        const value: f64 = @floatCast(entry);
+        sum += value * value;
+    }
+    return sum;
+}

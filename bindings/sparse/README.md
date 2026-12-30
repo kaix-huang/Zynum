@@ -96,10 +96,32 @@ The target and `zynum_sparse_ilp64.pc` define `MKL_ILP64`. Use
 symbol names. Recompile every affected object when changing width.
 A successful link and the order of archives cannot verify an object's
 integer width. Never combine both sets of ordinary symbols in a process.
-If using an LP64 dense library without Sparse BLAS symbols, compile the
-ILP64 sparse code in its own target and link the ILP64 package privately
-there. Expose width-explicit types in the application header. This keeps
-the compile definition local. See the
+To keep an **external** LP64 dense library that exports no Sparse BLAS
+symbols, isolate the ILP64 adapter in a subdirectory. For example, the
+parent can use `BLA_SIZEOF_INTEGER=4` with LP64 OpenBLAS and call
+`add_subdirectory(wide)`. In `wide/CMakeLists.txt` use a directory-local
+integer width before finding the sparse package.
+
+```cmake
+set(BLA_SIZEOF_INTEGER 8)
+find_package(ZynumSparseILP64 0.0.1 CONFIG REQUIRED COMPONENTS shared)
+add_library(adapter STATIC sparse_adapter.c)
+target_link_libraries(adapter PRIVATE ZynumSparseILP64::shared)
+```
+
+Link the main program to `adapter` and `BLAS::BLAS`. Use fixed-width types
+such as `int64_t` in the adapter's public header and include `mkl_spblas.h`
+only in the adapter implementation. The main program keeps its LP64
+declarations. Check the index types before borrowing arrays. For example,
+`int64_t` can be `long` while the provider uses `long long` for `MKL_INT`.
+If the types differ, convert the offsets and indices element by element to
+adapter-owned `MKL_INT` arrays. Keep them and the values alive until the
+handle is destroyed. Casting pointers based on width alone is unsafe.
+
+Do not combine separate ZynumBLAS and ZynumSparseILP64
+implementations in one process. For Zynum dense calls, use
+[Zynum Standard with the explicit 64-bit names](#keep-dense-calls-lp64-and-use-64-bit-sparse-indices).
+See the
 [oneMKL integer interface guide](https://www.intel.com/content/www/us/en/docs/onemkl/developer-guide-linux/2026-0/using-the-ilp64-interface-vs-lp64-interface.html)
 for the corresponding provider settings.
 

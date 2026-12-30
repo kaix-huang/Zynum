@@ -106,12 +106,12 @@ extern "C" {
 #ifndef LAPACK_Z2INT
 /* Workspace queries return their length in the real component. Copy its
  * representation to support real-first custom types without aliasing. */
-static inline lapack_int zynum_lapacke_z2int(const lapack_complex_double *z) {
+static inline lapack_int zynum_lapacke_z2int(lapack_complex_double z) {
     double re;
-    memcpy(&re, z, sizeof(re));
+    memcpy(&re, &z, sizeof(re));
     return (lapack_int)re;
 }
-#define LAPACK_Z2INT(z) zynum_lapacke_z2int(&(z))
+#define LAPACK_Z2INT(z) zynum_lapacke_z2int((z))
 #endif
 @DECLARATIONS@
 /* Some LP64 providers expose only the computational routines. Inline this

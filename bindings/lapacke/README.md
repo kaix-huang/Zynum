@@ -117,8 +117,9 @@ allocations and execution. The work interface may request additional
 internal staging workspace. Query recommendations can differ across
 providers. Only the queried lengths and INFO are portable query outputs.
 
-For complex workspace queries, `LAPACK_Z2INT` converts the real component
-to `lapack_int`. First check INFO and ensure the recommendation is
+For complex workspace queries, `LAPACK_Z2INT` evaluates its argument once
+and converts the real component to `lapack_int`. It accepts a variable or
+a complex value expression. First check INFO and ensure the recommendation is
 representable. The client-side `LAPACKE_malloc` and `LAPACKE_free` macros
 default to C `malloc` and `free`. Define them before including the header
 to supply your own client allocator. These helpers do not configure the
@@ -126,6 +127,14 @@ library's own allocator or add exported symbols.
 
 Zynum preserves the supplied rank and singular values on a GELSD query.
 Use rank and singular values from a successful solve for numerical work.
+
+For a full-column-rank overdetermined solve, the sum of squares of the
+trailing entries of each output column of B gives its squared residual
+norm. Compare that sum across providers. The individual coordinates
+depend on the orthogonal basis. For tall real systems with one right-hand
+side, Zynum can reuse the leading coordinates of Qᵀb in the existing
+workspace. When the two projection orders may round differently, it
+forms the left singular vectors as before.
 
 For a portable `LAPACKE_dgelsd` solve, supply at least one right-hand side.
 Zynum accepts `nrhs == 0` and computes rank and singular values. The

@@ -182,6 +182,83 @@ fn roundedOrthogonality(comptime T: type, matrix: dense.Matrix(WorkspaceScalar(T
     return worst;
 }
 
+// Where the residual is requested, the leading coordinates of Q^T b
+// are already available. Reuse them only if both projection orders
+// are safely inside the same binary64 rounding intervals.
+fn tryCompactProjection(
+    a: dense.ConstMatrix(f64),
+    b: []const f64,
+    qt_b: []f128,
+    packed_a: []const f128,
+    taus: []const f128,
+    u: dense.Matrix(f128),
+    v: dense.Matrix(f128),
+    values: []const f128,
+    coefficients: []f128,
+    solution: []f128,
+) bool {
+    const n = values.len;
+    const mn: f128 = @floatFromInt(packed_a.len);
+    const smallest = values[n - 1];
+    if (mn > 0x1p38 or smallest < std.math.floatMin(f64) or values[0] > std.math.floatMax(f64)) return false;
+
+    // The expanded route explicitly restores structural zeros in these
+    // leading rows. Keep it for such systems, even for a small RHS.
+    for (0..n) |i| {
+        for (0..n) |j| {
+            if (a.values[i + j * a.leading_dimension] != 0) break;
+        } else return false;
+    }
+
+    if (!qr.boundedReflectors(packed_a, taus)) return false;
+    for (0..n) |j| {
+        if (!(qr.squaredNorm(0, u.values[j * n ..][0..n]) <= 3 and
+            qr.squaredNorm(0, v.values[j * n ..][0..n]) <= 3)) return false;
+    }
+
+    var maximum: f64 = 0;
+    for (b) |value| {
+        if (!std.math.isFinite(value)) return false;
+        maximum = @max(maximum, @abs(value));
+    }
+    if (maximum == 0) return false;
+    // Compare both evaluation orders on the same rounded factors. Let
+    // e=2^-112 and D=m*max|b|. For a vector of norm L, a compensated dot
+    // with a norm-two vector costs at most 64*m*e*L absolute roundoff
+    // (bound partial sums by 4L and each correction by 20eL). Allow
+    // 512*m*e*L per reflection including its scaled update. The two
+    // partial products around each local error amplify by at most four,
+    // giving 2048*m*n*e*L for a chain. Including U, the final dot and
+    // both orders gives < 2^14*m*n*e*D per singular direction. Divide
+    // by sigma_min and allow 2n for each row of V. A further factor
+    // four covers the small factor products and rounding this radius.
+    // Binary64 input and sigma bounds keep any absolute binary128
+    // subnormal error far below e*D, even after division.
+    const envelope = 0x1p17 * std.math.floatEps(f128) * mn * mn * maximum / smallest;
+
+    for (values, 0..) |sigma, j| {
+        var dot: f128 = 0;
+        var correction: f128 = 0;
+        for (u.values[j * n ..][0..n], qt_b) |entry, coordinate|
+            qr.addTerm(f128, &dot, &correction, entry * coordinate);
+        coefficients[j] = dot / sigma;
+    }
+    // Include cancellation in V. A single ambiguous rounding retains the
+    // original path for the entire RHS, with the residual still intact.
+    for (0..n) |i| {
+        var value: f128 = 0;
+        var correction: f128 = 0;
+        for (coefficients, 0..) |c, j|
+            qr.addTerm(f128, &value, &correction, v.values[i + j * n] * c);
+        const low: f64 = @floatCast(std.math.nextAfter(f128, value - envelope, -std.math.inf(f128)));
+        const high: f64 = @floatCast(std.math.nextAfter(f128, value + envelope, std.math.inf(f128)));
+        if (low == 0 or !std.math.isFinite(low) or low != high) return false;
+        solution[i] = value;
+    }
+    @memcpy(qt_b, solution);
+    return true;
+}
+
 fn solveTall(comptime T: type, a: dense.ConstMatrix(T), b: dense.ConstMatrix(T), x: dense.Matrix(T), singular: []T, residual: ?dense.Matrix(T), rcond: T, scratch: []WorkspaceScalar(T), options: Options) Error!Result {
     const W = WorkspaceScalar(T);
     const m = a.row_count;
@@ -269,39 +346,43 @@ fn solveTall(comptime T: type, a: dense.ConstMatrix(T), b: dense.ConstMatrix(T),
         }
     };
 
-    // Form one thin left singular vector at a time by reversing the compact
-    // reflectors. Project the original B rather than its successively modified
-    // leading coordinates. This avoids feeding cancellation errors from a huge
-    // RHS direction into a much smaller, spatially disjoint singular direction.
-    for (values, 0..) |value, q| {
-        const keep = if (options.cutoff_policy == .unordered) !(value <= cutoff) else value > cutoff;
-        if (!keep) continue;
-        qr.expand(W, packed_a, taus, u.values[q * n ..][0..n], left_vector);
-        if (finite_input) qr.restoreStructuralZeros(W, a, left_vector, null);
-        for (0..rhs) |j| {
-            var dot: W = 0;
-            var correction: W = 0;
-            for (left_vector, b.values[j * b.leading_dimension ..][0..m]) |coefficient, entry| qr.addTerm(W, &dot, &correction, coefficient * @as(W, entry));
-            transformed_b[q + j * b_rows] = dot / value;
-        }
-    }
-
-    for (0..rhs) |j| {
-        const column = transformed_b[j * b_rows ..][0..b_rows];
-        var nonfinite_rhs = false;
-        for (b.values[j * b.leading_dimension ..][0..m]) |value| nonfinite_rhs = nonfinite_rhs or !std.math.isFinite(value);
-        // Store every result in W until all RHS columns have passed conversion.
-        for (0..n) |i| {
-            var sum: W = 0;
-            var correction: W = 0;
-            for (0..n) |q| {
-                const keep = if (options.cutoff_policy == .unordered) !(values[q] <= cutoff) else values[q] > cutoff;
-                if (keep) qr.addTerm(W, &sum, &correction, v.values[i + q * n] * column[q]);
+    const reused = T == f64 and emit_residual and rhs == 1 and !nonfinite_factors and
+        tryCompactProjection(a, b.values[0..m], transformed_b[0..n], packed_a, taus, u, v, values, left_vector[0..n], solution);
+    if (!reused) {
+        // Form one thin left singular vector at a time by reversing the compact
+        // reflectors. Project the original B rather than its successively modified
+        // leading coordinates. This avoids feeding cancellation errors from a huge
+        // RHS direction into a much smaller, spatially disjoint singular direction.
+        for (values, 0..) |value, q| {
+            const keep = if (options.cutoff_policy == .unordered) !(value <= cutoff) else value > cutoff;
+            if (!keep) continue;
+            qr.expand(W, packed_a, taus, u.values[q * n ..][0..n], left_vector);
+            if (finite_input) qr.restoreStructuralZeros(W, a, left_vector, null);
+            for (0..rhs) |j| {
+                var dot: W = 0;
+                var correction: W = 0;
+                for (left_vector, b.values[j * b.leading_dimension ..][0..m]) |coefficient, entry| qr.addTerm(W, &dot, &correction, coefficient * @as(W, entry));
+                transformed_b[q + j * b_rows] = dot / value;
             }
-            if ((!nonfinite_factors and !nonfinite_rhs and !std.math.isNan(rcond) and !std.math.isFinite(sum)) or (options.output_policy == .finite and !std.math.isFinite(@as(T, @floatCast(sum))))) return failure;
-            solution[i] = sum;
         }
-        @memcpy(column[0..n], solution);
+
+        for (0..rhs) |j| {
+            const column = transformed_b[j * b_rows ..][0..b_rows];
+            var nonfinite_rhs = false;
+            for (b.values[j * b.leading_dimension ..][0..m]) |value| nonfinite_rhs = nonfinite_rhs or !std.math.isFinite(value);
+            // Store every result in W until all RHS columns have passed conversion.
+            for (0..n) |i| {
+                var sum: W = 0;
+                var correction: W = 0;
+                for (0..n) |q| {
+                    const keep = if (options.cutoff_policy == .unordered) !(values[q] <= cutoff) else values[q] > cutoff;
+                    if (keep) qr.addTerm(W, &sum, &correction, v.values[i + q * n] * column[q]);
+                }
+                if ((!nonfinite_factors and !nonfinite_rhs and !std.math.isNan(rcond) and !std.math.isFinite(sum)) or (options.output_policy == .finite and !std.math.isFinite(@as(T, @floatCast(sum))))) return failure;
+                solution[i] = sum;
+            }
+            @memcpy(column[0..n], solution);
+        }
     }
     for (0..rhs) |j| for (0..n) |i| {
         x.values[i + j * x.leading_dimension] = @floatCast(transformed_b[i + j * b_rows]);
