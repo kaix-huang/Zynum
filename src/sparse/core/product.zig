@@ -223,7 +223,7 @@ pub fn executePanelValidated(comptime T: type, comptime O: type, comptime I: typ
     }
     if (semantics == .general and operand.pattern.major_axis == .row and operand.operation == .normal and
         input.shape.layout == .row_major and output.shape.layout == .row_major and
-        output.shape.column_count >= 8 and canInterleaveSparseRows())
+        output.shape.column_count >= (if (builtin.target.cpu.arch == .x86_64) @as(usize, 4) else 8) and canInterleaveSparseRows())
     {
         return rowMajorCsrPanel(T, O, I, operand, input, output, scale, result_scale);
     }
@@ -241,9 +241,23 @@ pub fn executePanelValidated(comptime T: type, comptime O: type, comptime I: typ
 // a row's logical width or touches dense padding. Default controls permit
 // interleaving the independent dot products without observable trap order.
 fn rowMajorCsrPanel(comptime T: type, comptime O: type, comptime I: type, operand: pattern.Operand(T, O, I), input: dense.ConstPanel(T), output: dense.Panel(T), scale: T, result_scale: T) void {
-    const width = comptime if (!scalar.isComplex(T) and builtin.target.cpu.arch.isAarch64()) 16 else 8;
+    const cpu = builtin.target.cpu;
+    const avx512 = comptime cpu.arch == .x86_64 and @import("std").Target.x86.featureSetHas(cpu.features, .avx512f);
+    const width = comptime if (avx512)
+        (if (scalar.isComplex(T)) 16 else 32)
+    else if (!scalar.isComplex(T) and cpu.arch.isAarch64()) 16 else 8;
     const p = operand.pattern;
     const columns = output.shape.column_count;
+    if (comptime avx512 and T == f64) {
+        // Keep the register block power-of-two sized. Accumulate
+        // just the live tail beside a full group of vector registers.
+        inline for (.{ 16, 32 }) |main| {
+            if (columns > main and columns <= main + 3) switch (columns - main) {
+                inline 1, 2, 3 => |tail| return rowMajorCsrRemainder(T, O, I, main, tail, operand, input, output, scale, result_scale),
+                else => unreachable,
+            };
+        }
+    }
     for (0..p.majorCount()) |row| {
         const range = majorRange(O, I, p, row);
         const result = output.values[row * output.shape.leading_dimension ..][0..columns];
@@ -251,17 +265,22 @@ fn rowMajorCsrPanel(comptime T: type, comptime O: type, comptime I: type, operan
         while (columns - first >= width) : (first += width) {
             rowMajorCsrTile(T, I, width, operand, range, input, result[first..][0..width], first, scale, result_scale);
         }
-        if (width == 16 and columns - first >= 8) {
-            rowMajorCsrTile(T, I, 8, operand, range, input, result[first..][0..8], first, scale, result_scale);
-            first += 8;
+        inline for (.{ 16, 8, 4 }) |part| {
+            if (width > part and columns - first >= part) {
+                rowMajorCsrTile(T, I, part, operand, range, input, result[first..][0..part], first, scale, result_scale);
+                first += part;
+            }
         }
-        if (columns - first >= 4) {
-            rowMajorCsrTile(T, I, 4, operand, range, input, result[first..][0..4], first, scale, result_scale);
-            first += 4;
-        }
-        // A scalar tail avoids evaluating any fictitious SIMD lanes.
-        while (first < columns) : (first += 1) {
-            rowMajorCsrTile(T, I, 1, operand, range, input, result[first..][0..1], first, scale, result_scale);
+        // Keep the last two or three live columns on one sparse traversal.
+        if (comptime builtin.target.cpu.arch == .x86_64) {
+            switch (columns - first) {
+                inline 1, 2, 3 => |tail| rowMajorCsrTile(T, I, tail, operand, range, input, result[first..][0..tail], first, scale, result_scale),
+                else => {},
+            }
+        } else {
+            while (first < columns) : (first += 1) {
+                rowMajorCsrTile(T, I, 1, operand, range, input, result[first..][0..1], first, scale, result_scale);
+            }
         }
     }
 }
@@ -269,26 +288,33 @@ fn rowMajorCsrPanel(comptime T: type, comptime O: type, comptime I: type, operan
 inline fn rowMajorCsrTile(comptime T: type, comptime I: type, comptime width: usize, operand: anytype, range: pattern.EntryRange, input: dense.ConstPanel(T), result: *[width]T, first: usize, scale: T, result_scale: T) void {
     @setFloatMode(.strict);
     const stride = input.shape.leading_dimension;
+    const base: I = if (operand.pattern.index_base == .one) 1 else 0;
     if (comptime width == 1) {
         var sum = scalar.zero(T);
         for (range.begin..range.end) |entry| {
-            const column = decoded(I, operand.pattern.ordinals[entry], operand.pattern.index_base);
+            const column: usize = @intCast(operand.pattern.ordinals[entry] - base);
             sum = scalar.add(T, sum, scalar.multiply(T, operand.values[entry], input.values[column * stride + first]));
         }
         storeProduct(T, &result[0], scalar.multiply(T, scale, sum), result_scale);
     } else if (comptime scalar.isComplex(T)) {
         const R = @TypeOf(scale.re);
         const V = @Vector(width, R);
+        const contiguous = comptime width >= 4 and builtin.target.cpu.arch == .x86_64 and
+            @import("std").Target.x86.featureSetHas(builtin.target.cpu.features, .avx2);
         var sum_re: V = @splat(0);
         var sum_im: V = @splat(0);
         for (range.begin..range.end) |entry| {
-            const column = decoded(I, operand.pattern.ordinals[entry], operand.pattern.index_base);
+            const column: usize = @intCast(operand.pattern.ordinals[entry] - base);
             const samples = input.values[column * stride + first ..][0..width];
             var xr: V = undefined;
             var xi: V = undefined;
-            inline for (0..width) |lane| {
-                xr[lane] = samples[lane].re;
-                xi[lane] = samples[lane].im;
+            if (contiguous) {
+                xr, xi = complexComponents(T, width, samples);
+            } else {
+                inline for (0..width) |lane| {
+                    xr[lane] = samples[lane].re;
+                    xi[lane] = samples[lane].im;
+                }
             }
             const value = operand.values[entry];
             const ar: V = @splat(value.re);
@@ -300,24 +326,113 @@ inline fn rowMajorCsrTile(comptime T: type, comptime I: type, comptime width: us
         const ai: V = @splat(scale.im);
         const re = ar * sum_re - ai * sum_im;
         const im = ar * sum_im + ai * sum_re;
-        inline for (0..width) |lane| storeProduct(T, &result[lane], .{ .re = re[lane], .im = im[lane] }, result_scale);
-    } else {
-        const V = @Vector(width, T);
-        var sums: V = @splat(0);
-        for (range.begin..range.end) |entry| {
-            const column = decoded(I, operand.pattern.ordinals[entry], operand.pattern.index_base);
-            const samples: V = input.values[column * stride + first ..][0..width].*;
-            sums += @as(V, @splat(operand.values[entry])) * samples;
+        if (contiguous) {
+            const old = if (scalar.isZero(T, result_scale))
+                [2]V{ @splat(0), @splat(0) }
+            else if (scalar.isOne(T, result_scale))
+                complexComponents(T, width, result)
+            else old: {
+                const old_re, const old_im = complexComponents(T, width, result);
+                const br: V = @splat(result_scale.re);
+                const bi: V = @splat(result_scale.im);
+                break :old .{ br * old_re - bi * old_im, br * old_im + bi * old_re };
+            };
+            storeComplexComponents(T, width, result, .{ old[0] + re, old[1] + im });
+        } else {
+            inline for (0..width) |lane| storeProduct(T, &result[lane], .{ .re = re[lane], .im = im[lane] }, result_scale);
         }
-        const products = @as(V, @splat(scale)) * sums;
-        // Same arithmetic and beta=0 nonread as storeProduct, in real lanes.
-        result.* = if (scalar.isZero(T, result_scale))
-            @as(V, @splat(0)) + products
-        else if (scalar.isOne(T, result_scale))
-            @as(V, result.*) + products
-        else
-            @as(V, @splat(result_scale)) * @as(V, result.*) + products;
+    } else {
+        rowMajorCsrReal(T, I, width, 0, operand, range, input, result, first, scale, result_scale);
     }
+}
+
+noinline fn rowMajorCsrRemainder(comptime T: type, comptime O: type, comptime I: type, comptime main: usize, comptime tail: usize, operand: pattern.Operand(T, O, I), input: dense.ConstPanel(T), output: dense.Panel(T), scale: T, result_scale: T) void {
+    const p = operand.pattern;
+    for (0..p.majorCount()) |row| {
+        const range = majorRange(O, I, p, row);
+        const result = output.values[row * output.shape.leading_dimension ..][0 .. main + tail];
+        rowMajorCsrReal(T, I, main, tail, operand, range, input, result, 0, scale, result_scale);
+    }
+}
+
+inline fn rowMajorCsrReal(comptime T: type, comptime I: type, comptime width: usize, comptime tail: usize, operand: anytype, range: pattern.EntryRange, input: dense.ConstPanel(T), result: *[width + tail]T, first: usize, scale: T, result_scale: T) void {
+    @setFloatMode(.strict);
+    const stride = input.shape.leading_dimension;
+    const base: I = if (operand.pattern.index_base == .one) 1 else 0;
+    const V = @Vector(width, T);
+    var sums: V = @splat(0);
+    var extras: [tail]T = @splat(0);
+    for (range.begin..range.end) |entry| {
+        const column: usize = @intCast(operand.pattern.ordinals[entry] - base);
+        const samples = input.values[column * stride + first ..][0 .. width + tail];
+        const value = operand.values[entry];
+        sums += @as(V, @splat(value)) * @as(V, samples[0..width].*);
+        inline for (0..tail) |j| extras[j] += value * samples[width + j];
+    }
+    const products = @as(V, @splat(scale)) * sums;
+    // Same arithmetic and beta=0 nonread as storeProduct, in real lanes.
+    const main = result[0..width];
+    main.* = if (scalar.isZero(T, result_scale))
+        @as(V, @splat(0)) + products
+    else if (scalar.isOne(T, result_scale))
+        @as(V, main.*) + products
+    else
+        @as(V, @splat(result_scale)) * @as(V, main.*) + products;
+    inline for (0..tail) |j| storeProduct(T, &result[width + j], scale * extras[j], result_scale);
+}
+
+// Interleave the two loaded half-blocks within each native 128-bit lane.
+// Both accumulators retain that same order until the inverse output shuffle.
+// For eight f64 RHS, the order is 0,4,1,5,2,6,3,7. This permits lane-local
+// x86 permutations and preserves every RHS's sum.
+fn complexLaneOrder(comptime R: type, comptime lanes: usize) [lanes]usize {
+    const chunk = @min(lanes, if (@import("std").Target.x86.featureSetHas(builtin.target.cpu.features, .avx512f)) 64 / @sizeOf(R) else 32 / @sizeOf(R));
+    const pairs_per_lane = 16 / (2 * @sizeOf(R));
+    var order: [lanes]usize = undefined;
+    for (0..lanes) |i| {
+        const offset = i % chunk;
+        const half = (offset / pairs_per_lane) % 2;
+        const group = offset / (2 * pairs_per_lane);
+        const pair = offset % pairs_per_lane;
+        order[i] = i - offset + half * (chunk / 2) + group * pairs_per_lane + pair;
+    }
+    return order;
+}
+
+// Contiguous complex loads and stores avoid gathering scalar components.
+// Explicit permutations split the AoS into two vectors, so no inactive
+// arithmetic is evaluated and the real subtraction stays a subtraction.
+inline fn complexComponents(comptime T: type, comptime lanes: usize, samples: *const [lanes]T) [2]@Vector(lanes, @TypeOf(@as(T, undefined).re)) {
+    const R = @TypeOf(@as(T, undefined).re);
+    const parts: *const [2 * lanes]R = @ptrCast(samples);
+    const interleaved: @Vector(2 * lanes, R) = parts.*;
+    const masks = comptime masks: {
+        var re: [lanes]i32 = undefined;
+        var im: [lanes]i32 = undefined;
+        for (complexLaneOrder(R, lanes), 0..) |sample, lane| {
+            re[lane] = @intCast(2 * sample);
+            im[lane] = @intCast(2 * sample + 1);
+        }
+        break :masks .{ re, im };
+    };
+    return .{
+        @shuffle(R, interleaved, undefined, masks[0]),
+        @shuffle(R, interleaved, undefined, masks[1]),
+    };
+}
+
+inline fn storeComplexComponents(comptime T: type, comptime lanes: usize, result: *[lanes]T, components: [2]@Vector(lanes, @TypeOf(@as(T, undefined).re))) void {
+    const R = @TypeOf(@as(T, undefined).re);
+    const parts: *[2 * lanes]R = @ptrCast(result);
+    const mask = comptime mask: {
+        var indices: [2 * lanes]i32 = undefined;
+        for (complexLaneOrder(R, lanes), 0..) |sample, lane| {
+            indices[2 * sample] = @intCast(lane);
+            indices[2 * sample + 1] = ~@as(i32, @intCast(lane));
+        }
+        break :mask indices;
+    };
+    parts.* = @shuffle(R, components[0], components[1], mask);
 }
 
 /// Checked CSR frontend only. In addition to executePanelValidated's checks,
