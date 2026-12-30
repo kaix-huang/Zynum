@@ -7,5 +7,6 @@ _zynum_sdk_targets(ZynumLAPACKE LAPACKE
     INCLUDES zynum/lapacke
     HEADERS zynum/lapacke/lapacke.h zynum/lapacke/abi_manifest.json
     HEADER_DIGESTS @ZYNUM_HEADER_DIGESTS@
+    @ZYNUM_MACOS_DEPLOYMENT_TARGET@
     TARGET_MANIFEST zynum/lapacke/abi_manifest.json
     PROPERTIES ZYNUM_LAPACKE_INTEGER_BITS 32)

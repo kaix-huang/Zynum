@@ -452,7 +452,7 @@ SOURCE_PROJECTION_FIELDS = (
     "conditional_link_guard_digests",
     "workflow_source_digests",
 )
-CURRENT_SOURCE_PROJECTION_SHA256 = '9c6acfcc52f5d3fc6a86a24649903caaa20a4643df05b1e13fa3f0d755eeec9b'
+CURRENT_SOURCE_PROJECTION_SHA256 = 'b4afc1f6484f9b20dc01083530271f037d7ddf9334ee83496c7f7ef345c9780c'
 NEXT_SOURCE_PROJECTION_SHA256 = None
 REVIEWED_TEST_INVENTORY_LOADER_CONTRACT_SHA256 = '2523922e498ca248ca4534e3bdc798141f764061e2dc77366e46179357b57a39'
 REVIEWED_TEST_INVENTORY_BOOTSTRAP_SHA256 = '6b49306b5d886d51812f5e119a3c54f662c3668a81f6e0340cb33bce72cffc54'
@@ -8448,7 +8448,7 @@ COMMON_CORE_SOURCE_SHA256["build/blas_install.zig"] = "7fddb2e4e9d5fe3ce3e09aa3d
 PORTABLE_SDK_METADATA_SOURCE_SHA256 = {
     "bindings/blas/ZynumBLASConfig.cmake": "f1abf23105d373fb97c6a018999f8de16aab6d02be2ffd571c2c7b128aa7b6c3",
     "bindings/cpu/ZynumCPUConfig.cmake": "295a01b625fa8c9da89c5403f4cf5c3102a1bc0b29881ae83502836599af1b24",
-    "build/sdk_targets.cmake": "002d3c072b8cbd40919be113b911bc6bd4ad9cbfeac962c3eb499c69e90674ed",
+    "build/sdk_targets.cmake": "4eaa4ddb28fe9cf1b32684b0cf83db7e965716a5d56ab400bcc6dfc9951a599f",
 }
 COMMON_CORE_SOURCE_SHA256.update(PORTABLE_SDK_METADATA_SOURCE_SHA256)
 # These checked-in declarations are the actual portable package digest inputs.
@@ -22608,7 +22608,7 @@ STANDARD_SDK_ROOT_SHA256 = {
     "bindings/standard/build.zig": "de2a10a30e7a6d5a558c8515b5cf476033e404fbaf298eabaac033efc5be0edf",
 }
 STANDARD_SDK_HELPER_PATH = "build/standard_sdk.zig"
-STANDARD_SDK_HELPER_SHA256 = "15507c1f4af731d2aafaae70463b7d7a5d53ed37829acb1045e56866933f8693"
+STANDARD_SDK_HELPER_SHA256 = "43e73dd3babdf21ad8cdfc5eb67e106bc9aa097302b7834deb77d9ab42327eac"
 # The declaration digest generator, all package templates and the installed
 # consumer contract must remain bound to the reviewed SDK install graph.
 STANDARD_SDK_DECLARATION_SOURCE_SHA256 = {
@@ -22618,18 +22618,18 @@ STANDARD_SDK_DECLARATION_SOURCE_SHA256 = {
     "build/sdk_version.cmake": "f8b2fb07c839bc1091dff0c8184f774b3ae26fd5164b917e43845c03e3db906b",
     "bindings/fftw/generate.py": "4cdba5d2c3253a1acddaeb15e8fd121d62706e8e0d65c88b85b995422169a17a",
     "bindings/fortran-consumer/CMakeLists.txt": "df7da27c57840e95f2576c9a283673f2c5eff9f693e084169ab18230c0508c65",
-    "bindings/sparse/ZynumSparseILP64Config.cmake": "25eca4e378a23f36d3eb806599cd6b0110575bf506497c47b53228e6b3744cf4",
-    "bindings/sparse/ZynumSparseConfig.cmake": "e45177e57f25f89a443393ee887ea26f1c6d5e2831291a2f6ad620231aa8e15d",
+    "bindings/sparse/ZynumSparseILP64Config.cmake": "1dc0809a3a77cb5fcf54b376b9c5b107e8515ecd27e8a54ab269466d671a99ec",
+    "bindings/sparse/ZynumSparseConfig.cmake": "d6dc984e4c9e4e2f5033f4b0bdabdd8249204b5749f4bf5904f59d7157af2652",
     "bindings/sparse/cmake-consumer/CMakeLists.txt": "26ef93bed5d39bdd7ce71941df57a89f9e867607a4ca6178b8c2030624cfe291",
     "bindings/sparse/generate.py": "e4b83d8a99e75734cddb9b94217e61a650d1a7d8d7835bb02ebf62360f1e6d00",
-    "bindings/sdk_config.py": "c22f79f1007e1446f6b0533a54c9ef0e042e721f050a19671576104d7590ec33",
+    "bindings/sdk_config.py": "c770778f7f7c66287fb92e9cdd73a0a8116b513105419fae34cf17b1743bfbc8",
     "bindings/sdk-check/CMakeLists.txt": "a887e87c3058d1386ec3c64e92b4e21a9886eb7577d971ac7aba57e7e8e76a25",
-    "bindings/fftw/ZynumFFTWConfig.cmake": "8ee1ae8acc734114b233c0e2386b4be00675606c2b9f12c0ee71ff4f0d59edc2",
+    "bindings/fftw/ZynumFFTWConfig.cmake": "0db6175f6f9da0a0bd4786ca14e395e58baa055162019bcb11e500716267d668",
     "bindings/fftw/cmake-consumer/CMakeLists.txt": "b9789b2c7e1abf58ab2ee21d89ca927071e179961a80f101b31e5121c767a09f",
-    "bindings/lapacke/ZynumLAPACKEConfig.cmake": "b3af35eab4943d8a72565a39ec253dad6a267fba7f142d7c13520937f61a7ecd",
+    "bindings/lapacke/ZynumLAPACKEConfig.cmake": "caffc19cd534053861c3e2bf42db384da04ccff57efd419667d0af0ae0353dc1",
     "bindings/lapacke/cmake-consumer/CMakeLists.txt": "993ba038f9071fbaad2efdabaccb947933949bfce6a41f31d5e9b9d0a8ed20bd",
-    "bindings/standard/ZynumStandardConfig.cmake": "ac3443e7ec3e25714e253b815c58aab09c61d47d31da36879c902a9b81f6894d",
-    "bindings/standard/cmake-consumer/CMakeLists.txt": "5f24075f2c95d785123fcacb3ea85fb39a85babc539212fae9545b39b9134f2d",
+    "bindings/standard/ZynumStandardConfig.cmake": "77600ac978f9eae9ba212b1cadcf956b3ba3b6fedb5bd0547a960f0e458e8fd4",
+    "bindings/standard/cmake-consumer/CMakeLists.txt": "89f00cf709519e399fc11f88c3172c42ffc9764be79ab3985bc1a5faceb542f7",
 }
 # These tools accept an explicit executable path for nm or CMake. Their
 # entire AST is reviewed alongside the single process call, including command
@@ -22929,6 +22929,7 @@ def _standard_sdk_observations(root: str, *, wide: bool = False) -> tuple[list[d
     declarations = headers + ["abi_manifest.json"]
     config_launch = command("generate-config", "install", [
         "<host python>", "-B", "bindings/sdk_config.py",
+        "<macOS only: --macos-deployment-target and resolved minimum>",
         f"bindings/{family}/{config}",
         *["<selected SDK declaration>/" + header for header in declarations],
         "<output>/" + config,

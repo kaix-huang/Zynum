@@ -247,12 +247,14 @@ pub fn install(b: *Build, comptime family: Family) void {
         },
         .exports = exports,
     };
-    installLibraries(setup, profile, linux, family);
+    const minimum = if (apple) b.fmt("{f}", .{target.result.os.version_range.semver.min}) else "";
+    installLibraries(setup, profile, linux, family, minimum);
 
     const step = b.getInstallStep();
     const include_dir = if (wide_sparse) "zynum/sparse/ilp64" else "zynum/" ++ stem;
     const include = include_dir ++ "/";
     const config = setup.generate("bindings/sdk_config.py");
+    if (apple) config.addArgs(&.{ "--macos-deployment-target", minimum });
     config.addFileArg(b.path(api ++ "Config.cmake"));
     if (want_sparse) installHeader(b, config, sp.path(b, "mkl_spblas.h"), include ++ "mkl_spblas.h");
     if (want_fft) {
@@ -279,7 +281,10 @@ pub fn install(b: *Build, comptime family: Family) void {
         "\nlib_arg=\"${libdir}\"\ninclude_arg=\"${includedir}\"\nroot_include_arg=\"${prefix}/include\"" ++
         "\n\nName: " ++ lib ++ "\nDescription: " ++ api ++ " serial compatibility library\nVersion: 0.0.1-beta\nLibs: -L${lib_arg} -l" ++ lib ++ "\nCflags: -I${include_arg}" ++ (if (want_sparse) " -I${root_include_arg}" else "") ++
         (if (wide_sparse) " -DMKL_ILP64" else "") ++ "\n";
-    const metadata = b.addWriteFiles().add(lib ++ ".pc", if (linux) pc ++ "Libs.private: -lm -pthread\n" else pc);
+    const metadata = b.addWriteFiles().add(lib ++ ".pc", if (linux)
+        pc ++ "Libs.private: -lm -pthread\n"
+    else
+        b.fmt("{s}macos_deployment_target={s}\n", .{ pc, minimum }));
     step.dependOn(&b.addInstallFileWithDir(metadata, .lib, "pkgconfig/" ++ lib ++ ".pc").step);
     for ([_][]const u8{ "LICENSE", "COPYING", "src/numerics/execution/ZIG-MIT" }) |file| {
         const name = b.fmt("share/licenses/zynum/{s}", .{std.fs.path.basename(file)});
@@ -294,7 +299,7 @@ fn installHeader(b: *Build, config: *Build.Step.Run, file: Path, destination: []
     b.getInstallStep().dependOn(&b.addInstallFileWithDir(file, .header, destination).step);
 }
 
-fn installLibraries(setup: Setup, profile: Profile, linux: bool, comptime family: Family) void {
+fn installLibraries(setup: Setup, profile: Profile, linux: bool, comptime family: Family, minimum: []const u8) void {
     const minor: usize = switch (family) {
         .standard => 2,
         .sparse => 1,
@@ -339,7 +344,6 @@ fn installLibraries(setup: Setup, profile: Profile, linux: bool, comptime family
         repack.addArg(b.graph.zig_exe);
         repack.addFileArg(archive.getEmittedBin());
         const rebuilt = repack.addOutputFileArg(name);
-        const minimum = b.fmt("{f}", .{setup.target.result.os.version_range.semver.min});
         const merge = b.addSystemCommand(&.{ "xcrun", "ld", "-r", "-arch", "arm64", "-platform_version", "macos", minimum, minimum, "-all_load" });
         merge.addFileArg(rebuilt);
         merge.addArg("-o");

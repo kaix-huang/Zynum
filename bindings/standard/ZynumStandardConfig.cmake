@@ -10,6 +10,7 @@ _zynum_sdk_targets(ZynumStandard STANDARD
             zynum/standard/fftw3.h zynum/standard/fftw3.f03
             zynum/standard/mkl_spblas.h zynum/standard/abi_manifest.json
     HEADER_DIGESTS @ZYNUM_HEADER_DIGESTS@
+    @ZYNUM_MACOS_DEPLOYMENT_TARGET@
     TARGET_MANIFEST zynum/standard/abi_manifest.json
     PROPERTIES ZYNUM_BLAS_ABI 1 ZYNUM_BLAS_INTEGER_BITS 32 ZYNUM_CBLAS_INDEX_TYPE size_t
                ZYNUM_LAPACKE_ABI 1 ZYNUM_LAPACKE_INTEGER_BITS 32 ZYNUM_FFTW_ABI 1

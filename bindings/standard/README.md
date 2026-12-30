@@ -143,11 +143,18 @@ unspecified. To compare dispatched kernels, set `ZYNUM_MAX_ISA=baseline`
 before starting a fresh process. This limits the selected kernels and cannot
 make a specialized binary portable.
 
+### macOS deployment
+
 The default macOS build uses Zig's platform deployment range. To pin a
 minimum version, pass the same value to Zig and the consumer. For example,
 use `-Dtarget=aarch64-macos.15.0` for the library and
 `-DCMAKE_OSX_DEPLOYMENT_TARGET=15.0` for the application. The explicit
 `-Dtarget=native` can require the build host's OS patch version.
+
+Both `ZynumStandard::static` and `ZynumStandard::shared` report the minimum
+in `ZYNUM_STANDARD_MACOS_DEPLOYMENT_TARGET` on macOS. For pkg-config, run
+`pkg-config --variable=macos_deployment_target zynum_standard`. Check the
+final executable and its other libraries before distributing a release.
 
 ## Switching providers
 

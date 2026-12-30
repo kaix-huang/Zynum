@@ -74,6 +74,39 @@ function(_zynum_sdk_architecture value out)
     set(${out} "${arch}" PARENT_SCOPE)
 endfunction()
 
+# Check explicit macOS deployment requirements without invoking a compiler.
+# An unversioned target or a missing deployment setting remains unspecified.
+function(_zynum_sdk_macos_deployment minimum out)
+    set(${out} FALSE PARENT_SCOPE)
+    if(NOT "${minimum}" MATCHES "^[0-9]+([.][0-9]+)?([.][0-9]+)?$")
+        return()
+    endif()
+    set(deployment "${CMAKE_OSX_DEPLOYMENT_TARGET}")
+    if(deployment STREQUAL "")
+        set(deployment "$ENV{MACOSX_DEPLOYMENT_TARGET}")
+    endif()
+    if(NOT deployment STREQUAL "")
+        if(NOT deployment MATCHES "^[0-9]+([.][0-9]+)?([.][0-9]+)?$" OR
+           deployment VERSION_LESS minimum)
+            return()
+        endif()
+    endif()
+    # A metadata-only lookup can still declare an explicit cross target.
+    foreach(language IN ITEMS C CXX Fortran)
+        if((CMAKE_C_COMPILER_LOADED OR CMAKE_CXX_COMPILER_LOADED OR CMAKE_Fortran_COMPILER_LOADED)
+           AND NOT CMAKE_${language}_COMPILER_LOADED)
+            continue()
+        endif()
+        string(TOLOWER "${CMAKE_${language}_COMPILER_TARGET}" triple)
+        if(triple MATCHES "-macosx?([0-9]+([.][0-9]+)?([.][0-9]+)?)(-|$)")
+            if(CMAKE_MATCH_1 VERSION_LESS minimum)
+                return()
+            endif()
+        endif()
+    endforeach()
+    set(${out} TRUE PARENT_SCOPE)
+endfunction()
+
 # Verify the target of a portable SDK before exposing any imported library.
 # Linux compiler metadata may omit the libc ABI; permit the usual GNU target
 # in this case, and check explicit GNU/musl metadata whenever it is supplied.
@@ -359,7 +392,7 @@ endfunction()
 # that prefix, and expose targets after every required component has passed.
 function(_zynum_sdk_targets package family)
     cmake_parse_arguments(PARSE_ARGV 2 spec "LP64;ILP64;UNVERSIONED;PORTABLE;EXPLICIT"
-        "TARGET_MANIFEST;PORTABLE_TARGET" "HEADERS;HEADER_DIGESTS;INCLUDES;COMPILE_DEFINITIONS;PROPERTIES")
+        "TARGET_MANIFEST;PORTABLE_TARGET;MACOS_DEPLOYMENT_TARGET" "HEADERS;HEADER_DIGESTS;INCLUDES;COMPILE_DEFINITIONS;PROPERTIES")
     set(${package}_FOUND FALSE PARENT_SCOPE)
     if(family MATCHES "^(BLAS|STANDARD)$")
         set(${package}_BLAS_FORTRAN_SOURCE "" PARENT_SCOPE)
@@ -461,6 +494,14 @@ function(_zynum_sdk_targets package family)
         if(NOT match)
             set(${package}_NOT_FOUND_MESSAGE "Incompatible ${package} target ABI" PARENT_SCOPE)
             return()
+        endif()
+        if(expected STREQUAL "apple-arm64-default-c-v1")
+            _zynum_sdk_macos_deployment("${spec_MACOS_DEPLOYMENT_TARGET}" match)
+            if(NOT match)
+                set(${package}_NOT_FOUND_MESSAGE "Incompatible ${package} macOS deployment target (minimum: ${spec_MACOS_DEPLOYMENT_TARGET})" PARENT_SCOPE)
+                return()
+            endif()
+            list(APPEND spec_PROPERTIES ZYNUM_${family}_MACOS_DEPLOYMENT_TARGET "${spec_MACOS_DEPLOYMENT_TARGET}")
         endif()
         list(APPEND spec_PROPERTIES ZYNUM_${family}_TARGET_CONTRACT "${expected}"
                                     ZYNUM_${family}_THREAD_LIMIT 1)
