@@ -122,6 +122,7 @@ bindings/standard/ZynumStandardConfig.cmake
 bindings/standard/build.zig
 bindings/standard/build.zig.zon
 bindings/standard/cmake-consumer/CMakeLists.txt
+bindings/standard/cmake-consumer/concurrent.cpp
 bindings/standard/cmake-consumer/consumer.c
 bindings/standard/cmake-consumer/origin.c
 bindings/standard/lapack.f90

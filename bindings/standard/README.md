@@ -21,6 +21,26 @@ x86-64 and macOS arm64. Only the documented subsets are interchangeable.
 A program using additional symbols, an ILP64 ABI or another Fortran calling
 convention needs a corresponding provider.
 
+## Calling GEMM from worker threads
+
+Each Standard call uses one thread. Independent host threads may call
+`cblas_dgemm` and `cblas_zgemm` concurrently, including on first use.
+They can share read-only inputs. Give each call its own output elements
+and keep them separate from all inputs. Finish the calls before changing
+library state or releasing storage. Each call may need packing space, so
+budget for all active calls and measure the complete operation.
+
+The CMake targets expose both `ZYNUM_STANDARD_THREAD_LIMIT=1` and
+`ZYNUM_STANDARD_GEMM_CONCURRENT=1`. Check both before distributing a
+matrix product across workers. Older installations without the second
+property make no concurrency promise. For a different provider, check
+its own threading and reentrancy contract. The separate BLAS package
+can use internal parallelism.
+
+To exercise this contract with a peer in the installed consumer tests, add
+`-DZYNUM_STANDARD_COMPARE_CONCURRENT_GEMM=ON` to the peer configuration.
+Only enable this test for a library that allows concurrent GEMM calls.
+
 ## Before changing providers
 
 Use the manifest as a list of what this package exports. To relink a

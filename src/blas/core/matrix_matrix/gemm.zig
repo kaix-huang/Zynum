@@ -1683,15 +1683,19 @@ pub fn gemm(comptime T: type, transa: Order, transb: Order, m_: BlasInt, n_: Bla
 
 pub fn gemmWithResources(comptime T: type, resources: CallResources, transa: Order, transb: Order, m_: BlasInt, n_: BlasInt, k_: BlasInt, alpha: T, a: [*]const T, lda: BlasInt, b: [*]const T, ldb: BlasInt, beta: T, c: [*]T, ldc: BlasInt) void {
     if (m_ <= 0 or n_ <= 0) return;
-    if ((T == f32 or T == f64) and transa == .no_trans and transb == .no_trans) {
-        gemmNoTransRealWithResources(T, resources, m_, n_, k_, alpha, a, lda, b, ldb, beta, c, ldc);
-        return;
-    }
-    if ((T == f32 or T == f64) and transa == .no_trans and transb == .trans) {
-        if (tryGemmNoTransTransposedBReal(T, resources, m_, n_, k_, alpha, a, lda, b, ldb, beta, c, ldc)) return;
-    }
-    if ((T == f32 or T == f64) and transa == .trans and (transb == .no_trans or transb == .trans)) {
-        if (tryGemmTransposedAReal(T, resources, transb, m_, n_, k_, alpha, a, lda, b, ldb, beta, c, ldc)) return;
+    if (T == f32 or T == f64) {
+        // Conjugation is the identity on real inputs. Keep C and T on the
+        // same packed paths, including after the row-major operand swap.
+        if (transa == .no_trans) {
+            if (transb == .no_trans) {
+                gemmNoTransRealWithResources(T, resources, m_, n_, k_, alpha, a, lda, b, ldb, beta, c, ldc);
+                return;
+            }
+            if (tryGemmNoTransTransposedBReal(T, resources, m_, n_, k_, alpha, a, lda, b, ldb, beta, c, ldc)) return;
+        } else {
+            const b_op: Order = if (transb == .no_trans) .no_trans else .trans;
+            if (tryGemmTransposedAReal(T, resources, b_op, m_, n_, k_, alpha, a, lda, b, ldb, beta, c, ldc)) return;
+        }
     }
     const m = toUsize(m_);
     const n = toUsize(n_);
