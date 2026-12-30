@@ -135,7 +135,7 @@ def _binding_source_root():
 
 # Approval data is separate from the plan builder. Neither the live sources
 # nor a freshly constructed candidate can authorize a new selection.
-_FINITE_REVIEW_SHA256 = 'afa8c3694265db7e09077b1f0e5480456a7776103df43858b7f1d1d0591472b9'
+_FINITE_REVIEW_SHA256 = '7d762446a9d1b3cf54f41662624281f8706aa681619773dd02f7a9543c8a50e1'
 
 
 def reviewed_generation(family, target):

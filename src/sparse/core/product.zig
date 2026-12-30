@@ -295,6 +295,31 @@ pub fn executePanelValidated(comptime T: type, comptime O: type, comptime I: typ
         for (0..output.shape.column_count) |column| scaleColumn(T, output.column(column), result_scale);
         return;
     }
+    if (comptime builtin.target.cpu.arch == .x86_64 and
+        (T == f64 or (T == scalar.ComplexF64 and builtin.zig_backend == .stage2_llvm and @import("std").Target.x86.featureSetHas(builtin.target.cpu.features, .avx2))))
+    {
+        // Interleaving helps short rows. With longer rows independent
+        // streams can compete for cache. Use backing capacity as a cheap
+        // footprint estimate, not a count of live entries: split ranges
+        // can have gaps or overlap. Neither path reads unused entries.
+        if (output.shape.column_count == 1 and output.shape.row_count >= 32 and
+            operand.values.len <= output.shape.row_count *| 48 and
+            semantics == .general and operand.pattern.major_axis == .row and operand.operation == .normal)
+        {
+            const x = input.column(0);
+            const y = output.column(0);
+            const unit_stride = x.stride == 1 and y.stride == 1;
+            // Real packed vectors reuse the established MV path. Complex
+            // packed vectors already use it through executeLanes below.
+            if (comptime T == f64) {
+                if (unit_stride and canInterleaveSparseRows())
+                    return interleavedRealCsrRows(O, I, operand, x.values[0..x.length], y.values[0..y.length], scale, result_scale);
+            } else if (!unit_stride and canInterleaveSparseRows()) {
+                const strides: PanelStrides = .{ .input = x.stride, .output = y.stride };
+                return complexNormalVector(O, I, true, operand, x.values, y.values, strides, scale, result_scale);
+            }
+        }
+    }
     if (semantics == .general and operand.pattern.major_axis == .row and operand.operation == .normal and
         input.shape.layout == .row_major and output.shape.layout == .row_major and
         output.shape.column_count >= (if (builtin.target.cpu.arch == .x86_64) @as(usize, 4) else 8) and canInterleaveSparseRows())
@@ -698,21 +723,26 @@ fn executeLanes(comptime T: type, comptime O: type, comptime I: type, comptime l
     }
 }
 
+const PanelStrides = struct { input: usize, output: usize };
+
 // Independent rows have no reduction dependencies. Interleave two complete
 // complex products under default controls while preserving each row's original
 // entry order. Both ranges remain independent for unequal lengths and gaps.
-noinline fn complexNormalVector(comptime O: type, comptime I: type, operand: pattern.Operand(scalar.ComplexF64, O, I), input: []const scalar.ComplexF64, output: []scalar.ComplexF64, scale: scalar.ComplexF64, result_scale: scalar.ComplexF64) void {
+noinline fn complexNormalVector(comptime O: type, comptime I: type, comptime strided: bool, operand: pattern.Operand(scalar.ComplexF64, O, I), input: []const scalar.ComplexF64, output: []scalar.ComplexF64, strides: if (strided) PanelStrides else void, scale: scalar.ComplexF64, result_scale: scalar.ComplexF64) void {
     @setFloatMode(.strict);
     const T = scalar.ComplexF64;
     const p = operand.pattern;
+    const rows = if (strided) p.row_count else output.len;
+    const input_stride = if (strided) strides.input else 1;
+    const output_stride = if (strided) strides.output else 1;
     const values = operand.values.ptr;
     const columns = p.ordinals.ptr;
     const ranges: struct { starts: []const O, ends: []const O } = switch (p.ranges) {
-        .contiguous => |offsets| .{ .starts = offsets[0..output.len], .ends = offsets[1..] },
+        .contiguous => |offsets| .{ .starts = offsets[0..rows], .ends = offsets[1..] },
         .split => |split| .{ .starts = split.starts, .ends = split.ends },
     };
     var row: usize = 0;
-    while (output.len - row >= 2) : (row += 2) {
+    while (rows - row >= 2) : (row += 2) {
         const r0: pattern.EntryRange = .{ .begin = decoded(O, ranges.starts[row], p.index_base), .end = decoded(O, ranges.ends[row], p.index_base) };
         const r1: pattern.EntryRange = .{ .begin = decoded(O, ranges.starts[row + 1], p.index_base), .end = decoded(O, ranges.ends[row + 1], p.index_base) };
         // Very short shared prefixes cannot amortize the interleaved loop.
@@ -723,30 +753,30 @@ noinline fn complexNormalVector(comptime O: type, comptime I: type, operand: pat
         for (0..shared) |i| {
             const e0 = r0.begin + i;
             const e1 = r1.begin + i;
-            const x0 = input.ptr[decoded(I, columns[e0], p.index_base)];
-            const x1 = input.ptr[decoded(I, columns[e1], p.index_base)];
+            const x0 = input.ptr[decoded(I, columns[e0], p.index_base) * input_stride];
+            const x1 = input.ptr[decoded(I, columns[e1], p.index_base) * input_stride];
             const term0 = scalar.multiply(T, values[e0], x0);
             const term1 = scalar.multiply(T, values[e1], x1);
             sums += @as(V, .{ term0.re, term0.im, term1.re, term1.im });
         }
-        const sum0 = complexVectorTail(I, p.index_base, values, columns, input.ptr, r0.begin + shared, r0.end, .{ .re = sums[0], .im = sums[1] });
-        const sum1 = complexVectorTail(I, p.index_base, values, columns, input.ptr, r1.begin + shared, r1.end, .{ .re = sums[2], .im = sums[3] });
-        storeProduct(T, &output[row], scalar.multiply(T, scale, sum0), result_scale);
-        storeProduct(T, &output[row + 1], scalar.multiply(T, scale, sum1), result_scale);
+        const sum0 = complexVectorTail(I, p.index_base, values, columns, input.ptr, input_stride, r0.begin + shared, r0.end, .{ .re = sums[0], .im = sums[1] });
+        const sum1 = complexVectorTail(I, p.index_base, values, columns, input.ptr, input_stride, r1.begin + shared, r1.end, .{ .re = sums[2], .im = sums[3] });
+        storeProduct(T, &output[row * output_stride], scalar.multiply(T, scale, sum0), result_scale);
+        storeProduct(T, &output[(row + 1) * output_stride], scalar.multiply(T, scale, sum1), result_scale);
     }
-    while (row < output.len) : (row += 1) {
+    while (row < rows) : (row += 1) {
         const range: pattern.EntryRange = .{ .begin = decoded(O, ranges.starts[row], p.index_base), .end = decoded(O, ranges.ends[row], p.index_base) };
-        const sum = complexVectorTail(I, p.index_base, values, columns, input.ptr, range.begin, range.end, scalar.zero(T));
-        storeProduct(T, &output[row], scalar.multiply(T, scale, sum), result_scale);
+        const sum = complexVectorTail(I, p.index_base, values, columns, input.ptr, input_stride, range.begin, range.end, scalar.zero(T));
+        storeProduct(T, &output[row * output_stride], scalar.multiply(T, scale, sum), result_scale);
     }
 }
 
-inline fn complexVectorTail(comptime I: type, base: pattern.IndexBase, values: [*]const scalar.ComplexF64, columns: [*]const I, input: [*]const scalar.ComplexF64, begin: usize, end: usize, initial: scalar.ComplexF64) scalar.ComplexF64 {
+inline fn complexVectorTail(comptime I: type, base: pattern.IndexBase, values: [*]const scalar.ComplexF64, columns: [*]const I, input: [*]const scalar.ComplexF64, stride: usize, begin: usize, end: usize, initial: scalar.ComplexF64) scalar.ComplexF64 {
     @setFloatMode(.strict);
     const T = scalar.ComplexF64;
     var sum = initial;
     for (begin..end) |entry| {
-        const x = input[decoded(I, columns[entry], base)];
+        const x = input[decoded(I, columns[entry], base) * stride];
         sum = scalar.add(T, sum, scalar.multiply(T, values[entry], x));
     }
     return sum;
@@ -765,7 +795,7 @@ fn generalLanes(comptime T: type, comptime O: type, comptime I: type, comptime l
             inputs[0].stride == 1 and outputs[0].stride == 1 and
             outputs[0].length >= 32 and canInterleaveSparseRows())
         {
-            return complexNormalVector(O, I, operand, inputs[0].values[0..inputs[0].length], outputs[0].values[0..outputs[0].length], scale, result_scale);
+            return complexNormalVector(O, I, false, operand, inputs[0].values[0..inputs[0].length], outputs[0].values[0..outputs[0].length], {}, scale, result_scale);
         }
     }
     const gather = (p.major_axis == .row) == (operand.operation == .normal);

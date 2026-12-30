@@ -321,6 +321,76 @@ test "Sparse MM zero scales and empty unit storage preserve padding while metada
     };
 }
 
+// Exercise the x86 vector engines' grouped rows and separate tails, including
+// split storage gaps, duplicate indices, empty rows and unequal row lengths.
+fn checkSingleRhsRows(comptime T: type, comptime I: type, context: *Context, gap: usize) !void {
+    @setFloatMode(.strict);
+    const rows = 37;
+    const columns = 5;
+    const capacity = rows * 56;
+    const nan = number(T, std.math.nan(f64), std.math.nan(f64));
+    const samples = [_]T{ number(T, 1, 0.5), number(T, -2, 1), number(T, 3, -0.5), number(T, 4, 2), number(T, -1, 1) };
+    const alpha = number(T, 2, -1);
+    for ([_]usize{ 0, 1 }) |base| {
+        var starts: [rows]I = undefined;
+        var ends: [rows]I = undefined;
+        var ordinals: [capacity]I = @splat(-99);
+        var values: [capacity]T = @splat(nan);
+        var sums: [rows]Z = @splat(.{ .re = 0, .im = 0 });
+        var cursor: usize = 0;
+        for (0..rows) |row| {
+            cursor += gap;
+            starts[row] = @intCast(cursor + base);
+            const count = if (row % 9 == 8) 0 else 3 + row % 4;
+            for (0..count) |entry| {
+                const column = if (entry < 3) row % columns else (row + columns - entry % columns) % columns;
+                const value = switch (entry) {
+                    0 => number(T, 0x1p60, 0),
+                    1 => number(T, -0x1p60, 0),
+                    2 => number(T, 1, 0),
+                    else => number(T, 0.25, -0.5),
+                };
+                ordinals[cursor] = @intCast(column + base);
+                values[cursor] = value;
+                sums[row] = add(sums[row], mul(z(T, value), z(T, samples[column])));
+                cursor += 1;
+            }
+            ends[row] = @intCast(cursor + base);
+        }
+        var handle: ?Handles.Handle = null;
+        try Typed.createBorrowed(T, I, context, .{ .base = @intCast(base), .rows = rows, .columns = columns, .axis = .row, .starts = &starts, .ends = &ends, .ordinals = ordinals[0..cursor], .values = values[0..cursor] }, &handle);
+        defer release(handle);
+        for ([_]Dense.Layout{ .row_major, .column_major }) |layout| {
+            for ([_]usize{ 1, 4 }) |stride| {
+                const ldb = if (layout == .row_major) stride else columns + stride;
+                const ldc = if (layout == .row_major) stride + (if (stride == 1) @as(usize, 0) else 2) else rows + stride;
+                var input: [columns * 4]T = @splat(nan);
+                for (samples, 0..) |sample, column| input[at(layout, ldb, column, 0)] = sample;
+                const input_before = input;
+                for ([_]bool{ false, true }) |beta_zero| {
+                    const beta = if (beta_zero) number(T, 0, 0) else number(T, -1, 0.5);
+                    var before: [rows * 6 + 1]T = @splat(number(T, 71, -53));
+                    for (0..rows) |row| before[at(layout, ldc, row, 0)] = if (beta_zero) nan else number(T, 3, -2);
+                    var expected = before;
+                    for (sums, 0..) |sum, row| {
+                        const index = at(layout, ldc, row, 0);
+                        const prior: Z = if (beta_zero) .{ .re = 0, .im = 0 } else mul(z(T, beta), z(T, before[index]));
+                        const value = add(prior, mul(z(T, alpha), sum));
+                        expected[index] = number(T, value.re, value.im);
+                    }
+                    var typed = before;
+                    var raw = before;
+                    try Typed.mm(T, I, handle, .normal, .general, layout, alpha, input[0..used(layout, columns, 1, ldb)], 1, @intCast(ldb), beta, typed[0..used(layout, rows, 1, ldc)], @intCast(ldc));
+                    try Raw.mm(T, I, handle, 10, general, layoutBits(layout), alpha, &input, 1, @intCast(ldb), beta, &raw, @intCast(ldc));
+                    try std.testing.expectEqualSlices(u8, std.mem.asBytes(&expected), std.mem.asBytes(&typed));
+                    try std.testing.expectEqualSlices(u8, std.mem.asBytes(&expected), std.mem.asBytes(&raw));
+                    try std.testing.expectEqualSlices(u8, std.mem.asBytes(&input_before), std.mem.asBytes(&input));
+                }
+            }
+        }
+    }
+}
+
 test "Sparse MM duplicate cancellation retains stored order across scalar block and odd tail" {
     @setEvalBranchQuota(10000);
     fixture.setThreads(1);
@@ -343,6 +413,14 @@ test "Sparse MM duplicate cancellation retains stored order across scalar block 
                 try Raw.mm(T, i64, h, opBits(op), general, 101, number(T, 1, 0), &input, 3, 3, number(T, 0, 0), &out, 3);
                 for (out[0..3]) |value| try near(T, .{ .re = 1, .im = 0 }, value);
                 try near(T, z(T, number(T, 19, 23)), out[3]);
+            }
+        }
+        if (comptime T == f64 or T == Core.ComplexF64) {
+            // Exercise the short-row path and a large physical span
+            // containing exactly the same active values and ordinals.
+            for ([_]usize{ 1, 49 }) |gap| {
+                try checkSingleRhsRows(T, i32, context, gap);
+                try checkSingleRhsRows(T, i64, context, gap);
             }
         }
         try helpers.close(context);
