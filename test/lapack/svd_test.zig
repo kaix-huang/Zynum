@@ -995,13 +995,52 @@ test "tall rank least squares uses linear rectangular workspace and preserves re
         try std.testing.expectEqualSlices(T, &b_saved, &b);
         try checkTallMixedResidual(T, 16);
         try checkTallMixedResidual(T, 64);
+        try checkTallMixedResidual(T, 128);
     }
 }
 
 test "tall rank least squares handles minimum norm and cutoff across native exponent range" {
+    try checkTallExtremeRange(12);
+    try checkTallExtremeRange(80);
+    try checkTallExactResidual(80);
+}
+
+fn checkTallExactResidual(comptime m: usize) !void {
+    const T = f64;
+    const n = 3;
     const numerics = @import("zynum-core").internal.numerics;
     const core = numerics.RankLeastSquares;
-    const m = 12;
+    const p = try core.planWithResidual(T, m, n, 1, true);
+    const wide = try std.testing.allocator.alloc(core.WorkspaceScalar(T), p.wide_elements);
+    defer std.testing.allocator.free(wide);
+    var a: [m * n]T = @splat(0);
+    var b: [m]T = @splat(0);
+    var x: [n]T = undefined;
+    var s: [n]T = undefined;
+    var tail: [m - n]T = @splat(99);
+    a[0] = 1;
+    a[1] = 1;
+    a[2] = 6;
+    a[m + 3] = 1;
+    a[2 * m + 4] = 1;
+    const huge: T = 0x1p200;
+    for (0..m) |i| b[i] = huge * (a[i] + 2 * a[m + i] + 3 * a[2 * m + i]);
+    const matrix: numerics.Dense.ConstMatrix(T) = .{ .values = &a, .row_count = m, .column_count = n, .leading_dimension = m };
+    const rhs: numerics.Dense.ConstMatrix(T) = .{ .values = &b, .row_count = m, .column_count = 1, .leading_dimension = m };
+    const output: numerics.Dense.Matrix(T) = .{ .values = &x, .row_count = n, .column_count = 1, .leading_dimension = n };
+    const remaining: numerics.Dense.Matrix(T) = .{ .values = &tail, .row_count = m - n, .column_count = 1, .leading_dimension = m - n };
+    const result = try core.solveWithResidual(T, matrix, rhs, output, &s, remaining, 1e-8, &.{}, wide, .{});
+    try std.testing.expectEqual(.converged, result.status);
+    try std.testing.expectEqual(@as(usize, n), result.rank);
+    for (x, [_]T{ huge, 2 * huge, 3 * huge }) |got, want| try std.testing.expectApproxEqRel(want, got, 2e-12);
+    // Preserve the original zero residual coordinates for this exact fit
+    // even at an amplitude of 2^200.
+    for (tail) |value| try std.testing.expectEqual(@as(T, 0), value);
+}
+
+fn checkTallExtremeRange(comptime m: usize) !void {
+    const numerics = @import("zynum-core").internal.numerics;
+    const core = numerics.RankLeastSquares;
     const n = 2;
     inline for (.{ f32, f64 }) |T| {
         const p = try core.planWithResidual(T, m, n, 1, true);
@@ -1080,10 +1119,146 @@ test "tall rank least squares handles minimum norm and cutoff across native expo
         try std.testing.expectEqual(.converged, tied.status);
         try std.testing.expectEqual(@as(usize, 1), tied.rank);
         try std.testing.expectEqual(@as(T, 0), x[1]);
+        // With an exactly dyadic diagonal, the adjacent cutoffs give
+        // unambiguous rank decisions without a decomposition error envelope.
+        const adjacent_above = try core.solve(T, matrix, rhs, output, &s, std.math.nextAfter(T, cutoff, std.math.inf(T)), &.{}, wide, .{});
+        try std.testing.expectEqual(.converged, adjacent_above.status);
+        try std.testing.expectEqual(@as(usize, 1), adjacent_above.rank);
+        try std.testing.expectEqual(@as(T, 0), x[1]);
+        const adjacent_below = try core.solve(T, matrix, rhs, output, &s, std.math.nextAfter(T, cutoff, 0), &.{}, wide, .{});
+        try std.testing.expectEqual(.converged, adjacent_below.status);
+        try std.testing.expectEqual(@as(usize, 2), adjacent_below.rank);
+        try std.testing.expectApproxEqAbs(@as(T, -3), x[1], tol);
         const retained = try core.solve(T, matrix, rhs, output, &s, cutoff * 0.5, &.{}, wide, .{});
         try std.testing.expectEqual(.converged, retained.status);
         try std.testing.expectEqual(@as(usize, 2), retained.rank);
         try std.testing.expectApproxEqAbs(@as(T, -3), x[1], tol);
+
+        if (T == f64) {
+            // Disjoint input directions must remain independent even after
+            // reconstructing a left vector from reflectors with a leading
+            // zero. A tiny singular direction cannot inherit a large RHS.
+            for ([_]T{ 0x1p-200, 0x1p-100 }) |small_direction| {
+                @memset(&a, 0);
+                @memset(&b, 0);
+                for (1..7) |i| {
+                    a[i] = 15;
+                    b[i] = 30;
+                }
+                a[m] = small_direction;
+                b[0] = -3 * small_direction;
+                const disjoint = try core.solveWithResidual(T, matrix, rhs, output, &s, remaining, 0x1p-210, &.{}, wide, .{});
+                try std.testing.expectEqual(.converged, disjoint.status);
+                try std.testing.expectEqual(@as(usize, 2), disjoint.rank);
+                try std.testing.expectApproxEqAbs(@as(T, 2), x[0], tol);
+                try std.testing.expectApproxEqAbs(@as(T, -3), x[1], tol);
+                try std.testing.expectEqual(small_direction, s[1]);
+            }
+
+            // Even a well-conditioned A requires independent projection of
+            // the disjoint RHS direction when its neighbor is enormous.
+            a[m] = 1;
+            @memset(&b, 0);
+            b[0] = -3;
+            b[1] = 0x1p200;
+            b[2] = -0x1p200;
+            b[3] = 180;
+            const cancelling = try core.solveWithResidual(T, matrix, rhs, output, &s, remaining, 1e-8, &.{}, wide, .{});
+            try std.testing.expectEqual(.converged, cancelling.status);
+            try std.testing.expectEqual(@as(usize, 2), cancelling.rank);
+            try std.testing.expectApproxEqAbs(@as(T, 2), x[0], tol);
+            try std.testing.expectApproxEqAbs(@as(T, -3), x[1], tol);
+
+            for (1..7) |i| b[i] = 0x1p200 * a[i];
+            const enormous = try core.solveWithResidual(T, matrix, rhs, output, &s, remaining, 1e-8, &.{}, wide, .{});
+            try std.testing.expectEqual(.converged, enormous.status);
+            try std.testing.expectEqual(@as(usize, 2), enormous.rank);
+            try std.testing.expectApproxEqRel(@as(T, 0x1p200), x[0], tol);
+            try std.testing.expectApproxEqAbs(@as(T, -3), x[1], tol);
+
+            // Changed factor or expansion roundoff can introduce false
+            // cross-direction terms despite exact analytic solutions and
+            // large orthogonal residuals.
+            @memset(&a, 0);
+            @memset(&b, 0);
+            a[m] = 1;
+            b[0] = -3;
+            a[1] = 6;
+            a[2] = 16;
+            b[1] = 16 * @as(T, 0x1p200);
+            b[2] = -6 * @as(T, 0x1p200);
+            const expansion_case = try core.solveWithResidual(T, matrix, rhs, output, &s, remaining, 1e-8, &.{}, wide, .{});
+            try std.testing.expectEqual(.converged, expansion_case.status);
+            try std.testing.expectEqual(@as(usize, 2), expansion_case.rank);
+            try std.testing.expectApproxEqAbs(@as(T, 0), x[0], tol);
+            try std.testing.expectApproxEqAbs(@as(T, -3), x[1], tol);
+            a[2] = 3;
+            a[3] = 15;
+            a[4] = 16;
+            b[1] = 3 * @as(T, 0x1p200);
+            const factor_case = try core.solveWithResidual(T, matrix, rhs, output, &s, remaining, 1e-8, &.{}, wide, .{});
+            try std.testing.expectEqual(.converged, factor_case.status);
+            try std.testing.expectEqual(@as(usize, 2), factor_case.rank);
+            try std.testing.expectApproxEqAbs(@as(T, 0), x[0], tol);
+            try std.testing.expectApproxEqAbs(@as(T, -3), x[1], tol);
+
+            // Preserve the compensated reflector norm when widely
+            // separated nonzero product exponents arrive in either order.
+            for ([_][2]T{ .{ 0x1p100, 0x1p-100 }, .{ 0x1p-100, 0x1p100 } }) |magnitudes| {
+                @memset(&a, 0);
+                @memset(&b, 0);
+                a[2] = magnitudes[0];
+                a[4] = magnitudes[1];
+                a[m + 1] = 1;
+                a[m + 3] = 1;
+                b[2] = 2 * magnitudes[0];
+                b[4] = 2 * magnitudes[1];
+                b[1] = -3;
+                b[3] = -3;
+                const spread_fit = try core.solveWithResidual(T, matrix, rhs, output, &s, remaining, 0, &.{}, wide, .{});
+                try std.testing.expectEqual(.converged, spread_fit.status);
+                try std.testing.expectEqual(@as(usize, 2), spread_fit.rank);
+                try std.testing.expectApproxEqAbs(@as(T, 2), x[0], tol);
+                try std.testing.expectApproxEqAbs(@as(T, -3), x[1], tol);
+            }
+
+            // The smallest native scalar must remain nonzero when scaled in
+            // binary128. Both orthogonal columns contain only subnormals.
+            const subnormal = std.math.floatTrueMin(T);
+            for (0..m) |i| {
+                a[i] = subnormal;
+                a[i + m] = if (i % 2 == 0) subnormal else -subnormal;
+                b[i] = 2 * a[i] - 3 * a[i + m];
+            }
+            const small_fit = try core.solveWithResidual(T, matrix, rhs, output, &s, remaining, 0, &.{}, wide, .{});
+            try std.testing.expectEqual(.converged, small_fit.status);
+            try std.testing.expectEqual(@as(usize, 2), small_fit.rank);
+            try std.testing.expectApproxEqAbs(@as(T, 2), x[0], tol);
+            try std.testing.expectApproxEqAbs(@as(T, -3), x[1], tol);
+            const expected: T = @floatCast(@sqrt(@as(f128, m)) * @as(f128, subnormal));
+            for (s) |value| try std.testing.expectEqual(expected, value);
+
+            // A single widened panel spans more than 2,000 binary exponents.
+            // The rank and coefficient of the subnormal direction survive.
+            @memset(&a, 0);
+            @memset(&b, 0);
+            const high: T = 0x1p1022;
+            a[0] = high;
+            a[1] = high;
+            a[m + 2] = subnormal;
+            a[m + 3] = subnormal;
+            b[0] = 2 * high;
+            b[1] = 2 * high;
+            b[2] = -3 * subnormal;
+            b[3] = -3 * subnormal;
+            const wide_fit = try core.solveWithResidual(T, matrix, rhs, output, &s, remaining, 0, &.{}, wide, .{});
+            try std.testing.expectEqual(.converged, wide_fit.status);
+            try std.testing.expectEqual(@as(usize, 2), wide_fit.rank);
+            try std.testing.expectApproxEqAbs(@as(T, 2), x[0], tol);
+            try std.testing.expectApproxEqAbs(@as(T, -3), x[1], tol);
+            try std.testing.expectApproxEqRel(@as(T, @floatCast(@sqrt(@as(f128, 2)) * @as(f128, high))), s[0], tol);
+            try std.testing.expectEqual(subnormal, s[1]);
+        }
     }
 }
 

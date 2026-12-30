@@ -4,6 +4,7 @@
 //! Widened compact Householder QR over normalized real matrices. Caller owns
 //! checked geometry, scaling, numerical admission and workspace.
 const std = @import("std");
+const exact = @import("../../numerics/binary128.zig");
 
 pub fn addTerm(comptime W: type, sum: *W, correction: *W, value: W) void {
     const term = value - correction.*;
@@ -12,34 +13,73 @@ pub fn addTerm(comptime W: type, sum: *W, correction: *W, value: W) void {
     sum.* = next;
 }
 
+// The accelerated route uses the existing nearest-even binary128
+// additions and subtractions in the same compensated recurrence. Products
+// and divisions retain the stock arithmetic and original operation order.
+inline fn add(comptime W: type, comptime nearest: bool, a: W, b: W) W {
+    return if (comptime nearest) exact.addNearestEven(a, b) else a + b;
+}
+inline fn sub(comptime W: type, comptime nearest: bool, a: W, b: W) W {
+    return if (comptime nearest) exact.addNearestEven(a, -b) else a - b;
+}
+
+fn addTermWithOps(comptime W: type, comptime nearest: bool, sum: *W, correction: *W, value: W) void {
+    if (comptime !nearest) {
+        addTerm(W, sum, correction, value);
+        return;
+    }
+    const term = sub(W, nearest, value, correction.*);
+    const next = add(W, nearest, sum.*, term);
+    correction.* = sub(W, nearest, sub(W, nearest, next, sum.*), term);
+    sum.* = next;
+}
+
 pub fn applyReflector(comptime W: type, vector: []const W, tau: W, target: []W) void {
+    applyReflectorWithOps(W, false, vector, tau, target);
+}
+
+/// Call under default wide controls with finite operands.
+pub fn applyReflectorNearestEven(vector: []const f128, tau: f128, target: []f128) void {
+    applyReflectorWithOps(f128, true, vector, tau, target);
+}
+
+fn applyReflectorWithOps(comptime W: type, comptime nearest: bool, vector: []const W, tau: W, target: []W) void {
     var dot = target[0];
     var correction: W = 0;
-    for (vector, target[1..]) |v, value| addTerm(W, &dot, &correction, v * value);
+    for (vector, target[1..]) |v, value| addTermWithOps(W, nearest, &dot, &correction, v * value);
     const multiplier = tau * dot;
-    target[0] -= multiplier;
-    for (vector, target[1..]) |v, *value| value.* -= multiplier * v;
+    target[0] = sub(W, nearest, target[0], multiplier);
+    for (vector, target[1..]) |v, *value| value.* = sub(W, nearest, value.*, multiplier * v);
 }
 
 // Upper-triangular QR in widened storage. Store each Householder vector
 // below the diagonal and apply it immediately to the remaining columns.
 pub fn compressTall(comptime W: type, a: []W, taus: []W, m: usize, n: usize) void {
+    compressTallWithOps(W, false, a, taus, m, n);
+}
+
+/// Call under default wide controls with a finite normalized panel.
+pub fn compressTallNearestEven(a: []f128, taus: []f128, m: usize, n: usize) void {
+    compressTallWithOps(f128, true, a, taus, m, n);
+}
+
+fn compressTallWithOps(comptime W: type, comptime nearest: bool, a: []W, taus: []W, m: usize, n: usize) void {
     for (0..n) |j| {
         const column = a[j * m ..][0..m];
         const alpha = column[j];
         const tail = column[j + 1 ..];
         var squared: W = 0;
         var correction: W = 0;
-        for (tail) |value| addTerm(W, &squared, &correction, value * value);
+        for (tail) |value| addTermWithOps(W, nearest, &squared, &correction, value * value);
         if (squared == 0) {
             taus[j] = 0;
             continue;
         }
-        const beta = -std.math.copysign(@sqrt(alpha * alpha + squared), alpha);
-        const tau = (beta - alpha) / beta;
-        const divisor = alpha - beta;
+        const beta = -std.math.copysign(@sqrt(add(W, nearest, alpha * alpha, squared)), alpha);
+        const tau = sub(W, nearest, beta, alpha) / beta;
+        const divisor = sub(W, nearest, alpha, beta);
         for (tail) |*value| value.* /= divisor;
-        for (j + 1..n) |k| applyReflector(W, tail, tau, a[k * m + j ..][0 .. m - j]);
+        for (j + 1..n) |k| applyReflectorWithOps(W, nearest, tail, tau, a[k * m + j ..][0 .. m - j]);
         taus[j] = tau;
         column[j] = beta;
     }
@@ -47,6 +87,15 @@ pub fn compressTall(comptime W: type, a: []W, taus: []W, m: usize, n: usize) voi
 
 /// Expand a vector in the leading QR coordinates to physical rows.
 pub fn expand(comptime W: type, panel: []const W, taus: []const W, coordinates: []const W, target: []W) void {
+    expandWithOps(W, false, panel, taus, coordinates, target);
+}
+
+/// Call under default wide controls with finite reflectors and coordinates.
+pub fn expandNearestEven(panel: []const f128, taus: []const f128, coordinates: []const f128, target: []f128) void {
+    expandWithOps(f128, true, panel, taus, coordinates, target);
+}
+
+fn expandWithOps(comptime W: type, comptime nearest: bool, panel: []const W, taus: []const W, coordinates: []const W, target: []W) void {
     const m = target.len;
     const n = taus.len;
     @memcpy(target[0..n], coordinates);
@@ -55,7 +104,7 @@ pub fn expand(comptime W: type, panel: []const W, taus: []const W, coordinates: 
     while (k != 0) {
         k -= 1;
         const tau = taus[k];
-        if (tau != 0) applyReflector(W, panel[k * m + k + 1 ..][0 .. m - k - 1], tau, target[k..]);
+        if (tau != 0) applyReflectorWithOps(W, nearest, panel[k * m + k + 1 ..][0 .. m - k - 1], tau, target[k..]);
     }
 }
 

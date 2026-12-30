@@ -3,11 +3,14 @@
 
 //! Borrowed-workspace real rank-revealing least squares, tall/square/wide.
 const std = @import("std");
+const builtin = @import("builtin");
 const dense = @import("../../numerics/dense.zig");
 const storage = @import("../../numerics/storage.zig");
 const svd = @import("bidiagonal_svd.zig");
 const bidiagonal = @import("bidiagonal.zig");
 const qr = @import("real_tall_qr.zig");
+const floating_point = @import("../../numerics/floating_point.zig");
+const binary128 = @import("../../numerics/binary128.zig");
 const Status = @import("svd.zig").Status;
 const reconstruction = @import("minimum_norm.zig");
 pub const Error = svd.Error || reconstruction.Error;
@@ -279,20 +282,42 @@ fn solveTall(comptime T: type, a: dense.ConstMatrix(T), b: dense.ConstMatrix(T),
     const solution = factor[3 * n * n + 2 * n ..][0..n];
     const left_vector = factor[3 * n * n + 3 * n ..][0..m];
 
+    const scan_f64 = T == f64 and floating_point.defaultWideControls();
+    // The integer magnitude scan preserves the original scale exactly.
+    // The specialized addition and widening win on Apple arm64; x86-64
+    // retains stock wide arithmetic because the measured route is faster.
+    const nearest = scan_f64 and builtin.target.cpu.arch == .aarch64 and builtin.target.os.tag == .macos;
     var finite_input = true;
     var scale: W = 0;
-    for (0..n) |j| for (a.values[j * a.leading_dimension ..][0..m]) |value| {
-        finite_input = finite_input and std.math.isFinite(value);
-        scale = @max(scale, @abs(@as(W, value)));
-    };
+    if (scan_f64) {
+        var maximum: u64 = 0;
+        for (0..n) |j| for (a.values[j * a.leading_dimension ..][0..m]) |value| {
+            const magnitude = @as(u64, @bitCast(value)) & 0x7fff_ffff_ffff_ffff;
+            finite_input = finite_input and magnitude < 0x7ff0_0000_0000_0000;
+            maximum = @max(maximum, magnitude);
+        };
+        if (finite_input) {
+            const native_maximum: f64 = @bitCast(maximum);
+            scale = if (nearest) binary128.widenF64(native_maximum) else @as(W, native_maximum);
+        }
+    } else {
+        for (0..n) |j| for (a.values[j * a.leading_dimension ..][0..m]) |value| {
+            finite_input = finite_input and std.math.isFinite(value);
+            scale = @max(scale, @abs(@as(W, value)));
+        };
+    }
     if (!finite_input and options.numerical_policy == .finite) return error.NonFiniteInput;
     // Normalize in the widened exponent range before QR. The squared norms
     // remain representable for the full finite range of native T.
     if (!finite_input or scale == 0) scale = 1;
     for (0..n) |j| for (a.values[j * a.leading_dimension ..][0..m], packed_a[j * m ..][0..m]) |value, *out| {
-        out.* = @as(W, value) / scale;
+        const widened = if (nearest and finite_input) binary128.widenF64(value) else @as(W, value);
+        out.* = widened / scale;
     };
-    qr.compressTall(W, packed_a, taus, m, n);
+    if (nearest and finite_input)
+        qr.compressTallNearestEven(packed_a, taus, m, n)
+    else
+        qr.compressTall(W, packed_a, taus, m, n);
     for (0..n) |j| for (0..n) |i| {
         r.values[i + j * n] = if (i <= j) packed_a[i + j * m] else 0;
     };
@@ -336,10 +361,15 @@ fn solveTall(comptime T: type, a: dense.ConstMatrix(T), b: dense.ConstMatrix(T),
         var nonfinite_rhs = false;
         for (b.values[j * b.leading_dimension ..][0..m], column) |value, *out| {
             nonfinite_rhs = nonfinite_rhs or !std.math.isFinite(value);
-            out.* = @as(W, value);
+            out.* = if (nearest) binary128.widenF64(value) else @as(W, value);
         }
         for (taus, 0..) |tau, k| {
-            if (tau != 0) qr.applyReflector(W, packed_a[k * m + k + 1 ..][0 .. m - k - 1], tau, column[k..]);
+            if (tau == 0) continue;
+            const reflector = packed_a[k * m + k + 1 ..][0 .. m - k - 1];
+            if (nearest and !nonfinite_factors and !nonfinite_rhs)
+                qr.applyReflectorNearestEven(reflector, tau, column[k..])
+            else
+                qr.applyReflector(W, reflector, tau, column[k..]);
         }
         for (column[n..]) |value| {
             if ((finite_input and !nonfinite_rhs and !std.math.isFinite(value)) or (options.output_policy == .finite and !std.math.isFinite(@as(T, @floatCast(value))))) return failure;
@@ -356,7 +386,10 @@ fn solveTall(comptime T: type, a: dense.ConstMatrix(T), b: dense.ConstMatrix(T),
         for (values, 0..) |value, q| {
             const keep = if (options.cutoff_policy == .unordered) !(value <= cutoff) else value > cutoff;
             if (!keep) continue;
-            qr.expand(W, packed_a, taus, u.values[q * n ..][0..n], left_vector);
+            if (nearest and !nonfinite_factors)
+                qr.expandNearestEven(packed_a, taus, u.values[q * n ..][0..n], left_vector)
+            else
+                qr.expand(W, packed_a, taus, u.values[q * n ..][0..n], left_vector);
             if (finite_input) qr.restoreStructuralZeros(W, a, left_vector, null);
             for (0..rhs) |j| {
                 var dot: W = 0;
