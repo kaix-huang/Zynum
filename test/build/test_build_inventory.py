@@ -2895,6 +2895,9 @@ class BuildInventoryTests(unittest.TestCase):
                     path.write_text(original, encoding="utf-8")
 
         for relative, old, new in (
+            ("build.zig", "sdk.pkgConfig(b, target)", "sdk.pkgConfig(b, b.graph.host)"),
+            (CHECKER.CHECKED_CPU_BUILD_ROOT, "standard_sdk.macosPkgConfig(b.allocator, target,",
+             "standard_sdk.macosPkgConfig(b.allocator, b.graph.host,"),
             ("build.zig", "sdk.cmakeConfig(b, target)", "sdk.cmakeConfig(b, b.graph.host)"),
             (CHECKER.CHECKED_CPU_BUILD_ROOT, '"include/zynum/", &headers', '"include/zynum/blas/", &headers'),
         ):

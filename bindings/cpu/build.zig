@@ -97,6 +97,8 @@ pub fn build(b: *std.Build) void {
     }
     const target_package_config = if (target.result.os.tag == .linux and @hasDecl(zynum_build, "linuxCpuSdkPkgConfig"))
         zynum_build.linuxCpuSdkPkgConfig(core_package)
+    else if (target.result.os.tag == .macos)
+        b.addWriteFiles().add("zynum_cpu.pc", zynum_build.standard_sdk.macosPkgConfig(b.allocator, target, "zynum_cpu.pc"))
     else
         core_package.path("pkgconfig/zynum_cpu.pc");
     install.dependOn(&b.addInstallFileWithDir(target_package_config, .lib, "pkgconfig/zynum_cpu.pc").step);

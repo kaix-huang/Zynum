@@ -17,3 +17,11 @@ pub fn cmakeConfig(b: *std.Build, target: std.Build.ResolvedTarget) std.Build.La
     const body = @import("standard_sdk.zig").portableConfig(b.allocator, target, template, "", &headers);
     return b.addWriteFiles().add("ZynumBLASConfig.cmake", body);
 }
+
+pub fn pkgConfig(b: *std.Build, target: std.Build.ResolvedTarget) std.Build.LazyPath {
+    return switch (target.result.os.tag) {
+        .linux => b.addWriteFiles().add("zynum_blas.pc", linux_pc),
+        .macos => b.addWriteFiles().add("zynum_blas.pc", @import("standard_sdk.zig").macosPkgConfig(b.allocator, target, "zynum_blas.pc")),
+        else => b.path("pkgconfig/zynum_blas.pc"),
+    };
+}

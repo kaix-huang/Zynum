@@ -452,7 +452,7 @@ SOURCE_PROJECTION_FIELDS = (
     "conditional_link_guard_digests",
     "workflow_source_digests",
 )
-CURRENT_SOURCE_PROJECTION_SHA256 = 'b4afc1f6484f9b20dc01083530271f037d7ddf9334ee83496c7f7ef345c9780c'
+CURRENT_SOURCE_PROJECTION_SHA256 = '84f67417605ea2e815b91c954f9567d9ac50b761452a18fbfa4fb4828b9aa379'
 NEXT_SOURCE_PROJECTION_SHA256 = None
 REVIEWED_TEST_INVENTORY_LOADER_CONTRACT_SHA256 = '2523922e498ca248ca4534e3bdc798141f764061e2dc77366e46179357b57a39'
 REVIEWED_TEST_INVENTORY_BOOTSTRAP_SHA256 = '6b49306b5d886d51812f5e119a3c54f662c3668a81f6e0340cb33bce72cffc54'
@@ -6695,13 +6695,16 @@ def _portable_sdk_receiver_uses(text: str) -> set[tuple[int, int]]:
     if 'build/blas_install.zig' not in text:
         return set()
     masked = _code_mask(text)
-    calls = list(re.finditer(
-        r"\bconst\s+config\s*=\s*sdk\.cmakeConfig\(\s*(b)\s*,\s*target\s*\)\s*;",
-        masked,
-    ))
-    if len(calls) != 1:
-        raise InventoryError("portable SDK target config installation contract changed")
-    return {calls[0].span(1)}
+    uses = set()
+    for variable, helper in (("pc", "pkgConfig"), ("config", "cmakeConfig")):
+        calls = list(re.finditer(
+            rf"\bconst\s+{variable}\s*=\s*sdk\.{helper}\(\s*(b)\s*,\s*target\s*\)\s*;",
+            masked,
+        ))
+        if len(calls) != 1:
+            raise InventoryError("portable SDK target config installation contract changed")
+        uses.add(calls[0].span(1))
+    return uses
 
 
 def _provider_translation_receiver_uses(text: str) -> set[tuple[int, int]]:
@@ -8444,11 +8447,11 @@ EXECUTION_SOURCE_SHA256["src/numerics/execution/concurrent_resources.zig"] = "4e
 SHARED_FACADE_SOURCE_SHA256["src/facades/explicit.zig"] = "b27ba4a5138b32ab4e3a71da921c5aa3be2e5eb2b5f4029f7c7696e6ef6fbc1c"
 OPERATOR_PHASE_SOURCE_SHA256["src/zynum.zig"] = "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb"
 
-COMMON_CORE_SOURCE_SHA256["build/blas_install.zig"] = "7fddb2e4e9d5fe3ce3e09aa3d83f814cbb5fbad5e1cad84a6dd994dd94eaeb64"
+COMMON_CORE_SOURCE_SHA256["build/blas_install.zig"] = "66c06758cfa2c55355438efa734b609044399bbe65fe650c75780fdde3c6f0c8"
 PORTABLE_SDK_METADATA_SOURCE_SHA256 = {
-    "bindings/blas/ZynumBLASConfig.cmake": "f1abf23105d373fb97c6a018999f8de16aab6d02be2ffd571c2c7b128aa7b6c3",
-    "bindings/cpu/ZynumCPUConfig.cmake": "295a01b625fa8c9da89c5403f4cf5c3102a1bc0b29881ae83502836599af1b24",
-    "build/sdk_targets.cmake": "4eaa4ddb28fe9cf1b32684b0cf83db7e965716a5d56ab400bcc6dfc9951a599f",
+    "bindings/blas/ZynumBLASConfig.cmake": "f5cd793601483966c9203b45bd631f9db76993d37915cdeeca6d1b0409eff5fd",
+    "bindings/cpu/ZynumCPUConfig.cmake": "face8e111d9768a2affcbc0c00ab9472eeab8f2a2981a030dae736d5d7551f28",
+    "build/sdk_targets.cmake": "ba7ca1874c656db0f83e8e82b3f6ee8c0d25ee6a7576989e115c7408c3e2b6d3",
 }
 COMMON_CORE_SOURCE_SHA256.update(PORTABLE_SDK_METADATA_SOURCE_SHA256)
 # These checked-in declarations are the actual portable package digest inputs.
@@ -8465,8 +8468,8 @@ PORTABLE_SDK_DECLARATION_SOURCE_SHA256 = {
     "include/zynum/sparse.h": "525fccbc302447c9f56eaf9f350b98c2726060b340ce37d4b8eb934e2ee7f664",
     "include/zynum/spectral.h": "36a0060ccdf97cb7d8f336d2fa7a06f0f47f226cd6e8586cebdb4d82467cc115",
     "include/zynum/fourier.h": "550f9e4e6a61d730db126e1a41d0b14c925a5bf99f5a1b24f043d40f570981ca",
-    "bindings/blas/cmake-consumer/CMakeLists.txt": "dd3d3b0bda6c93767923774358893bd605012c66db873a8099677d2aed511b67",
-    "bindings/cpu/cmake-consumer/CMakeLists.txt": "f9ca5192da852cc4401aaf21b858f13804885994d55f72ef513972187db6bfc5",
+    "bindings/blas/cmake-consumer/CMakeLists.txt": "b35292738596a815033163e0073ae9a5a5f74cdb57cea9c080ac78dbea0fd16a",
+    "bindings/cpu/cmake-consumer/CMakeLists.txt": "9c04a92416c96cb0c5f4136237f352444efb20dc13325d1c5b6d62c1ff798bf6",
 }
 COMMON_CORE_SOURCE_SHA256["src/numerics/binary128.zig"] = "15a23df67da8cf3678c9b62d7723c9c0ff329c3526d68a6742a3b84fa1cda617"
 
@@ -22479,7 +22482,7 @@ ROOT_BLAS_INSTALL_TEMPLATES = {
             "bindings/blas/ZynumBLASConfig.cmake": "target-selected generated CMake metadata",
         }.get(source, "repository file"),
         "source": {
-            "pkgconfig/zynum_blas.pc": "build/blas_install.zig on Linux; pkgconfig/zynum_blas.pc otherwise",
+            "pkgconfig/zynum_blas.pc": "build/blas_install.zig on Linux and macOS; pkgconfig/zynum_blas.pc otherwise",
             "bindings/blas/ZynumBLASConfig.cmake": "build/blas_install.zig, build/standard_sdk.zig, template, resolved CPU/OS/ABI and installed BLAS declarations",
         }.get(source, source),
         "destination": [destination], "condition": "compat-headers is true",
@@ -22536,10 +22539,7 @@ def _normalize_portable_sdk_config_install(
             if (install_compat_headers) {
                 const sdk = @import("build/blas_install.zig");
                 for (sdk.headers) |file| install_libraries_step.dependOn(&b.addInstallFileWithDir(b.path(file), .prefix, file).step);
-                const pc = if (target.result.os.tag == .linux)
-                    b.addWriteFiles().add("zynum_blas.pc", sdk.linux_pc)
-                else
-                    b.path("pkgconfig/zynum_blas.pc");
+                const pc = sdk.pkgConfig(b, target);
                 install_libraries_step.dependOn(&b.addInstallFileWithDir(pc, .lib, "pkgconfig/zynum_blas.pc").step);
                 const config = sdk.cmakeConfig(b, target);
                 install_libraries_step.dependOn(&b.addInstallFileWithDir(config, .lib, "cmake/ZynumBLAS/ZynumBLASConfig.cmake").step);
@@ -22559,6 +22559,13 @@ def _normalize_portable_sdk_config_install(
         template = "ZynumCPUConfig.cmake"
         destination = "cmake/ZynumCPU/ZynumCPUConfig.cmake"
         expected = """
+            const target_package_config = if (target.result.os.tag == .linux and @hasDecl(zynum_build, "linuxCpuSdkPkgConfig"))
+                zynum_build.linuxCpuSdkPkgConfig(core_package)
+            else if (target.result.os.tag == .macos)
+                b.addWriteFiles().add("zynum_cpu.pc", zynum_build.standard_sdk.macosPkgConfig(b.allocator, target, "zynum_cpu.pc"))
+            else
+                core_package.path("pkgconfig/zynum_cpu.pc");
+            install.dependOn(&b.addInstallFileWithDir(target_package_config, .lib, "pkgconfig/zynum_cpu.pc").step);
             if (target.result.os.tag == .linux or target.result.os.tag == .windows or target.result.os.tag == .macos) {
                 const body = zynum_build.standard_sdk.portableConfig(b.allocator, target, @embedFile("ZynumCPUConfig.cmake"), "include/zynum/", &headers);
                 const config = b.addWriteFiles().add("ZynumCPUConfig.cmake", body);
@@ -22608,7 +22615,7 @@ STANDARD_SDK_ROOT_SHA256 = {
     "bindings/standard/build.zig": "de2a10a30e7a6d5a558c8515b5cf476033e404fbaf298eabaac033efc5be0edf",
 }
 STANDARD_SDK_HELPER_PATH = "build/standard_sdk.zig"
-STANDARD_SDK_HELPER_SHA256 = "43e73dd3babdf21ad8cdfc5eb67e106bc9aa097302b7834deb77d9ab42327eac"
+STANDARD_SDK_HELPER_SHA256 = "4c795a5a72a9a863bd84875916b72db20cd442cda1b1ea69b12d6e77c97829a9"
 # The declaration digest generator, all package templates and the installed
 # consumer contract must remain bound to the reviewed SDK install graph.
 STANDARD_SDK_DECLARATION_SOURCE_SHA256 = {
@@ -23167,7 +23174,8 @@ def _checked_cpu_observation_templates() -> dict[str, dict[str, Any]]:
         ("lib/static", "compile:" + prefix + "archive", "archive", templates["compile:" + prefix + "archive"]["install_destinations"]),
         ("include/{s}", "repository-source", "include/zynum/{status,views,cpu,dense,grid,sparse,spectral,fourier}.h",
          list(CHECKED_CPU_HEADER_PATHS)),
-        ("pkgconfig/zynum_cpu.pc", "repository-source", "pkgconfig/zynum_cpu.pc",
+        ("pkgconfig/zynum_cpu.pc", "target-selected package metadata",
+         "pkgconfig/zynum_cpu.pc with macOS deployment metadata when applicable",
          ["lib/pkgconfig/zynum_cpu.pc"]),
         ("ZynumCPUConfig.cmake", "target-selected generated CMake metadata",
          "build/standard_sdk.zig, bindings/cpu/ZynumCPUConfig.cmake, resolved CPU/OS/ABI and installed CPU declarations",

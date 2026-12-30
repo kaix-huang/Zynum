@@ -24,7 +24,12 @@ pub fn portableConfig(
     const id = std.fmt.allocPrint(allocator, "{s}-{s}-{s}", .{
         @tagName(target.result.cpu.arch), @tagName(target.result.os.tag), @tagName(target.result.abi),
     }) catch @panic("out of memory");
-    const body = std.mem.replaceOwned(u8, allocator, template, "@ZYNUM_TARGET@", id) catch @panic("out of memory");
+    const target_body = std.mem.replaceOwned(u8, allocator, template, "@ZYNUM_TARGET@", id) catch @panic("out of memory");
+    const deployment = if (target.result.os.tag == .macos)
+        std.fmt.allocPrint(allocator, "MACOS_DEPLOYMENT_TARGET {f}", .{target.result.os.version_range.semver.min}) catch @panic("out of memory")
+    else
+        "";
+    const body = std.mem.replaceOwned(u8, allocator, target_body, "@ZYNUM_MACOS_DEPLOYMENT_TARGET@", deployment) catch @panic("out of memory");
     const Hash = std.crypto.hash.sha2.Sha256;
     var entries: [files.len][]const u8 = undefined;
     inline for (files, 0..) |file, i| {
@@ -37,6 +42,14 @@ pub fn portableConfig(
     }
     const list = std.mem.join(allocator, "\n            ", &entries) catch @panic("out of memory");
     return std.mem.replaceOwned(u8, allocator, body, "@ZYNUM_HEADER_DIGESTS@", list) catch @panic("out of memory");
+}
+
+/// The portable SDK's metadata must agree with its resolved producer target.
+pub fn macosPkgConfig(allocator: std.mem.Allocator, target: Build.ResolvedTarget, comptime file: []const u8) []const u8 {
+    const contents = @embedFile("../pkgconfig/" ++ file);
+    return std.fmt.allocPrint(allocator, "{s}macos_deployment_target={f}\n", .{
+        contents, target.result.os.version_range.semver.min,
+    }) catch @panic("out of memory");
 }
 
 const Setup = struct {

@@ -35,9 +35,11 @@ find_package(ZynumStandard 0.0.1 CONFIG REQUIRED COMPONENTS shared)
 target_link_libraries(myapp PRIVATE ZynumStandard::shared)
 ```
 
-For LP64 `mkl_sparse_*` handles and products alone, a smaller
-[Zynum Sparse](bindings/sparse/README.md) package is available. Access
-these calls through Standard when combining multiple interfaces.
+Use `mkl_sparse_*_64` in Standard for 64-bit sparse indices alongside
+LP64 dense routines. For a sparse-only application, select
+[ZynumSparse or ZynumSparseILP64](bindings/sparse/README.md) to match
+the integer width of its ordinary `mkl_sparse_*` calls. These packages
+and Standard define overlapping names. Choose one per process.
 For checked sparse products, caller-owned views and workspace, use
 [Zynum CPU](docs/standalone.md#cpu-c-interface) with `<zynum/cpu.h>`.
 The [C interface guide](docs/users/c-interfaces.md)

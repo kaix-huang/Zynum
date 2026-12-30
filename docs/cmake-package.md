@@ -31,6 +31,9 @@ when Make is available.
 The producer requires the selected global Zig 0.17.1 and the canonical Heteris
 Data/resource C headers. A flat SDK contains `heteris.h`, `heteris_data.h`
 and `heteris_runtime_provider.h`, without source-relative forwarding includes.
+A header-only Heteris installation (`-DHETERIS_BUILD_RUNTIME=OFF`,
+`-DHETERIS_ENABLE_MPI=OFF`, `-DBUILD_TESTING=OFF`) supplies this `include`
+directory. Install the Runtime if your application uses its execution provider.
 The existing embedded build may instead obtain canonical inputs from the
 owning Heteris target. No additional ABI source copies are maintained in Zynum.
 
@@ -193,3 +196,20 @@ installs, consumer builds and logs separate while reusing the source-bound
 producer build directories under `--cache-root`. The install root must stay
 inside that cache. This allows a previously accepted installed prefix to remain
 available to other readers during package repair.
+
+## Use Heteris views with a conventional numerical library
+
+For a serial application using the [Standard SDK](../bindings/standard/README.md)
+and Heteris Data, set `-DCMAKE_PREFIX_PATH="$heteris_prefix;$zynum_prefix"`
+when configuring the application.
+
+```cmake
+find_package(Heteris 0.1 CONFIG REQUIRED COMPONENTS data)
+find_package(ZynumStandard 0.0.1 CONFIG REQUIRED COMPONENTS shared)
+target_link_libraries(myapp PRIVATE heteris::data ZynumStandard::shared)
+```
+
+This combination uses header-only metadata and one execution provider.
+Keep the host buffers alive until the final operation or handle release.
+For 64-bit sparse indices, use the explicit `mkl_sparse_*_64` calls with
+the matching offsets and indices. Dense routines retain their LP64 ABI.

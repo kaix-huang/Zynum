@@ -39,10 +39,7 @@ pub fn installBlas(b: *std.Build, abi: *std.Build.Module, target: std.Build.Reso
     if (headers) {
         const sdk = @import("blas_install.zig");
         for (sdk.headers) |file| libraries.dependOn(&b.addInstallFileWithDir(b.path(file), .prefix, file).step);
-        const pc = if (target.result.os.tag == .linux)
-            b.addWriteFiles().add("zynum_blas.pc", sdk.linux_pc)
-        else
-            b.path("pkgconfig/zynum_blas.pc");
+        const pc = sdk.pkgConfig(b, target);
         libraries.dependOn(&b.addInstallFileWithDir(pc, .lib, "pkgconfig/zynum_blas.pc").step);
         const config = sdk.cmakeConfig(b, target);
         libraries.dependOn(&b.addInstallFileWithDir(config, .lib, "cmake/ZynumBLAS/ZynumBLASConfig.cmake").step);

@@ -32,11 +32,13 @@ example `-Dtarget=aarch64-macos.15.0` with
 `-DCMAKE_OSX_DEPLOYMENT_TARGET=15.0` for the consumer. A host-native
 build may inherit the current OS patch level.
 
-The Standard, LAPACKE, FFTW and Sparse packages check the explicit macOS
+All installed CMake packages check the explicit macOS
 deployment setting (or `MACOSX_DEPLOYMENT_TARGET` when empty) and
 versioned targets of enabled Apple compilers when you call
 `find_package`. Check custom flags and compiler defaults separately.
-Read `macos_deployment_target` with `pkg-config --variable` or query the
+For example, run `pkg-config --variable=macos_deployment_target zynum_blas`
+or query `ZYNUM_BLAS_MACOS_DEPLOYMENT_TARGET` on `ZynumBLAS::shared`.
+Each package uses its family name in the
 [CMake target property](../../bindings/standard/README.md#macos-deployment).
 
 ## Relink a conventional application
