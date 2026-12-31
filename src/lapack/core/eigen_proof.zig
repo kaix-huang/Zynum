@@ -10,7 +10,16 @@ const std = @import("std");
 pub const Estimate = struct { value: f64, absolute_sum: f64 };
 pub const streams = 4;
 
+/// The ordinary check uses one column. Compensated verification may
+/// borrow several scratch columns for the duration of a single call.
+pub const Batch = struct {
+    pub const capacity = 8;
+    values: []const f64,
+    limits: [capacity]f64 = undefined,
+};
+
 pub const Column = struct {
+    batch: ?*const Batch = null,
     h: []const f64,
     s: []const f64,
     ldh: usize,

@@ -170,10 +170,12 @@ pub fn reduceWithStore(comptime fused: bool, sources: anytype, count: usize, wid
         }
     };
     const sum = RowSum{ .terms = sources, .count = count, .x = input, .y = output, .width = width, .finish = finish, .position = if (continued) position else {} };
-    // The continued path is admitted only for complete NEON W8 rows.
+    // The continued path is admitted only for complete NEON or ZMM W8 rows.
     // No overlapping tail vector can update a destination twice.
     if (comptime continued) {
         std.debug.assert(width == 8 and !overwrite and channels <= 4);
+        if (comptime blocks.group_rows == blocks.wide_group)
+            return sum.block(blocks.Fragment(8, 1), 0, 8);
         return sum.block(blocks.Fragment(2, 4), 0, 8);
     }
     // A four-column panel fits one 256-bit vector on wide x86 CPUs.
@@ -318,22 +320,25 @@ pub fn sameIndices(a: []const Entry, b: []const Entry) bool {
     return true;
 }
 
-fn accumulate(comptime fused: bool, csr: Compressed, width: usize, input: []const f64, output: []f64, begin: usize, end: usize) void {
+fn accumulate(comptime fused: bool, csr: Compressed, width: usize, input: []const f64, output: []f64, begin: usize, end: usize, finish: anytype) void {
     var i = begin;
     while (i < end) : (i += 1) {
         const middle: usize = @intCast(csr.offsets[i + 1]);
         const row = csr.entries[@intCast(csr.offsets[i])..middle];
-        if (row.len == 0) continue;
+        if (row.len == 0) {
+            finish.empty(output[i * width ..][0..width], i * width);
+            continue;
+        }
         const out = output.ptr + i * width;
         if (fused and blocks.pair_updates and width >= 8 and row.len >= 4 and i + 1 < end) {
             const next = csr.entries[middle..@intCast(csr.offsets[i + 2])];
             if (sameIndices(row, next)) {
-                reduce(fused, [_]Interleaved{ .{ .records = row.ptr }, .{ .records = next.ptr } }, row.len, width, input.ptr, out);
+                reduceWithStore(fused, [_]Interleaved{ .{ .records = row.ptr }, .{ .records = next.ptr } }, row.len, width, input.ptr, out, finish, i * width);
                 i += 1;
                 continue;
             }
         }
-        reduce(fused, [_]Interleaved{.{ .records = row.ptr }}, row.len, width, input.ptr, out);
+        reduceWithStore(fused, [_]Interleaved{.{ .records = row.ptr }}, row.len, width, input.ptr, out, finish, i * width);
     }
 }
 
@@ -342,8 +347,14 @@ fn accumulate(comptime fused: bool, csr: Compressed, width: usize, input: []cons
 pub fn applyValidated(comptime fused: bool, rows: Rows, width: usize, input: []const f64, output: []f64, begin: usize, end: usize) void {
     switch (rows) {
         .gather => |list| gather(fused, list[begin..end], width, input, output[begin * width .. end * width]),
-        .accumulate => |csr| accumulate(fused, csr, width, input, output, begin, end),
+        .accumulate => |csr| accumulate(fused, csr, width, input, output, begin, end, StoreOnly{}),
     }
+}
+
+/// A separately validated CSR may retain the completed W8 accumulation
+/// in registers until its continuation consumes it, including empty rows.
+pub fn accumulateContinuedW8(comptime fused: bool, csr: Compressed, input: []const f64, output: []f64, begin: usize, end: usize, finish: anytype) void {
+    accumulate(fused, csr, 8, input, output, begin, end, finish);
 }
 
 test "fixed-width gather shares loads and respects a split group" {

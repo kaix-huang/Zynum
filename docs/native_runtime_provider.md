@@ -94,8 +94,8 @@ for each call. [Native C header](../include/zynum_native.h)
 | Complex128 projections | Use `zynum_native_gemm_c128_row_major_cn_v1` for an adjoint times a normal operand and `zynum_native_gemm_c128_tn_v1` for a column-major transpose times a normal operand. Both take interleaved Complex128, finite scalar components, and capacities and leading dimensions in complex elements. |
 | Generalized symmetric or Hermitian eigenproblem | For real data choose `zynum_native_generalized_symmetric_eigen_f64_v1` (Jacobi) or `zynum_native_generalized_symmetric_eigen_ql_f64_v1` (Householder reduction and shifted QL). The QL report records iterations, with a limit of 30 per row in total. Lossy block rescaling can return `NONFINITE_ARITHMETIC` on finite inputs. Both paths retain the original-coordinate residual and metric checks and never switch methods on failure. Use `zynum_native_generalized_hermitian_eigen_c128_v1` for complex data. Supply both finite triangles of H and S. Read the ascending eigenvalues and corresponding coefficient columns only after OK, CONVERGED and COMPLETE. |
 | Ordered f64 panels | Use `zynum_native_gather_rows_f64_v1` for weighted sums, `zynum_native_accumulate_rows_f64_v1` to update existing rows, or `zynum_native_periodic_stencil_f64_v1` for an axis-0-fastest grid. See [panel layouts and arithmetic](../include/zynum_native.h). |
-| Repeated CSR updates | Start with a null handle. Call `zynum_native_prepare_rows_f64_v1` once, then `zynum_native_accumulate_prepared_f64_v1` for each panel. Release with `zynum_native_release_rows_f64_v1` on the same context. |
-| Repeated weighted gathers | Start with a null handle. Call `zynum_native_prepare_gather_f64_v1` once, then `zynum_native_gather_prepared_f64_v1` for each panel. Release with `zynum_native_release_rows_f64_v1` on the same context. |
+| Repeated CSR updates | Start with a null handle. Call `zynum_native_prepare_rows_f64_v1` or `zynum_native_prepare_borrowed_rows_f64_v1` once, then `zynum_native_accumulate_prepared_f64_v1` for each panel. Release with `zynum_native_release_rows_f64_v1` on the same context. |
+| Repeated weighted gathers | Start with a null handle. Prepare with `zynum_native_prepare_gather_f64_v1`, or use `zynum_native_prepare_borrowed_gather_f64_v1` for fixed, caller-owned arrays. Apply `zynum_native_gather_prepared_f64_v1` to each panel. Release with `zynum_native_release_rows_f64_v1` on the same context. |
 | Scaled prepared gathers | Use the gather handle with `zynum_native_gather_scaled_prepared_f64_v1`. Supply one FP64 scale per output row. |
 | Periodic stencil and prepared scatter | Use `zynum_native_periodic_stencil_accumulate_prepared_f64_v1` with a scatter handle and a coefficient panel of the same width. An optional step descriptor advances a Chebyshev recurrence in the same submission. |
 | Recurrence and lane products | Use `zynum_native_periodic_stencil_accumulate_products_f64_v1` with a state-only step and width 4, 8, 16 or 32. Return one or three lane-wise product reductions with the new state in the same submission. |
@@ -106,6 +106,20 @@ for each call. [Native C header](../include/zynum_native.h)
 | Exact finite FP64 sum summary | Use `zynum_native_f64_sum_summary_v1` for enclosures and exact sign without a context or resource provider. The declared backing and the output report must be disjoint. |
 | Chebyshev series or raw moments | Provide the recurrence workspace, a guard and a synchronous operator callback. [Spectral contract](internals/native-spectral.md) |
 
+Use `ZYNUM_NATIVE_BORROWED_ROWS_F64_V1` to detect the optional
+zero-copy prepared scatter declaration. It accepts the same CSR as the
+copying preparation function and performs the full offset and index
+validation once. The pinned provider lease contains the fixed-size
+handle and preserves the context lifetime. The calling application
+owns the CSR arrays and keeps them live, stable and immutable until
+successful release. Every application checks writable ranges, including
+the output, recurrence destinations, reduction results, report and
+provider scratch, against both borrowed arrays. The handle supports the
+same prepared scatter, stencil, recurrence, series, window and product
+operations as a copied scatter. Term order and arithmetic are preserved.
+The copying function remains available for source arrays that must be
+changed or disposed of after preparation.
+
 Prepared gathers suit fixed sparse projections applied repeatedly to different
 right-hand sides. Preparation copies all index prefixes and weights into one
 provider-owned host lease. The caller may reuse or dispose of the source rows
@@ -114,6 +128,24 @@ length can share indices in groups of four or eight. Other rows are stored
 individually. The original term order, duplicate indices and zero weights are
 preserved. Input indices use 32-bit storage when the input row range fits and
 64-bit storage otherwise. Weight values remain FP64.
+
+For large, stable gathers, `ZYNUM_NATIVE_BORROWED_GATHER_F64_V1` identifies
+the optional zero-copy preparation entry point. It validates the index
+prefixes once and retains the row descriptors by reference. The caller
+keeps the descriptor table and every referenced index and weight prefix
+alive, stable and immutable through successful release. The provider lease
+stores a context pin and up to two half-open address ranges per row plus the
+descriptor table range. Sorting and merging these intervals at preparation
+allows each application to test all writable ranges, including provider
+scratch and reports, by binary search. Disjoint storage between referenced
+ranges remains available to the caller. The lease also retains the task
+partition for the task count selected at preparation, using at most one row
+boundary per task. Applications with a different task count compute the same
+load-balancing partition from the descriptors as needed. The lease does not
+retain term copies. The borrowed plan uses the ordinary indexed gather kernels
+and supports the same gather and scaled gather calls as the copied plan. The
+packed-only locality schedule and SME streaming kernels remain available
+through copying preparation.
 
 Each application keeps the prepared input and output row counts fixed, selects
 a positive panel width and chooses separate or fused FP64 arithmetic. The
@@ -243,3 +275,14 @@ problem before writing the caller's arrays. Their residual threshold is
 stops can return OK with a nonconverged outcome and unchanged arrays.
 Consult the declarations for precision-specific layout and pivot reporting.
 [Native C header](../include/zynum_native.h)
+
+For a real symmetric pencil, validation may finish with a conservative
+binary64 bound. Orders 65 through 4096 also have a compensated check. It
+uses FMA product residuals and TwoSum. The checker reuses the reduced
+matrix and Cholesky storage for up to eight columns of `S C` and their
+entrywise error bounds. It verifies one triangle of the symmetric Gram
+matrix, counting off-diagonal bounds twice in the Frobenius norm. The
+portable x86-64 build dispatches this check and the QL arithmetic to
+private AVX2/FMA or AVX-512 kernels when the CPU and OS support them.
+Both shortcuts require standard rounding and a bounded exponent range. An inconclusive bound goes to the original binary128 check. The
+thresholds, output publication rules and solver algorithm stay the same.

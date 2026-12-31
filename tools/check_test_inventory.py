@@ -871,7 +871,7 @@ MAX_JSON_DEPTH = 128
 MAX_JSON_NODES = 262_144
 NATIVE_PROJECTION_SCHEMA_ID = "zynum-reviewed-native-test-projection-v1"
 NATIVE_PROJECTION_SCHEMA_VERSION = 1
-CURRENT_TEST_INVENTORY_SHA256 = 'aa18a19081a2a7e725e4abba1416e9636cd4cf4e15cd091ea9e8f4234b447f48'
+CURRENT_TEST_INVENTORY_SHA256 = '37e4785c0432b0793c05b794b4b7c83a6cf516e9e30f359555cb702098e613af'
 NEXT_TEST_INVENTORY_SHA256 = None
 CURRENT_NATIVE_PROJECTION_SHA256 = '393c39cfd32c946f0ac1b11f7a87c2e9e95504e897a64c1be87e995f40b0f7d1'
 NEXT_NATIVE_PROJECTION_SHA256: str | None = None
@@ -5719,6 +5719,11 @@ def _reviewed_architecture_source_refresh(
 # inventory and the independent discovery. Only the listed source facts can
 # differ when validating the old snapshot. Native evidence is checked separately.
 SOURCE_REFRESH_FIELDS = {
+    # Compensated eigen proof, borrowed panel tests and exact native header receipts.
+    (
+        "aa18a19081a2a7e725e4abba1416e9636cd4cf4e15cd091ea9e8f4234b447f48",
+        "06f786018e0b7ebcb04d228e584414309120133900d6445edbdf10f9ac228a92",
+    ): ("test_roots", "correctness_only_roots", "zig_test_files"),
     # Compensated FFT internal source is newly reachable; all test declarations remain intact.
     ("6a8f2be2e229f7a47b21ce8be9d37645a2268aa5580a175a1ff7f817288119d6",
      "1a45c5b524d7f1769e8c43c1a119b7db0f37977d5bf8c77892d0010b38b6d7e7"):

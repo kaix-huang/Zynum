@@ -121,6 +121,11 @@ pub const Step = struct {
         step: Step,
         mode: Mode,
 
+        pub inline fn store(self: @This(), sum: anytype, output: [*]f64, start: usize) void {
+            @import("std").debug.assert(sum.values.len == 1 and sum.last == 0);
+            self.storeVector(sum.values[0], output, start);
+        }
+
         pub inline fn storeVector(self: @This(), h: anytype, output: [*]f64, start: usize) void {
             self.step.finishVector(self.mode, h, output, start);
         }
@@ -641,9 +646,8 @@ pub const Task = extern struct {
                 }
                 t.runPrepared(op.snapshot);
                 if (op.scale) |scale| {
-                    const groups = op.snapshot.groups;
-                    const first = if (t.begin == 0) 0 else groups[t.begin - 1].row_end;
-                    const last = groups[t.end - 1].row_end;
+                    const first = op.snapshot.rowBoundary(t.begin);
+                    const last = op.snapshot.rowBoundary(t.end);
                     scaleRows(p.output[first * p.width .. last * p.width], scale[first..last], p.width);
                 }
             },

@@ -311,6 +311,14 @@ const PlanCall = struct {
 };
 
 export fn zynum_native_prepare_rows_f64_v1(storage: ?*anyopaque, input_rows: u64, offsets: ?*align(1) const u64, count: u64, entries: ?*align(1) const c.zynum_native_row_term_f64_v1, terms: u64, out: ?*align(1) Slot, report: ?*align(1) Report) i32 {
+    return prepareRows(false, storage, input_rows, offsets, count, entries, terms, out, report);
+}
+
+export fn zynum_native_prepare_borrowed_rows_f64_v1(storage: ?*anyopaque, input_rows: u64, offsets: ?*align(1) const u64, count: u64, entries: ?*align(1) const c.zynum_native_row_term_f64_v1, terms: u64, out: ?*align(1) Slot, report: ?*align(1) Report) i32 {
+    return prepareRows(true, storage, input_rows, offsets, count, entries, terms, out, report);
+}
+
+fn prepareRows(comptime borrowed: bool, storage: ?*anyopaque, input_rows: u64, offsets: ?*align(1) const u64, count: u64, entries: ?*align(1) const c.zynum_native_row_term_f64_v1, terms: u64, out: ?*align(1) Slot, report: ?*align(1) Report) i32 {
     const call = PlanCall.init(storage, out, report) catch |err| return status(err);
     const indices = Address.init(u64, offsets, count) catch |err| return status(err);
     const values = Address.init(panels.Entry, entries, terms) catch |err| return status(err);
@@ -321,7 +329,8 @@ export fn zynum_native_prepare_rows_f64_v1(storage: ?*anyopaque, input_rows: u64
     slot.separate(values) catch |err| return status(err);
     if (call.slot.* != null) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
     var result: native.CallReport = .{};
-    const handle = native.panel_adapter.prepareRows(call.context.core(), size(input_rows) catch |err| return status(err), .{
+    const prepare = if (borrowed) native.panel_adapter.prepareBorrowedRows else native.panel_adapter.prepareRows;
+    const handle = prepare(call.context.core(), size(input_rows) catch |err| return status(err), .{
         .offsets = indices.view(u64),
         .entries = values.view(panels.Entry),
     }, &result, .{
@@ -334,6 +343,14 @@ export fn zynum_native_prepare_rows_f64_v1(storage: ?*anyopaque, input_rows: u64
 }
 
 export fn zynum_native_prepare_gather_f64_v1(storage: ?*anyopaque, input_rows: u64, raw: ?*align(1) const c.zynum_native_indexed_row_f64_v1, count: u64, out: ?*align(1) Slot, report: ?*align(1) Report) i32 {
+    return prepareGather(false, storage, input_rows, raw, count, out, report);
+}
+
+export fn zynum_native_prepare_borrowed_gather_f64_v1(storage: ?*anyopaque, input_rows: u64, raw: ?*align(1) const c.zynum_native_indexed_row_f64_v1, count: u64, out: ?*align(1) Slot, report: ?*align(1) Report) i32 {
+    return prepareGather(true, storage, input_rows, raw, count, out, report);
+}
+
+fn prepareGather(comptime borrowed: bool, storage: ?*anyopaque, input_rows: u64, raw: ?*align(1) const c.zynum_native_indexed_row_f64_v1, count: u64, out: ?*align(1) Slot, report: ?*align(1) Report) i32 {
     const call = PlanCall.init(storage, out, report) catch |err| return status(err);
     const table = Address.init(panels.IndexedRow, raw, count) catch |err| return status(err);
     const slot = Address.init(Slot, call.slot, 1) catch unreachable;
@@ -349,7 +366,8 @@ export fn zynum_native_prepare_gather_f64_v1(storage: ?*anyopaque, input_rows: u
     }
     if (call.slot.* != null) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
     var result: native.CallReport = .{};
-    const handle = native.panel_adapter.prepareGather(call.context.core(), size(input_rows) catch |err| return status(err), list, &result, .{
+    const prepare = if (borrowed) native.panel_adapter.prepareBorrowedGather else native.panel_adapter.prepareGather;
+    const handle = prepare(call.context.core(), size(input_rows) catch |err| return status(err), list, &result, .{
         .owner = std.mem.asBytes(call.context),
         .result = std.mem.asBytes(call.report),
         .slot = std.mem.asBytes(call.slot),

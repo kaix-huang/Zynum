@@ -296,6 +296,91 @@ fn validateSource(list: []const indexed.Row, input_rows: usize) Error!void {
     }
 }
 
+/// A borrowed plan retains no index or weight copies. Two ranges per row
+/// plus the descriptor table suffice, regardless of shared source storage.
+pub fn measureBorrowed(list: []const indexed.Row, input_rows: usize) Error!usize {
+    try validateSource(list, input_rows);
+    return byteLength(try add(try byteLength(list.len, 2), 1), @sizeOf(storage_math.ByteRange));
+}
+
+const Borrowed = struct {
+    list: []const indexed.Row,
+    // Nonempty disjoint half-open intervals sorted by increasing address.
+    ranges: []const storage_math.ByteRange,
+    task_ends: []const usize,
+
+    fn lessThan(_: void, a: storage_math.ByteRange, b: storage_math.ByteRange) bool {
+        return a.start < b.start;
+    }
+
+    fn build(list: []const indexed.Row, storage: []storage_math.ByteRange, ends: []usize) Borrowed {
+        var n: usize = 0;
+        if (list.len != 0) {
+            storage[n] = storage_math.byteRange(@intFromPtr(list.ptr), @sizeOf(indexed.Row) * list.len) catch unreachable;
+            n += 1;
+        }
+        for (list) |row| {
+            const count: usize = @intCast(row.count);
+            if (count == 0) continue;
+            storage[n] = sourceRange(i64, row.indices, count) catch unreachable;
+            storage[n + 1] = sourceRange(f64, row.weights, count) catch unreachable;
+            n += 2;
+        }
+        std.mem.sortUnstable(storage_math.ByteRange, storage[0..n], {}, lessThan);
+        var merged: usize = 0;
+        for (storage[0..n]) |range| {
+            if (merged != 0 and range.start <= storage[merged - 1].end) {
+                storage[merged - 1].end = @max(storage[merged - 1].end, range.end);
+            } else {
+                storage[merged] = range;
+                merged += 1;
+            }
+        }
+        fillTaskEnds(list, ends);
+        return .{ .list = list, .ranges = storage[0..merged], .task_ends = ends };
+    }
+
+    fn fillTaskEnds(list: []const indexed.Row, ends: []usize) void {
+        if (ends.len == 0 or indexed.balanceGather(list, ends)) return;
+        var begin: usize = 0;
+        for (ends, 0..) |*end, i| {
+            begin += list.len / ends.len + @intFromBool(i < list.len % ends.len);
+            end.* = begin;
+        }
+    }
+
+    /// Search exact intervals, allowing writable storage in gaps between
+    /// independent source allocations. This visits no row descriptors.
+    fn overlaps(self: Borrowed, writer: storage_math.ByteRange) bool {
+        if (writer.start == writer.end) return false;
+        var lo: usize = 0;
+        var hi = self.ranges.len;
+        while (lo < hi) {
+            const mid = lo + (hi - lo) / 2;
+            if (self.ranges[mid].end <= writer.start) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        return lo < self.ranges.len and storage_math.overlaps(self.ranges[lo], writer);
+    }
+};
+
+/// The source and storage ranges must already have been validated and
+/// excluded from one another. Both remain live until release of the plan.
+pub fn fromValidatedBorrowed(input_rows: usize, list: []const indexed.Row, storage: []align(8) u8, parts: usize) Snapshot {
+    const ranges_bytes = storage.len - parts * @sizeOf(usize);
+    return .{
+        .input_rows = input_rows,
+        .output_rows = list.len,
+        .groups = &.{},
+        .indices = .{ .full = &.{} },
+        .weights = &.{},
+        .borrowed = Borrowed.build(list, region(storage_math.ByteRange, storage[0..ranges_bytes]), region(usize, storage[ranges_bytes..])),
+    };
+}
+
 fn region(comptime T: type, bytes: []u8) []T {
     return std.mem.bytesAsSlice(T, @as([]align(@alignOf(T)) u8, @alignCast(bytes)));
 }
@@ -587,9 +672,34 @@ pub const Snapshot = struct {
     indices: Indices,
     weights: []const f64,
     schedule: []const ScheduleEntry = &.{},
+    borrowed: ?Borrowed = null,
+
+    pub fn borrowedRows(self: *const Snapshot) ?[]const indexed.Row {
+        return if (self.borrowed) |borrowed| borrowed.list else null;
+    }
+
+    /// Reuse the immutable partition for the original task count; otherwise
+    /// compute the same partition in the application's task workspace.
+    pub fn borrowedTaskEnds(self: *const Snapshot, ends: []usize) ?[]const usize {
+        const borrowed = self.borrowed orelse return null;
+        if (ends.len == borrowed.task_ends.len) return borrowed.task_ends;
+        Borrowed.fillTaskEnds(borrowed.list, ends);
+        return ends;
+    }
+
+    pub fn excludeBorrowed(self: *const Snapshot, writers: []const storage_math.ByteRange) Error!void {
+        if (self.borrowed) |borrowed| {
+            for (writers) |writer| if (borrowed.overlaps(writer)) return error.Aliasing;
+        }
+    }
+
+    pub fn rowBoundary(self: *const Snapshot, task: usize) usize {
+        if (self.borrowed != null) return task;
+        return if (task == 0) 0 else self.groups[task - 1].row_end;
+    }
 
     pub fn taskCount(self: *const Snapshot) usize {
-        return self.groups.len;
+        return if (self.borrowed != null) self.output_rows else self.groups.len;
     }
 
     /// Apply a disjoint half-open range of task groups. Width and complete
@@ -597,8 +707,12 @@ pub const Snapshot = struct {
     pub fn applyValidated(self: *const Snapshot, comptime fused: bool, width: usize, input: []const f64, output: []f64, begin: usize, end: usize) void {
         std.debug.assert(width != 0 and input.len % width == 0 and output.len % width == 0);
         std.debug.assert(input.len / width == self.input_rows and output.len / width == self.output_rows);
-        std.debug.assert(begin <= end and end <= self.groups.len);
+        std.debug.assert(begin <= end and end <= self.taskCount());
         if (begin == end) return;
+        if (self.borrowedRows()) |list| {
+            indexed.applyValidated(fused, .{ .gather = list }, width, input, output, begin, end);
+            return;
+        }
         switch (self.indices) {
             inline else => |indices| self.applyIndices(fused, false, indices, width, input, output, &.{}, begin, end),
         }
@@ -794,6 +908,44 @@ test "ordered and fused gather on shared spans, unequal prefixes, empty and sing
     var full = snapshot;
     full.indices = .{ .full = expanded[0..snapshot.indices.compact.len] };
     try checkPanels(full, &list);
+}
+
+test "borrowed gather caches exactly the indexed partition and recomputes different task counts" {
+    const indices: [32]i64 = @splat(0);
+    const weights: [32]f64 = @splat(1);
+    const full = try indexed.Row.init(&indices, &weights);
+    const singleton = try indexed.Row.init(&indices, weights[0..1]);
+    const uniform: [12]indexed.Row = @splat(full);
+    var uneven: [12]indexed.Row = @splat(singleton);
+    @memset(uneven[0..4], full);
+    var trial_ends: [2]usize = undefined;
+    try std.testing.expect(indexed.balanceGather(&uneven, &trial_ends));
+    try std.testing.expect(!indexed.balanceGather(&uniform, &trial_ends));
+
+    for ([_][]const indexed.Row{ &uniform, &uneven }) |list| {
+        const prepared_parts = 2;
+        const bytes = try measureBorrowed(list, 1);
+        const storage = try std.testing.allocator.alignedAlloc(u8, .@"8", bytes + prepared_parts * @sizeOf(usize));
+        defer std.testing.allocator.free(storage);
+        const snapshot = fromValidatedBorrowed(1, list, storage, prepared_parts);
+        for (1..list.len + 1) |parts| {
+            var expected: [12]usize = undefined;
+            if (!indexed.balanceGather(list, expected[0..parts])) {
+                var begin: usize = 0;
+                for (expected[0..parts], 0..) |*end, i| {
+                    begin += list.len / parts + @intFromBool(i < list.len % parts);
+                    end.* = begin;
+                }
+            }
+            var workspace: [12]usize = @splat(123);
+            const ends = snapshot.borrowedTaskEnds(workspace[0..parts]).?;
+            try std.testing.expectEqualSlices(usize, expected[0..parts], ends);
+            if (parts == prepared_parts) {
+                try std.testing.expect(ends.ptr != workspace[0..].ptr);
+                try std.testing.expectEqualSlices(usize, &@as([12]usize, @splat(123)), &workspace);
+            } else try std.testing.expect(ends.ptr == workspace[0..].ptr);
+        }
+    }
 }
 
 test "gather snapshot owns all shared indices and weights" {

@@ -354,6 +354,20 @@ pub const Snapshot = struct {
     groups: []const Group,
     indices: Indices,
     weights: []const f64,
+    borrowed: ?indexed.Compressed = null,
+
+    /// The caller has validated the entire CSR and protects its lifetime
+    /// and immutability independently of the provider-owned handle.
+    pub fn fromValidatedBorrowed(csr: indexed.Compressed, input_rows: usize, output_rows: usize) Snapshot {
+        return .{
+            .input_rows = input_rows,
+            .output_rows = output_rows,
+            .groups = &.{},
+            .indices = .{ .compact = &.{} },
+            .weights = &.{},
+            .borrowed = csr,
+        };
+    }
 
     fn locate(self: *const Snapshot, row: usize) usize {
         var lo: usize = 0;
@@ -375,7 +389,11 @@ pub const Snapshot = struct {
         std.debug.assert(width > 0 and input.len % width == 0 and output.len % width == 0);
         std.debug.assert(input.len / width == self.input_rows and output.len / width == self.output_rows);
         std.debug.assert(begin <= end and end <= self.output_rows);
-        if (begin == end or self.groups.len == 0) return;
+        if (begin == end) return;
+        if (self.borrowed) |csr| {
+            return indexed.applyValidated(fused, .{ .accumulate = csr }, width, input, output, begin, end);
+        }
+        if (self.groups.len == 0) return;
         switch (self.indices) {
             inline else => |indices| self.applyIndices(fused, indices, width, input, output, begin, end, indexed.StoreOnly{}),
         }
@@ -389,6 +407,9 @@ pub const Snapshot = struct {
         std.debug.assert(input.len == self.input_rows * width and output.len == self.output_rows * width);
         std.debug.assert(begin <= end and end <= self.output_rows);
         if (begin == end) return;
+        if (self.borrowed) |csr| {
+            return indexed.accumulateContinuedW8(fused, csr, input, output, begin, end, finish);
+        }
         if (self.groups.len == 0) {
             finish.empty(output[begin * width .. end * width], begin * width);
             return;

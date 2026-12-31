@@ -498,6 +498,7 @@ src/lapack/core/bidiagonal_partial.zig
 src/lapack/core/bidiagonal_svd.zig
 src/lapack/core/cholesky.zig
 src/lapack/core/cholesky_contract.zig
+src/lapack/core/compensated_eigen_proof.zig
 src/lapack/core/complex_bidiagonal.zig
 src/lapack/core/complex_bidiagonal_svd.zig
 src/lapack/core/complex_cholesky.zig

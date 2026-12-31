@@ -428,11 +428,36 @@ zynum_native_status zynum_native_prepare_rows_f64_v1(void *storage,
  uint64_t input_rows, const uint64_t *offsets, uint64_t offset_count,
  const zynum_native_row_term_f64_v1 *terms, uint64_t term_count,
  zynum_native_prepared_rows_f64_v1 **out, zynum_native_report_v1 *report);
+/* Optional zero-copy prepared scatter with the same handle, applications,
+   row counts and release contract. Prepare validates the entire CSR once.
+   Keep both caller-owned arrays live, stable and immutable until successful
+   release. They must not overlap any writable control, output, report or
+   temporary provider storage used by an operation on the handle. The
+   provider lease retains only the opaque plan and its context pin, never a
+   copy of the CSR. A caller must prevent unrelated writes to the arrays for
+   the same lifetime. */
+#define ZYNUM_NATIVE_BORROWED_ROWS_F64_V1 1
+zynum_native_status zynum_native_prepare_borrowed_rows_f64_v1(void *storage,
+ uint64_t input_rows, const uint64_t *offsets, uint64_t offset_count,
+ const zynum_native_row_term_f64_v1 *terms, uint64_t term_count,
+ zynum_native_prepared_rows_f64_v1 **out, zynum_native_report_v1 *report);
 /* An ordered gather snapshot uses the same lifetime and release contract.
    Preparation copies all row prefixes and weights. Gather overwrites the full
    output starting at positive zero. Gather and scatter handles are distinct
    operations. Passing the wrong kind is rejected before work is submitted. */
 zynum_native_status zynum_native_prepare_gather_f64_v1(void *storage,
+ uint64_t input_rows, const zynum_native_indexed_row_f64_v1 *rows,
+ uint64_t row_count, zynum_native_prepared_rows_f64_v1 **out,
+ zynum_native_report_v1 *report);
+/* Optional zero-copy gather plan. Prepare validates the row descriptors and
+   index prefixes once. Keep the descriptor array and all referenced index
+   and weight prefixes live, stable and immutable until successful release.
+   All writable operation and provider ranges must be disjoint from them.
+   The lease retains address metadata proportional to the row count, with no
+   copies of the index or weight values. The same gather and scaled gather
+   applications, arithmetic and release contract access the borrowed plan. */
+#define ZYNUM_NATIVE_BORROWED_GATHER_F64_V1 1
+zynum_native_status zynum_native_prepare_borrowed_gather_f64_v1(void *storage,
  uint64_t input_rows, const zynum_native_indexed_row_f64_v1 *rows,
  uint64_t row_count, zynum_native_prepared_rows_f64_v1 **out,
  zynum_native_report_v1 *report);

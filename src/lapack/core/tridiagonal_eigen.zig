@@ -53,9 +53,9 @@ const RotationVec = @Vector(rotation_lanes, f64);
 
 // Reuse each rotation's two broadcasts across a contiguous row strip.
 // The shared column prefix still travels in registers in descending column
-// order. Sixteen doubles per strip expose independent FMUL/FADD/FSUB chains
-// without making the widest target hold an excessive number of vectors.
-const rotation_groups = @max(2, 16 / rotation_lanes);
+// order. Four independent vectors hide multiply/add latency on x86 FMA
+// tiers. These updates use the original, unfused operation order.
+const rotation_groups = if (@import("builtin").target.cpu.arch == .x86_64 and rotation_lanes >= 4) 4 else @max(2, 16 / rotation_lanes);
 const rotation_strip = rotation_groups * rotation_lanes;
 const default_rotation_controls = @import("../../numerics/floating_point.zig").defaultControls;
 
@@ -88,7 +88,9 @@ fn replayRotations(z: dense.Matrix(f64), highest: usize, rotations: []const Rota
     @setFloatMode(.strict);
     const ld = z.leading_dimension;
     var row: usize = 0;
-    if (comptime @import("builtin").target.cpu.arch == .aarch64) {
+    if (comptime @import("builtin").target.cpu.arch == .aarch64 or
+        (@import("builtin").target.cpu.arch == .x86_64 and rotation_lanes >= 4))
+    {
         if (rotations.len >= 4 and z.row_count >= 2 * rotation_strip and default_rotation_controls()) {
             while (z.row_count - row >= rotation_strip) : (row += rotation_strip)
                 replayRotationStrip(z, highest, rotations, row);

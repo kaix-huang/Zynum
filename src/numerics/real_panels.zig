@@ -40,12 +40,15 @@ const Writers = struct {
 
     fn checkReaders(self: Writers, p: Panel, work: kernel.Work) CallError!void {
         try self.exclude(try span(p.input));
-        // A prepared view is covered in full by its backing span.
+        // A copied prepared view is covered in full by its backing span.
+        // A borrowed plan can also retain independent caller storage.
         if (work == .prepared_gather) {
+            try work.prepared_gather.snapshot.excludeBorrowed(self.protected);
             if (work.prepared_gather.scale) |scale| try self.exclude(try span(scale));
             return;
         }
         if (work == .stencil_accumulate) {
+            try self.checkScatter(work.stencil_accumulate.snapshot.borrowed);
             if (work.stencil_accumulate.step) |step| try self.exclude(try span(step.previous));
             if (work.stencil_accumulate.products) |projection| try self.exclude(try span(projection.seed));
             try self.exclude(try span(work.stencil_accumulate.terms));
@@ -53,6 +56,7 @@ const Writers = struct {
             try self.exclude(try span(work.stencil_accumulate.coefficients));
             return self.checkStencil(work.stencil_accumulate.spec);
         }
+        if (work == .prepared) return self.checkScatter(work.prepared.borrowed);
         if (work != .borrowed) return;
         switch (work.borrowed.*) {
             .gather => |list| {
@@ -68,6 +72,13 @@ const Writers = struct {
                 try self.exclude(try span(csr.entries));
             },
             .stencil => |spec| try self.checkStencil(spec),
+        }
+    }
+
+    fn checkScatter(self: Writers, borrowed: ?rows.Compressed) CallError!void {
+        if (borrowed) |csr| {
+            try self.exclude(try span(csr.offsets));
+            try self.exclude(try span(csr.entries));
         }
     }
 };
@@ -91,10 +102,19 @@ fn invoke(comptime entry: anytype) execution.TaskFn {
 fn gatherOnWideCpu(raw: *const anyopaque, index: usize) void {
     const tasks: [*]const Task = @ptrCast(@alignCast(raw));
     const task = tasks[index];
-    if (rows.canUseWideGather(task.work.borrowed.gather[task.begin..task.end]))
+    const list = gatherRows(task.work.*).?;
+    if (rows.canUseWideGather(list[task.begin..task.end]))
         zynum_internal_panels_x86_avx512(raw, index)
     else
         zynum_internal_panels_x86_avx2_fma(raw, index);
+}
+
+fn gatherRows(work: kernel.Work) ?[]const rows.Row {
+    return switch (work) {
+        .borrowed => |action| if (action.* == .gather) action.gather else null,
+        .prepared_gather => |op| op.snapshot.borrowedRows(),
+        else => null,
+    };
 }
 
 fn selectTask(gather: bool, prepared_shared: bool) execution.TaskFn {
@@ -252,7 +272,9 @@ pub const adapter = struct {
     }
 
     pub const prepareRows = plans.prepare;
+    pub const prepareBorrowedRows = plans.prepareBorrowed;
     pub const prepareGather = plans.prepareGather;
+    pub const prepareBorrowedGather = plans.prepareBorrowedGather;
     pub const releaseRows = plans.release;
 
     pub fn applyPrepared(context: *execution.Context, panel: Panel, handle: *const plans.Handle, report: *execution.CallReport, extra: Controls) CallError!void {
@@ -452,17 +474,19 @@ pub const adapter = struct {
         } else batch.workspace;
         @memset(claims, .pending);
         var ends: [execution.max_tasks]usize = undefined;
-        const gather = work.* == .borrowed and work.borrowed.* == .gather;
-        const weighted = gather and rows.balanceGather(work.borrowed.gather, ends[0..parts]);
+        const gather = gatherRows(work.*);
+        const cached_ends = if (work.* == .prepared_gather) work.prepared_gather.snapshot.borrowedTaskEnds(ends[0..parts]) else null;
+        const weighted = if (cached_ends != null) true else if (gather) |list| rows.balanceGather(list, ends[0..parts]) else false;
+        const cuts = cached_ends orelse ends[0..parts];
         var begin: usize = 0;
         for (batch.values, 0..) |*task, i| {
-            const end = if (weighted) ends[i] else begin + items / parts + @intFromBool(i < items % parts);
+            const end = if (weighted) cuts[i] else begin + items / parts + @intFromBool(i < items % parts);
             task.* = .{ .claim = &claims[i], .panel = panel, .work = work, .begin = begin, .end = end };
             begin = end;
         }
-        const prepared_shared = work.* == .prepared_gather and panel.arithmetic == .fused and
+        const prepared_shared = work.* == .prepared_gather and gather == null and panel.arithmetic == .fused and
             @import("../sparse/prepared_gather.zig").prefersStreaming(panel.width, work.prepared_gather.snapshot.input_rows, parts == 1);
-        batch.submit(selectTask(gather, prepared_shared), report) catch |err| {
+        batch.submit(selectTask(gather != null, prepared_shared), report) catch |err| {
             // Rejection promises the provider never accessed the task data.
             // A claim is independent evidence to the contrary. In that case
             // quiescence cannot be established, and releasing the batch or

@@ -28,9 +28,11 @@ pub fn hartleyAxis(grid: []f64, lines: []ComplexF64, table: []const ComplexF64, 
 
 pub fn checkEigenColumn(raw: *anyopaque) void {
     const proof = @import("../../../lapack/core/eigen_proof.zig");
+    const compensated = @import("../../../lapack/core/compensated_eigen_proof.zig");
     const packet: *proof.Column = @ptrCast(@alignCast(raw));
     // The baseline x86 owner uses four streams with two lanes each.
     // Pack those same streams into one ZMM or two YMM registers.
     const avx512 = comptime @import("std").Target.x86.featureSetHas(@import("builtin").target.cpu.features, .avx512f);
+    if (packet.batch != null) return compensated.check(if (avx512) 16 else 8, packet);
     proof.check(2, 4, if (avx512) 4 else 2, packet);
 }

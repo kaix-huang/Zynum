@@ -3883,6 +3883,8 @@ def scan_zig_exports(source_root: Path, repository_root: Path) -> list[dict[str,
                 prefix = {
                     "execute": "zynum_internal_panels_",
                     "ordered": "zynum_internal_ordered_f64_",
+                    "certify": "zynum_internal_certify_f64_",
+                    "solveQl": "zynum_internal_ql_f64_",
                 }.get(target_match.group(1))
                 allowed = r"options\.kernel_entry"
                 if display == "src/panel_object_root.zig" and prefix:

@@ -637,6 +637,7 @@
         "src/lapack/core/bidiagonal_svd.zig",
         "src/lapack/core/cholesky.zig",
         "src/lapack/core/cholesky_contract.zig",
+        "src/lapack/core/compensated_eigen_proof.zig",
         "src/lapack/core/complex_bidiagonal.zig",
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/complex_cholesky.zig",
@@ -973,6 +974,7 @@
         "src/lapack/core/bidiagonal_svd.zig",
         "src/lapack/core/cholesky.zig",
         "src/lapack/core/cholesky_contract.zig",
+        "src/lapack/core/compensated_eigen_proof.zig",
         "src/lapack/core/complex_bidiagonal.zig",
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/complex_cholesky.zig",
@@ -1303,6 +1305,7 @@
         "src/lapack/core/bidiagonal_svd.zig",
         "src/lapack/core/cholesky.zig",
         "src/lapack/core/cholesky_contract.zig",
+        "src/lapack/core/compensated_eigen_proof.zig",
         "src/lapack/core/complex_bidiagonal.zig",
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/complex_cholesky.zig",
@@ -1699,6 +1702,7 @@
         "src/lapack/core/bidiagonal_svd.zig",
         "src/lapack/core/cholesky.zig",
         "src/lapack/core/cholesky_contract.zig",
+        "src/lapack/core/compensated_eigen_proof.zig",
         "src/lapack/core/complex_bidiagonal.zig",
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/complex_cholesky.zig",
@@ -2401,6 +2405,7 @@
         "src/lapack/core/bidiagonal_svd.zig",
         "src/lapack/core/cholesky.zig",
         "src/lapack/core/cholesky_contract.zig",
+        "src/lapack/core/compensated_eigen_proof.zig",
         "src/lapack/core/complex_bidiagonal.zig",
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/complex_cholesky.zig",
@@ -3337,6 +3342,7 @@
         "src/lapack/core/bidiagonal_svd.zig",
         "src/lapack/core/cholesky.zig",
         "src/lapack/core/cholesky_contract.zig",
+        "src/lapack/core/compensated_eigen_proof.zig",
         "src/lapack/core/complex_bidiagonal.zig",
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/complex_cholesky.zig",
@@ -4067,6 +4073,7 @@
         "src/lapack/core/bidiagonal_svd.zig",
         "src/lapack/core/cholesky.zig",
         "src/lapack/core/cholesky_contract.zig",
+        "src/lapack/core/compensated_eigen_proof.zig",
         "src/lapack/core/complex_bidiagonal.zig",
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/complex_cholesky.zig",
@@ -5948,6 +5955,7 @@
         "src/lapack/core/bidiagonal_svd.zig",
         "src/lapack/core/cholesky.zig",
         "src/lapack/core/cholesky_contract.zig",
+        "src/lapack/core/compensated_eigen_proof.zig",
         "src/lapack/core/complex_bidiagonal.zig",
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/complex_cholesky.zig",
@@ -6284,6 +6292,7 @@
         "src/lapack/core/bidiagonal_svd.zig",
         "src/lapack/core/cholesky.zig",
         "src/lapack/core/cholesky_contract.zig",
+        "src/lapack/core/compensated_eigen_proof.zig",
         "src/lapack/core/complex_bidiagonal.zig",
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/complex_cholesky.zig",
@@ -6610,6 +6619,7 @@
         "src/lapack/core/bidiagonal_svd.zig",
         "src/lapack/core/cholesky.zig",
         "src/lapack/core/cholesky_contract.zig",
+        "src/lapack/core/compensated_eigen_proof.zig",
         "src/lapack/core/complex_bidiagonal.zig",
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/complex_cholesky.zig",
@@ -7045,6 +7055,7 @@
         "src/lapack/core/bidiagonal_svd.zig",
         "src/lapack/core/cholesky.zig",
         "src/lapack/core/cholesky_contract.zig",
+        "src/lapack/core/compensated_eigen_proof.zig",
         "src/lapack/core/complex_bidiagonal.zig",
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/complex_cholesky.zig",
@@ -7303,6 +7314,7 @@
         "src/blas/kernels/coverage.zig",
         "src/blas/kernels/dispatch/matrix_matrix.zig",
         "src/blas/kernels/dispatch/matrix_vector.zig",
+        "src/blas/kernels/dispatch/transform.zig",
         "src/blas/kernels/dispatch/vector_binary.zig",
         "src/blas/kernels/dispatch/vector_unary.zig",
         "src/blas/kernels/isolated/structured_gemm_host.zig",
@@ -7367,6 +7379,7 @@
         "src/lapack/core/bidiagonal_svd.zig",
         "src/lapack/core/cholesky.zig",
         "src/lapack/core/cholesky_contract.zig",
+        "src/lapack/core/compensated_eigen_proof.zig",
         "src/lapack/core/complex_bidiagonal.zig",
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/complex_cholesky.zig",
@@ -7644,6 +7657,7 @@
         "src/blas/kernels/coverage.zig",
         "src/blas/kernels/dispatch/matrix_matrix.zig",
         "src/blas/kernels/dispatch/matrix_vector.zig",
+        "src/blas/kernels/dispatch/transform.zig",
         "src/blas/kernels/dispatch/vector_binary.zig",
         "src/blas/kernels/dispatch/vector_unary.zig",
         "src/blas/kernels/isolated/structured_gemm_host.zig",
@@ -7708,6 +7722,7 @@
         "src/lapack/core/bidiagonal_svd.zig",
         "src/lapack/core/cholesky.zig",
         "src/lapack/core/cholesky_contract.zig",
+        "src/lapack/core/compensated_eigen_proof.zig",
         "src/lapack/core/complex_bidiagonal.zig",
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/complex_cholesky.zig",
@@ -7882,7 +7897,7 @@
           "external_input": "explicit Heteris Data SDK authoritative headers",
           "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4",
           "input_sha256": {
-            "include/zynum_native.h": "2cf319636353deceaea403988b3ce221f917b936a2cd9b10e559628a5f753ae3",
+            "include/zynum_native.h": "7edc5eb53975e0e6f57d2b402b11e778f3f9ae53d0e16b24115c6380db44d4c2",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
           },
           "external_include_dependencies": [
@@ -7944,7 +7959,7 @@
           "external_input": "explicit Heteris Data SDK authoritative headers",
           "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4",
           "input_sha256": {
-            "include/zynum_native.h": "2cf319636353deceaea403988b3ce221f917b936a2cd9b10e559628a5f753ae3",
+            "include/zynum_native.h": "7edc5eb53975e0e6f57d2b402b11e778f3f9ae53d0e16b24115c6380db44d4c2",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
           },
           "external_include_dependencies": [
@@ -8065,6 +8080,7 @@
         "src/blas/kernels/coverage.zig",
         "src/blas/kernels/dispatch/matrix_matrix.zig",
         "src/blas/kernels/dispatch/matrix_vector.zig",
+        "src/blas/kernels/dispatch/transform.zig",
         "src/blas/kernels/dispatch/vector_binary.zig",
         "src/blas/kernels/dispatch/vector_unary.zig",
         "src/blas/kernels/isolated/structured_gemm_host.zig",
@@ -8129,6 +8145,7 @@
         "src/lapack/core/bidiagonal_svd.zig",
         "src/lapack/core/cholesky.zig",
         "src/lapack/core/cholesky_contract.zig",
+        "src/lapack/core/compensated_eigen_proof.zig",
         "src/lapack/core/complex_bidiagonal.zig",
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/complex_cholesky.zig",
@@ -8319,7 +8336,7 @@
           "external_input": "explicit Heteris Data SDK authoritative headers",
           "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4",
           "input_sha256": {
-            "include/zynum_native.h": "2cf319636353deceaea403988b3ce221f917b936a2cd9b10e559628a5f753ae3",
+            "include/zynum_native.h": "7edc5eb53975e0e6f57d2b402b11e778f3f9ae53d0e16b24115c6380db44d4c2",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
           },
           "external_include_dependencies": [
@@ -8417,7 +8434,7 @@
           "external_input": "explicit Heteris Data SDK authoritative headers",
           "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4",
           "input_sha256": {
-            "include/zynum_native.h": "2cf319636353deceaea403988b3ce221f917b936a2cd9b10e559628a5f753ae3",
+            "include/zynum_native.h": "7edc5eb53975e0e6f57d2b402b11e778f3f9ae53d0e16b24115c6380db44d4c2",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
           },
           "external_include_dependencies": [
@@ -8666,6 +8683,7 @@
         "src/lapack/core/bidiagonal_svd.zig",
         "src/lapack/core/cholesky.zig",
         "src/lapack/core/cholesky_contract.zig",
+        "src/lapack/core/compensated_eigen_proof.zig",
         "src/lapack/core/complex_bidiagonal.zig",
         "src/lapack/core/complex_bidiagonal_svd.zig",
         "src/lapack/core/complex_cholesky.zig",
@@ -16682,56 +16700,62 @@
         },
         {
           "id": "zig-decl:src/sparse/prepared_gather.zig:1",
-          "name": "gather snapshot owns all shared indices and weights",
+          "name": "borrowed gather caches exactly the indexed partition and recomputes different task counts",
           "ordinal": 1,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/sparse/prepared_gather.zig:2",
-          "name": "empty gather supports empty panels and zero terms with no input",
+          "name": "gather snapshot owns all shared indices and weights",
           "ordinal": 2,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/sparse/prepared_gather.zig:3",
-          "name": "gather validates indices, metadata, sizes and aliasing before publication",
+          "name": "empty gather supports empty panels and zero terms with no input",
           "ordinal": 3,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/sparse/prepared_gather.zig:4",
-          "name": "exact weight reuse shares storage across different support and preserves bits",
+          "name": "gather validates indices, metadata, sizes and aliasing before publication",
           "ordinal": 4,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/sparse/prepared_gather.zig:5",
-          "name": "shared weight spans apply ordered accumulations to independent gather groups",
+          "name": "exact weight reuse shares storage across different support and preserves bits",
           "ordinal": 5,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/sparse/prepared_gather.zig:6",
-          "name": "prepared spatial scaling owns each original row and preserves all accumulation bits",
+          "name": "shared weight spans apply ordered accumulations to independent gather groups",
           "ordinal": 6,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/sparse/prepared_gather.zig:7",
-          "name": "width-32 chunked gather retains each original fused and strict term sequence",
+          "name": "prepared spatial scaling owns each original row and preserves all accumulation bits",
           "ordinal": 7,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/sparse/prepared_gather.zig:8",
-          "name": "streaming gather is limited to one task and large W8 or W16 input",
+          "name": "width-32 chunked gather retains each original fused and strict term sequence",
           "ordinal": 8,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/sparse/prepared_gather.zig:9",
-          "name": "prepared spatial traversal needs a wide kernel and a large panel",
+          "name": "streaming gather is limited to one task and large W8 or W16 input",
           "ordinal": 9,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/prepared_gather.zig:10",
+          "name": "prepared spatial traversal needs a wide kernel and a large panel",
+          "ordinal": 10,
           "kind": "named"
         }
       ],
@@ -23440,62 +23464,80 @@
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:4",
-          "name": "real generalized eigenpairs use one neutral lease and preserve strided padding",
+          "name": "compensated products bound lane and tail cancellation against exact dyadic dot products",
           "ordinal": 4,
           "kind": "named"
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:5",
-          "name": "real generalized eigensolve preserves outputs on pivot, arithmetic and convergence failures",
+          "name": "compensated generalized eigen certificate agrees with wide dense strided fixtures",
           "ordinal": 5,
           "kind": "named"
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:6",
-          "name": "real generalized eigensolve rejects bad views before scratch and preserves outputs on budget rejection",
+          "name": "compensated generalized eigen certificate rejects inconclusive exponent and accuracy cases",
           "ordinal": 6,
           "kind": "named"
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:7",
-          "name": "real generalized eigensolve accepts shared read-only inputs and an empty typed problem",
+          "name": "real generalized eigenpairs use one neutral lease and preserve strided padding",
           "ordinal": 7,
           "kind": "named"
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:8",
-          "name": "real generalized eigensolve refuses scratch across a backing tail or control span",
+          "name": "real generalized eigensolve preserves outputs on pivot, arithmetic and convergence failures",
           "ordinal": 8,
           "kind": "named"
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:9",
-          "name": "complex generalized eigen preserves outputs across budget and sweep exhaustion",
+          "name": "real generalized eigensolve rejects bad views before scratch and preserves outputs on budget rejection",
           "ordinal": 9,
           "kind": "named"
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:10",
-          "name": "self-adjoint native moments agree with real spectral decomposition and direct recurrence",
+          "name": "real generalized eigensolve accepts shared read-only inputs and an empty typed problem",
           "ordinal": 10,
           "kind": "named"
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:11",
-          "name": "self-adjoint native moments preserve publication, alias and empty-panel rules",
+          "name": "real generalized eigensolve refuses scratch across a backing tail or control span",
           "ordinal": 11,
           "kind": "named"
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:12",
-          "name": "self-adjoint native moments avoid intermediate doubled-dot overflow",
+          "name": "complex generalized eigen preserves outputs across budget and sweep exhaustion",
           "ordinal": 12,
           "kind": "named"
         },
         {
           "id": "zig-decl:test/resource_port_core.zig:13",
-          "name": "self-adjoint native moments compare same-precision operator schedules",
+          "name": "self-adjoint native moments agree with real spectral decomposition and direct recurrence",
           "ordinal": 13,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:test/resource_port_core.zig:14",
+          "name": "self-adjoint native moments preserve publication, alias and empty-panel rules",
+          "ordinal": 14,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:test/resource_port_core.zig:15",
+          "name": "self-adjoint native moments avoid intermediate doubled-dot overflow",
+          "ordinal": 15,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:test/resource_port_core.zig:16",
+          "name": "self-adjoint native moments compare same-precision operator schedules",
+          "ordinal": 16,
           "kind": "named"
         }
       ],
@@ -67005,15 +67047,15 @@
     },
     "test_roots": {
       "count": 50,
-      "digest": "47a2aa362252fe5aea510b5e994a02abf19ce343172a786a42efdbae4e17a945"
+      "digest": "32bd7a9ff1e741aef8403129d13e27043d7bdca93740c3265326b8535085613c"
     },
     "correctness_only_roots": {
       "count": 13,
-      "digest": "0cc489a2e581879d4124f7831aa4eb615cbee035e7c60f257d25f93e7f439fcd"
+      "digest": "06eaaee2d33374fb271359bd09a3e052dcc639d1f372df39bd9ff41dbeb12aaa"
     },
     "zig_test_files": {
       "count": 238,
-      "digest": "acf1531fec1859157e91d0067aaac6ceddd618992181a80550c9b157ca7fd3db"
+      "digest": "7e7284247a42af56612ce173c15d2ab247a39077591228f6ea9f69ac88f0db4d"
     },
     "python_test_modules": {
       "count": 43,

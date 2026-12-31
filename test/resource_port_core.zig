@@ -589,9 +589,12 @@ fn expectCertificateFloatControlFallback(args: G.Arguments, values: []const f64,
             };
             const flush = mxcsr | (supported & 0x8040);
             defer setCertificateTestMxcsr(&mxcsr);
-            setCertificateTestMxcsr(&flush);
-            try std.testing.expect(!G.testing.certified(args, values, vectors, scratch));
-            try std.testing.expect(G.testing.wide(args, values, vectors, scratch));
+            for ([_]u32{ flush, mxcsr | 0x2000, mxcsr | 0x4000 }) |mode| {
+                setCertificateTestMxcsr(&mode);
+                try std.testing.expect(!G.testing.certified(args, values, vectors, scratch));
+                try std.testing.expect(!G.testing.compensated(args, values, vectors, scratch));
+                try std.testing.expect(G.testing.wide(args, values, vectors, scratch));
+            }
         },
         .aarch64, .aarch64_be => {
             const fpcr = asm volatile ("mrs %[control], fpcr"
@@ -601,12 +604,15 @@ fn expectCertificateFloatControlFallback(args: G.Arguments, values: []const f64,
                 :
                 : [control] "r" (fpcr),
                 : .{ .memory = true });
-            asm volatile ("msr fpcr, %[control]"
-                :
-                : [control] "r" (fpcr | @as(u64, 1) << 24),
-                : .{ .memory = true });
-            try std.testing.expect(!G.testing.certified(args, values, vectors, scratch));
-            try std.testing.expect(G.testing.wide(args, values, vectors, scratch));
+            for ([_]u64{ 1 << 24, 1 << 22, 1 << 23 }) |mode| {
+                asm volatile ("msr fpcr, %[control]"
+                    :
+                    : [control] "r" (fpcr | mode),
+                    : .{ .memory = true });
+                try std.testing.expect(!G.testing.certified(args, values, vectors, scratch));
+                try std.testing.expect(!G.testing.compensated(args, values, vectors, scratch));
+                try std.testing.expect(G.testing.wide(args, values, vectors, scratch));
+            }
         },
         else => {},
     }
@@ -671,6 +677,217 @@ fn expectLargeRealEigenCertificate() !void {
     vectors[0] = 0x1p65;
     try std.testing.expect(!G.testing.certified(args, &values, &vectors, &scratch));
     try std.testing.expect(G.testing.wide(args, &values, &vectors, &scratch));
+}
+
+test "compensated products bound lane and tail cancellation against exact dyadic dot products" {
+    @setFloatMode(.strict);
+    if (!G.testing.controlsSupported()) return error.SkipZigTest;
+    var a: [4096]f64 = undefined;
+    var b: [4096]f64 = undefined;
+    for ([_]usize{ 65, 79, 1025, 2880, 4095, 4096 }) |n| {
+        // Each product in the first half rounds to 1, but its exact value
+        // is 1 - 2^-54. All prefix sums fit in 67 bits of significance.
+        // The negative half cancels the rounded products across SIMD lanes.
+        var reference: f128 = 0;
+        for (0..n) |i| {
+            a[i] = if (i < n / 2) 1 + 0x1p-27 else if (i < n - n % 2) -1 else 0x1p-54;
+            b[i] = if (i < n / 2) 1 - 0x1p-27 else 1;
+            reference += @as(f128, a[i]) * @as(f128, b[i]);
+        }
+        try std.testing.expect(reference < 0);
+        const scale = @as(f64, @floatFromInt(n + 16)) * 0x1p-53;
+        inline for (.{ 2, 4, 8, 16 }) |lanes| {
+            const result = G.testing.compensatedDot(lanes, false, a[0..n], b[0..n], &.{}, 128 * scale * scale);
+            try std.testing.expect(@abs(reference - result.value) <= result.bound);
+            try std.testing.expect(result.bound < @abs(reference));
+        }
+    }
+}
+
+test "compensated generalized eigen certificate agrees with wide dense strided fixtures" {
+    @setFloatMode(.strict);
+    const n = 67;
+    const ldh = n + 3;
+    const lds = n + 5;
+    const ldc = n + 2;
+    const padding = std.math.nan(f64);
+    var h: [ldh * n]f64 = @splat(padding);
+    var s: [lds * n]f64 = @splat(padding);
+    var coefficients: [ldc * n]f64 = @splat(padding);
+    var vectors: [n * n]f64 = undefined;
+    var values: [n]f64 = undefined;
+    var scale: [n]f128 = undefined;
+    var scratch: [n]f128 = undefined;
+    const reflection = 2.0 / @as(f128, @floatFromInt(n));
+    var sum: f128 = 0;
+    for (0..n) |j| {
+        values[j] = @as(f64, @floatFromInt(j)) / 16 - 1.5;
+        sum += values[j];
+        scale[j] = if (j % 3 == 0) 0x1p-8 else 1;
+    }
+    // Q = I - (2/n) ee^T is orthogonal; S = D^2 has condition number
+    // 2^16. H = D Q Lambda Q^T D and C = D^-1 Q give an analytic dense
+    // eigenbasis with nondegenerate signed eigenvalues. Round the independent
+    // FP128 construction once to the actual binary64 input representation.
+    for (0..n) |j| for (0..n) |i| {
+        const delta: f128 = if (i == j) 1 else 0;
+        const li: f128 = values[i];
+        const lj: f128 = values[j];
+        const h_ij = delta * li - reflection * (li + lj) + reflection * reflection * sum;
+        h[i + j * ldh] = @floatCast(scale[i] * scale[j] * h_ij);
+        s[i + j * lds] = @floatCast(delta * scale[i] * scale[j]);
+        vectors[i + j * n] = @floatCast((delta - reflection) / scale[i]);
+        coefficients[i + j * ldc] = vectors[i + j * n];
+    };
+    const args: G.Arguments = .{
+        .h = .{ .values = &h, .row_count = n, .column_count = n, .leading_dimension = ldh },
+        .s = .{ .values = &s, .row_count = n, .column_count = n, .leading_dimension = lds },
+        .eigenvalues = &values,
+        .coefficients = .{ .values = &coefficients, .row_count = n, .column_count = n, .leading_dimension = ldc },
+    };
+    try std.testing.expect(G.testing.wide(args, &values, &vectors, &scratch));
+    try std.testing.expectEqual(G.testing.controlsSupported(), G.testing.compensated(args, &values, &vectors, &scratch));
+
+    // Forward the same scratch sizes as a partial panel, a full panel and
+    // an oversized lease. The last panel and all leading dimensions are odd.
+    var panel: [n * 11 + 2]f128 = @splat(-137);
+    for ([_]usize{ 1, 2, 3, 7, 8, 11 }) |count| {
+        const staged = panel[1..][0 .. n * count];
+        try std.testing.expectEqual(G.testing.controlsSupported(), G.testing.compensated(args, &values, &vectors, staged));
+        try std.testing.expectEqual(@as(f128, -137), panel[0]);
+        try std.testing.expectEqual(@as(f128, -137), panel[1 + n * count]);
+    }
+    try std.testing.expect(!G.testing.compensated(args, &values, &vectors, scratch[0 .. n - 1]));
+
+    // Perturb the last eigenvalue, including the nonaligned tail in the
+    // residual verifier. The metric orthogonality itself is unchanged.
+    const last = values[n - 1];
+    values[n - 1] += 0x1p-24;
+    try std.testing.expect(!G.testing.compensated(args, &values, &vectors, panel[1..][0 .. n * 8]));
+    try std.testing.expect(!G.testing.wide(args, &values, &vectors, &scratch));
+    try std.testing.expect(!G.testing.compensated(args, &values, &vectors, &scratch));
+    values[n - 1] = last;
+
+    // Scaling the final Ritz vector preserves its eigen-equation but
+    // invalidates C^T S C = I. Exercise a complete dense erroneous column.
+    const column = vectors[(n - 1) * n ..][0..n];
+    var original: [n]f64 = undefined;
+    @memcpy(&original, column);
+    for (column) |*entry| entry.* *= 1 + 0x1p-28;
+    try std.testing.expect(!G.testing.compensated(args, &values, &vectors, panel[1..][0 .. n * 8]));
+    try std.testing.expect(!G.testing.wide(args, &values, &vectors, &scratch));
+    try std.testing.expect(!G.testing.compensated(args, &values, &vectors, &scratch));
+    @memcpy(column, &original);
+
+    const h_last = h[(n - 1) * ldh + n - 1];
+    h[(n - 1) * ldh + n - 1] = std.math.inf(f64);
+    try std.testing.expect(!G.testing.compensated(args, &values, &vectors, &scratch));
+    h[(n - 1) * ldh + n - 1] = h_last;
+    values[n - 1] = std.math.nan(f64);
+    try std.testing.expect(!G.testing.compensated(args, &values, &vectors, &scratch));
+    values[n - 1] = last;
+    const vector_last = vectors[n * n - 1];
+    vectors[n * n - 1] = std.math.nan(f64);
+    try std.testing.expect(!G.testing.compensated(args, &values, &vectors, &scratch));
+    vectors[n * n - 1] = vector_last;
+    try std.testing.expectEqual(G.testing.controlsSupported(), G.testing.compensated(args, &values, &vectors, &scratch));
+
+    for (0..n) |j| {
+        for (h[j * ldh + n ..][0 .. ldh - n]) |entry| try std.testing.expect(std.math.isNan(entry));
+        for (s[j * lds + n ..][0 .. lds - n]) |entry| try std.testing.expect(std.math.isNan(entry));
+        for (coefficients[j * ldc + n ..][0 .. ldc - n]) |entry| try std.testing.expect(std.math.isNan(entry));
+    }
+}
+
+test "compensated generalized eigen certificate rejects inconclusive exponent and accuracy cases" {
+    @setFloatMode(.strict);
+    const n = 79;
+    var metric: [n * n]f64 = @splat(0);
+    var values: [n]f64 = @splat(1);
+    var vectors: [n * n]f64 = @splat(0);
+    var scratch: [n]f128 = undefined;
+    for (0..n) |i| {
+        metric[i * n + i] = 1;
+        vectors[i * n + i] = 1;
+    }
+    const matrix: dense.ConstMatrix(f64) = .{ .values = &metric, .row_count = n, .column_count = n, .leading_dimension = n };
+    const args: G.Arguments = .{
+        .h = matrix,
+        .s = matrix,
+        .eigenvalues = &values,
+        .coefficients = .{ .values = &vectors, .row_count = n, .column_count = n, .leading_dimension = n },
+    };
+    const controls = G.testing.controlsSupported();
+    try std.testing.expectEqual(controls, G.testing.compensated(args, &values, &vectors, &scratch));
+    // An exact normalized eigenbasis can pass wide arithmetic while the
+    // compensated proof must reject out-of-range nonzero input magnitudes.
+    metric[0] = 0x1p-128;
+    vectors[0] = 0x1p64;
+    try std.testing.expect(G.testing.wide(args, &values, &vectors, &scratch));
+    try std.testing.expectEqual(controls, G.testing.compensated(args, &values, &vectors, &scratch));
+    metric[0] = 0x1p-130;
+    vectors[0] = 0x1p65;
+    try std.testing.expect(G.testing.wide(args, &values, &vectors, &scratch));
+    try std.testing.expect(!G.testing.compensated(args, &values, &vectors, &scratch));
+    metric[0] = 0x1p128;
+    vectors[0] = 0x1p-64;
+    try std.testing.expect(G.testing.wide(args, &values, &vectors, &scratch));
+    try std.testing.expectEqual(controls, G.testing.compensated(args, &values, &vectors, &scratch));
+    metric[0] = 0x1p130;
+    vectors[0] = 0x1p-65;
+    try std.testing.expect(G.testing.wide(args, &values, &vectors, &scratch));
+    try std.testing.expect(!G.testing.compensated(args, &values, &vectors, &scratch));
+    metric[0] = 1;
+    vectors[0] = 1;
+
+    // A unimodular 2x2 shear gives an exact normalized basis. Computing
+    // S*c cancels terms of order 2^50. Its propagated uncertainty alone
+    // exhausts the Gram bound, so the wide check must decide this case.
+    // Identical eigenvalues leave all equations exact. Choose a defect
+    // that passes the 2.5e-11 Gram screen for one triangle alone, but
+    // exceeds it when each distinct off-diagonal is counted twice.
+    var panel: [8 * n]f128 = undefined;
+    for ([_]usize{ 1, 7, 8, n - 1 }) |j| {
+        vectors[j * n] = 2.1e-11;
+        try std.testing.expect(G.testing.wide(args, &values, &vectors, &scratch));
+        try std.testing.expect(!G.testing.compensated(args, &values, &vectors, &panel));
+        vectors[j * n] = 0;
+        vectors[j] = 0x1p-28;
+        try std.testing.expect(!G.testing.wide(args, &values, &vectors, &scratch));
+        try std.testing.expect(!G.testing.compensated(args, &values, &vectors, &panel));
+        vectors[j] = 0;
+    }
+    try std.testing.expectEqual(controls, G.testing.compensated(args, &values, &vectors, &panel));
+
+    const shear = 0x1p25;
+    metric[1] = shear;
+    metric[n] = shear;
+    metric[n + 1] = shear * shear + 1;
+    vectors[n] = -shear;
+    try std.testing.expect(G.testing.wide(args, &values, &vectors, &scratch));
+    try std.testing.expect(!G.testing.compensated(args, &values, &vectors, &scratch));
+    metric[1] = 0;
+    metric[n] = 0;
+    metric[n + 1] = 1;
+    vectors[n] = 0;
+
+    // Values near the original numerical tolerances are independently
+    // adjudicated by FP128; a conservative proof may be inconclusive.
+    values[n - 1] = 1 + 0x1p-38;
+    try std.testing.expect(!G.testing.wide(args, &values, &vectors, &scratch));
+    try std.testing.expect(!G.testing.compensated(args, &values, &vectors, &scratch));
+    values[n - 1] = 1 + 0x1p-40;
+    try std.testing.expect(G.testing.wide(args, &values, &vectors, &scratch));
+    try std.testing.expect(!G.testing.compensated(args, &values, &vectors, &scratch));
+    values[n - 1] = 1;
+
+    // Every eigen-equation remains exact because H == S. The accumulated
+    // metric error exceeds the Frobenius tolerance (1e-10).
+    for (0..n) |j| for (j + 1..n) |i| {
+        vectors[i + j * n] = 0x1p-39;
+    };
+    try std.testing.expect(!G.testing.wide(args, &values, &vectors, &scratch));
+    try std.testing.expect(!G.testing.compensated(args, &values, &vectors, &scratch));
 }
 
 test "real generalized eigenpairs use one neutral lease and preserve strided padding" {

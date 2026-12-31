@@ -487,18 +487,27 @@ fn solveBlock(matrix: []f64, stride: usize, diagonal: []f64, work: []f64, vector
     }
 
     if (requires_reduction) {
-        var k = n -| 2;
-        while (k > 0) {
-            k -= 1;
-            const reflector = matrix[k * stride ..][k + 1 .. n];
-            if (reflector[0] == 0) continue;
-            if (batch_rotations and reflector.len >= 16) {
-                replayReflector(vectors, k + 1, reflector);
-            } else for (0..n) |j| {
-                const column = vectors.values[j * vectors.leading_dimension ..][k + 1 .. n];
-                var dot: f64 = 0;
-                for (column, reflector) |a, u| dot += a * u;
-                for (column, reflector) |*a, u| a.* -= (2 * dot) * u;
+        // Each column sees reflectors in exactly the same order. A
+        // multiple of all replay widths preserves the original grouping.
+        const width: usize = if (batch_rotations) 32 else n;
+        var first: usize = 0;
+        while (first < n) : (first += width) {
+            var panel = vectors;
+            panel.column_count = @min(n - first, width);
+            panel.values = vectors.values[first * vectors.leading_dimension ..];
+            var k = n -| 2;
+            while (k > 0) {
+                k -= 1;
+                const reflector = matrix[k * stride ..][k + 1 .. n];
+                if (reflector[0] == 0) continue;
+                if (batch_rotations and reflector.len >= 16) {
+                    replayReflector(panel, k + 1, reflector);
+                } else for (0..panel.column_count) |j| {
+                    const column = panel.values[j * panel.leading_dimension ..][k + 1 .. n];
+                    var dot: f64 = 0;
+                    for (column, reflector) |a, u| dot += a * u;
+                    for (column, reflector) |*a, u| a.* -= (2 * dot) * u;
+                }
             }
         }
     }

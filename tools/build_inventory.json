@@ -6958,7 +6958,7 @@
         "heteris_runtime_provider.h"
       ],
       "input_sha256": {
-        "include/zynum_native.h": "2cf319636353deceaea403988b3ce221f917b936a2cd9b10e559628a5f753ae3",
+        "include/zynum_native.h": "7edc5eb53975e0e6f57d2b402b11e778f3f9ae53d0e16b24115c6380db44d4c2",
         "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
       }
     },
@@ -50153,6 +50153,12 @@
       "owner": "library-source"
     },
     {
+      "path": "src/lapack/core/compensated_eigen_proof.zig",
+      "kind": "zig-source",
+      "owner": "library-source",
+      "class": "non-generated-source"
+    },
+    {
       "path": "src/lapack/core/complex_bidiagonal.zig",
       "kind": "zig-source",
       "owner": "library-source",
@@ -52451,7 +52457,7 @@
       "owner": "developer-tooling"
     }
   ],
-  "repository_file_classifications_digest": "aa31ffa50d8cf1a2960aa26994cbd9c9f78feb1e673ca5be500b0e6e3b00aeb1",
+  "repository_file_classifications_digest": "6d23c65e844ab015fd8bef8b1eb55b14beeb92ca2584033a0c70fcc7b5c84bb0",
   "derived_candidates": [
     {
       "id": "derived:docs/assets/benchmarks/current/gemm-recheck.csv",

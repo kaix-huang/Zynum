@@ -146,6 +146,8 @@ fn dot(first: []const f64, second: []const f64) f128 {
 }
 
 const proof = @import("core/eigen_proof.zig");
+const compensated_proof = @import("core/compensated_eigen_proof.zig");
+const client = @import("../blas/kernels/multiversion/client.zig");
 const DotEstimate = proof.Estimate;
 const residualBoundSquared = proof.residualBoundSquared;
 
@@ -217,17 +219,36 @@ const defaultFloatControls = @import("../numerics/floating_point.zig").defaultCo
 
 const proof_width = proof.streams * proof_lanes;
 
+// The integrated archive has private panel objects, whereas standalone
+// dynamic builds use the full operation table. Both keep resource admission
+// and all public entry points in the portable owner.
+const dispatch_options = @import("zynum-build-options");
+const integrated_x86 = @import("builtin").target.cpu.arch == .x86_64 and
+    @hasDecl(dispatch_options, "panel_dispatch") and dispatch_options.panel_dispatch;
+
+extern fn zynum_internal_certify_f64_x86_avx512(raw: *anyopaque) callconv(.c) void;
+extern fn zynum_internal_certify_f64_x86_avx2_fma(raw: *anyopaque) callconv(.c) void;
+extern fn zynum_internal_ql_f64_x86_avx512(raw: *anyopaque) callconv(.c) void;
+extern fn zynum_internal_ql_f64_x86_avx2_fma(raw: *anyopaque) callconv(.c) void;
+
 fn checkColumn(packet: *proof.Column) void {
+    if (comptime integrated_x86 and proof_lanes == 2) {
+        switch (client.selectedTier()) {
+            .x86_avx512 => return zynum_internal_certify_f64_x86_avx512(packet),
+            .x86_avx2_fma => if (packet.sy.len >= 68) return zynum_internal_certify_f64_x86_avx2_fma(packet),
+            else => {},
+        }
+    }
     if (comptime @import("builtin").target.cpu.arch == .x86_64 and proof_lanes == 2 and
         @import("zynum-build-options").dynamic_dispatch)
     {
-        const client = @import("../blas/kernels/multiversion/client.zig");
         // At the boundary of the large proof, the two-register AVX2
         // batches can cost more than the short baseline dot products.
         if (packet.sy.len >= 68 or client.selectedTier() == .x86_avx512) {
             if (client.callX86Fma(.transform_checkEigenColumn, void, .{packet})) return;
         }
     }
+    if (packet.batch != null) return compensated_proof.check(2 * proof_lanes, packet);
     if (comptime @import("builtin").target.cpu.arch == .aarch64 and proof_lanes == 2) {
         proof.checkPaired(2, 1, 1, 2, packet);
         return;
@@ -235,7 +256,7 @@ fn checkColumn(packet: *proof.Column) void {
     proof.check(proof_lanes, 1, 1, packet);
 }
 
-fn certifyLarge(args: Arguments, values: []const f64, vectors: []const f64, s_values: []f64, s_absolute: []f64, h_lower: f64, s_lower: f64) bool {
+fn certifyLarge(args: Arguments, values: []const f64, vectors: []const f64, s_values: []f64, s_absolute: []f64, h_lower: f64, s_lower: f64, compensated: bool) bool {
     @setFloatMode(.strict);
     const n = values.len;
     const unit_roundoff: f64 = 0x1p-53;
@@ -247,25 +268,35 @@ fn certifyLarge(args: Arguments, values: []const f64, vectors: []const f64, s_va
     const residual_factor: f64 = @floatCast(0.25 * residual_tolerance);
     const gram_factor: f64 = @floatCast(0.25 * orthogonality_tolerance);
     var gram_squared: f64 = 0;
-    for (values, 0..) |lambda, j| {
-        const vector = vectors[j * n ..][0..n];
-        const vector_squared = boundedSquaredNorm(vector) orelse return false;
-        if (vector_squared == 0) return false;
+    // Keep the ordinary verifier's accumulation order exactly as before.
+    // Compensated panels share matrix rows across the right hand sides.
+    const step = if (compensated) @min(proof.Batch.capacity, s_values.len / n) else 1;
+    var j: usize = 0;
+    while (j < n) : (j += step) {
+        const count = @min(step, n - j);
+        var batch = proof.Batch{ .values = values[j..][0..count] };
+        for (batch.values, 0..) |lambda, offset| {
+            const vector = vectors[(j + offset) * n ..][0..n];
+            const vector_squared = boundedSquaredNorm(vector) orelse return false;
+            if (vector_squared == 0) return false;
+            const scale = (h_lower + @abs(lambda) * s_lower) * @sqrt(vector_squared);
+            batch.limits[offset] = residual_factor * scale;
+        }
 
-        const column_scale = (h_lower + @abs(lambda) * s_lower) * @sqrt(vector_squared);
         var packet = proof.Column{
+            .batch = if (compensated) &batch else null,
             .h = args.h.values,
             .ldh = args.h.leading_dimension,
             .s = args.s.values,
             .lds = args.s.leading_dimension,
             .vectors = vectors,
             .index = j,
-            .lambda = lambda,
-            .sy = s_values,
-            .sy_abs = s_absolute,
+            .lambda = values[j],
+            .sy = s_values[0 .. n * count],
+            .sy_abs = s_absolute[0 .. n * count],
             .residual_error = residual_error,
             .gram_error = gram_error,
-            .residual_limit = residual_factor * column_scale,
+            .residual_limit = batch.limits[0],
             .gram_squared = gram_squared,
         };
         checkColumn(&packet);
@@ -279,6 +310,23 @@ fn certifyLarge(args: Arguments, values: []const f64, vectors: []const f64, s_va
 fn certificateSizeSupported(n: usize) bool {
     // Keep the normal-range and rounding budgets valid for all reductions.
     return n <= 1024;
+}
+
+fn accuracyCompensated(args: Arguments, values: []const f64, vectors: []const f64, scratch: []f128) bool {
+    return certifyCompensated(args, values, vectors, std.mem.bytesAsSlice(f64, std.mem.sliceAsBytes(scratch)));
+}
+
+fn certifyCompensated(args: Arguments, values: []const f64, vectors: []const f64, words: []f64) bool {
+    @setFloatMode(.strict);
+    const n = values.len;
+    if (n <= 64 or n > 4096 or !defaultFloatControls()) return false;
+    _ = boundedSquaredNorm(values) orelse return false;
+    _ = boundedSquaredNorm(vectors) orelse return false;
+    const h_lower = boundedMaxColumnNorm(args.h) orelse return false;
+    const s_lower = boundedMaxColumnNorm(args.s) orelse return false;
+    const span = words.len / 2;
+    if (span < n) return false;
+    return certifyLarge(args, values, vectors, words[0..span], words[span..], h_lower, s_lower, true);
 }
 
 /// Certify the existing residual and metric-defect bounds with conservative
@@ -307,7 +355,7 @@ fn accuracyCertified(args: Arguments, values: []const f64, vectors: []const f64,
     const words = std.mem.bytesAsSlice(f64, std.mem.sliceAsBytes(scratch));
     const s_values = words[0..n];
     const s_absolute = words[n..][0..n];
-    if (n > 64) return certifyLarge(args, values, vectors, s_values, s_absolute, h_lower, s_lower);
+    if (n > 64) return certifyLarge(args, values, vectors, s_values, s_absolute, h_lower, s_lower, false);
     for (values, 0..) |lambda, j| {
         const vector = vectors[j * n ..][0..n];
         const vector_squared = boundedSquaredNorm(vector) orelse return false;
@@ -409,14 +457,22 @@ fn accuracyMet(args: Arguments, values: []const f64, vectors: []const f64, s_tim
 /// Access to the independent checks for already validated test fixtures.
 pub const testing = if (@import("builtin").is_test) struct {
     pub const certified = accuracyCertified;
+    pub const compensated = accuracyCompensated;
+    pub const compensatedDot = compensated_proof.testingDot;
     pub const wide = accuracyMet;
     pub const sizeSupported = certificateSizeSupported;
     pub const controlsSupported = defaultFloatControls;
 } else struct {};
 
 fn solveBatchedQl(packet: *symmetric_tridiagonal.NativePacket) void {
+    if (comptime integrated_x86) {
+        switch (client.selectedTier()) {
+            .x86_avx512 => return zynum_internal_ql_f64_x86_avx512(packet),
+            .x86_avx2_fma => return zynum_internal_ql_f64_x86_avx2_fma(packet),
+            else => {},
+        }
+    }
     if (comptime @import("builtin").target.cpu.arch == .x86_64 and @import("zynum-build-options").dynamic_dispatch) {
-        const client = @import("../blas/kernels/multiversion/client.zig");
         if (client.callX86Fma(.transform_solveBatchedQl, void, .{packet})) return;
     }
     packet.result = symmetric_tridiagonal.solveWithBatchedRotations(
@@ -535,7 +591,11 @@ fn solveStaged(
         return result;
     }
 
+    // L and the reduced matrix are dead after the backtransform. They
+    // supply disjoint storage for S*C and its error bounds. The original
+    // inputs, staged eigenpairs and wide scratch remain untouched.
     if (!accuracyCertified(args, values, vectors, measured_s_times_vector) and
+        !certifyCompensated(args, values, vectors, work[0 .. 2 * square]) and
         !accuracyMet(args, values, vectors, measured_s_times_vector))
     {
         result.status = .accuracy_not_met;

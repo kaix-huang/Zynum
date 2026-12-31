@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-//! A provider-backed gather or scatter snapshot stays pinned independently of each application.
+//! A provider-backed prepared row plan stays pinned independently of each application.
 const std = @import("std");
 const execution = @import("zynum-execution");
 const memory = @import("panel_memory.zig");
@@ -42,11 +42,19 @@ pub const Controls = struct {
 };
 
 pub fn prepare(context: *execution.Context, input_rows: usize, csr: rows.Compressed, report: *execution.CallReport, extra: Controls) Error!*Handle {
-    return prepareImpl(.scatter, context, input_rows, csr, report, extra);
+    return prepareImpl(.scatter, false, context, input_rows, csr, report, extra);
+}
+
+pub fn prepareBorrowed(context: *execution.Context, input_rows: usize, csr: rows.Compressed, report: *execution.CallReport, extra: Controls) Error!*Handle {
+    return prepareImpl(.scatter, true, context, input_rows, csr, report, extra);
 }
 
 pub fn prepareGather(context: *execution.Context, input_rows: usize, list: []const rows.Row, report: *execution.CallReport, extra: Controls) Error!*Handle {
-    return prepareImpl(.gather, context, input_rows, list, report, extra);
+    return prepareImpl(.gather, false, context, input_rows, list, report, extra);
+}
+
+pub fn prepareBorrowedGather(context: *execution.Context, input_rows: usize, list: []const rows.Row, report: *execution.CallReport, extra: Controls) Error!*Handle {
+    return prepareImpl(.gather, true, context, input_rows, list, report, extra);
 }
 
 fn checkSource(comptime kind: Kind, descriptor: anytype, writers: []const memory.Bounds) Error!void {
@@ -68,7 +76,7 @@ fn checkSource(comptime kind: Kind, descriptor: anytype, writers: []const memory
     }
 }
 
-fn prepareImpl(comptime kind: Kind, context: *execution.Context, input_rows: usize, source: anytype, report: *execution.CallReport, extra: Controls) Error!*Handle {
+fn prepareImpl(comptime kind: Kind, comptime borrowed: bool, context: *execution.Context, input_rows: usize, source: anytype, report: *execution.CallReport, extra: Controls) Error!*Handle {
     const writers = try extra.writers(context, report);
     try checkSource(kind, &source, &writers);
     const max_rows = std.math.maxInt(isize) / @sizeOf(f64);
@@ -77,16 +85,27 @@ fn prepareImpl(comptime kind: Kind, context: *execution.Context, input_rows: usi
         .gather => source.len,
     };
     if (input_rows > max_rows or output_rows > max_rows) return error.ExtentOverflow;
-    const layout = switch (kind) {
+    const layout = if (borrowed) switch (kind) {
+        .scatter => blk: {
+            try rows.validateCompressed(source, input_rows, output_rows);
+            break :blk @as(usize, 0);
+        },
+        .gather => try packed_gather.measureBorrowed(source, input_rows),
+    } else switch (kind) {
         .scatter => try sparse.measure(source, input_rows, output_rows),
         .gather => try packed_gather.measure(source, input_rows),
     };
-    const size = std.math.add(usize, @sizeOf(State), layout.bytes) catch return error.ExtentOverflow;
-    if (size > std.math.maxInt(isize) - (alignment - 1)) return error.ExtentOverflow;
+    const base_size = std.math.add(usize, @sizeOf(State), if (borrowed) layout else layout.bytes) catch return error.ExtentOverflow;
+    if (base_size > std.math.maxInt(isize) - (alignment - 1)) return error.ExtentOverflow;
     report.* = .{};
     var operation = try memory.admit(context);
     defer operation.end();
-    var scratch = try execution.admittedResources(&operation).acquireScratch(Word, 1 + (size - 1) / alignment, report);
+    const resources = execution.admittedResources(&operation);
+    const parts = if (borrowed and kind == .gather) resources.taskCount(output_rows, 1) else 0;
+    const ends_bytes = std.math.mul(usize, parts, @sizeOf(usize)) catch return error.ExtentOverflow;
+    const size = std.math.add(usize, base_size, ends_bytes) catch return error.ExtentOverflow;
+    if (size > std.math.maxInt(isize) - (alignment - 1)) return error.ExtentOverflow;
+    var scratch = try resources.acquireScratch(Word, 1 + (size - 1) / alignment, report);
     errdefer scratch.release(report);
 
     // Include header, payload and trailing padding. Do not initialize any of
@@ -97,8 +116,8 @@ fn prepareImpl(comptime kind: Kind, context: *execution.Context, input_rows: usi
     checkSource(kind, &source, &.{lease}) catch return error.InvalidProvider;
     const payload: []align(8) u8 = @alignCast(bytes[@sizeOf(State)..size]);
     const packed_rows: Payload = switch (kind) {
-        .scatter => .{ .scatter = try sparse.pack(layout, source, payload) },
-        .gather => .{ .gather = try packed_gather.pack(layout, source, payload) },
+        .scatter => .{ .scatter = if (borrowed) sparse.Snapshot.fromValidatedBorrowed(source, input_rows, output_rows) else try sparse.pack(layout, source, payload) },
+        .gather => .{ .gather = if (borrowed) packed_gather.fromValidatedBorrowed(input_rows, source, payload, parts) else try packed_gather.pack(layout, source, payload) },
     };
     const state: *State = @ptrCast(scratch.values.ptr);
     state.* = .{ .owner = context, .scratch = scratch, .rows = packed_rows };
@@ -112,6 +131,12 @@ fn resolve(context: *execution.Context, handle: *const Handle, writers: []const 
     const state: *const State = @ptrCast(@alignCast(handle));
     if (state.owner != context) return error.InvalidArgument;
     try memory.exclude(writers, try memory.span(state.scratch.lease.values));
+    if (state.rows == .scatter) {
+        if (state.rows.scatter.borrowed) |csr| {
+            try memory.exclude(writers, try memory.span(csr.offsets));
+            try memory.exclude(writers, try memory.span(csr.entries));
+        }
+    } else try state.rows.gather.excludeBorrowed(writers);
     return state;
 }
 

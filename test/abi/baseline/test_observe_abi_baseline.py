@@ -313,7 +313,7 @@ class SourceTests(unittest.TestCase):
             ),
         )
         self.assertEqual(
-            19, sum(item["visibility"] == "hidden" for item in declarations)
+            21, sum(item["visibility"] == "hidden" for item in declarations)
         )
         self.assertEqual(0 if STANDALONE_SOURCE_PACKAGE else 140, sum(item["category"] == "separate_checked_interface" for item in declarations))
         self.assertEqual(0 if STANDALONE_SOURCE_PACKAGE else 1, sum(item["category"] == "test_probe" for item in declarations))
@@ -366,7 +366,7 @@ class SourceTests(unittest.TestCase):
         self.assertTrue(all(item["callconv"] == "c" and item["visibility"] == "default" for item in planner))
         self.assertTrue(set(planner_paths).isdisjoint(public | hidden))
         self.assertEqual(67, len(device))
-        self.assertEqual(375 if STANDALONE_SOURCE_PACKAGE else 516,
+        self.assertEqual(377 if STANDALONE_SOURCE_PACKAGE else 518,
                          len(declarations) - len(device) - len(planner))
         self.assertTrue(all(item["visibility"] == "default" for item in device))
         generated = [item for item in device if item["exported_name"] == "not_observed"]
@@ -434,6 +434,8 @@ class SourceTests(unittest.TestCase):
             {
                 "execute": ('"zynum_internal_panels_" ++ tier', "not_observed", "internal_bridge"),
                 "ordered": ('"zynum_internal_ordered_f64_" ++ tier', "not_observed", "internal_bridge"),
+                "certify": ('"zynum_internal_certify_f64_" ++ tier', "not_observed", "internal_bridge"),
+                "solveQl": ('"zynum_internal_ql_f64_" ++ tier', "not_observed", "internal_bridge"),
                 "orderedTn": (None, "zynum_internal_stream_tn_f64_aarch64_sme2", "internal_bridge"),
             },
             {
