@@ -87,6 +87,12 @@ const Writers = struct {
                 try self.exclude(try span(csr.indices));
                 try self.exclude(try span(csr.weights));
             },
+            .run => |csr| {
+                try self.exclude(try span(csr.offsets));
+                try self.exclude(try span(csr.index_offsets));
+                try self.exclude(try span(csr.indices));
+                try self.exclude(try span(csr.weights));
+            },
         };
     }
 };
@@ -282,6 +288,7 @@ pub const adapter = struct {
     pub const prepareRows = plans.prepare;
     pub const prepareBorrowedRows = plans.prepareBorrowed;
     pub const prepareBorrowedCompactRows = plans.prepareBorrowedCompact;
+    pub const prepareBorrowedRunRows = plans.prepareBorrowedRun;
     pub const prepareGather = plans.prepareGather;
     pub const prepareBorrowedGather = plans.prepareBorrowedGather;
     pub const releaseRows = plans.release;

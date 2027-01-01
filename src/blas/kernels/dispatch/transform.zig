@@ -13,12 +13,14 @@ pub fn lineComplex(comptime T: type, backward: bool, input: []const T, output: [
 
 pub fn solveBatchedQl(raw: *anyopaque) void {
     const packet: *ql.NativePacket = @ptrCast(@alignCast(raw));
-    packet.result = ql.solveWithBatchedRotations(
+    packet.result = ql.solveWithReplayExecutor(
         packet.matrix,
         packet.diagonal,
         packet.work,
         packet.vectors,
         packet.options,
+        packet.replay,
+        packet.executor,
     );
 }
 

@@ -92,7 +92,7 @@ for each call. [Native C header](../include/zynum_native.h)
 | Ordered NN accumulation | Use `zynum_native_gemm_f64_nn_accumulate_v1` to continue a column-major sum across panels. Set alpha to 1 and beta to 0 for the first panel or 1 to resume. |
 | FP64 Gram and other row-major TN products | Use `zynum_native_gemm_f64_row_major_tn_ordered_v1` for long reductions or a bounded provider scratch budget. It walks strided inputs in increasing K order with one batch and scratch for task/control records. `zynum_native_gemm_f64_row_major_tn_v1` may pack A through the provider. Eligible long AArch64 products read both panels directly. |
 | Complex128 projections | Use `zynum_native_gemm_c128_row_major_cn_v1` for an adjoint times a normal operand and `zynum_native_gemm_c128_tn_v1` for a column-major transpose times a normal operand. Both take interleaved Complex128, finite scalar components, and capacities and leading dimensions in complex elements. |
-| Generalized symmetric or Hermitian eigenproblem | For real data choose `zynum_native_generalized_symmetric_eigen_f64_v1` (Jacobi) or `zynum_native_generalized_symmetric_eigen_ql_f64_v1` (Householder reduction and shifted QL). The QL report records iterations, with a limit of 30 per row in total. Lossy block rescaling can return `NONFINITE_ARITHMETIC` on finite inputs. Both paths retain the original-coordinate residual and metric checks and never switch methods on failure. Use `zynum_native_generalized_hermitian_eigen_c128_v1` for complex data. Supply both finite triangles of H and S. Read the ascending eigenvalues and corresponding coefficient columns only after OK, CONVERGED and COMPLETE. |
+| Generalized symmetric or Hermitian eigenproblem | For real data use `zynum_native_generalized_symmetric_eigen_f64_v1` (Jacobi), `zynum_native_generalized_symmetric_eigen_ql_f64_v1` (QL), or opt in to parallel phases with `zynum_native_generalized_symmetric_eigen_ql_f64_v2`. Use `zynum_native_generalized_hermitian_eigen_c128_v1` for complex data. Supply both finite triangles of H and S. Read ascending eigenvalues and corresponding coefficient columns only after OK, CONVERGED and COMPLETE. See [eigenproblem verification](#eigenproblem-verification). |
 | Ordered f64 panels | Use `zynum_native_gather_rows_f64_v1` for weighted sums, `zynum_native_accumulate_rows_f64_v1` to update existing rows, or `zynum_native_periodic_stencil_f64_v1` for an axis-0-fastest grid. See [panel layouts and arithmetic](../include/zynum_native.h). |
 | Repeated CSR updates | Start with a null handle. Choose `zynum_native_prepare_rows_f64_v1`, `zynum_native_prepare_borrowed_rows_f64_v1`, or `zynum_native_prepare_borrowed_csr_u32_f64_v1` once, then `zynum_native_accumulate_prepared_f64_v1` for each panel. Release with `zynum_native_release_rows_f64_v1` on the same context. |
 | Repeated weighted gathers | Start with a null handle. Prepare with `zynum_native_prepare_gather_f64_v1`, or use `zynum_native_prepare_borrowed_gather_f64_v1` for fixed, caller-owned arrays. Apply `zynum_native_gather_prepared_f64_v1` to each panel. Release with `zynum_native_release_rows_f64_v1` on the same context. |
@@ -128,6 +128,19 @@ and immutable through release. As with interleaved borrowed CSR, preparation
 validates the full structure once and retains a fixed-size handle. The
 same scatter applications retain ordered accumulation, including duplicate
 columns, zero weights and empty rows, at widths chosen for each call.
+
+`ZYNUM_NATIVE_BORROWED_CSR_RUN8_U32_F64_V1` adds independent row offsets
+for indices. Pass both `uint64_t` tables to
+`zynum_native_prepare_borrowed_csr_run8_u32_f64_v1`. A row with eight
+weights per column index expands each base into eight consecutive columns.
+A row with one weight per index is ordinary compact CSR. For example,
+offsets `[0,8,8,10]`, index offsets `[0,1,1,3]` and indices `[2,5,0]`
+select columns 2 through 9, an empty row, then columns 5 and 0. Supply
+ten FP64 weights in that order. Run bases need no alignment. This format
+saves 28 bytes per eight-column run at a cost of eight bytes per offset
+in the second table. Choose it when the source already owns this encoding
+or can construct it directly. Keep all four arrays immutable and disjoint
+from writable storage through successful release.
 
 Prepared gathers suit fixed sparse projections applied repeatedly to different
 right-hand sides. Preparation copies all index prefixes and weights into one
@@ -278,20 +291,105 @@ propagate into the result. Zero alpha or K skips the input reads. Zero beta
 skips the read of old C. Keep writable backing, context and report disjoint
 from live operands. The two read-only operands may share backing.
 
-The generalized eigenproblem solvers stage the result and check the original
-problem before writing the caller's arrays. Their residual threshold is
-`1e-12` and their metric orthogonality threshold is `1e-10`. Numerical
-stops can return OK with a nonconverged outcome and unchanged arrays.
-Consult the declarations for precision-specific layout and pivot reporting.
-[Native C header](../include/zynum_native.h)
+## Eigenproblem verification
 
-For a real symmetric pencil, validation may finish with a conservative
-binary64 bound. Orders 65 through 4096 also have a compensated check. It
-uses FMA product residuals and TwoSum. The checker reuses the reduced
-matrix and Cholesky storage for up to eight columns of `S C` and their
-entrywise error bounds. It verifies one triangle of the symmetric Gram
-matrix, counting off-diagonal bounds twice in the Frobenius norm. The
-portable x86-64 build dispatches this check and the QL arithmetic to
-private AVX2/FMA or AVX-512 kernels when the CPU and OS support them.
-Both shortcuts require standard rounding and a bounded exponent range. An inconclusive bound goes to the original binary128 check. The
-thresholds, output publication rules and solver algorithm stay the same.
+The generalized eigensolvers stage the result and check the original problem
+before writing the caller's arrays. The residual and metric orthogonality
+thresholds are `1e-12` and `1e-10`. An inconclusive binary64 certificate
+uses the original binary128 verifier. Numerical failure can return OK with a
+nonconverged outcome and unchanged arrays. QL uses Householder reduction and
+shifted tridiagonal QL with at most `30*n` shifted steps. Lossy block
+rescaling can report `NONFINITE_ARITHMETIC` on finite inputs. See the
+[Native C header](../include/zynum_native.h) for layouts and pivot reporting.
+
+### Opt-in parallel real QL
+
+`ZYNUM_NATIVE_PARALLEL_EIGEN_QL_F64_V2` announces the v2 entry point.
+It takes exactly the v1 arguments and `zynum_native_generalized_symmetric_eigen_ql_report_v1`.
+The QL iteration, eigenpair publication and accuracy thresholds are identical.
+The v1 call retains caller-lane execution and never submits a task. Its
+existing conservative and compensated certificate paths are unchanged.
+The v2 caller performs the same factorization and QL iteration. For orders
+65 through 4096 and more than one admitted task, three synchronous batches
+solve disjoint ranges of complete four-column RHS panels. The two left solves
+are separated by the caller's transpose. The third solves the orthonormal
+eigenvectors into the original metric. A scalar tail stays with the final
+panel; each column retains its original increasing or decreasing index
+order, including zero skips and division. With one admitted task the three
+triangular solves stay on the caller.
+
+For independent blocks of order at least 256, v2 may submit buffered
+Givens replay batches over row strips. The scalar QL recurrence and its
+successful descending rotation chains stay on the caller. Every row
+replays those rotations in the original order. Each participating task
+may use a private aligned tile within the existing reduction workspace;
+when the workspace is too small or the touched range is sparse, it
+replays directly. Small batches stay on the caller. A Householder
+backtransform may submit one additional batch per sufficiently large
+block, partitioned at the native dot-product microgroup boundaries.
+Each task retains complete 32-column panels where possible and handles
+its remaining columns without splitting a microgroup. All reflectors
+for each column run in their original reverse order. No callback
+requires another to run simultaneously.
+
+For those orders v2 may also submit one synchronous compensated verification
+batch. A task checks panels of up to eight eigenvectors.
+The nonzero magnitudes of H, S, the staged eigenvalues and the staged
+eigenvectors must lie in `[2^-128, 2^128]` for this certificate. An
+ineligible or inconclusive certificate uses the binary128 check on the
+caller. Other orders follow the serial verification path.
+Compensated FMA product residuals and TwoSum bound the residual and metric
+Gram errors. The caller folds the Gram contributions in the serial
+panel, row and column order, independently of worker completion order.
+The x86-64 build uses AVX2/FMA or AVX-512 proof and QL kernels when
+available. For the same build, inputs and default controls, successful
+v1 and v2 calls publish the same staged eigenpair bits.
+
+The independent Heteris bridge uses the caller's retained RuntimeProvider,
+its existing synchronous bulk callback and admitted scratch budget.
+It creates no Runtime or thread pool. Let `L` be the context's effective
+parallel limit, bounded by the provider's compute workers, maximum bulk
+commands and 64. A nonzero policy `max_parallel_tasks` must be within
+that bound and further limits it.
+Each submitted batch requests `t = min(L, ceil(n/8))` callbacks. A replay
+batch may have fewer participating strips or panels; the remaining
+callbacks return without arithmetic. With more than one task, a completed
+solve has three triangular batches, at most one replay batch per QL
+iteration, at most one reflector batch per connected block and at most
+one verification batch. For a successful solve the cumulative counts
+are equal, a multiple of `t` if nonzero, and bounded by
+`t*(4 + iterations + n)`. The C entry uses at most `30*n` iterations
+and only submits for orders 65 through 4096, so callers can also use
+`t*(4 + 31*n)` when the iteration count is unavailable on failure.
+All attempted batches contribute to the counts; on failure a partially
+executed batch need not be a multiple of `t`. Status fields retain the
+latest batch's diagnostics. QUIESCENT establishes that every started callback
+has completed, even when a later batch was rejected without access. A first
+batch rejected without access reports REJECTED and zero callbacks. If no batch
+was attempted, the operation reports NOT_SUBMITTED and zero callbacks.
+A numerical failure or provider error stops the sequence; no subsequent
+batch or output publication occurs.
+
+An admitted, valid solve uses one provider scratch lease. The logical workspace
+is `16*ceil((4*n*n+n)/2)` bytes. For orders 65 through 4096, v2 also
+budgets its checked batch control and `t` reusable phase descriptors in that
+lease, including alignment padding, even when the solve stops before submission.
+The verifier reuses the three dead matrix workspaces for the metric products,
+their error bounds and the Gram terms. No additional square matrix or
+per-worker lease is needed. Control records and phase descriptors add only
+linear storage in the admitted task count, independent of the matrix order.
+These private sizes can change across builds. The bridge's accounted
+allocation includes `alignment - 1` bytes beyond the logical size.
+
+V2 requires the default floating-point controls on the caller and any
+phase workers (nearest-even, masked traps and gradual underflow).
+The caller is checked before the solve, after scratch acquisition and
+before and after each synchronous phase and after lease release. Non-default controls
+detected by these checks, or by a worker, return UNSUPPORTED with outcome
+NONE. A failure before publication, including a rejected or failed
+phase batch, preserves both output arrays. If release changes
+the caller controls after publication, the call reports PARTIAL_OR_INVALID
+and the eigenpairs must be discarded. An earlier resource or execution
+error retains its status, quiescence and fail-stop ownership contract. The provider must preserve
+the controls across callbacks. There is no automatic solver or provider
+retry.

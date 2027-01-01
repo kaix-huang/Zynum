@@ -638,9 +638,10 @@ fn borrowedOperations(d: *Device, code: gpu.cuda.Image) !void {
         try orderedRealProducts(d, &borrowed);
         try csr_panel.run(d, &borrowed);
         print("Ordered FP64 CSR panels passed\n", .{});
-        inline for (.{ 8, 16, 32 }) |width| try fusedStencilBlock8(d, &borrowed, .{ 13, 15, 17 }, width);
+        inline for (.{ 4, 8, 16, 32 }) |width| try fusedStencilBlock8(d, &borrowed, .{ 13, 15, 17 }, width);
+        try fusedStencilBlock8(d, &borrowed, .{ 129, 6, 7 }, 4);
         // Cross the strip threshold, including partial strips and an odd z tail.
-        inline for (.{ 8, 16, 32 }) |width| try fusedStencilBlock8(d, &borrowed, .{ 103, 103, 7 }, width);
+        inline for (.{ 4, 8, 16, 32 }) |width| try fusedStencilBlock8(d, &borrowed, .{ 103, 103, 7 }, width);
         print("Fused periodic stencil and ordered block8 recurrence passed\n", .{});
     }
     try gpu.cuda.unloadModule(scope.api, scope.context, module);

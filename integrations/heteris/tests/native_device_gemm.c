@@ -167,6 +167,30 @@ static int stencil_block8_plan(void) {
             ZYNUM_DEVICE_STENCIL_INVALID_ARGUMENT ||
         memcmp(before_m, &m, sizeof(m)) || memcmp(before_call, &call, sizeof(call)))
         return 94;
+    indices[2] = 1;
+    if (ZYNUM_DEVICE_STENCIL_BLOCK8_W4_V1 != 1u) return 95;
+    d.width = 4;
+    if (zynum_device_stencil_block8_f64_v1(&d, offsets, rows + 1, indices, 3, &m, &call) !=
+            ZYNUM_DEVICE_STENCIL_OK || !params_are(&m, params, 16) ||
+        m.policy != ZYNUM_DEVICE_STENCIL_CHEBYSHEV_BLOCK8 ||
+        strncmp((const char *)m.symbol, "zynum_stencil_f64_chebyshev_block8_w4", sizeof(m.symbol)) ||
+        m.block[0] != 128 || m.block[1] != 1 || m.block[2] != 1 ||
+        call.grid[0] != 1 || call.grid[1] != 15 || call.grid[2] != 17)
+        return 96;
+    const uint64_t w4_panel = (uint64_t)rows * 4 * 8;
+    const uint64_t w4_bytes[] = {w4_panel, w4_panel, rows * 8, 21 * 8, rows * 8,
+                                 sizeof(offsets), sizeof(indices), 3 * 8 * 8, 16 * 4 * 8, w4_panel};
+    for (uint32_t i = 0; i < 10; ++i)
+        if (!buffer_is(call.args[i], i, 0, w4_bytes[i])) return 97;
+    for (size_t i = 0; i < 6; ++i)
+        if (!buffer_is(call.args[10 + i], HETERIS_KERNEL_NO_BINDING, scalars[i], 0)) return 98;
+    memcpy(before_m, &m, sizeof(m));
+    memcpy(before_call, &call, sizeof(call));
+    d.width = 2;
+    if (zynum_device_stencil_block8_f64_v1(&d, offsets, rows + 1, indices, 3, &m, &call) !=
+            ZYNUM_DEVICE_STENCIL_UNSUPPORTED ||
+        memcmp(before_m, &m, sizeof(m)) || memcmp(before_call, &call, sizeof(call)))
+        return 99;
     return 0;
 }
 

@@ -69,28 +69,44 @@ fn qlScalePreserves(diagonal: []const f64, off_diagonal: []const f64) bool {
 /// disjoint from the matrix and each other, with work holding 2*n-1 entries
 /// for n > 0. All input entries in the lower triangle must be finite.
 pub fn solve(matrix: []f64, diagonal: []f64, work: []f64, vectors: dense.Matrix(f64), options: tridiagonal.Options) tridiagonal.Result {
-    return solveImpl(matrix, diagonal, work, vectors, options, false);
+    return solveImpl(matrix, diagonal, work, vectors, options, false, .original, null);
 }
 
 /// Private packet shared only between Zig units in this build.
+pub const ReplayExecutor = tridiagonal.ReplayExecutor;
+pub const parallel_replay_min_order = tridiagonal.parallel_replay_min_order;
+
 pub const NativePacket = struct {
     matrix: []f64,
     diagonal: []f64,
     work: []f64,
     vectors: dense.Matrix(f64),
     options: tridiagonal.Options,
+    replay: tridiagonal.ReplayPolicy = .original,
+    executor: ?*ReplayExecutor = null,
     result: tridiagonal.Result = undefined,
 };
 
 pub fn solveWithBatchedRotations(matrix: []f64, diagonal: []f64, work: []f64, vectors: dense.Matrix(f64), options: tridiagonal.Options) tridiagonal.Result {
-    return solveImpl(matrix, diagonal, work, vectors, options, true);
+    return solveImpl(matrix, diagonal, work, vectors, options, true, .original, null);
 }
 
-fn solveImpl(matrix: []f64, diagonal: []f64, work: []f64, vectors: dense.Matrix(f64), options: tridiagonal.Options, batch_rotations: bool) tridiagonal.Result {
+/// Private owner path; scratch beyond the reduction spans is already
+/// admitted through the same operation. The old entry remains available.
+pub fn solveWithReplay(matrix: []f64, diagonal: []f64, work: []f64, vectors: dense.Matrix(f64), options: tridiagonal.Options, replay: tridiagonal.ReplayPolicy) tridiagonal.Result {
+    return solveWithReplayExecutor(matrix, diagonal, work, vectors, options, replay, null);
+}
+
+pub fn solveWithReplayExecutor(matrix: []f64, diagonal: []f64, work: []f64, vectors: dense.Matrix(f64), options: tridiagonal.Options, replay: tridiagonal.ReplayPolicy, executor: ?*ReplayExecutor) tridiagonal.Result {
+    if (replay == .original) return solveWithBatchedRotations(matrix, diagonal, work, vectors, options);
+    return solveImpl(matrix, diagonal, work, vectors, options, true, replay, executor);
+}
+
+fn solveImpl(matrix: []f64, diagonal: []f64, work: []f64, vectors: dense.Matrix(f64), options: tridiagonal.Options, batch_rotations: bool, replay: tridiagonal.ReplayPolicy, executor: ?*ReplayExecutor) tridiagonal.Result {
     const n = diagonal.len;
     if (n == 0) return .{ .status = .converged };
     var block = inspect(matrix, n, 0) orelse return .{ .status = .nonfinite_input };
-    if (block.limit == n) return solveBlock(matrix, n, diagonal, work, vectors, options, block, batch_rotations);
+    if (block.limit == n) return solveBlock(matrix, n, diagonal, work, vectors, options, block, batch_rotations, replay, executor);
 
     for (0..n) |j| @memset(vectors.values[j * vectors.leading_dimension ..][0..n], 0);
     const budget = options.max_iterations orelse n *| 30;
@@ -106,7 +122,7 @@ fn solveImpl(matrix: []f64, diagonal: []f64, work: []f64, vectors: dense.Matrix(
         };
         var result = solveBlock(matrix[first + first * n ..], n, diagonal[first..block.limit], work, z, .{
             .max_iterations = budget - iterations,
-        }, block, batch_rotations);
+        }, block, batch_rotations, replay, executor);
         iterations += result.iterations;
         if (result.status != .converged) {
             result.iterations = iterations;
@@ -191,6 +207,50 @@ inline fn orderedDotPanel(columns: [panel_columns][]const f64, multipliers: []co
     return dots;
 }
 
+/// Reuse each loaded column tile for both halves of the symmetric
+/// product. The lower output receives panel columns left-to-right;
+/// each upper dot receives rows top-to-bottom, both exactly as before.
+inline fn orderedSymmetricPanel(columns: [panel_columns][]const f64, column_weights: [panel_columns]f64, multipliers: []const f64, p_tail: []f64, seeds: [2]DotQuad) [2]DotQuad {
+    @setFloatMode(.strict);
+    var weights: [panel_columns]DotQuad = undefined;
+    inline for (0..panel_columns) |j| weights[j] = @splat(column_weights[j]);
+    var dots = seeds;
+    var i: usize = 0;
+    while (i + dot_tile_rows <= multipliers.len) : (i += dot_tile_rows) {
+        const u_rows: DotQuad = multipliers[i..][0..dot_tile_rows].*;
+        var lower_sum: DotQuad = p_tail[i..][0..dot_tile_rows].*;
+        inline for (0..2) |group| {
+            var tile: [dot_tile_rows]DotQuad = undefined;
+            inline for (0..dot_tile_rows) |j| {
+                const col = group * dot_tile_rows + j;
+                tile[j] = columns[col][i..][0..dot_tile_rows].*;
+                lower_sum += tile[j] * weights[col];
+            }
+            const rows = transposeDotQuad(tile);
+            inline for (0..dot_tile_rows) |row| {
+                const weight: DotQuad = @splat(u_rows[row]);
+                dots[group] += rows[row] * weight;
+            }
+        }
+        p_tail[i..][0..dot_tile_rows].* = lower_sum;
+    }
+    for (i..multipliers.len) |row| {
+        const weight: DotQuad = @splat(multipliers[row]);
+        var lower_sum = p_tail[row];
+        inline for (0..2) |group| {
+            var values: DotQuad = undefined;
+            inline for (0..dot_tile_rows) |j| {
+                const col = group * dot_tile_rows + j;
+                values[j] = columns[col][row];
+                lower_sum += values[j] * column_weights[col];
+            }
+            dots[group] += values * weight;
+        }
+        p_tail[row] = lower_sum;
+    }
+    return dots;
+}
+
 // NEON has two FP64 lanes. Two contiguous rows from each column can
 // be transposed with two lane shuffles instead of scalar gathers. Two
 // independent pairs also expose two ordered accumulation chains.
@@ -249,9 +309,11 @@ fn project(matrix: []f64, stride: usize, first: usize, u: []const f64, p: []f64)
     @setFloatMode(.strict);
     // Accumulate the stored lower triangle including the diagonal. Each
     // output sees column k before column k+1, as in the scalar traversal.
-    for (u, 0..) |u_j, j| {
-        const lower = matrix[(first + j) * stride + first ..][0..u.len];
-        addScaled(p[j..], lower[j..], u_j);
+    if (comptime !use_dot_panel) {
+        for (u, 0..) |u_j, j| {
+            const lower = matrix[(first + j) * stride + first ..][0..u.len];
+            addScaled(p[j..], lower[j..], u_j);
+        }
     }
     // The remaining contributions are the strictly upper triangle.
     // Independent output dots run in lanes and each accumulates in row order.
@@ -282,18 +344,27 @@ fn project(matrix: []f64, stride: usize, first: usize, u: []const f64, p: []f64)
             const start = j + panel_columns;
             var columns: [panel_columns][]const f64 = undefined;
             var seeds: [2]DotQuad = undefined;
+            // No subsequent column contributes to p[col]. Its lower prefix
+            // can be completed and the upper dot seeded within this panel.
             inline for (0..panel_columns) |lane| {
                 const col = j + lane;
                 const lower = matrix[(first + col) * stride + first ..][0..u.len];
+                for (col..start) |i| p[i] += lower[i] * u[col];
                 var sum = p[col];
                 for (col + 1..start) |i| sum += lower[i] * u[i];
                 seeds[lane / dot_tile_rows][lane % dot_tile_rows] = sum;
                 columns[lane] = lower[start..];
             }
-            const dots = orderedDotPanel(columns, u[start..], seeds);
+            const dots = orderedSymmetricPanel(columns, u[j..][0..panel_columns].*, u[start..], p[start..], seeds);
             inline for (0..panel_columns) |lane| {
                 p[j + lane] = dots[lane / dot_tile_rows][lane % dot_tile_rows];
             }
+        }
+        // The remaining small block uses the original scalar/vector
+        // traversal. Its output already contains all earlier columns.
+        for (u[j..], j..) |u_col, col| {
+            const lower = matrix[(first + col) * stride + first ..][0..u.len];
+            addScaled(p[col..], lower[col..], u_col);
         }
     }
     while (j + dot_lanes <= u.len) : (j += dot_lanes) {
@@ -402,7 +473,53 @@ fn replayReflector(vectors: dense.Matrix(f64), first: usize, reflector: []const 
     }
 }
 
-fn solveBlock(matrix: []f64, stride: usize, diagonal: []f64, work: []f64, vectors: dense.Matrix(f64), options: tridiagonal.Options, block: Block, batch_rotations: bool) tridiagonal.Result {
+// Each column sees reflectors in exactly the old reverse order. Keep
+// the original native dot-product microgroups wherever a task boundary
+// splits a 32-column panel. Tasks own non-overlapping column spans.
+const ReflectorJob = struct {
+    matrix: []const f64,
+    stride: usize,
+    n: usize,
+    vectors: dense.Matrix(f64),
+    batch_rotations: bool,
+    width: usize,
+    partition_width: usize,
+    groups: usize,
+    tasks: usize,
+
+    fn run(raw: *const anyopaque, index: usize) void {
+        const job: *const ReflectorJob = @ptrCast(@alignCast(raw));
+        if (index >= job.tasks) return;
+        const range = tridiagonal.replayPart(job.groups, job.tasks, index);
+        var first = range.first * job.partition_width;
+        const limit = @min(job.n, range.limit * job.partition_width);
+        while (first < limit) {
+            var panel = job.vectors;
+            // Both the task boundary and panel width preserve the
+            // original microgroups. Keep complete panels within each
+            // task to retain reflector reuse.
+            panel.column_count = @min(limit - first, job.width);
+            panel.values = job.vectors.values[first * job.vectors.leading_dimension ..];
+            var k = job.n -| 2;
+            while (k > 0) {
+                k -= 1;
+                const reflector = job.matrix[k * job.stride ..][k + 1 .. job.n];
+                if (reflector[0] == 0) continue;
+                if (job.batch_rotations and reflector.len >= 16) {
+                    replayReflector(panel, k + 1, reflector);
+                } else for (0..panel.column_count) |j| {
+                    const column = panel.values[j * panel.leading_dimension ..][k + 1 .. job.n];
+                    var dot: f64 = 0;
+                    for (column, reflector) |a, u| dot += a * u;
+                    for (column, reflector) |*a, u| a.* -= (2 * dot) * u;
+                }
+            }
+            first += panel.column_count;
+        }
+    }
+};
+
+fn solveBlock(matrix: []f64, stride: usize, diagonal: []f64, work: []f64, vectors: dense.Matrix(f64), options: tridiagonal.Options, block: Block, batch_rotations: bool, replay: tridiagonal.ReplayPolicy, executor: ?*ReplayExecutor) tridiagonal.Result {
     const n = diagonal.len;
     const off_diagonal = work[0..n -| 1];
     const projection = work[off_diagonal.len..][0..n];
@@ -474,7 +591,10 @@ fn solveBlock(matrix: []f64, stride: usize, diagonal: []f64, work: []f64, vector
 
     if (!qlScalePreserves(diagonal, off_diagonal)) return .{ .status = .range_limit };
     var result = if (batch_rotations and n >= 16)
-        tridiagonal.solveRealBatched(diagonal, off_diagonal, vectors, options)
+        if (replay == .original)
+            tridiagonal.solveRealBatched(diagonal, off_diagonal, vectors, options)
+        else
+            tridiagonal.solveRealBufferedWithExecutor(diagonal, off_diagonal, vectors, options, work[off_diagonal.len + projection.len ..], replay, executor)
     else
         tridiagonal.solve(f64, diagonal, off_diagonal, vectors, options);
     if (result.status != .converged) return result;
@@ -487,29 +607,33 @@ fn solveBlock(matrix: []f64, stride: usize, diagonal: []f64, work: []f64, vector
     }
 
     if (requires_reduction) {
-        // Each column sees reflectors in exactly the same order. A
-        // multiple of all replay widths preserves the original grouping.
         const width: usize = if (batch_rotations) 32 else n;
-        var first: usize = 0;
-        while (first < n) : (first += width) {
-            var panel = vectors;
-            panel.column_count = @min(n - first, width);
-            panel.values = vectors.values[first * vectors.leading_dimension ..];
-            var k = n -| 2;
-            while (k > 0) {
-                k -= 1;
-                const reflector = matrix[k * stride ..][k + 1 .. n];
-                if (reflector[0] == 0) continue;
-                if (batch_rotations and reflector.len >= 16) {
-                    replayReflector(panel, k + 1, reflector);
-                } else for (0..panel.column_count) |j| {
-                    const column = panel.values[j * panel.leading_dimension ..][k + 1 .. n];
-                    var dot: f64 = 0;
-                    for (column, reflector) |a, u| dot += a * u;
-                    for (column, reflector) |*a, u| a.* -= (2 * dot) * u;
+        const groups = @divCeil(n, width);
+        var job: ReflectorJob = .{
+            .matrix = matrix,
+            .stride = stride,
+            .n = n,
+            .vectors = vectors,
+            .batch_rotations = batch_rotations,
+            .width = width,
+            .partition_width = width,
+            .groups = groups,
+            .tasks = 1,
+        };
+        if (executor) |owner| {
+            const microgroup = if (use_neon_dot_panel) neon_columns else if (use_dot_panel) panel_columns else dot_lanes;
+            const partition_width = if (width % microgroup == 0) microgroup else width;
+            const fine_groups = @divCeil(n, partition_width);
+            if (n >= tridiagonal.parallel_replay_min_order and @min(fine_groups, owner.task_count) > 1) {
+                job.partition_width = partition_width;
+                job.groups = fine_groups;
+                job.tasks = @min(fine_groups, owner.task_count);
+                if (!owner.submit(ReflectorJob.run, &job)) {
+                    result.status = .range_limit;
+                    return result;
                 }
-            }
-        }
+            } else ReflectorJob.run(&job, 0);
+        } else ReflectorJob.run(&job, 0);
     }
     return result;
 }

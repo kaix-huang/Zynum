@@ -319,18 +319,34 @@ export fn zynum_native_prepare_borrowed_rows_f64_v1(storage: ?*anyopaque, input_
 }
 
 export fn zynum_native_prepare_borrowed_csr_u32_f64_v1(storage: ?*anyopaque, input_rows: u64, offsets: ?*align(1) const u64, count: u64, columns: ?*align(1) const u32, weights: ?*align(1) const f64, terms: u64, out: ?*align(1) Slot, report: ?*align(1) Report) i32 {
+    return prepareBorrowedCsr(false, storage, input_rows, offsets, null, count, columns, terms, weights, terms, out, report);
+}
+
+export fn zynum_native_prepare_borrowed_csr_run8_u32_f64_v1(storage: ?*anyopaque, input_rows: u64, offsets: ?*align(1) const u64, index_offsets: ?*align(1) const u64, count: u64, columns: ?*align(1) const u32, index_count: u64, weights: ?*align(1) const f64, terms: u64, out: ?*align(1) Slot, report: ?*align(1) Report) i32 {
+    return prepareBorrowedCsr(true, storage, input_rows, offsets, index_offsets, count, columns, index_count, weights, terms, out, report);
+}
+
+fn prepareBorrowedCsr(comptime runs: bool, storage: ?*anyopaque, input_rows: u64, offsets: ?*align(1) const u64, index_offsets: ?*align(1) const u64, count: u64, columns: ?*align(1) const u32, index_count: u64, weights: ?*align(1) const f64, terms: u64, out: ?*align(1) Slot, report: ?*align(1) Report) i32 {
     const call = PlanCall.init(storage, out, report) catch |err| return status(err);
+    const input_count = size(input_rows) catch |err| return status(err);
     const offsets_view = Address.init(u64, offsets, count) catch |err| return status(err);
-    const columns_view = Address.init(u32, columns, terms) catch |err| return status(err);
+    const index_offsets_view = Address.init(u64, index_offsets, if (runs) count else 0) catch |err| return status(err);
+    const columns_view = Address.init(u32, columns, index_count) catch |err| return status(err);
     const weights_view = Address.init(f64, weights, terms) catch |err| return status(err);
     // Never read or write the handle slot through the caller's CSR. Check all
     // remaining writable ranges again before validation and provider admission.
     const slot = Address.init(Slot, call.slot, 1) catch unreachable;
-    for ([_]Address{ offsets_view, columns_view, weights_view }) |source|
+    for ([_]Address{ offsets_view, index_offsets_view, columns_view, weights_view }) |source|
         slot.separate(source) catch |err| return status(err);
     if (call.slot.* != null) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
     var result: native.CallReport = .{};
-    const handle = native.panel_adapter.prepareBorrowedCompactRows(call.context.core(), size(input_rows) catch |err| return status(err), .{
+    const prepare = if (runs) native.panel_adapter.prepareBorrowedRunRows else native.panel_adapter.prepareBorrowedCompactRows;
+    const handle = prepare(call.context.core(), input_count, if (runs) .{
+        .offsets = offsets_view.view(u64),
+        .index_offsets = index_offsets_view.view(u64),
+        .indices = columns_view.view(u32),
+        .weights = weights_view.view(f64),
+    } else .{
         .offsets = offsets_view.view(u64),
         .indices = columns_view.view(u32),
         .weights = weights_view.view(f64),

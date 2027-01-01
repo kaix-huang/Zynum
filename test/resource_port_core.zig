@@ -18,6 +18,8 @@ const Fixture = struct {
     last_bytes: usize = 0,
     last_tasks: usize = 0,
     reject: bool = false,
+    reject_run: ?usize = null,
+    callback_failure_run: ?usize = null,
     scratch_error: ?E.ExecutionError = null,
     scratch_backing: ?[]u8 = null,
     context: ?*E.Context = null,
@@ -61,7 +63,7 @@ const Fixture = struct {
         self.runs += 1;
         self.last_tasks = batch.count;
         report.provider.stage = .submit;
-        if (self.reject) {
+        if (self.reject or self.reject_run == self.runs) {
             report.provider.returned_status = -27181; // Opaque to Core; no external status namespace.
             report.provider.state = .rejected;
             return error.ProviderRejected;
@@ -71,6 +73,15 @@ const Fixture = struct {
         for (0..batch.count) |i| {
             const index = if (self.reverse_tasks) batch.count - 1 - i else i;
             batch.task_fn(batch.tasks, index);
+            if (self.callback_failure_run == self.runs) {
+                report.provider.state = .quiescent;
+                report.provider.callbacks_started = i + 1;
+                report.provider.callbacks_completed = i + 1;
+                report.provider.callback_status = -27182;
+                report.provider.returned_status = -27182;
+                report.output = .partial_or_invalid;
+                return error.ProviderCallbackFailed;
+            }
             if (partitions) |parts| {
                 for (parts[index]) |value| if (value == panel_marker) @panic("panel leaves a row unwritten");
                 const pending = if (self.reverse_tasks) parts[0..index] else parts[index + 1 ..];
@@ -1435,4 +1446,473 @@ test "self-adjoint native moments compare same-precision operator schedules" {
     try spectral.momentsSelfAdjointNativeF64(&context, args, &report);
     try std.testing.expectEqual(@as(usize, count / 2), probe.count);
     for (direct, reduced) |a, b| try std.testing.expectApproxEqAbs(a, b, 1e-10);
+}
+
+test "borrowed run CSR preserves fixed plan storage and exact mixed-row accumulation" {
+    @setFloatMode(.strict);
+    const panels = core.explicit.real_panels;
+    const adapter = core.native_real_panels.adapter;
+    const expect = std.testing.expect;
+    const fail = std.testing.expectError;
+    var fixture: Fixture = .{ .allocator = std.testing.allocator };
+    var port = fixture.port();
+    port.parallel_limit = 3;
+    var ctx = E.Context.initResources(port);
+    fixture.context = &ctx;
+    var report: E.CallReport = .{};
+
+    const nr = 6;
+    const ni = 16;
+    var offsets = [_]u64{ 0, 16, 32, 35, 35, 43, 44 };
+    var index_offsets = [_]u64{ 0, 2, 4, 7, 7, 8, 9 };
+    var tokens: [16]u32 align(8) = @splat(0);
+    @memcpy(tokens[0..9], &[_]u32{ 8, 0, 0, 0, 1, 1, 15, 7, 2 });
+    var weights: [44]f64 = undefined;
+    var indices: [44]u32 = undefined;
+    for (0..nr) |row| {
+        const begin: usize = @intCast(offsets[row]);
+        const end: usize = @intCast(offsets[row + 1]);
+        const first: usize = @intCast(index_offsets[row]);
+        const last: usize = @intCast(index_offsets[row + 1]);
+        for (begin..end, 0..) |i, j| {
+            indices[i] = if (end - begin == last - first) tokens[first + j] else tokens[first + j / 8] + @as(u32, @intCast(j % 8));
+            weights[i] = (@as(f64, @floatFromInt(i % 13)) - 6) / 7;
+        }
+    }
+    weights[0] = -1;
+    weights[1] = 1 - 0x1p-27;
+
+    // Both plans have fixed state only.  The borrowed run plan must not
+    // retain a copied dictionary, even with a mixed, multi-row source.
+    const compact = try adapter.prepareBorrowedCompactRows(&ctx, ni, .{ .offsets = &offsets, .indices = &indices, .weights = &weights }, &report, .{});
+    const ordinary_bytes = fixture.last_bytes;
+    fixture.budget = ordinary_bytes;
+    const handle = try adapter.prepareBorrowedRunRows(&ctx, ni, .{ .offsets = &offsets, .index_offsets = &index_offsets, .indices = tokens[0..9], .weights = &weights }, &report, .{});
+    try expect(fixture.last_bytes == ordinary_bytes and fixture.live == 2 and fixture.runs == 0);
+    fixture.budget = std.math.maxInt(usize);
+    var invalid = index_offsets;
+    invalid[2] = 5; // 16 weights cannot correspond to 3 tokens.
+    const allocations = fixture.allocations;
+    try fail(error.InvalidArgument, adapter.prepareBorrowedRunRows(&ctx, ni, .{ .offsets = &offsets, .index_offsets = &invalid, .indices = tokens[0..9], .weights = &weights }, &report, .{}));
+    try expect(fixture.allocations == allocations);
+    try fail(error.Aliasing, adapter.prepareBorrowedRunRows(&ctx, ni, .{ .offsets = &offsets, .index_offsets = &index_offsets, .indices = tokens[0..9], .weights = &weights }, &report, .{ .result = std.mem.sliceAsBytes(&index_offsets) }));
+    try expect(fixture.allocations == allocations);
+
+    var input_storage: [ni * 19 + 1]f64 = undefined;
+    var run_storage: [nr * 19 + 2]f64 = undefined;
+    var compact_storage: [nr * 19 + 2]f64 = undefined;
+    var expected_storage: [nr * 19]f64 = undefined;
+    for ([_]usize{ 1, 2, 4, 5, 8, 16, 19 }) |width| {
+        const input = input_storage[1..][0 .. ni * width];
+        const run_out = run_storage[1..][0 .. nr * width];
+        const compact_out = compact_storage[1..][0 .. nr * width];
+        const expected = expected_storage[0 .. nr * width];
+        for (input, 0..) |*v, i| v.* = (@as(f64, @floatFromInt(i % 23)) - 11) / 9;
+        input[8 * width] = 1;
+        input[9 * width] = 1 + 0x1p-27;
+        inline for (.{ false, true }) |fused| {
+            for ([_]bool{ false, true }) |reverse| {
+                fixture.reverse_tasks = reverse;
+                @memset(&run_storage, -99);
+                @memset(&compact_storage, -99);
+                @memset(expected, -99);
+                for (0..nr) |row| {
+                    for (0..width) |lane| {
+                        const at = row * width + lane;
+                        expected[at] = if (row == 3) -0.0 else 1;
+                        run_out[at] = expected[at];
+                        compact_out[at] = expected[at];
+                        const begin: usize = @intCast(offsets[row]);
+                        const end: usize = @intCast(offsets[row + 1]);
+                        for (begin..end) |term| {
+                            const x = input[@as(usize, indices[term]) * width + lane];
+                            const w = weights[term];
+                            expected[at] = if (fused) @mulAdd(f64, w, x, expected[at]) else expected[at] + w * x;
+                        }
+                    }
+                }
+                const arithmetic: panels.Arithmetic = if (fused) .fused else .separate;
+                try adapter.applyPrepared(&ctx, .{ .width = width, .input = input, .output = run_out, .arithmetic = arithmetic }, handle, &report, .{});
+                try expect(report.provider.callbacks_completed == 3 and fixture.live == 2);
+                try adapter.applyPrepared(&ctx, .{ .width = width, .input = input, .output = compact_out, .arithmetic = arithmetic }, compact, &report, .{});
+                for (expected, run_out, compact_out) |want, run, raw| {
+                    try std.testing.expectEqual(@as(u64, @bitCast(want)), @as(u64, @bitCast(run)));
+                    try std.testing.expectEqual(@as(u64, @bitCast(want)), @as(u64, @bitCast(raw)));
+                }
+                try expect(run_storage[0] == -99 and run_storage[nr * width + 1] == -99);
+            }
+        }
+    }
+    // W8 combined stencil, scatter, Chebyshev recurrence and weighted
+    // series uses the same continuation path as compact CSR.
+    const width = 8;
+    const spec: panels.Stencil = .{
+        .shape = .{ nr, 1, 1 },
+        .order = 1,
+        .offsets = .{ &.{ 1, 5, 1, -1, 1, -1, 1, -1, 1, -1, -5, -1 }, &.{ 0, 0 }, &.{ 0, 0 } },
+        .coefficients = &.{ 0, 0, 0, 0, 0, 0 },
+        .diagonal = &.{ 2, 2, 2, 2, 2, 2 },
+        .correction = &.{ 0, 0, 0, 0, 0, 0 },
+        .divisor = 1,
+    };
+    var wave: [nr * width]f64 = undefined;
+    var previous: [nr * width]f64 = undefined;
+    var run_wide: [nr * width]f64 = undefined;
+    var compact_wide: [nr * width]f64 = undefined;
+    var run_series: [nr * width]f64 = undefined;
+    var compact_series: [nr * width]f64 = undefined;
+    const coefficients = input_storage[1..][0 .. ni * width];
+    for (&wave, &previous, 0..) |*x, *old, i| {
+        x.* = (@as(f64, @floatFromInt(i % 11)) - 5) / 9;
+        old.* = (@as(f64, @floatFromInt(i % 7)) - 3) / 11;
+    }
+    for (coefficients, 0..) |*x, i| x.* = (@as(f64, @floatFromInt(i % 13)) - 6) / 7;
+    for ([_]panels.Arithmetic{ .fused, .separate }) |arithmetic| {
+        @memset(&run_series, 2);
+        @memset(&compact_series, 2);
+        @memset(&run_wide, 1);
+        @memset(&compact_wide, 1);
+        try adapter.applyStencilPrepared(&ctx, .{ .input = &wave, .output = &run_wide, .width = width, .arithmetic = arithmetic }, .{
+            .spec = spec,
+            .handle = handle,
+            .coefficients = coefficients,
+            .step = .{ .previous = &previous, .series = &run_series, .weight = 0.25 },
+        }, &report, .{});
+        try adapter.applyStencilPrepared(&ctx, .{ .input = &wave, .output = &compact_wide, .width = width, .arithmetic = arithmetic }, .{
+            .spec = spec,
+            .handle = compact,
+            .coefficients = coefficients,
+            .step = .{ .previous = &previous, .series = &compact_series, .weight = 0.25 },
+        }, &report, .{});
+        for (run_wide, compact_wide, run_series, compact_series) |x, y, a, b| {
+            try std.testing.expectEqual(@as(u64, @bitCast(x)), @as(u64, @bitCast(y)));
+            try std.testing.expectEqual(@as(u64, @bitCast(a)), @as(u64, @bitCast(b)));
+        }
+    }
+    // Every borrowed backing must be protected from writable panels and
+    // from faulted providers returning aliasing batch scratch.
+    const source_before = index_offsets;
+    const runs = fixture.runs;
+    const input = input_storage[1..][0..ni];
+    const output_aliases = [_][]f64{
+        std.mem.bytesAsSlice(f64, std.mem.sliceAsBytes(offsets[0..nr])),
+        std.mem.bytesAsSlice(f64, std.mem.sliceAsBytes(index_offsets[0..nr])),
+        std.mem.bytesAsSlice(f64, std.mem.sliceAsBytes(tokens[0 .. 2 * nr])),
+        weights[0..nr],
+    };
+    for (output_aliases) |out| {
+        try fail(error.Aliasing, adapter.applyPrepared(&ctx, .{ .width = 1, .input = input, .output = out, .arithmetic = .separate }, handle, &report, .{}));
+    }
+    try expect(fixture.runs == runs);
+    try std.testing.expectEqualSlices(u64, &source_before, &index_offsets);
+    fixture.reject = true;
+    const out = run_storage[1..][0..nr];
+    @memset(out, 7);
+    try fail(error.ProviderRejected, adapter.applyPrepared(&ctx, .{ .width = 1, .input = input, .output = out, .arithmetic = .separate }, handle, &report, .{}));
+    for (out) |x| try expect(x == 7);
+    fixture.reject = false;
+    try adapter.releaseRows(&ctx, compact, &report, .{});
+    _ = ctx.requestClose();
+    try expect(ctx.tryProgressClose(&report) == .waiting_resources);
+    try adapter.releaseRows(&ctx, handle, &report, .{});
+    try expect(ctx.tryProgressClose(&report) == .closed and fixture.live == 0);
+}
+
+test "borrowed run CSR excludes the complete index offset array from provider scratch" {
+    const adapter = core.native_real_panels.adapter;
+    const fail = std.testing.expectError;
+    const expect = std.testing.expect;
+    var fixture: Fixture = .{ .allocator = std.testing.allocator };
+    var ctx = E.Context.initResources(fixture.port());
+    fixture.context = &ctx;
+    var report: E.CallReport = .{};
+    var arena: [4096]u8 align(64) = @splat(0);
+    const index_offsets = std.mem.bytesAsSlice(u64, arena[0..16]);
+    @memcpy(index_offsets, &[_]u64{ 0, 1 });
+    const saved = arena;
+    const source: @typeInfo(@TypeOf(adapter.prepareBorrowedRunRows)).@"fn".param_types[2].? = .{ .offsets = &[_]u64{ 0, 8 }, .index_offsets = index_offsets, .indices = &[_]u32{0}, .weights = &[_]f64{ 1, 1, 1, 1, 1, 1, 1, 1 } };
+    fixture.scratch_backing = &arena;
+    try fail(error.InvalidProvider, adapter.prepareBorrowedRunRows(&ctx, 8, source, &report, .{}));
+    try expect(fixture.live == 0 and fixture.runs == 0);
+    try std.testing.expectEqualSlices(u8, &saved, &arena);
+    fixture.scratch_backing = null;
+    const handle = try adapter.prepareBorrowedRunRows(&ctx, 8, source, &report, .{});
+    fixture.scratch_backing = &arena;
+    var output = [_]f64{17};
+    try fail(error.InvalidProvider, adapter.applyPrepared(&ctx, .{ .width = 1, .input = &[_]f64{ 2, 2, 2, 2, 2, 2, 2, 2 }, .output = &output, .arithmetic = .fused }, handle, &report, .{}));
+    try expect(fixture.live == 1 and fixture.runs == 0 and output[0] == 17);
+    try std.testing.expectEqualSlices(u8, &saved, &arena);
+    fixture.scratch_backing = null;
+    try adapter.releaseRows(&ctx, handle, &report, .{});
+    _ = ctx.requestClose();
+    try expect(ctx.tryProgressClose(&report) == .closed and fixture.live == 0);
+}
+
+test "QL parallel phases own RHS panels, preserve order and stage rejected results" {
+    const n = 73;
+    const size = n * n;
+    var fixture: Fixture = .{ .allocator = std.testing.allocator };
+    var port = fixture.port();
+    port.parallel_limit = 3;
+    var context = E.Context.initResources(port);
+    fixture.context = &context;
+    var report: E.CallReport = .{};
+    var op = try context.begin();
+    defer {
+        op.end();
+        _ = context.requestClose();
+        if (context.tryProgressClose(&report) != .closed) @panic("unreleased certificate");
+    }
+
+    var h: [size]f64 = @splat(0x1p-9);
+    var s: [size]f64 = @splat(0x1p-10);
+    for (0..n) |i| {
+        h[i * n + i] += 1.0 + @as(f64, @floatFromInt(i)) * 0x1p-6;
+        s[i * n + i] += 1.0 + @as(f64, @floatFromInt(i % 3)) * 0x1p-4;
+    }
+    var values: [n]f64 = undefined;
+    var vectors: [size]f64 = undefined;
+    const args = G.Arguments{
+        .h = .{ .values = &h, .row_count = n, .column_count = n, .leading_dimension = n },
+        .s = .{ .values = &s, .row_count = n, .column_count = n, .leading_dimension = n },
+        .eigenvalues = &values,
+        .coefficients = .{ .values = &vectors, .row_count = n, .column_count = n, .leading_dimension = n },
+    };
+    const baseline = try G.solveAdmittedQl(&op, args, null, &report);
+    try std.testing.expectEqual(G.Status.converged, baseline.status);
+    try std.testing.expectEqual(@as(usize, 0), fixture.runs);
+    const reference_values = values;
+    const reference_vectors = vectors;
+    const serial_bytes = fixture.last_bytes;
+    try std.testing.expectEqual(try G.workspaceBytes(n), serial_bytes);
+    for ([_]bool{ true, false }) |reverse| {
+        @memset(&values, -17);
+        @memset(&vectors, -18);
+        fixture.reverse_tasks = reverse;
+        const runs = fixture.runs;
+        const allocations_before = fixture.allocations;
+        const attempt = try G.solveAdmittedQlParallel(&op, args, null, &report);
+        try std.testing.expectEqual(G.Status.converged, attempt.status);
+        try std.testing.expectEqual(baseline.iterations, attempt.iterations);
+        try std.testing.expectEqual(E.SubmissionState.quiescent, report.provider.state);
+        try std.testing.expectEqual(@as(usize, 3), fixture.last_tasks);
+        try std.testing.expectEqual(runs + 4, fixture.runs);
+        try std.testing.expectEqual(allocations_before + 1, fixture.allocations);
+        try std.testing.expectEqual(@as(u64, 12), report.provider.callbacks_started);
+        try std.testing.expectEqual(report.provider.callbacks_started, report.provider.callbacks_completed);
+        try std.testing.expectEqualSlices(u8, std.mem.asBytes(&reference_values), std.mem.asBytes(&values));
+        try std.testing.expectEqualSlices(u8, std.mem.asBytes(&reference_vectors), std.mem.asBytes(&vectors));
+        try std.testing.expectEqual(@as(usize, 0), fixture.live);
+    }
+    @memset(&values, -17);
+    @memset(&vectors, -18);
+    // A rejected later phase leaves preceding callbacks quiescent.
+    for (0..4) |phase| {
+        const runs = fixture.runs;
+        const allocations_before = fixture.allocations;
+        fixture.reject_run = runs + phase + 1;
+        try std.testing.expectError(error.ProviderRejected, G.solveAdmittedQlParallel(&op, args, null, &report));
+        try std.testing.expectEqual(if (phase == 0) E.SubmissionState.rejected else .quiescent, report.provider.state);
+        try std.testing.expectEqual(@as(u64, 3 * phase), report.provider.callbacks_started);
+        try std.testing.expectEqual(report.provider.callbacks_started, report.provider.callbacks_completed);
+        try std.testing.expectEqual(@as(i32, -27181), report.provider.returned_status);
+        try std.testing.expectEqual(E.OutputState.unchanged, report.output);
+        try std.testing.expectEqual(runs + phase + 1, fixture.runs);
+        try std.testing.expectEqual(allocations_before + 1, fixture.allocations);
+        try std.testing.expect(std.mem.allEqual(f64, &values, -17) and std.mem.allEqual(f64, &vectors, -18));
+        try std.testing.expectEqual(@as(usize, 0), fixture.live);
+    }
+    fixture.reject_run = null;
+    // A callback may fail after one worker has touched only private staging.
+    for (0..4) |phase| {
+        const runs = fixture.runs;
+        fixture.callback_failure_run = runs + phase + 1;
+        try std.testing.expectError(error.ProviderCallbackFailed, G.solveAdmittedQlParallel(&op, args, null, &report));
+        try std.testing.expectEqual(E.SubmissionState.quiescent, report.provider.state);
+        try std.testing.expectEqual(@as(u64, 3 * phase + 1), report.provider.callbacks_started);
+        try std.testing.expectEqual(report.provider.callbacks_started, report.provider.callbacks_completed);
+        try std.testing.expectEqual(@as(i32, -27182), report.provider.callback_status);
+        try std.testing.expectEqual(E.OutputState.unchanged, report.output);
+        try std.testing.expectEqual(runs + phase + 1, fixture.runs);
+        try std.testing.expect(std.mem.allEqual(f64, &values, -17) and std.mem.allEqual(f64, &vectors, -18));
+        try std.testing.expectEqual(@as(usize, 0), fixture.live);
+    }
+    fixture.callback_failure_run = null;
+    const allocations = fixture.allocations;
+    const parallel_bytes = fixture.last_bytes;
+    try std.testing.expect(parallel_bytes > serial_bytes);
+    const runs = fixture.runs;
+    fixture.budget = serial_bytes;
+    try std.testing.expectError(error.ResourceBudgetExceeded, G.solveAdmittedQlParallel(&op, args, null, &report));
+    fixture.budget = parallel_bytes - 1;
+    try std.testing.expectError(error.ResourceBudgetExceeded, G.solveAdmittedQlParallel(&op, args, null, &report));
+    try std.testing.expect(std.mem.allEqual(f64, &values, -17) and std.mem.allEqual(f64, &vectors, -18));
+    try std.testing.expectEqual(allocations + 2, fixture.allocations);
+    try std.testing.expectEqual(runs, fixture.runs);
+    fixture.budget = parallel_bytes;
+    const recovered = try G.solveAdmittedQlParallel(&op, args, null, &report);
+    try std.testing.expectEqual(G.Status.converged, recovered.status);
+    try std.testing.expectEqualSlices(u8, std.mem.asBytes(&reference_vectors), std.mem.asBytes(&vectors));
+    try std.testing.expectEqual(@as(usize, 0), fixture.live);
+    try checkParallelReplay();
+}
+
+// Exercise the production owner with enough rows to submit both replay
+// phases. This explicitly sequential, reverse-order fixture permits no
+// inter-task waiting and injects failure at the first replay submission.
+fn checkParallelReplay() !void {
+    const n = 257;
+    const ld = n + 3;
+    const size = n * n;
+    const alloc = std.testing.allocator;
+    var fixture: Fixture = .{ .allocator = alloc, .reverse_tasks = true };
+    var port = fixture.port();
+    port.parallel_limit = 3;
+    var context = E.Context.initResources(port);
+    fixture.context = &context;
+    var report: E.CallReport = .{};
+    var op = try context.begin();
+    defer {
+        op.end();
+        _ = context.requestClose();
+        if (context.tryProgressClose(&report) != .closed) @panic("unreleased replay lease");
+    }
+    const h = try alloc.alloc(f64, size);
+    defer alloc.free(h);
+    const s = try alloc.alloc(f64, size);
+    defer alloc.free(s);
+    const values = try alloc.alloc(f64, n + 2);
+    defer alloc.free(values);
+    const vectors = try alloc.alloc(f64, ld * n);
+    defer alloc.free(vectors);
+    const reference_values = try alloc.alloc(f64, values.len);
+    defer alloc.free(reference_values);
+    const reference_vectors = try alloc.alloc(f64, vectors.len);
+    defer alloc.free(reference_vectors);
+
+    @memset(h, 0x1p-8);
+    @memset(s, 0);
+    for (0..n) |i| {
+        h[i * n + i] += 1 + @as(f64, @floatFromInt(i)) * 0x1p-5;
+        s[i * n + i] = 1;
+    }
+    @memset(values, -17);
+    @memset(vectors, -18);
+    const args = G.Arguments{
+        .h = .{ .values = h, .row_count = n, .column_count = n, .leading_dimension = n },
+        .s = .{ .values = s, .row_count = n, .column_count = n, .leading_dimension = n },
+        .eigenvalues = values,
+        .coefficients = .{ .values = vectors, .row_count = n, .column_count = n, .leading_dimension = ld },
+    };
+    const baseline = try G.solveAdmittedQl(&op, args, null, &report);
+    try std.testing.expectEqual(G.Status.converged, baseline.status);
+    try std.testing.expectEqual(@as(usize, 0), fixture.runs);
+    @memcpy(reference_values, values);
+    @memcpy(reference_vectors, vectors);
+    @memset(values, -17);
+    @memset(vectors, -18);
+
+    const allocations = fixture.allocations;
+    const result = try G.solveAdmittedQlParallel(&op, args, null, &report);
+    try std.testing.expectEqual(G.Status.converged, result.status);
+    try std.testing.expectEqual(baseline.iterations, result.iterations);
+    try std.testing.expect(fixture.runs > 4);
+    try std.testing.expect(fixture.runs <= 4 + result.iterations + n);
+    try std.testing.expectEqual(allocations + 1, fixture.allocations);
+    try std.testing.expectEqual(@as(usize, 0), fixture.live);
+    try std.testing.expectEqual(E.SubmissionState.quiescent, report.provider.state);
+    try std.testing.expectEqual(@as(u64, fixture.runs * 3), report.provider.callbacks_started);
+    try std.testing.expectEqual(report.provider.callbacks_started, report.provider.callbacks_completed);
+    try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(reference_values), std.mem.sliceAsBytes(values));
+    try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(reference_vectors), std.mem.sliceAsBytes(vectors));
+
+    // Both triangular batches have already completed before the Givens
+    // stage. Confirm that a rejected replay and a partially executed replay
+    // terminate the sequence with original diagnostics and untouched output.
+    for ([_]bool{ false, true }) |after_callback| {
+        @memset(values, -17);
+        @memset(vectors, -18);
+        const before = fixture.runs;
+        if (after_callback)
+            fixture.callback_failure_run = before + 3
+        else
+            fixture.reject_run = before + 3;
+        try std.testing.expectError(
+            if (after_callback) error.ProviderCallbackFailed else error.ProviderRejected,
+            G.solveAdmittedQlParallel(&op, args, null, &report),
+        );
+        try std.testing.expectEqual(before + 3, fixture.runs);
+        try std.testing.expectEqual(E.OutputState.unchanged, report.output);
+        try std.testing.expectEqual(E.SubmissionState.quiescent, report.provider.state);
+        try std.testing.expectEqual(@as(u64, 6) + @as(u64, @intFromBool(after_callback)), report.provider.callbacks_started);
+        try std.testing.expectEqual(report.provider.callbacks_started, report.provider.callbacks_completed);
+        try std.testing.expectEqual(@as(i32, if (after_callback) -27182 else -27181), report.provider.returned_status);
+        try std.testing.expect(std.mem.allEqual(f64, values, -17) and std.mem.allEqual(f64, vectors, -18));
+        try std.testing.expectEqual(@as(usize, 0), fixture.live);
+        fixture.reject_run = null;
+        fixture.callback_failure_run = null;
+    }
+    const recovered = try G.solveAdmittedQlParallel(&op, args, null, &report);
+    try std.testing.expectEqual(G.Status.converged, recovered.status);
+    try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(reference_vectors), std.mem.sliceAsBytes(vectors));
+    try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(reference_values), std.mem.sliceAsBytes(values));
+}
+
+test "QL panel proof checks the tail column against every preceding panel" {
+    const n = 65;
+    const size = n * n;
+    var fixture: Fixture = .{ .allocator = std.testing.allocator, .reverse_tasks = true };
+    var port = fixture.port();
+    port.parallel_limit = 3;
+    var context = E.Context.initResources(port);
+    fixture.context = &context;
+    var report: E.CallReport = .{};
+    var op = try context.begin();
+    defer {
+        op.end();
+        _ = context.requestClose();
+        if (context.tryProgressClose(&report) != .closed) @panic("unreleased certificate");
+    }
+
+    var identity: [size]f64 = @splat(0);
+    for (0..n) |i| identity[i * n + i] = 1;
+    var vectors = identity;
+    var values: [n]f64 = @splat(1);
+    const args = G.Arguments{
+        .h = .{ .values = &identity, .row_count = n, .column_count = n, .leading_dimension = n },
+        .s = .{ .values = &identity, .row_count = n, .column_count = n, .leading_dimension = n },
+        .eigenvalues = &values,
+        .coefficients = .{ .values = &vectors, .row_count = n, .column_count = n, .leading_dimension = n },
+    };
+    var sy: [size]f64 = undefined;
+    var bounds: [size]f64 = undefined;
+    var terms: [size]f64 = undefined;
+    for (0..3) |pass| {
+        @memset(&terms, std.math.nan(f64));
+        var batch = try E.admittedResources(&op).acquireBatch(G.testing.ParallelTask, 3, f128, 1, &report);
+        defer batch.release(&report);
+        switch (pass) {
+            0 => {},
+            1 => {
+                // Duplicate the first vector in the one-column final panel.
+                // Unit column norms and zero eigen residuals cannot detect it.
+                vectors[size - 1] = 0;
+                vectors[size - n] = 1;
+            },
+            2 => {
+                // Perfect Gram matrix, wrong last eigenpair.
+                vectors = identity;
+                values[n - 1] = 2;
+            },
+            else => unreachable,
+        }
+        const good = try G.testing.parallel(args, &values, &vectors, &sy, &bounds, &terms, &batch, &report);
+        try std.testing.expectEqual(pass == 0, good);
+    }
+    try std.testing.expectEqual(@as(usize, 3), fixture.runs);
+    try std.testing.expectEqual(@as(usize, 0), fixture.live);
+}
+
+test "buffered Givens chains pack overlapping row strips in original arithmetic order" {
+    try core.internal.numerics.TridiagonalEigen.checkBufferedGivensChainsForTest();
 }

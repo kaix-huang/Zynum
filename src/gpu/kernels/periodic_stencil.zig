@@ -181,7 +181,8 @@ inline fn fmaPair(weight: f64, value: Pair, acc: Pair) Pair {
 
 // Load adjacent pairs so each 16-byte stream is contiguous across
 // lanes. For a quad the second stream starts halfway through the row.
-// The pair variant preserves the launch contract of older raw clients.
+// Width four covers the entire row in one thread. The original pair32
+// variant preserves the launch contract of older raw clients.
 fn Block8(comptime kernel: plan.Block8Kernel) type {
     const width = kernel.width();
     const pairs = kernel.lanes() / 2;

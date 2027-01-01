@@ -53,6 +53,10 @@ pub fn prepareBorrowedCompact(context: *execution.Context, input_rows: usize, cs
     return prepareImpl(.scatter, true, context, input_rows, csr, report, extra);
 }
 
+pub fn prepareBorrowedRun(context: *execution.Context, input_rows: usize, csr: rows.RunCompressed, report: *execution.CallReport, extra: Controls) Error!*Handle {
+    return prepareImpl(.scatter, true, context, input_rows, csr, report, extra);
+}
+
 pub fn prepareGather(context: *execution.Context, input_rows: usize, list: []const rows.Row, report: *execution.CallReport, extra: Controls) Error!*Handle {
     return prepareImpl(.gather, false, context, input_rows, list, report, extra);
 }
@@ -67,7 +71,9 @@ fn checkSource(comptime kind: Kind, descriptor: anytype, writers: []const memory
     switch (kind) {
         .scatter => {
             try memory.exclude(writers, try memory.span(source.offsets));
-            if (@TypeOf(source) == rows.CompactCompressed) {
+            if (@TypeOf(source) == rows.CompactCompressed or @TypeOf(source) == rows.RunCompressed) {
+                if (@TypeOf(source) == rows.RunCompressed)
+                    try memory.exclude(writers, try memory.span(source.index_offsets));
                 try memory.exclude(writers, try memory.span(source.indices));
                 try memory.exclude(writers, try memory.span(source.weights));
             } else {
@@ -98,6 +104,8 @@ fn prepareImpl(comptime kind: Kind, comptime borrowed: bool, context: *execution
         .scatter => blk: {
             if (@TypeOf(source) == rows.CompactCompressed)
                 try rows.validateCompact(source, input_rows, output_rows)
+            else if (@TypeOf(source) == rows.RunCompressed)
+                try rows.validateRun(source, input_rows, output_rows)
             else
                 try rows.validateCompressed(source, input_rows, output_rows);
             break :blk @as(usize, 0);
@@ -131,6 +139,8 @@ fn prepareImpl(comptime kind: Kind, comptime borrowed: bool, context: *execution
         .scatter => .{ .scatter = if (borrowed) blk: {
             var snapshot = if (@TypeOf(source) == rows.CompactCompressed)
                 sparse.Snapshot.fromValidatedBorrowedCompact(source, input_rows, output_rows)
+            else if (@TypeOf(source) == rows.RunCompressed)
+                sparse.Snapshot.fromValidatedBorrowedRun(source, input_rows, output_rows)
             else
                 sparse.Snapshot.fromValidatedBorrowed(source, input_rows, output_rows);
             var ends: [execution.max_tasks]usize = undefined;
@@ -160,6 +170,12 @@ fn resolve(context: *execution.Context, handle: *const Handle, writers: []const 
             },
             .compact => |csr| {
                 try memory.exclude(writers, try memory.span(csr.offsets));
+                try memory.exclude(writers, try memory.span(csr.indices));
+                try memory.exclude(writers, try memory.span(csr.weights));
+            },
+            .run => |csr| {
+                try memory.exclude(writers, try memory.span(csr.offsets));
+                try memory.exclude(writers, try memory.span(csr.index_offsets));
                 try memory.exclude(writers, try memory.span(csr.indices));
                 try memory.exclude(writers, try memory.span(csr.weights));
             },

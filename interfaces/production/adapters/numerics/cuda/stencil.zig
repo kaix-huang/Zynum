@@ -235,7 +235,7 @@ fn block8Example() Block8Desc {
 
 test "fused block8 stencil validates snapshot and emits exact bindings" {
     const t = std.testing;
-    for ([_]u32{ 8, 16, 32 }, [_][]const u8{ "zynum_stencil_f64_chebyshev_block8_w8", "zynum_stencil_f64_chebyshev_block8_w16", "zynum_stencil_f64_chebyshev_block8_w32" }) |width, name| {
+    for ([_]u32{ 4, 8, 16, 32 }, [_][]const u8{ "zynum_stencil_f64_chebyshev_block8_w4", "zynum_stencil_f64_chebyshev_block8_w8", "zynum_stencil_f64_chebyshev_block8_w16", "zynum_stencil_f64_chebyshev_block8_w32" }) |width, name| {
         var d = block8Example();
         d.width = width;
         const rows = 9 * 6 * 7;
@@ -262,6 +262,36 @@ test "fused block8 stencil validates snapshot and emits exact bindings" {
             try t.expectEqual(abi.value(value), call.args[i]);
         }
     }
+    try checkBlock8W4Tail();
+}
+
+fn checkBlock8W4Tail() !void {
+    const t = std.testing;
+    const rows = 129 * 6 * 7;
+    var offsets: [rows + 1]u32 = @splat(3);
+    offsets[0..3].* = .{ 0, 2, 2 };
+    var indices = [_]u32{ 1, 0, 1 };
+    var d = block8Example();
+    d.nx = 129;
+    d.width = 4;
+    var m = std.mem.zeroes(Manifest);
+    var call = std.mem.zeroes(Invocation);
+    try t.expectEqual(c.ZYNUM_DEVICE_STENCIL_OK, zynum_device_stencil_block8_f64_v1(&d, &offsets, offsets.len, &indices, indices.len, &m, &call));
+    try t.expectEqualStrings("zynum_stencil_f64_chebyshev_block8_w4", std.mem.sliceTo(&m.symbol, 0));
+    try t.expectEqual([3]u32{ 2, 6, 7 }, call.grid);
+    try t.expectEqual(abi.buffer(1, 0, rows * 4 * 8), call.args[1]);
+    const saved_manifest = m;
+    const saved_call = call;
+    indices[2] = 2; // The final eight-column block would be incomplete.
+    try t.expectEqual(c.ZYNUM_DEVICE_STENCIL_INVALID_ARGUMENT, zynum_device_stencil_block8_f64_v1(&d, &offsets, offsets.len, &indices, indices.len, &m, &call));
+    indices[2] = 1;
+    offsets[2] = 1; // Decreasing offset after a nonempty row.
+    try t.expectEqual(c.ZYNUM_DEVICE_STENCIL_INVALID_ARGUMENT, zynum_device_stencil_block8_f64_v1(&d, &offsets, offsets.len, &indices, indices.len, &m, &call));
+    offsets[2] = 2;
+    d.width = 2;
+    try t.expectEqual(c.ZYNUM_DEVICE_STENCIL_UNSUPPORTED, zynum_device_stencil_block8_f64_v1(&d, &offsets, offsets.len, &indices, indices.len, &m, &call));
+    try t.expectEqualDeep(saved_manifest, m);
+    try t.expectEqualDeep(saved_call, call);
 }
 
 test "fused block8 stencil rejects malformed inputs without changing outputs" {

@@ -174,12 +174,21 @@ pub fn multiply(
         k >= 24 and k <= 512 and @as(u64, @bitCast(args.product_scale)) == 0x3ff0_0000_0000_0000 and
         isZeroEncoding(f64, args.output_scale) and workerHasOrderedSme();
     const budget = if (method == .ordered_nt) orderedTaskLimit(m, n, k, limit) else limit;
-    const column_block: usize = if (small_nn and n / budget >= 16) 8 else 1;
+    // For very large ordered outer products, a two-dimensional output
+    // partition bounds each worker's K slab footprint without splitting K.
+    // Retain the existing plan on narrow or non-AVX512 products.
+    const row_parts = if (method == .ordered_nt and builtin.target.cpu.arch == .x86_64 and
+        m >= 512 and n >= 512 and k >= 4096 and Ordered.isWide() and
+        @as(u64, @bitCast(args.product_scale)) == 0x3ff0_0000_0000_0000 and isZeroEncoding(f64, args.output_scale))
+        orderedNtRowParts(m, n, budget)
+    else
+        1;
+    const column_block: usize = if (row_parts > 1 or (small_nn and n / budget >= 16)) 8 else 1;
     // In tall, shallow NN products every output column needs the same
     // short wave panel. Give each worker a disjoint row interval and all
     // right-hand sides so it can reuse A within that interval.
     const tall_nn = (method == .nn or accumulateNN(method)) and !scale_only and m >= 4096 and n <= 96 and k <= 32;
-    const column_tasks = if (tall_nn) 1 else @min(n, budget);
+    const column_tasks = if (tall_nn) 1 else @min(n, budget / row_parts);
     const row_tasks = @min(m, budget / column_tasks);
     const task_count = std.math.mul(usize, column_tasks, row_tasks) catch return error.ExtentOverflow;
     const min_rotation_rows: usize = if (builtin.target.os.tag == .macos and aarch64_features.has_asimd) 4 else 8;
@@ -218,12 +227,12 @@ pub fn multiply(
     for (batch.values, 0..) |*entry, index| {
         const task = if (comptime accumulateNN(method)) &entry.task else entry;
         if (comptime accumulateNN(method)) entry.unsupported_controls = false;
-        const rows = layout.rows(m, index / column_tasks, row_tasks);
+        const rows = layout.columns(m, index / column_tasks, row_tasks, if (row_parts > 1) 8 else 1);
         const cols = layout.columns(n, index % column_tasks, column_tasks, column_block);
-        const a = if (scale_only) data.left.values else data.left.values + rows.m0;
+        const a = if (scale_only) data.left.values else data.left.values + rows.n0;
         task.* = layout.task(
             f64,
-            rows.m1 - rows.m0,
+            rows.n1 - rows.n0,
             cols.n0,
             cols.n1,
             k,
@@ -234,7 +243,7 @@ pub fn multiply(
             data.right.leading_dimension,
             if (method == .ordered_nt) .trans else .no_trans,
             data.output_scale,
-            data.output.values + rows.m0,
+            data.output.values + rows.n0,
             data.output.leading_dimension,
             .{
                 .kernel = .generic_f64_4x4,
@@ -344,6 +353,25 @@ fn workerHasOrderedSme() bool {
     return aarch64_features.has_sme_f64f64;
 }
 
+/// Minimize the number of input elements covered across all K slabs while
+/// keeping the full worker budget. Each tile owns a complete ascending-K
+/// output rectangle; no output is shared by two tasks.
+fn orderedNtRowParts(m: usize, n: usize, budget: usize) usize {
+    var best: usize = 1;
+    var best_size = m * budget + n;
+    for (2..budget + 1) |rows| {
+        if (budget % rows != 0) continue;
+        const cols = budget / rows;
+        if (m / rows < 64 or n / cols < 64) continue;
+        const size = m * cols + n * rows;
+        if (size < best_size) {
+            best = rows;
+            best_size = size;
+        }
+    }
+    return best;
+}
+
 // A long, narrow Gram product streams A once per task. Keep enough
 // columns together to reuse it across complete register tiles. The
 // provider supplies a maximum concurrency, never a minimum task count.
@@ -405,7 +433,10 @@ fn explicitF64Task(comptime method: Method) execution_api.TaskFn {
                     if (transposed and task.m <= 16 and columns <= 8 and task.k >= 128) {
                         selected.ordered_f64 = .transposed;
                     } else if (transposed and task.m >= 16 and columns > 16 and task.k >= 16) {
-                        selected.ordered_f64 = .wide_packed;
+                        selected.ordered_f64 = if (method == .tn and task.m >= 768 and task.k >= 768 and columns >= 384)
+                            .rotation_packed
+                        else
+                            .wide_packed;
                     } else if (!transposed and task.m >= 96 and columns >= 32 and task.k >= 32) {
                         selected.ordered_f64 = .wide_packed;
                     } else if (!transposed and task.m >= 16 and task.m < 96 and columns > 16) {

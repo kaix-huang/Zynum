@@ -48,7 +48,8 @@ fn lower(comptime T: type, factor: dense.ConstMatrix(T), rhs: dense.Matrix(T), o
     }
 }
 
-const rhs_lanes = 4;
+pub const lower_f64_rhs_lanes = 4;
+const rhs_lanes = lower_f64_rhs_lanes;
 const panel_lanes = @max(2, @min(8, std.simd.suggestVectorLength(f64) orelse 2));
 const Rhs = @Vector(rhs_lanes, f64);
 const Panel = @Vector(panel_lanes, f64);

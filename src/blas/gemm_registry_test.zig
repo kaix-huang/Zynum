@@ -315,6 +315,8 @@ test "forced f32 real GEMM paths match a scalar reference on tails and epilogues
 
 test "forced f64 real GEMM paths match a scalar reference on tails and epilogues" {
     try testForcedPaths(f64);
+    try checkOrderedNtCacheTiles();
+    try checkOrderedRotationCacheTiles();
     const desc = catalog.aarch64AsimdDescriptor(f64);
     if (executor.availableFor(f64, desc.kernel)) {
         // Cover every K remainder in the low-K path with row/column tails,
@@ -713,4 +715,199 @@ test "complex GEMM selection is deterministic across layouts and scalar classes"
 
     try expectComplexSelection(complex_gemm.ComplexF32, .three_m_c32, nn, 64, 64, 64, scalar.one(complex_gemm.ComplexF32), scalar.zero(complex_gemm.ComplexF32));
     try expectComplexSelection(complex_gemm.ComplexF64, .expanded_real_c64, nn, 64, 64, 64, scalar.one(complex_gemm.ComplexF64), scalar.zero(complex_gemm.ComplexF64));
+}
+
+fn checkOrderedNtCacheTiles() !void {
+    @setFloatMode(.strict);
+    const ordered = @import("kernels/shared/matrix_matrix/ordered_nt.zig");
+    const Task = gemm_task.Task(f64);
+    const Tile = gemm_task.NTPanel;
+    const Status = @import("fp_environment.zig").Status;
+    // Cross both outer tile boundaries and the K64 slab boundary without
+    // allocating the large shape required by the production selector.
+    const m = 389;
+    const n = 197;
+    const k = 137;
+    const n0 = 3;
+    const lda = m + 3;
+    const ldb = n + n0 + 4;
+    const ldc = m + 5;
+    const alloc = std.testing.allocator;
+    const a = try alloc.alloc(f64, k * lda);
+    defer alloc.free(a);
+    const b = try alloc.alloc(f64, k * ldb);
+    defer alloc.free(b);
+    const unblocked = try alloc.alloc(f64, (n + n0 + 2) * ldc);
+    defer alloc.free(unblocked);
+    const result = try alloc.alloc(f64, unblocked.len);
+    defer alloc.free(result);
+    const guard = -731.0;
+    @memset(a, guard);
+    @memset(b, guard);
+    @memset(unblocked, guard);
+    @memset(result, guard);
+    for (0..k) |p| {
+        for (0..m) |i| a[p * lda + i] = (@as(f64, @floatFromInt((17 * p + 11 * i) % 127)) - 63) / 19;
+        for (0..n) |j| b[p * ldb + n0 + j] = (@as(f64, @floatFromInt((13 * p + 7 * j) % 113)) - 56) / 29;
+        a[p * lda] = -0.0;
+        b[p * ldb + n0 + 1] = 0;
+    }
+    a[1] = @bitCast(@as(u64, 1));
+
+    var task: Task = .{
+        .m = m,
+        .n0 = n0,
+        .n1 = n0 + n,
+        .k = k,
+        .alpha = 1,
+        .beta = -0.0,
+        .a = a.ptr,
+        .lda = lda,
+        .b = b.ptr,
+        .ldb = ldb,
+        .b_layout = .trans,
+        .c = unblocked.ptr,
+        .ldc = ldc,
+    };
+    const status = Status.capture();
+    defer status.restore();
+    var start: usize = 0;
+    for ([_]usize{ 67, 70 }) |depth| {
+        var panel = Tile.init(task);
+        panel.a += start * lda;
+        panel.b += start * ldb;
+        panel.depth = depth;
+        panel.first = start == 0;
+        status.restore();
+        ordered.accumulateSlab(panel);
+        const flags = Status.capture().bits;
+        status.restore();
+        panel.c = result.ptr + n0 * ldc;
+        ordered.testing.cacheTiles(panel);
+        try std.testing.expectEqual(flags, Status.capture().bits);
+        start += depth;
+        for (unblocked, result) |x, y| try std.testing.expectEqual(@as(u64, @bitCast(x)), @as(u64, @bitCast(y)));
+        for (0..n + n0 + 2) |j| for (0..ldc) |i| {
+            if (j < n0 or j >= n0 + n or i >= m) {
+                try std.testing.expectEqual(@as(f64, guard), result[j * ldc + i]);
+            } else {
+                var want: f64 = 0;
+                for (0..start) |p| want = @mulAdd(f64, a[p * lda + i], b[p * ldb + j], want);
+                try std.testing.expectEqual(@as(u64, @bitCast(want)), @as(u64, @bitCast(result[j * ldc + i])));
+            }
+        };
+    }
+    // Only the very last output cell is invalid. All other elements of
+    // that final A row become infinity rather than NaN.
+    for (0..n) |j| b[(k - 1) * ldb + n0 + j] = if (j == n - 1) 0 else 1;
+    a[(k - 1) * lda + m - 1] = std.math.inf(f64);
+    status.restore();
+    ordered.accumulateSlab(Tile.init(task));
+    const flags = Status.capture().bits;
+    status.restore();
+    task.c = result.ptr;
+    const panel = Tile.init(task);
+    ordered.testing.cacheTiles(panel);
+    try std.testing.expectEqual(flags, Status.capture().bits);
+    try std.testing.expect(std.math.isNan(result[(n0 + n - 1) * ldc + m - 1]));
+    try std.testing.expect(ordered.hasNaN(panel));
+    try std.testing.expect(std.math.isInf(result[n0 * ldc + m - 1]));
+    // The caller's unchanged NaN retry restores the initial FP status and
+    // writes every destination through the scalar operand order.
+    status.restore();
+    ordered.testing.scalarReference(task);
+    const scalar_flags = Status.capture().bits;
+    task.c = unblocked.ptr;
+    status.restore();
+    ordered.run(task);
+    try std.testing.expectEqual(scalar_flags, Status.capture().bits);
+    for (unblocked, result) |x, y| try std.testing.expectEqual(@as(u64, @bitCast(x)), @as(u64, @bitCast(y)));
+}
+
+fn checkOrderedRotationCacheTiles() !void {
+    @setFloatMode(.strict);
+    const packed_kernel = @import("kernels/shared/matrix_matrix/packed_simd.zig");
+    const cfg: packed_kernel.Config = .{
+        .lane_count = 8,
+        .tile_n = 8,
+        .row_groups = 3,
+        .k_unroll = 2,
+        .tail_vector_lanes = 4,
+        .max_stack_pack_bytes = 64 * 1024,
+        .pack_tail_columns = true,
+        .large_direct_k = 96,
+    };
+    // More than two M384 blocks is unnecessary for catching a bad row
+    // shift: the second block contains the deliberately merged M tail.
+    const m = 769;
+    const n0 = 3;
+    const n = 197;
+    const k = 385;
+    const lda = m + 5;
+    const ldb = k + 7;
+    const ldc = m + 9;
+    const alloc = std.testing.allocator;
+    const a = try alloc.alloc(f64, lda * k);
+    defer alloc.free(a);
+    const b = try alloc.alloc(f64, ldb * (n0 + n + 2));
+    defer alloc.free(b);
+    const unblocked = try alloc.alloc(f64, ldc * (n0 + n + 2));
+    defer alloc.free(unblocked);
+    const result = try alloc.alloc(f64, unblocked.len);
+    defer alloc.free(result);
+    const guard = -731.0;
+    @memset(a, guard);
+    @memset(b, guard);
+    @memset(unblocked, guard);
+    @memset(result, guard);
+    for (0..k) |p| for (0..m) |i| {
+        a[p * lda + i] = (@as(f64, @floatFromInt((p * 11 + i * 7) % 97)) - 48) / 31;
+    };
+    for (n0..n0 + n) |j| for (0..k) |p| {
+        b[j * ldb + p] = (@as(f64, @floatFromInt((j * 13 + p * 17) % 113)) - 56) / 29;
+    };
+    for (0..k) |p| {
+        a[p * lda] = -0.0;
+        b[(n0 + 2) * ldb + p] = 0;
+    }
+    a[31] = @bitCast(@as(u64, 0x7ff8_0000_1234_5678));
+    b[(n0 + 3) * ldb] = @bitCast(@as(u64, 0x7ff8_0000_8765_4321));
+    a[7 * lda + 384] = std.math.inf(f64);
+    a[17 * lda + 391] = -std.math.inf(f64);
+    a[22 * lda + 392] = @bitCast(@as(u64, 1));
+    var task: gemm_task.Task(f64) = .{
+        .m = m,
+        .n0 = n0,
+        .n1 = n0 + n,
+        .k = k,
+        .a = a.ptr,
+        .lda = lda,
+        .b = b.ptr,
+        .ldb = ldb,
+        .alpha = 1,
+        .beta = -0.0,
+        .c = unblocked.ptr,
+        .ldc = ldc,
+    };
+    const Status = @import("fp_environment.zig").Status;
+    const status = Status.capture();
+    defer status.restore();
+    packed_kernel.testing.direct(f64, cfg, task);
+    const flags = Status.capture().bits;
+    status.restore();
+    task.c = result.ptr;
+    packed_kernel.testing.rotationBlocked(cfg, task);
+    try std.testing.expectEqual(flags, Status.capture().bits);
+    for (unblocked, result) |x, y| try std.testing.expectEqual(@as(u64, @bitCast(x)), @as(u64, @bitCast(y)));
+    for (0..n + n0 + 2) |j| for (0..ldc) |i| {
+        if (j < n0 or j >= n0 + n or i >= m) try std.testing.expectEqual(@as(f64, guard), result[j * ldc + i]);
+    };
+    // Independent full-K dots on both sides of the tile boundaries and
+    // at the final odd tail. The exceptional payloads above compare
+    // against the original microkernel's actual encodings.
+    for ([_]usize{ 2, 383, 385, m - 1 }) |i| for ([_]usize{ n0, n0 + 191, n0 + 192, n0 + n - 1 }) |j| {
+        var want: f64 = 0;
+        for (0..k) |p| want = @mulAdd(f64, a[p * lda + i], b[j * ldb + p], want);
+        try std.testing.expectEqual(@as(u64, @bitCast(want)), @as(u64, @bitCast(result[j * ldc + i])));
+    };
 }

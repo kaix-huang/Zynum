@@ -25,7 +25,11 @@ pub fn run(task: Task) void {
                 if (comptime sme.enabled) {
                     if (sme.tryContract(panel, flags.bits)) return;
                 }
-                accumulateSlab(panel);
+                if (comptime x86.tierAvailable(.avx512f_fma)) {
+                    if (panel.m >= 512 and panel.n >= 64 and panel.depth >= 4096) {
+                        accumulateTiles(panel);
+                    } else accumulateSlab(panel);
+                } else accumulateSlab(panel);
                 if (!hasNaN(panel)) return;
 
                 // Some vector FMA encodings exchange the NaN operands.
@@ -36,6 +40,25 @@ pub fn run(task: Task) void {
         }
     }
     scalar(task);
+}
+
+// Keep the output tile hot across K slabs. Each entry still sees every
+// FMA in input order. A tile owns disjoint C elements, so the enclosing
+// status check and NaN replay still cover the original panel.
+fn accumulateTiles(panel: Tile) void {
+    var j: usize = 0;
+    while (j < panel.n) {
+        const cols = @min(panel.n - j, 192);
+        var i: usize = 0;
+        while (i < panel.m) {
+            var tile = panel.sub(i, j);
+            tile.m = @min(tile.m, 384);
+            tile.n = cols;
+            accumulateSlab(tile);
+            i += tile.m;
+        }
+        j += cols;
+    }
 }
 
 fn scalar(task: Task) void {
@@ -230,3 +253,10 @@ fn slab512(t: Tile, full_m: usize, n: usize) void {
         },
     }
 }
+
+/// Exercise the private cache traversal independently of the production
+/// size threshold, without exposing an unchecked numerical API.
+pub const testing = if (builtin.is_test) struct {
+    pub const cacheTiles = accumulateTiles;
+    pub const scalarReference = scalar;
+} else struct {};

@@ -393,11 +393,8 @@ if(BUILD_TESTING)
             "${ZYNUM_ZIG}" build test-platform ${ZYNUM_DEVICE_TEST_ARGS} -Dexecution-profile=integrated_native ${ZYNUM_CPU_ARGS} -Doptimize=${ZYNUM_OPTIMIZE}
             ${ZYNUM_ZIG_HETERIS_INCLUDE_ARGS}
             --cache-dir "${CMAKE_CURRENT_BINARY_DIR}/zig-test-cache/$<CONFIG>")
-    set_tests_properties(zynum_zig_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../.." TIMEOUT 180)
-    if(APPLE)
-        # A cold compiler-rt build shares no Zig test cache with the platform archive.
-        set_tests_properties(zynum_zig_tests PROPERTIES TIMEOUT 600)
-    endif()
+    # A cold Zig test-platform build uses independent caches, including on Linux.
+    set_tests_properties(zynum_zig_tests PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../.." TIMEOUT 600)
 endif()
 # Makefile generators cannot infer which target owns the Zig outputs.
 set(_zynum_install_dependencies)

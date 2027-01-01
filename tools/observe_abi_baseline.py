@@ -2588,6 +2588,13 @@ def _verify_gpu_catalog(root: Path) -> None:
         'const gap = width / pairs;',
         'const thread = nvvm.@"llvm.nvvm.read.ptx.sreg.ctaid.x"() * plan.block8_threads + nvvm.@"llvm.nvvm.read.ptx.sreg.tid.x"();',
         'const per_row = width / kernel.lanes();',
+        # Width four has per_row == 1: one full row per active thread.
+        # Spare threads of a partial CTA must return before any access.
+        'const x = thread / per_row; if (x >= nx) return;',
+        'const lane = 2 * (thread % per_row);',
+        'const row = (y + z * ny) * nx + x; const at = row * width + lane;',
+        'const base = @as(u64, indices[block]) * 8 * width + lane;',
+        'const value = loadPair(amplitudes, base + j * width + p * gap);',
         'comptime { for (std.enums.values(plan.Block8Kernel)) |kernel| @export(&Block8(kernel).run, .{ .name = kernel.name() }); }',
     )
     _verify_device_entry(stencil, _STENCIL_SOURCE, "entry",
@@ -2659,17 +2666,19 @@ def _verify_gpu_catalog(root: Path) -> None:
         pub const block8_threads = 128;
         pub const block8_width = 32;
         pub const Block8Kernel = enum {
-            pair32, quad8, quad16, quad32,
+            pair32, quad8, quad16, quad32, quad4,
             pub fn name(self: Block8Kernel) [:0]const u8 {
                 return switch (self) {
                     .pair32 => block8_name,
                     .quad8 => block8_name ++ "_w8",
                     .quad16 => block8_name ++ "_w16",
                     .quad32 => block8_name ++ "_w32",
+                    .quad4 => block8_name ++ "_w4",
                 };
             }
             pub fn width(self: Block8Kernel) u32 {
                 return switch (self) {
+                    .quad4 => 4,
                     .quad8 => 8,
                     .quad16 => 16,
                     .pair32, .quad32 => block8_width,
@@ -2724,7 +2733,7 @@ def _verify_gpu_catalog(root: Path) -> None:
 
         pub fn planBlock8(s: Block8Spec, offsets: []const u32, indices: []const u32) Block8Error!Block8Launch {
             const kernel: Block8Kernel = switch (s.width) {
-                8 => .quad8, 16 => .quad16, 32 => .quad32, else => return error.Unsupported,
+                4 => .quad4, 8 => .quad8, 16 => .quad16, 32 => .quad32, else => return error.Unsupported,
             };
             const layout = try block8Layout(s, kernel);
             const sparse = try (csr.PanelShape{
@@ -3155,6 +3164,7 @@ def _scan_stencil_planner(text: str, header: str, provider: str) -> list[dict[st
         "#define ZYNUM_DEVICE_STENCIL_FUSED 2u",
         "#define ZYNUM_DEVICE_STENCIL_FUSED_NEIGHBORS 3u",
         "#define ZYNUM_DEVICE_STENCIL_CHEBYSHEV_BLOCK8 4u",
+        "#define ZYNUM_DEVICE_STENCIL_BLOCK8_W4_V1 1u",
         "typedef int32_t zynum_device_stencil_status;",
         """
         enum {

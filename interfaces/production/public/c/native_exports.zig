@@ -765,6 +765,7 @@ export fn zynum_native_generalized_symmetric_eigen_f64_v1(
 ) i32 {
     return solveGeneralizedSymmetric(
         GepReport,
+        false,
         storage,
         n64,
         h_arg,
@@ -800,6 +801,43 @@ export fn zynum_native_generalized_symmetric_eigen_ql_f64_v1(
 ) i32 {
     return solveGeneralizedSymmetric(
         GepQlReport,
+        false,
+        storage,
+        n64,
+        h_arg,
+        h_count,
+        ldh64,
+        s_arg,
+        s_count,
+        lds64,
+        eigenvalues_arg,
+        eigenvalues_count,
+        coefficients_arg,
+        coefficients_count,
+        ldc64,
+        report_arg,
+    );
+}
+
+export fn zynum_native_generalized_symmetric_eigen_ql_f64_v2(
+    storage: ?*anyopaque,
+    n64: u64,
+    h_arg: ?*align(1) const f64,
+    h_count: u64,
+    ldh64: u64,
+    s_arg: ?*align(1) const f64,
+    s_count: u64,
+    lds64: u64,
+    eigenvalues_arg: ?*align(1) f64,
+    eigenvalues_count: u64,
+    coefficients_arg: ?*align(1) f64,
+    coefficients_count: u64,
+    ldc64: u64,
+    report_arg: ?*align(1) GepQlReport,
+) i32 {
+    return solveGeneralizedSymmetric(
+        GepQlReport,
+        true,
         storage,
         n64,
         h_arg,
@@ -819,6 +857,7 @@ export fn zynum_native_generalized_symmetric_eigen_ql_f64_v1(
 
 fn solveGeneralizedSymmetric(
     comptime ReportType: type,
+    comptime parallel: bool,
     storage: ?*anyopaque,
     n64: u64,
     h_arg: ?*align(1) const f64,
@@ -895,7 +934,9 @@ fn solveGeneralizedSymmetric(
         error.CounterOverflow => c.ZYNUM_NATIVE_COUNTER_OVERFLOW,
     };
     defer operation.end();
-    const attempt = if (ReportType == GepQlReport)
+    const attempt = if (parallel)
+        gep.solveAdmittedQlParallel(&operation, args, null, &result) catch |err| return gepErrorStatus(err)
+    else if (ReportType == GepQlReport)
         gep.solveAdmittedQl(&operation, args, null, &result) catch |err| return gepErrorStatus(err)
     else
         gep.solveAdmitted(&operation, args, &result) catch |err| return gepErrorStatus(err);

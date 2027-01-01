@@ -999,6 +999,81 @@ test "fused block8 stencil checks every known span and the exact geometry" {
     bad[11] = 65536;
     bad[12] = 6;
     try t.expect(!validShape(symbol, .{ 1, 65536, 6 }, bad));
+    try checkBlock8W4Launch();
+}
+
+fn checkBlock8W4Launch() !void {
+    const t = std.testing;
+    const Args = struct { u64, u64, u64, u64, u64, u64, u64, u64, u64, u64, u32, u32, u32, u32, u32, f64 };
+    const good: Args = .{
+        1 << 20, 1 << 30, 1 << 20, 1 << 20, 1 << 20, 1 << 20, 1 << 20, 1 << 20, 1 << 20, 1 << 20,
+        129,     6,       7,       17,      3,       0.75,
+    };
+    const kernel = stencil.Block8Kernel.quad4;
+    const name = comptime kernel.name();
+    const grid: [3]u32 = .{ 2, 6, 7 };
+    validate(name, Args);
+    try t.expectEqualStrings("zynum_stencil_f64_chebyshev_block8_w4", name);
+    try t.expect(validateThreads(name, 128));
+    try t.expect(!validateThreads(name, 256));
+    try t.expect(validShape(name, grid, good));
+    for ([_][3]u32{ .{ 1, 6, 7 }, .{ 3, 6, 7 }, .{ 2, 6, 6 }, .{ 2, 5, 7 } }) |wrong|
+        try t.expect(!validShape(name, wrong, good));
+    const spec: stencil.Block8Spec = .{
+        .shape = .{ 129, 6, 7 },
+        .width = 4,
+        .order = 6,
+        .columns = 17,
+        .entries = 3,
+        .divisor = 0.75,
+    };
+    var offsets: [129 * 6 * 7 + 1]u32 = @splat(3);
+    offsets[0..3].* = .{ 0, 2, 2 };
+    const indices = [_]u32{ 1, 0, 1 };
+    const layout = try stencil.planBlock8(spec, &offsets, &indices);
+    try t.expectEqual(kernel, layout.kernel);
+    try t.expectEqual(grid, layout.grid);
+    try t.expectEqual(@as(u64, 129 * 6 * 7 * 4 * 8), layout.bytes[1]);
+    inline for (layout.bytes, stencil.block8_alignments, 0..) |bytes, alignment, i| {
+        var bad = good;
+        bad[i] = 0;
+        try t.expect(!validShape(name, grid, bad));
+        bad = good;
+        bad[i] += alignment / 2;
+        try t.expect(!validShape(name, grid, bad));
+        bad = good;
+        bad[i] = std.math.maxInt(u64) & ~@as(u64, alignment - 1);
+        try t.expect(!validShape(name, grid, bad));
+        if (i != 1) {
+            bad = good;
+            bad[i] = bad[1] - bytes;
+            try t.expect(validShape(name, grid, bad));
+            bad[i] += alignment;
+            try t.expect(!validShape(name, grid, bad));
+            bad[i] = bad[1] + layout.bytes[1];
+            try t.expect(validShape(name, grid, bad));
+            bad[i] -= alignment;
+            try t.expect(!validShape(name, grid, bad));
+        }
+    }
+    inline for (10..15) |i| {
+        var bad = good;
+        bad[i] = 0;
+        try t.expect(!validShape(name, grid, bad));
+    }
+    var bad = good;
+    bad[10] = std.math.maxInt(u32);
+    bad[11] = std.math.maxInt(u32);
+    try t.expect(!validShape(name, grid, bad));
+    // The original unsuffixed symbol retains its 32-column geometry.
+    try t.expectEqualStrings(stencil.block8_name, stencil.Block8Kernel.pair32.name());
+    try t.expectEqual(@as(u32, 32), stencil.Block8Kernel.pair32.width());
+    try t.expectEqual(@as(u32, 2), stencil.Block8Kernel.pair32.lanes());
+    try t.expect(!validShape(stencil.block8_name, grid, good));
+    var narrow = spec;
+    narrow.width = 2;
+    try t.expectError(error.Unsupported, stencil.planBlock8(narrow, &offsets, &indices));
+    try t.expect(lookup("zynum_stencil_f64_chebyshev_block8_w2") == null);
 }
 
 test "raw Hermitian products require adjacent pairs and C bound to A" {

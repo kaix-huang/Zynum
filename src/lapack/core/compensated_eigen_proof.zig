@@ -118,7 +118,12 @@ pub fn check(comptime lanes: usize, p: *Column) void {
             const diagonal = i == p.index + j;
             const target: f64 = if (diagonal) 1 else 0;
             const squared = square((1 + 4 * u) * @abs(entry.value - target) + entry.bound);
-            p.gram_squared += if (diagonal) squared else 2 * squared;
+            const term = if (diagonal) squared else 2 * squared;
+            if (p.gram_terms) |terms| {
+                terms[j * n + i] = term;
+            } else {
+                p.gram_squared += term;
+            }
         }
     }
 }

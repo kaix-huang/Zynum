@@ -200,6 +200,25 @@ owns two adjacent right-hand sides and reads eight input pairs. The
 grid has `ceil(rows * max(1, width / 2) / 128)` blocks. Each output
 retains one serial FMA chain, including repeated blocks.
 
+The fused periodic-stencil Chebyshev step accepts Block8 CSR for an
+order-six periodic grid with widths 4, 8, 16 and 32. Width four uses the
+matching `zynum_stencil_f64_chebyshev_block8_w4` entry, with one thread
+owning two adjacent FP64 pairs and grid `(ceil(nx / 128), ny, nz)`.
+The last x block exits before any out-of-range access. The prior
+unsuffixed and wider entries retain their names and launch geometry.
+Rebuild the CUDA image with the host planner; the C header capability
+`ZYNUM_DEVICE_STENCIL_BLOCK8_W4_V1` admits width four.
+
+Each RHS retains the separate computation's diagonal product, positive
+then negative fused taps in x/y/z order, division and fused correction,
+ordered CSR Block8 weights (including repetitions), then the separate
+recurrence finish `2 * sum - previous`. The planner validates the complete
+CSR and disjoint output spans. Readers and the matching uploaded CSR
+must stay valid through execution. No extra scratch or Heteris manifest
+change is required. The device regression compares complete output bytes
+and checks invariance of inputs, including periodic wraps, empty/repeated
+rows and a partial final x block.
+
 The raw [launch checks](../../src/gpu/signature.zig) validate the grid,
 known byte ranges and alignment without reading device addresses.
 Validate offsets, index bounds and complete disjoint allocation ranges

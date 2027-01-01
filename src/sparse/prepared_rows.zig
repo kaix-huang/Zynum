@@ -351,6 +351,7 @@ fn PackedTerms(comptime T: type) type {
 const Borrowed = union(enum) {
     classic: indexed.Compressed,
     compact: indexed.CompactCompressed,
+    run: indexed.RunCompressed,
 };
 
 pub const Snapshot = struct {
@@ -388,12 +389,24 @@ pub const Snapshot = struct {
         };
     }
 
+    pub fn fromValidatedBorrowedRun(csr: indexed.RunCompressed, input_rows: usize, output_rows: usize) Snapshot {
+        return .{
+            .input_rows = input_rows,
+            .output_rows = output_rows,
+            .groups = &.{},
+            .indices = .{ .compact = &.{} },
+            .weights = &.{},
+            .borrowed = .{ .run = csr },
+        };
+    }
+
     pub fn borrowedTaskEnds(self: *const Snapshot, ends: []usize) ?[]const usize {
         if (!self.balance_scatter) return null;
         const borrowed = self.borrowed orelse return null;
         const offsets = switch (borrowed) {
             .classic => |csr| csr.offsets,
             .compact => |csr| csr.offsets,
+            .run => |csr| csr.offsets,
         };
         return if (indexed.balanceScatter(offsets, ends)) ends else null;
     }
@@ -422,6 +435,10 @@ pub const Snapshot = struct {
         if (self.borrowed) |borrowed| switch (borrowed) {
             .classic => |csr| return indexed.applyValidated(fused, .{ .accumulate = csr }, width, input, output, begin, end),
             .compact => |csr| return indexed.accumulateCompact(fused, csr, width, input, output, begin, end),
+            .run => |csr| switch (width) {
+                inline 2, 4, 8 => |w| return applyRunFixed(fused, w, csr, input, output, begin, end, indexed.StoreOnly{}),
+                else => return indexed.accumulateRun(fused, csr, width, input, output, begin, end, indexed.StoreOnly{}),
+            },
         };
         if (self.groups.len == 0) return;
         switch (self.indices) {
@@ -440,6 +457,11 @@ pub const Snapshot = struct {
         if (self.borrowed) |borrowed| switch (borrowed) {
             .classic => |csr| return indexed.accumulateContinuedW8(fused, csr, input, output, begin, end, finish),
             .compact => |csr| return indexed.accumulateCompactContinuedW8(fused, csr, input, output, begin, end, finish),
+            .run => |csr| {
+                if (comptime blocks.group_rows == blocks.wide_group)
+                    return applyRunFixed(fused, 8, csr, input, output, begin, end, finish);
+                return indexed.accumulateRun(fused, csr, 8, input, output, begin, end, finish);
+            },
         };
         if (self.groups.len == 0) {
             finish.empty(output[begin * width .. end * width], begin * width);
@@ -452,6 +474,34 @@ pub const Snapshot = struct {
                 else
                     self.applyIndices(fused, indices, width, input, output, begin, end, finish);
             },
+        }
+    }
+
+    // The source owns both offset tables. Keep ordinary ranges in the
+    // existing CSR fragment kernel, and reuse the blocked-eight kernel for
+    // complete compressed rows without copying tokens or weights.
+    fn applyRunFixed(comptime fused: bool, comptime width: usize, csr: indexed.RunCompressed, input: []const f64, output: []f64, begin: usize, end: usize, finish: anytype) void {
+        var row = begin;
+        while (row < end) {
+            const current = indexed.runRow(csr, row);
+            if (!current.blocked()) {
+                var stop = row + 1;
+                while (stop < end and !indexed.runRow(csr, stop).blocked()) : (stop += 1) {}
+                indexed.accumulateRun(fused, csr, width, input, output, row, stop, finish);
+                row = stop;
+                continue;
+            }
+            const position = if (@TypeOf(finish) == indexed.StoreOnly) {} else row * width;
+            if (row + 1 < end) {
+                const next = indexed.runRow(csr, row + 1);
+                if (next.blocked()) {
+                    mergeBlocked(fused, width, 1, 1, current.indices.ptr, next.indices.ptr, current.weights.ptr, next.weights.ptr, current.weights.len, next.weights.len, input.ptr, output.ptr + row * width, finish, position);
+                    row += 2;
+                    continue;
+                }
+            }
+            fixedRows(fused, width, 1, true, current.indices.ptr, current.weights.ptr, current.weights.len, input.ptr, output.ptr + row * width, finish, position);
+            row += 1;
         }
     }
 

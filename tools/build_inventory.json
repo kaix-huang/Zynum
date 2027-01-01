@@ -3283,7 +3283,7 @@
         "include/zynum_device_panel.h": "7eb2b4e598886a9781cc6826428bd9c3dcbbe486056811b0a6cc4ef7774737fd",
         "include/zynum_device_products.h": "9219d90075c1cc6644e69dbbf9173d382ede017821cedd83fd492c02792afbd1",
         "include/zynum_device_vector.h": "fe11c242c004ff601cf7cad78caeff7bbb16a4aa737747a94309477a363be416",
-        "include/zynum_device_stencil.h": "17a924d397164cacf11b55ac2dd907faebb6e862a4dee3c9b4325c18a4d9b605"
+        "include/zynum_device_stencil.h": "bb741e4710840e53cb4c825c8f45dd1135da8b390964fc55d209f5ed36dfa64d"
       },
       "external_include_dependencies": [
         "heteris_device_kernel.h"
@@ -6958,7 +6958,7 @@
         "heteris_runtime_provider.h"
       ],
       "input_sha256": {
-        "include/zynum_native.h": "23d963d86af71e5a728c293eba92336eef278d248b6169a832c9372dacdc12a3",
+        "include/zynum_native.h": "d7ee3ef41a1108f279bbadf9faaf78700d1158a65879ec50a5c3562fe103b779",
         "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
       }
     },

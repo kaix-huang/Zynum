@@ -32,6 +32,48 @@ pub const CompactCompressed = struct {
     weights: []const f64,
 };
 
+/// A zero-copy CSR whose weight and index spans have independent offsets.
+/// A nonempty row with eight weights per token expands each token to its
+/// consecutive eight columns. Equal counts use one column per weight.
+pub const RunCompressed = struct {
+    offsets: []const u64,
+    index_offsets: []const u64,
+    indices: []const u32,
+    weights: []const f64,
+};
+
+pub const RunRow = struct {
+    indices: []const u32,
+    weights: []const f64,
+
+    pub inline fn blocked(self: RunRow) bool {
+        return self.weights.len != self.indices.len;
+    }
+};
+
+pub inline fn runRow(csr: RunCompressed, row: usize) RunRow {
+    return .{
+        .indices = csr.indices[@intCast(csr.index_offsets[row])..@intCast(csr.index_offsets[row + 1])],
+        .weights = csr.weights[@intCast(csr.offsets[row])..@intCast(csr.offsets[row + 1])],
+    };
+}
+
+const RunTerms = struct {
+    indices: [*]const u32,
+    weights: [*]const f64,
+    blocked: bool,
+
+    pub inline fn term(self: RunTerms, i: usize) Entry {
+        const index = if (self.blocked) @as(u64, self.indices[i / 8]) + i % 8 else self.indices[i];
+        return .{ .index = index, .weight = self.weights[i] };
+    }
+};
+
+const RunReduction = struct {
+    terms: RunTerms,
+    len: usize,
+};
+
 const CompactTerms = struct {
     indices: [*]const u32,
     weights: [*]const f64,
@@ -46,22 +88,29 @@ const CompactRow = struct {
     len: usize,
 };
 
-fn rowSlice(csr: anytype, begin: usize, end: usize) if (@TypeOf(csr) == Compressed) []const Entry else CompactRow {
+fn rowSlice(csr: anytype, row: usize) if (@TypeOf(csr) == Compressed) []const Entry else if (@TypeOf(csr) == RunCompressed) RunReduction else CompactRow {
+    const begin: usize = @intCast(csr.offsets[row]);
+    const end: usize = @intCast(csr.offsets[row + 1]);
     return if (@TypeOf(csr) == Compressed)
         csr.entries[begin..end]
-    else
-        .{
-            .terms = .{ .indices = csr.indices.ptr + begin, .weights = csr.weights.ptr + begin },
-            .len = end - begin,
+    else if (@TypeOf(csr) == RunCompressed) blk: {
+        const entry = runRow(csr, row);
+        break :blk .{
+            .terms = .{ .indices = entry.indices.ptr, .weights = entry.weights.ptr, .blocked = entry.blocked() },
+            .len = entry.weights.len,
         };
+    } else .{
+        .terms = .{ .indices = csr.indices.ptr + begin, .weights = csr.weights.ptr + begin },
+        .len = end - begin,
+    };
 }
 
 inline fn rowTerm(row: anytype, i: usize) Entry {
-    return if (@TypeOf(row) == CompactRow) row.terms.term(i) else row[i];
+    return if (@TypeOf(row) == CompactRow or @TypeOf(row) == RunReduction) row.terms.term(i) else row[i];
 }
 
-fn rowSource(row: anytype) if (@TypeOf(row) == CompactRow) CompactTerms else Interleaved {
-    return if (@TypeOf(row) == CompactRow) row.terms else .{ .records = row.ptr };
+fn rowSource(row: anytype) if (@TypeOf(row) == CompactRow) CompactTerms else if (@TypeOf(row) == RunReduction) RunTerms else Interleaved {
+    return if (@TypeOf(row) == CompactRow or @TypeOf(row) == RunReduction) row.terms else .{ .records = row.ptr };
 }
 
 /// In gather mode each sum starts at +0. In accumulate mode each sum starts
@@ -143,6 +192,32 @@ pub fn validateCompact(csr: CompactCompressed, available: usize, n: usize) Error
     if (csr.offsets[0] != 0 or csr.offsets[n] != csr.indices.len) return error.InvalidArgument;
     for (csr.offsets[0..n], csr.offsets[1..]) |a, b| if (b < a) return error.InvalidArgument;
     for (csr.indices) |index| if (index >= available) return error.InvalidArgument;
+}
+
+/// Validate the full zero-copy run representation before publishing it.
+pub fn validateRun(csr: RunCompressed, available: usize, n: usize) Error!void {
+    if (available > 0 and available - 1 > std.math.maxInt(u32)) return error.InvalidArgument;
+    const count = std.math.add(usize, n, 1) catch return error.ExtentOverflow;
+    if (csr.offsets.len != count or csr.index_offsets.len != count) return error.InvalidArgument;
+    if (csr.offsets[0] != 0 or csr.offsets[n] != csr.weights.len or
+        csr.index_offsets[0] != 0 or csr.index_offsets[n] != csr.indices.len) return error.InvalidArgument;
+    // Validate both complete offset tables before forming any row slice.
+    for (csr.offsets[0..n], csr.offsets[1..], csr.index_offsets[0..n], csr.index_offsets[1..]) |a, b, c, d| {
+        if (b < a or d < c) return error.InvalidArgument;
+    }
+    for (0..n) |row| {
+        const entry = runRow(csr, row);
+        if (!entry.blocked()) {
+            for (entry.indices) |index| if (index >= available) return error.InvalidArgument;
+        } else {
+            // Division avoids overflow on untrusted token counts.
+            if (entry.weights.len == 0 or entry.weights.len % 8 != 0 or
+                entry.weights.len / 8 != entry.indices.len) return error.InvalidArgument;
+            for (entry.indices) |base| {
+                if (@as(u64, base) + 7 >= available) return error.InvalidArgument;
+            }
+        }
+    }
 }
 
 fn validIndexVectors(entries: []const Entry, available: usize) bool {
@@ -528,6 +603,11 @@ fn sameRowIndices(a: anytype, b: @TypeOf(a)) bool {
     if (@TypeOf(a) == CompactRow) {
         return a.len == b.len and std.mem.eql(u32, a.terms.indices[0..a.len], b.terms.indices[0..b.len]);
     }
+    if (@TypeOf(a) == RunReduction) {
+        if (a.len != b.len or a.terms.blocked != b.terms.blocked) return false;
+        const count = if (a.terms.blocked) a.len / 8 else a.len;
+        return std.mem.eql(u32, a.terms.indices[0..count], b.terms.indices[0..count]);
+    }
     return sameIndices(a, b);
 }
 
@@ -535,8 +615,7 @@ fn accumulateNarrow(comptime fused: bool, comptime width: usize, csr: anytype, i
     const Fragment = blocks.Fragment(width, 1);
     var i = begin;
     while (i < end) {
-        const middle: usize = @intCast(csr.offsets[i + 1]);
-        const row = rowSlice(csr, @intCast(csr.offsets[i]), middle);
+        const row = rowSlice(csr, i);
         const out = output + i * width;
         if (row.len == 0) {
             i += 1;
@@ -544,7 +623,7 @@ fn accumulateNarrow(comptime fused: bool, comptime width: usize, csr: anytype, i
         }
         var left = Fragment.load(out, width);
         if (i + 1 < end) {
-            const next = rowSlice(csr, middle, @intCast(csr.offsets[i + 2]));
+            const next = rowSlice(csr, i + 1);
             if (next.len != 0) {
                 var right = Fragment.load(out + width, width);
                 const common = @min(row.len, next.len);
@@ -586,15 +665,14 @@ fn accumulate(comptime fused: bool, csr: anytype, width: usize, input: []const f
     }
     var i = begin;
     while (i < end) : (i += 1) {
-        const middle: usize = @intCast(csr.offsets[i + 1]);
-        const row = rowSlice(csr, @intCast(csr.offsets[i]), middle);
+        const row = rowSlice(csr, i);
         if (row.len == 0) {
             finish.empty(output[i * width ..][0..width], i * width);
             continue;
         }
         const out = output.ptr + i * width;
         if (fused and blocks.pair_updates and width >= 8 and row.len >= 4 and i + 1 < end) {
-            const next = rowSlice(csr, middle, @intCast(csr.offsets[i + 2]));
+            const next = rowSlice(csr, i + 1);
             if (sameRowIndices(row, next)) {
                 reduceWithStore(fused, .{ rowSource(row), rowSource(next) }, row.len, width, input.ptr, out, finish, i * width);
                 i += 1;
@@ -629,6 +707,11 @@ pub fn accumulateCompact(comptime fused: bool, csr: CompactCompressed, width: us
 /// Same W8 continuation contract as accumulateContinuedW8.
 pub fn accumulateCompactContinuedW8(comptime fused: bool, csr: CompactCompressed, input: []const f64, output: []f64, begin: usize, end: usize, finish: anytype) void {
     accumulate(fused, csr, 8, input, output, begin, end, finish);
+}
+
+/// General run CSR fallback for arbitrary widths, including W8 continuation.
+pub fn accumulateRun(comptime fused: bool, csr: RunCompressed, width: usize, input: []const f64, output: []f64, begin: usize, end: usize, finish: anytype) void {
+    accumulate(fused, csr, width, input, output, begin, end, finish);
 }
 
 test "fixed-width gather shares loads and respects a split group" {
@@ -1048,5 +1131,28 @@ test "narrow gather preserves shared groups and arbitrary range cuts" {
                 }
             }
         }
+    }
+}
+
+test "run CSR rejects malformed token counts and overflowing final base" {
+    const valid: RunCompressed = .{ .offsets = &.{ 0, 8, 8, 9 }, .index_offsets = &.{ 0, 1, 1, 2 }, .indices = &.{ 1, 8 }, .weights = &.{ 1, 2, 3, 4, 5, 6, 7, 8, 9 } };
+    try validateRun(valid, 9, 3);
+    const empty: RunCompressed = .{ .offsets = &.{ 0, 0 }, .index_offsets = &.{ 0, 0 }, .indices = &.{}, .weights = &.{} };
+    try validateRun(empty, 0, 1);
+    var bad = valid;
+    bad.index_offsets = &.{ 0, 2, 1, 2 };
+    try std.testing.expectError(error.InvalidArgument, validateRun(bad, 9, 3));
+    bad = valid;
+    bad.offsets = &.{ 0, 7, 8, 9 };
+    try std.testing.expectError(error.InvalidArgument, validateRun(bad, 9, 3));
+    bad = valid;
+    bad.indices = &.{ 2, 8 };
+    try std.testing.expectError(error.InvalidArgument, validateRun(bad, 9, 3));
+    if (@sizeOf(usize) > 4) {
+        const cap: usize = @as(usize, std.math.maxInt(u32)) + 1;
+        bad.indices = &.{ std.math.maxInt(u32) - 7, std.math.maxInt(u32) };
+        try validateRun(bad, cap, 3);
+        bad.indices = &.{ std.math.maxInt(u32) - 6, 0 };
+        try std.testing.expectError(error.InvalidArgument, validateRun(bad, cap, 3));
     }
 }

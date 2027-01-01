@@ -59,30 +59,45 @@ const rotation_groups = if (@import("builtin").target.cpu.arch == .x86_64 and ro
 const rotation_strip = rotation_groups * rotation_lanes;
 const default_rotation_controls = @import("../../numerics/floating_point.zig").defaultControls;
 
-fn replayRotationStrip(z: dense.Matrix(f64), highest: usize, rotations: []const Rotation, row: usize) void {
+fn replayRotationStripWidth(comptime lanes: usize, comptime groups: usize, comptime alignment: usize, z: dense.Matrix(f64), highest: usize, rotations: []const Rotation, row: usize) void {
     @setFloatMode(.strict);
+    const V = @Vector(lanes, f64);
     const ld = z.leading_dimension;
-    var next: [rotation_groups]RotationVec = undefined;
+    var next: [groups]V = undefined;
     const highest_base = (highest + 1) * ld + row;
-    inline for (0..rotation_groups) |g| {
-        next[g] = z.values[highest_base + g * rotation_lanes ..][0..rotation_lanes].*;
+    inline for (0..groups) |g| {
+        next[g] = @as(*align(alignment) const [lanes]f64, @alignCast(z.values[highest_base + g * lanes ..][0..lanes])).*;
     }
     var base = highest_base;
     for (rotations) |rotation| {
         base -= ld;
-        const c: RotationVec = @splat(rotation.c);
-        const s: RotationVec = @splat(rotation.s);
-        inline for (0..rotation_groups) |g| {
-            const first: RotationVec = z.values[base + g * rotation_lanes ..][0..rotation_lanes].*;
+        const c: V = @splat(rotation.c);
+        const s: V = @splat(rotation.s);
+        inline for (0..groups) |g| {
+            const first: V = @as(*align(alignment) [lanes]f64, @alignCast(z.values[base + g * lanes ..][0..lanes])).*;
             const second = s * first + c * next[g];
             next[g] = c * first - s * next[g];
-            z.values[base + ld + g * rotation_lanes ..][0..rotation_lanes].* = second;
+            @as(*align(alignment) V, @ptrCast(@alignCast(z.values[base + ld + g * lanes ..][0..lanes]))).* = second;
         }
     }
-    inline for (0..rotation_groups) |g| {
-        z.values[base + g * rotation_lanes ..][0..rotation_lanes].* = next[g];
+    inline for (0..groups) |g| {
+        @as(*align(alignment) V, @ptrCast(@alignCast(z.values[base + g * lanes ..][0..lanes]))).* = next[g];
     }
 }
+
+inline fn replayRotationStrip(z: dense.Matrix(f64), highest: usize, rotations: []const Rotation, row: usize) void {
+    replayRotationStripWidth(rotation_lanes, rotation_groups, @alignOf(f64), z, highest, rotations, row);
+}
+
+// Honor the selected private ISA tier. The generic width suggestion can
+// prefer 256-bit vectors even when the target admits AVX-512F.
+const builtin = @import("builtin");
+const buffered_lanes = if (builtin.target.cpu.arch == .x86_64 and
+    std.Target.x86.featureSetHas(builtin.target.cpu.features, .avx512f)) 8 else rotation_lanes;
+const buffered_strip = rotation_groups * buffered_lanes;
+// A full tile row strip and each vector within it are aligned when the
+// private AVX-512 path starts its tile at an aligned scratch address.
+const buffered_alignment = if (builtin.target.cpu.arch == .x86_64 and buffered_lanes == 8) 64 else @alignOf(f64);
 
 fn replayRotations(z: dense.Matrix(f64), highest: usize, rotations: []const Rotation) void {
     @setFloatMode(.strict);
@@ -121,6 +136,284 @@ fn replayRotations(z: dense.Matrix(f64), highest: usize, rotations: []const Rota
         z.values[(highest + 1 - rotations.len) * ld + i] = next;
     }
 }
+
+/// Private choices for the original-Core real QL owner. The buffered paths
+/// need caller-owned workspace and default floating-point controls.
+pub const ReplayPolicy = enum { original, long_sweep, tiled_sweeps };
+
+// Private owner hook. The owner retains a checked synchronous batch and
+// submits each callback exactly once with indices [0, task_count). The
+// callback and its stack descriptor remain live until submission returns.
+// No task waits on another task. A false return stops all future work and
+// the owner reports the original resource/control error without publication.
+pub const ReplayTask = *const fn (*const anyopaque, usize) void;
+pub const ReplayExecutor = struct {
+    context: *anyopaque,
+    task_count: usize,
+    submit_fn: *const fn (*anyopaque, ReplayTask, *const anyopaque) bool,
+    failed: bool = false,
+
+    pub fn submit(self: *ReplayExecutor, callback: ReplayTask, data: *const anyopaque) bool {
+        if (self.failed) return false;
+        self.failed = !self.submit_fn(self.context, callback, data);
+        return !self.failed;
+    }
+};
+
+// Small independent blocks remain on the caller. An individual buffered
+// sweep also needs enough work per admitted callback to justify dispatch.
+pub const parallel_replay_min_order = 256;
+
+pub fn replayPart(groups: usize, count: usize, index: usize) struct { first: usize, limit: usize } {
+    const quotient = groups / count;
+    const remainder = groups % count;
+    const first = index * quotient + @min(index, remainder);
+    return .{ .first = first, .limit = first + quotient + @intFromBool(index < remainder) };
+}
+
+const ReplayChain = struct {
+    highest: usize,
+    first: usize,
+    count: usize,
+};
+
+// The QL scalar recurrence does not read eigenvectors. Store complete
+// descending chains (including successful prefixes of interrupted sweeps).
+// A row is independent of every other row, but its chain order cannot change.
+const BufferedReplay = struct {
+    const chain_capacity = 16;
+    const direct_chunk = 32;
+    policy: ReplayPolicy,
+    records: []Rotation,
+    tile: []f64,
+    tile_words: usize = 0,
+    tile_count: usize = 0,
+    executor: ?*ReplayExecutor = null,
+    chains: [chain_capacity]ReplayChain = undefined,
+    chain_count: usize = 0,
+    used: usize = 0,
+    first: usize = 0,
+    highest: usize = 0,
+
+    fn init(work: []f64, n: usize, policy: ReplayPolicy) ?BufferedReplay {
+        return initWithExecutor(work, n, policy, null);
+    }
+
+    fn initWithExecutor(work: []f64, n: usize, policy: ReplayPolicy, candidate: ?*ReplayExecutor) ?BufferedReplay {
+        if (policy == .original or n < 16 or !default_rotation_controls()) return null;
+        const executor = if (candidate != null and n >= parallel_replay_min_order and candidate.?.task_count > 1) candidate else null;
+        if (policy == .tiled_sweeps) {
+            const tile_words = std.math.mul(usize, n, buffered_strip) catch return null;
+            // The original operation lease promises only its scalar/quad
+            // alignment. Consume at most seven spare scalar words to align
+            // this internal tile, without changing the lease or reading
+            // bytes outside its admitted span.
+            const skip = (@as(usize, 0) -% @intFromPtr(work.ptr)) % buffered_alignment / @sizeOf(f64);
+            if (work.len >= skip) {
+                const aligned_work = work[skip..];
+                if (executor) |owner| {
+                    // Retain the complete rotation buffer before assigning
+                    // one aligned tile to each participating task. If the
+                    // matrix workspace is too small, replay disjoint row
+                    // strips directly with no additional scratch.
+                    const record_words = 2 * @min(aligned_work.len / 2, n *| chain_capacity);
+                    const groups = @divCeil(n, buffered_lanes);
+                    const slots = @min(owner.task_count, groups, (aligned_work.len - record_words) / tile_words);
+                    const tile_count = if (slots >= 2) slots else 0;
+                    const tile_size = tile_count * tile_words;
+                    const capacity = @min((aligned_work.len - tile_size) / 2, n *| chain_capacity);
+                    if (capacity >= n - 1) {
+                        return .{
+                            .policy = policy,
+                            .tile = aligned_work[0..tile_size],
+                            .tile_words = tile_words,
+                            .tile_count = tile_count,
+                            .executor = executor,
+                            .records = std.mem.bytesAsSlice(Rotation, std.mem.sliceAsBytes(aligned_work[tile_size..][0 .. 2 * capacity])),
+                        };
+                    }
+                } else if (aligned_work.len >= tile_words and (aligned_work.len - tile_words) / 2 >= n - 1) {
+                    const capacity = @min((aligned_work.len - tile_words) / 2, n *| chain_capacity);
+                    return .{
+                        .policy = policy,
+                        .tile = aligned_work[0..tile_words],
+                        .tile_words = tile_words,
+                        .tile_count = 1,
+                        .records = std.mem.bytesAsSlice(Rotation, std.mem.sliceAsBytes(aligned_work[tile_words..][0 .. 2 * capacity])),
+                    };
+                }
+            }
+        }
+        if (work.len / 2 < n - 1) return null;
+        return .{
+            .policy = .long_sweep,
+            .tile = work[0..0],
+            .executor = executor,
+            .records = std.mem.bytesAsSlice(Rotation, std.mem.sliceAsBytes(work[0 .. 2 * (n - 1)])),
+        };
+    }
+
+    fn begin(self: *BufferedReplay, z: dense.Matrix(f64), highest: usize, maximum: usize) void {
+        if (self.chain_count == chain_capacity or self.records.len - self.used < maximum)
+            self.flush(z);
+        self.first = self.used;
+        self.highest = highest;
+    }
+
+    fn append(self: *BufferedReplay, rotation: Rotation) void {
+        self.records[self.used] = rotation;
+        self.used += 1;
+    }
+
+    fn finish(self: *BufferedReplay, z: dense.Matrix(f64)) void {
+        if (self.used != self.first) {
+            self.chains[self.chain_count] = .{
+                .highest = self.highest,
+                .first = self.first,
+                .count = self.used - self.first,
+            };
+            self.chain_count += 1;
+        }
+        if (self.policy == .long_sweep) self.flush(z);
+    }
+
+    fn chainRotations(self: *const BufferedReplay, chain: ReplayChain) []const Rotation {
+        return self.records[chain.first..][0..chain.count];
+    }
+
+    // Limit the number of concurrently touched columns in the strided
+    // fallback. Keep each adjacent column in a register within a chunk.
+    fn replayDirect(self: *const BufferedReplay, z: dense.Matrix(f64)) void {
+        for (self.chains[0..self.chain_count]) |chain| {
+            const rotations = self.chainRotations(chain);
+            var first: usize = 0;
+            while (first < rotations.len) : (first += direct_chunk) {
+                const count = @min(rotations.len - first, direct_chunk);
+                replayRotations(z, chain.highest - first, rotations[first..][0..count]);
+            }
+        }
+    }
+
+    fn replayTile(self: *const BufferedReplay, tile: []f64, z: dense.Matrix(f64), low: usize, high: usize, first_row: usize, rows: usize) void {
+        const columns = high - low;
+        const panel: dense.Matrix(f64) = .{
+            .values = tile[0 .. columns * buffered_strip],
+            .row_count = rows,
+            .column_count = columns,
+            .leading_dimension = buffered_strip,
+        };
+        for (0..columns) |j| {
+            @memcpy(panel.values[j * buffered_strip ..][0..rows], z.values[(low + j) * z.leading_dimension + first_row ..][0..rows]);
+        }
+        for (self.chains[0..self.chain_count]) |chain| {
+            const rotations = self.chainRotations(chain);
+            if (comptime @import("builtin").target.cpu.arch == .aarch64 or
+                (@import("builtin").target.cpu.arch == .x86_64 and rotation_lanes >= 4))
+            {
+                if (rows >= buffered_lanes and rotations.len >= 4) {
+                    // A balanced task may finish on any native vector
+                    // boundary. Keep complete aligned vector groups in
+                    // registers; only the final partial vector uses the
+                    // original unaligned/scalar path.
+                    const complete = rows / buffered_lanes;
+                    inline for (1..rotation_groups + 1) |groups| {
+                        if (complete == groups) replayRotationStripWidth(buffered_lanes, groups, buffered_alignment, panel, chain.highest - low, rotations, 0);
+                    }
+                    const tail = complete * buffered_lanes;
+                    if (tail != rows) {
+                        var rest = panel;
+                        rest.values = panel.values[tail..];
+                        rest.row_count = rows - tail;
+                        replayRotations(rest, chain.highest - low, rotations);
+                    }
+                    continue;
+                }
+            }
+            replayRotations(panel, chain.highest - low, rotations);
+        }
+        for (0..columns) |j| {
+            @memcpy(z.values[(low + j) * z.leading_dimension + first_row ..][0..rows], panel.values[j * buffered_strip ..][0..rows]);
+        }
+    }
+
+    const ReplayJob = struct {
+        buffer: *const BufferedReplay,
+        vectors: dense.Matrix(f64),
+        low: usize,
+        high: usize,
+        groups: usize,
+        group_rows: usize,
+        participants: usize,
+        tiled: bool,
+
+        fn run(raw: *const anyopaque, index: usize) void {
+            const job: *const ReplayJob = @ptrCast(@alignCast(raw));
+            if (index >= job.participants) return;
+            const range = replayPart(job.groups, job.participants, index);
+            if (range.first == range.limit) return;
+
+            const first = range.first * job.group_rows;
+            const end = @min(job.vectors.row_count, range.limit * job.group_rows);
+            if (job.tiled) {
+                const tile = job.buffer.tile[index * job.buffer.tile_words ..][0..job.buffer.tile_words];
+                var row = first;
+                while (row < end) : (row += buffered_strip) {
+                    job.buffer.replayTile(tile, job.vectors, job.low, job.high, row, @min(end - row, buffered_strip));
+                }
+            } else {
+                var panel = job.vectors;
+                panel.values = panel.values[first..];
+                panel.row_count = end - first;
+                job.buffer.replayDirect(panel);
+            }
+        }
+    };
+
+    fn failed(self: *const BufferedReplay) bool {
+        return if (self.executor) |owner| owner.failed else false;
+    }
+
+    fn flush(self: *BufferedReplay, z: dense.Matrix(f64)) void {
+        if (self.chain_count == 0) return;
+        defer {
+            self.chain_count = 0;
+            self.used = 0;
+        }
+        if (self.failed()) return;
+        var low = z.column_count;
+        var high: usize = 0;
+        for (self.chains[0..self.chain_count]) |chain| {
+            low = @min(low, chain.highest + 1 - chain.count);
+            high = @max(high, chain.highest + 2);
+        }
+        // Packing a sparsely touched range costs more than a single
+        // traversal. Use a compact tile only across substantial overlap.
+        const tiled = self.policy == .tiled_sweeps and self.tile_count != 0 and self.used >= 2 * (high - low - 1);
+        const groups = @divCeil(z.row_count, buffered_strip);
+        var job: ReplayJob = .{
+            .buffer = self,
+            .vectors = z,
+            .low = low,
+            .high = high,
+            .groups = groups,
+            .group_rows = buffered_strip,
+            .participants = 1,
+            .tiled = tiled,
+        };
+        if (self.executor) |owner| {
+            const fine_groups = @divCeil(z.row_count, buffered_lanes);
+            const participants = @min(fine_groups, if (tiled) self.tile_count else owner.task_count);
+            if (participants > 1 and self.used *| z.row_count >= 4096 *| owner.task_count) {
+                job.groups = fine_groups;
+                job.group_rows = buffered_lanes;
+                job.participants = participants;
+                _ = owner.submit(ReplayJob.run, &job);
+                return;
+            }
+        }
+        ReplayJob.run(&job, 0);
+    }
+};
 
 fn powerScale(comptime T: type, value: T, exponent: i32) T {
     // Keep exact zero, including its sign, independent of exponent handling.
@@ -377,6 +670,20 @@ pub fn solveRealBatched(d: []f64, e: []f64, z: dense.Matrix(f64), options: Optio
     return solveImpl(f64, d, e, z, options, .checked_finite, .batched);
 }
 
+/// One explicit workspace span for the private buffered F64 owner. If it
+/// cannot admit the complete chain or default controls, use the old path.
+/// This span must be disjoint from the live diagonal, off-diagonal and
+/// eigenvector storage, including any used inter-column padding.
+pub fn solveRealBuffered(d: []f64, e: []f64, z: dense.Matrix(f64), options: Options, work: []f64, policy: ReplayPolicy) Result {
+    return solveRealBufferedWithExecutor(d, e, z, options, work, policy, null);
+}
+
+pub fn solveRealBufferedWithExecutor(d: []f64, e: []f64, z: dense.Matrix(f64), options: Options, work: []f64, policy: ReplayPolicy, executor: ?*ReplayExecutor) Result {
+    var buffer = BufferedReplay.initWithExecutor(work, d.len, policy, executor) orelse
+        return solveRealBatched(d, e, z, options);
+    return solveImplWithReplay(f64, d, e, z, options, .checked_finite, .batched, &buffer);
+}
+
 const Kernel = enum { scalar, wide_graded, wide_native, batched, certified_trial, native_standard };
 
 /// The native Hermitian owner later restores the original matrix scale.
@@ -388,6 +695,17 @@ inline fn storeDiagonal(comptime T: type, output: *T, value: anytype, comptime r
 }
 
 fn solveImpl(comptime T: type, d: []T, off_diagonal: []T, vectors: ?dense.Matrix(T), options: Options, comptime contract: Contract, comptime kernel: Kernel) Result {
+    return solveImplWithReplay(T, d, off_diagonal, vectors, options, contract, kernel, null);
+}
+
+fn solveImplWithReplay(comptime T: type, d: []T, off_diagonal: []T, vectors: ?dense.Matrix(T), options: Options, comptime contract: Contract, comptime kernel: Kernel, buffer: anytype) Result {
+    const buffered = @TypeOf(buffer) != @TypeOf(null);
+    // The original caller path keeps generated rotations on every exit.
+    // The parallel owner publishes only fully verified results, so after
+    // a failed iteration it must not submit newly deferred work.
+    defer if (buffered) {
+        if (buffer.executor == null) buffer.flush(vectors.?);
+    };
     if (T != f32 and T != f64 and T != f128)
         @compileError("tridiagonal eigen supports f32/f64 and checked f128");
     if (T == f128 and contract != .checked_finite)
@@ -499,6 +817,10 @@ fn solveImpl(comptime T: type, d: []T, off_diagonal: []T, vectors: ?dense.Matrix
             var rotations: [rotation_capacity]Rotation = undefined;
             var pending: usize = 0;
             var highest: usize = undefined;
+            if (buffered) {
+                buffer.begin(vectors.?, m - 1, m - l);
+                if (buffer.failed()) return .{ .status = .range_limit, .iterations = iterations };
+            }
             while (i > l) {
                 i -= 1;
                 const f = s * @as(W, e[i]);
@@ -531,7 +853,9 @@ fn solveImpl(comptime T: type, d: []T, off_diagonal: []T, vectors: ?dense.Matrix
                 if (range_lost) break;
                 g = c * step - b;
                 if (vectors) |z| {
-                    if (batched) {
+                    if (buffered) {
+                        buffer.append(.{ .c = c, .s = s });
+                    } else if (batched) {
                         if (pending == 0) highest = i;
                         rotations[pending] = .{ .c = c, .s = s };
                         pending += 1;
@@ -542,7 +866,11 @@ fn solveImpl(comptime T: type, d: []T, off_diagonal: []T, vectors: ?dense.Matrix
                     } else rotateColumns(T, z, i, c, s);
                 }
             }
-            if (batched and pending != 0) replayRotations(vectors.?, highest, rotations[0..pending]);
+            if (buffered) {
+                buffer.finish(vectors.?);
+                if (buffer.failed()) return .{ .status = .range_limit, .iterations = iterations };
+            } else if (batched and pending != 0)
+                replayRotations(vectors.?, highest, rotations[0..pending]);
             if (range_lost) break;
             if (restart) continue;
             range_lost = !storeDiagonal(T, &d[l], @as(W, d[l]) - correction, wide_native);
@@ -552,6 +880,10 @@ fn solveImpl(comptime T: type, d: []T, off_diagonal: []T, vectors: ?dense.Matrix
         const finite = restore(T, d[start .. end + 1], e[start..end], exponent, wide_native);
         if ((!finite or range_lost) and contract == .checked_finite) return .{ .status = .range_limit, .iterations = iterations, .unconverged = remaining(T, e) };
         start = if (renormalize) l else end + 1;
+    }
+    if (buffered) {
+        buffer.flush(vectors.?);
+        if (buffer.failed()) return .{ .status = .range_limit, .iterations = iterations };
     }
     for (0..n) |i| {
         var smallest = i;
@@ -566,4 +898,59 @@ fn solveImpl(comptime T: type, d: []T, off_diagonal: []T, vectors: ?dense.Matrix
         }
     }
     return .{ .status = .converged, .iterations = iterations };
+}
+
+/// Internal fixture for the neutral resource-port correctness suite.
+pub fn checkBufferedGivensChainsForTest() !void {
+    if (!@import("builtin").is_test) @compileError("Buffered Givens fixture is test-only");
+    @setFloatMode(.strict);
+    if (!default_rotation_controls()) return error.SkipZigTest;
+    const alloc = std.testing.allocator;
+    const n = 65;
+    const ld = n + 3;
+    const original = try alloc.alloc(f64, ld * n);
+    defer alloc.free(original);
+    const buffered = try alloc.alloc(f64, original.len);
+    defer alloc.free(buffered);
+    const work = try alloc.alloc(f64, n * n);
+    defer alloc.free(work);
+    const guard = -731.25;
+    @memset(original, guard);
+    @memset(work, guard);
+    const values = [_]f64{ 0.0, -0.0, 0x1p-1074, -0x1p-1074, 0x1p-1022, -0x1p-1022, 1, -2, 0x1p-500, -0x1p+500 };
+    for (0..n) |j| for (0..n) |i| {
+        original[j * ld + i] = values[(i * 3 + j * 7) % values.len];
+    };
+    @memcpy(buffered, original);
+    const a: dense.Matrix(f64) = .{ .values = original, .row_count = n, .column_count = n, .leading_dimension = ld };
+    const b: dense.Matrix(f64) = .{ .values = buffered, .row_count = n, .column_count = n, .leading_dimension = ld };
+    var batch = BufferedReplay.init(work, n, .tiled_sweeps) orelse return error.TestUnexpectedResult;
+    try std.testing.expectEqual(ReplayPolicy.tiled_sweeps, batch.policy);
+    const coefficients = [_]Rotation{ .{ .c = 1, .s = 0 }, .{ .c = -1, .s = -0.0 }, .{ .c = 0, .s = -1 }, .{ .c = 0.6, .s = 0.8 }, .{ .c = 0.8, .s = -0.6 } };
+    // Unequal chains and a deliberately incomplete accepted sweep.
+    // Their total length forces the packed path, including a partial row strip.
+    const highest = [_]usize{ 62, 63, 59, 61, 58 };
+    const counts = [_]usize{ 57, 49, 53, 17, 5 };
+    const status = @import("../../numerics/floating_point.zig").Status.capture();
+    defer status.restore();
+    for (highest, counts, 0..) |column, count, chain| {
+        for (0..count) |j| {
+            const rotation = coefficients[(j + chain) % coefficients.len];
+            rotateColumns(f64, a, column - j, rotation.c, rotation.s);
+        }
+    }
+    const old_flags = @import("../../numerics/floating_point.zig").Status.capture().bits;
+    status.restore();
+    for (highest, counts, 0..) |column, count, chain| {
+        batch.begin(b, column, count + 1);
+        for (0..count) |j| batch.append(coefficients[(j + chain) % coefficients.len]);
+        batch.finish(b);
+    }
+    try std.testing.expectEqual(@as(usize, 5), batch.chain_count);
+    batch.flush(b);
+    const new_flags = @import("../../numerics/floating_point.zig").Status.capture().bits;
+    try std.testing.expectEqual(old_flags, new_flags);
+    try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(original), std.mem.sliceAsBytes(buffered));
+    // A real pack occurred, not a serial fallback.
+    try std.testing.expect(!std.mem.allEqual(f64, batch.tile, guard));
 }

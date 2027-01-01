@@ -118,6 +118,7 @@ pub fn validLaunch(comptime kernel: Kernel, grid: [3]u32, args: anytype) bool {
 /// Adjacent double pairs share one 16-byte load. Quad kernels assign
 /// one pair in each half of the panel to the same thread. The original
 /// two-value symbol keeps its exact launch geometry for raw clients.
+/// Width four owns a complete row in one thread.
 pub const block8_name = "zynum_stencil_f64_chebyshev_block8";
 pub const block8_threads = 128;
 pub const block8_width = 32;
@@ -127,6 +128,7 @@ pub const Block8Kernel = enum {
     quad8,
     quad16,
     quad32,
+    quad4,
 
     pub fn name(self: Block8Kernel) [:0]const u8 {
         return switch (self) {
@@ -134,11 +136,13 @@ pub const Block8Kernel = enum {
             .quad8 => block8_name ++ "_w8",
             .quad16 => block8_name ++ "_w16",
             .quad32 => block8_name ++ "_w32",
+            .quad4 => block8_name ++ "_w4",
         };
     }
 
     pub fn width(self: Block8Kernel) u32 {
         return switch (self) {
+            .quad4 => 4,
             .quad8 => 8,
             .quad16 => 16,
             .pair32, .quad32 => block8_width,
@@ -194,6 +198,7 @@ fn block8Layout(s: Block8Spec, kernel: Block8Kernel) Block8Error!Block8Launch {
 
 pub fn planBlock8(s: Block8Spec, offsets: []const u32, indices: []const u32) Block8Error!Block8Launch {
     const kernel: Block8Kernel = switch (s.width) {
+        4 => .quad4,
         8 => .quad8,
         16 => .quad16,
         32 => .quad32,

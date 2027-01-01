@@ -14,6 +14,7 @@ extern "C" {
 #define ZYNUM_DEVICE_STENCIL_FUSED 2u
 #define ZYNUM_DEVICE_STENCIL_FUSED_NEIGHBORS 3u
 #define ZYNUM_DEVICE_STENCIL_CHEBYSHEV_BLOCK8 4u
+#define ZYNUM_DEVICE_STENCIL_BLOCK8_W4_V1 1u
 
 typedef int32_t zynum_device_stencil_status;
 enum {
@@ -48,8 +49,10 @@ zynum_device_stencil_status zynum_device_stencil_f64_v1(
  const zynum_device_stencil_desc_v1 *,
  heteris_kernel_manifest_v1 *, heteris_kernel_invocation_v1 *);
 
-/* Fixed order 6, width 8, 16 or 32. Use the manifest symbol and grid
-   together. Columns are scalar amplitude rows; entries
+/* Fixed order 6, width 4, 8, 16 or 32. Use the manifest symbol and grid
+   together. Width 4 requires a matching image containing the _w4 symbol.
+   The existing width 8/16/32 symbols are unchanged. Columns are scalar
+   amplitude rows; entries
    count stored blocks of eight consecutive columns. Validate the CSR snapshot
    before emitting the launch. Offsets and indices must be immutable through
    execution, with the same contents in the matching device bindings.

@@ -221,6 +221,34 @@ zynum_native_status zynum_native_generalized_symmetric_eigen_ql_f64_v1(void *con
  double *eigenvalues, uint64_t eigenvalues_backing_elements,
  double *coefficients, uint64_t coefficients_backing_elements, uint64_t ldc,
  zynum_native_generalized_symmetric_eigen_ql_report_v1 *report);
+/* Opt-in QL variant with the same arguments, report layout, accuracy
+   checks and publication rules as v1. For orders 65 through 4096, admitted
+   synchronous phases may solve independent RHS panels, replay independent
+   Givens row strips and Householder column panels, and verify the original
+   pencil. Each output retains its original arithmetic order. The batches
+   reuse one workspace lease. Let t = min(effective parallel limit, ceil(n/8));
+   every submitted batch requests t callbacks. A successful solve has
+   started == completed, divisible by t if nonzero, and at most
+   t*(4 + iterations + n) callbacks (including the three triangular solves
+   and verification). The C entry's default iteration limit is 30*n;
+   thus t*(4 + 31*n) is also a bound if iterations are unavailable after
+   failure. For other orders it submits no batches. Callback counts are
+   cumulative; status fields describe the latest attempted batch. A completed
+   run may report NOT_SUBMITTED or QUIESCENT. If a later batch is rejected,
+   preceding callbacks remain quiescent and their counts are retained.
+   On a provider error do not use the outputs or silently rerun a solver.
+   V2 requires default floating-point controls on the caller and workers.
+   UNSUPPORTED after a release callback changed the caller's controls
+   invalidates any published output (PARTIAL_OR_INVALID).
+   V1 remains a caller-lane operation with no submissions. */
+#define ZYNUM_NATIVE_PARALLEL_EIGEN_QL_F64_V2 1
+zynum_native_status zynum_native_generalized_symmetric_eigen_ql_f64_v2(void *context_storage,
+ uint64_t n,
+ const double *h, uint64_t h_backing_elements, uint64_t ldh,
+ const double *s, uint64_t s_backing_elements, uint64_t lds,
+ double *eigenvalues, uint64_t eigenvalues_backing_elements,
+ double *coefficients, uint64_t coefficients_backing_elements, uint64_t ldc,
+ zynum_native_generalized_symmetric_eigen_ql_report_v1 *report);
 enum {
  ZYNUM_NATIVE_GENERALIZED_HERMITIAN_EIGEN_NONE=0,
  ZYNUM_NATIVE_GENERALIZED_HERMITIAN_EIGEN_CONVERGED=1,
@@ -453,6 +481,22 @@ zynum_native_status zynum_native_prepare_borrowed_rows_f64_v1(void *storage,
 zynum_native_status zynum_native_prepare_borrowed_csr_u32_f64_v1(void *storage,
  uint64_t input_rows, const uint64_t *offsets, uint64_t offset_count,
  const uint32_t *indices, const double *weights, uint64_t term_count,
+ zynum_native_prepared_rows_f64_v1 **out, zynum_native_report_v1 *report);
+/* Optional zero-copy CSR with full rows and consecutive runs of eight.
+   offsets and index_offsets each have offset_count entries, start at zero,
+   are nondecreasing and end at term_count and index_count respectively.
+   For each row let n and k be the increments of these two tables. If n == k,
+   each index gives one column (including empty rows). Otherwise n must equal
+   8*k, and each index b represents b..b+7 in increasing order. All expanded
+   columns must be in [0,input_rows). Runs can repeat or overlap.
+   Weights are never compressed or reordered. All four arrays are borrowed
+   under the same size, immutability and disjointness rules as compact CSR. */
+#define ZYNUM_NATIVE_BORROWED_CSR_RUN8_U32_F64_V1 1
+zynum_native_status zynum_native_prepare_borrowed_csr_run8_u32_f64_v1(
+ void *storage, uint64_t input_rows, const uint64_t *offsets,
+ const uint64_t *index_offsets, uint64_t offset_count,
+ const uint32_t *indices, uint64_t index_count,
+ const double *weights, uint64_t term_count,
  zynum_native_prepared_rows_f64_v1 **out, zynum_native_report_v1 *report);
 /* An ordered gather snapshot uses the same lifetime and release contract.
    Preparation copies all row prefixes and weights. Gather overwrites the full

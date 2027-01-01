@@ -33,6 +33,9 @@ pub const Column = struct {
     gram_error: f64,
     residual_limit: f64,
     gram_squared: f64,
+    // A concurrent compensated panel stores its upper triangle by column.
+    // The submitter folds it only after all panel owners have returned.
+    gram_terms: ?[]f64 = null,
     residual_passed: bool = false,
 };
 

@@ -174,7 +174,7 @@ pub fn runOrderedF64(task: gemm_task.Task(f64)) void {
             // room for both input vectors and a broadcast.
             return basic.f64WidePanel(lanes, if (lanes == 4) 6 else 8, task);
         }
-        if (task.ordered_f64 == .wide_packed) {
+        if (task.ordered_f64 == .wide_packed or task.ordered_f64 == .rotation_packed) {
             // Repacking B costs more than the register kernel saves
             // for short row panels. Both inputs are already in NN order.
             if (task.m < 96) return basic.f64WidePanel(lanes, 8, task);

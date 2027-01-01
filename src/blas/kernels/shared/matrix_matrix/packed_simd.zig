@@ -447,6 +447,34 @@ inline fn largeDirectBody(comptime T: type, comptime cfg: Config, task: gemm_tas
     }
 }
 
+// A complete output macro-tile stays resident across the ordered K slabs.
+// Reuse the same pack, register tiles, tails and continuation as largeDirect.
+// The row and column cuts preserve its 24x8 micro-tile boundaries. A small
+// final row block is merged to retain the original prefetch variant.
+noinline fn largeRotationBlocked(comptime cfg: Config, task: gemm_task.Task(f64)) void {
+    const mc = 384;
+    const nc = 192;
+    comptime std.debug.assert(mc % (cfg.row_groups * cfg.lane_count) == 0 and nc % cfg.tile_n == 0);
+    var col = task.n0;
+    while (col < task.n1) {
+        const end = col + @min(nc, task.n1 - col);
+        var row: usize = 0;
+        while (row < task.m) {
+            const remaining = task.m - row;
+            const rows = if (remaining < 2 * mc) remaining else mc;
+            var part = task;
+            part.n0 = col;
+            part.n1 = end;
+            part.m = rows;
+            part.a += row;
+            part.c += row;
+            largeDirect(f64, cfg, part);
+            row += rows;
+        }
+        col = end;
+    }
+}
+
 // Three groups of eight columns keep 24 independent accumulators live.
 // Limiting the unroll allows all of them to stay in AVX-512 registers.
 fn registerTile(comptime cfg: Config, comptime kc: usize) Config {
@@ -483,8 +511,12 @@ pub fn checkedF64PackedB(comptime cfg: Config, task: gemm_task.Task(f64)) void {
     const direct = task.alpha == 1 and task.beta == 0;
     if (direct and task.m >= 128 and task.n1 - task.n0 >= 64 and task.k >= 320) {
         if (comptime cfg.lane_count == 8) {
-            if (task.m >= 768 and task.k >= 768 and 96 * selected.tile_n <= plan_elems)
-                return largeDirect(f64, registerTile(cfg, 96), task);
+            if (task.m >= 768 and task.k >= 768 and 96 * selected.tile_n <= plan_elems) {
+                const tile = comptime registerTile(cfg, 96);
+                if (task.ordered_f64 == .rotation_packed)
+                    return largeRotationBlocked(tile, task);
+                return largeDirect(f64, tile, task);
+            }
         }
         if (selected.large_direct_k * selected.tile_n <= plan_elems)
             return largeDirect(f64, selected, task);
@@ -549,3 +581,9 @@ fn noTransRealUnblocked(comptime T: type, comptime cfg: Config, task: gemm_task.
 
     noTransRealWithHeapPack(T, cfg, task, pack_elems);
 }
+
+/// Exercise the bounded checked kernel's cache traversal on small fixtures.
+pub const testing = if (@import("builtin").is_test) struct {
+    pub const direct = largeDirect;
+    pub const rotationBlocked = largeRotationBlocked;
+} else struct {};
