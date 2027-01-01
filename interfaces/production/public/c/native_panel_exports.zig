@@ -318,6 +318,31 @@ export fn zynum_native_prepare_borrowed_rows_f64_v1(storage: ?*anyopaque, input_
     return prepareRows(true, storage, input_rows, offsets, count, entries, terms, out, report);
 }
 
+export fn zynum_native_prepare_borrowed_csr_u32_f64_v1(storage: ?*anyopaque, input_rows: u64, offsets: ?*align(1) const u64, count: u64, columns: ?*align(1) const u32, weights: ?*align(1) const f64, terms: u64, out: ?*align(1) Slot, report: ?*align(1) Report) i32 {
+    const call = PlanCall.init(storage, out, report) catch |err| return status(err);
+    const offsets_view = Address.init(u64, offsets, count) catch |err| return status(err);
+    const columns_view = Address.init(u32, columns, terms) catch |err| return status(err);
+    const weights_view = Address.init(f64, weights, terms) catch |err| return status(err);
+    // Never read or write the handle slot through the caller's CSR. Check all
+    // remaining writable ranges again before validation and provider admission.
+    const slot = Address.init(Slot, call.slot, 1) catch unreachable;
+    for ([_]Address{ offsets_view, columns_view, weights_view }) |source|
+        slot.separate(source) catch |err| return status(err);
+    if (call.slot.* != null) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
+    var result: native.CallReport = .{};
+    const handle = native.panel_adapter.prepareBorrowedCompactRows(call.context.core(), size(input_rows) catch |err| return status(err), .{
+        .offsets = offsets_view.view(u64),
+        .indices = columns_view.view(u32),
+        .weights = weights_view.view(f64),
+    }, &result, .{
+        .owner = std.mem.asBytes(call.context),
+        .result = std.mem.asBytes(call.report),
+        .slot = std.mem.asBytes(call.slot),
+    }) catch |err| return finish(call.context, call.report, result, err);
+    call.slot.* = @ptrCast(handle);
+    return finish(call.context, call.report, result, null);
+}
+
 fn prepareRows(comptime borrowed: bool, storage: ?*anyopaque, input_rows: u64, offsets: ?*align(1) const u64, count: u64, entries: ?*align(1) const c.zynum_native_row_term_f64_v1, terms: u64, out: ?*align(1) Slot, report: ?*align(1) Report) i32 {
     const call = PlanCall.init(storage, out, report) catch |err| return status(err);
     const indices = Address.init(u64, offsets, count) catch |err| return status(err);

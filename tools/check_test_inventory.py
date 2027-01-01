@@ -871,7 +871,7 @@ MAX_JSON_DEPTH = 128
 MAX_JSON_NODES = 262_144
 NATIVE_PROJECTION_SCHEMA_ID = "zynum-reviewed-native-test-projection-v1"
 NATIVE_PROJECTION_SCHEMA_VERSION = 1
-CURRENT_TEST_INVENTORY_SHA256 = '37e4785c0432b0793c05b794b4b7c83a6cf516e9e30f359555cb702098e613af'
+CURRENT_TEST_INVENTORY_SHA256 = '1c68165e0c76690d39c99f46f69bdf0b2e9992da535d2f2a2ac61d5570b70bb0'
 NEXT_TEST_INVENTORY_SHA256 = None
 CURRENT_NATIVE_PROJECTION_SHA256 = '393c39cfd32c946f0ac1b11f7a87c2e9e95504e897a64c1be87e995f40b0f7d1'
 NEXT_NATIVE_PROJECTION_SHA256: str | None = None
@@ -5719,6 +5719,10 @@ def _reviewed_architecture_source_refresh(
 # inventory and the independent discovery. Only the listed source facts can
 # differ when validating the old snapshot. Native evidence is checked separately.
 SOURCE_REFRESH_FIELDS = {
+    # Compact native CSR header and ordered sparse correctness-only declarations.
+    ("37e4785c0432b0793c05b794b4b7c83a6cf516e9e30f359555cb702098e613af",
+     "117e1341aeccdb2e830b9eda0aadca22fc414c3f98b31f209d48d46b866bd5c5"):
+        ("correctness_only_roots", "zig_test_files"),
     # Compensated eigen proof, borrowed panel tests and exact native header receipts.
     (
         "aa18a19081a2a7e725e4abba1416e9636cd4cf4e15cd091ea9e8f4234b447f48",

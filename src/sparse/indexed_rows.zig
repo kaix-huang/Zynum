@@ -24,6 +24,46 @@ pub const Row = extern struct {
 pub const Entry = extern struct { index: u64, weight: f64 };
 pub const Compressed = struct { offsets: []const u64, entries: []const Entry };
 
+/// Compact CSR with independent zero-based columns and FP64 coefficients.
+/// The offset array includes a terminal entry equal to the number of terms.
+pub const CompactCompressed = struct {
+    offsets: []const u64,
+    indices: []const u32,
+    weights: []const f64,
+};
+
+const CompactTerms = struct {
+    indices: [*]const u32,
+    weights: [*]const f64,
+
+    pub inline fn term(self: CompactTerms, i: usize) Entry {
+        return .{ .index = self.indices[i], .weight = self.weights[i] };
+    }
+};
+
+const CompactRow = struct {
+    terms: CompactTerms,
+    len: usize,
+};
+
+fn rowSlice(csr: anytype, begin: usize, end: usize) if (@TypeOf(csr) == Compressed) []const Entry else CompactRow {
+    return if (@TypeOf(csr) == Compressed)
+        csr.entries[begin..end]
+    else
+        .{
+            .terms = .{ .indices = csr.indices.ptr + begin, .weights = csr.weights.ptr + begin },
+            .len = end - begin,
+        };
+}
+
+inline fn rowTerm(row: anytype, i: usize) Entry {
+    return if (@TypeOf(row) == CompactRow) row.terms.term(i) else row[i];
+}
+
+fn rowSource(row: anytype) if (@TypeOf(row) == CompactRow) CompactTerms else Interleaved {
+    return if (@TypeOf(row) == CompactRow) row.terms else .{ .records = row.ptr };
+}
+
 /// In gather mode each sum starts at +0. In accumulate mode each sum starts
 /// with the value already in the destination, including for an empty row.
 pub const Rows = union(enum) {
@@ -93,6 +133,16 @@ pub fn validateCompressed(csr: Compressed, available: usize, n: usize) Error!voi
         for (csr.entries) |entry| largest = @max(largest, entry.index);
         if (csr.entries.len != 0 and largest >= available) return error.InvalidArgument;
     }
+}
+
+/// Validate borrowed compact metadata once, before any plan is published.
+pub fn validateCompact(csr: CompactCompressed, available: usize, n: usize) Error!void {
+    if (available > 0 and available - 1 > std.math.maxInt(u32)) return error.InvalidArgument;
+    const offset_count = std.math.add(usize, n, 1) catch return error.ExtentOverflow;
+    if (csr.offsets.len != offset_count or csr.indices.len != csr.weights.len) return error.InvalidArgument;
+    if (csr.offsets[0] != 0 or csr.offsets[n] != csr.indices.len) return error.InvalidArgument;
+    for (csr.offsets[0..n], csr.offsets[1..]) |a, b| if (b < a) return error.InvalidArgument;
+    for (csr.indices) |index| if (index >= available) return error.InvalidArgument;
 }
 
 fn validIndexVectors(entries: []const Entry, available: usize) bool {
@@ -178,6 +228,10 @@ pub fn reduceWithStore(comptime fused: bool, sources: anytype, count: usize, wid
             return sum.block(blocks.Fragment(8, 1), 0, 8);
         return sum.block(blocks.Fragment(2, 4), 0, 8);
     }
+    // Two columns fit one XMM register, even when the native vector is
+    // wider. Visit the index and weight streams only once for both RHSs.
+    if (comptime @import("builtin").target.cpu.arch == .x86_64)
+        if (width == 2) return sum.block(blocks.Fragment(2, 1), 0, 2);
     // A four-column panel fits one 256-bit vector on wide x86 CPUs.
     if (comptime blocks.group_rows == blocks.wide_group)
         if (width == 4) return sum.block(blocks.Fragment(4, 1), 0, 4);
@@ -201,7 +255,8 @@ fn groupSize(comptime primary: usize, run: usize) usize {
     // A group of six uses the same register budget and can avoid
     // several single-row tails on both the four- and eight-row paths.
     if (run >= 6 and (run < primary or run % 6 < run % primary)) return 6;
-    return if (run >= primary) primary else 1;
+    if (run >= primary) return primary;
+    return @min(run, 3);
 }
 
 /// Split whole rows, trying to keep groups that share source loads together.
@@ -265,6 +320,30 @@ pub fn canUseWideGather(list: []const Row) bool {
     return false;
 }
 
+// A pair can share a prefix even when the two channel lengths differ.
+// Pointer equality certifies the common index sequence. Each channel
+// consumes only its own validated coefficients and remaining indices.
+fn gatherNarrowPrefixPair(comptime fused: bool, comptime width: usize, a: Row, b: Row, input: [*]const f64, output: [*]f64) void {
+    const Fragment = blocks.Fragment(width, 1);
+    const left = Split.from(a);
+    const right = Split.from(b);
+    const left_count: usize = @intCast(a.count);
+    const right_count: usize = @intCast(b.count);
+    const common = @min(left_count, right_count);
+    var sums = [2]Fragment{ Fragment.zero(width), Fragment.zero(width) };
+    for (0..common) |i| {
+        const index: usize = @intCast(left.indices[i]);
+        Fragment.addShared(&sums, fused, .{ left.weights[i], right.weights[i] }, input + index * width);
+    }
+    inline for (.{ left, right }, .{ left_count, right_count }, 0..) |terms, count, j| {
+        for (common..count) |i| {
+            const index: usize = @intCast(terms.indices[i]);
+            sums[j].add(fused, terms.weights[i], input + index * width);
+        }
+        sums[j].store(output + j * width);
+    }
+}
+
 fn gatherFor(comptime fused: bool, comptime eight_channels: bool, list: []const Row, actual_width: usize, input: []const f64, output: []f64) void {
     const width = if (eight_channels) 4 else actual_width;
     var i: usize = 0;
@@ -276,6 +355,19 @@ fn gatherFor(comptime fused: bool, comptime eight_channels: bool, list: []const 
             continue;
         }
         const stop = i + commonPrefix(list[i..]);
+        if (stop == i + 1 and stop < list.len) {
+            const next = list[stop];
+            if (next.count != 0 and row.indices == next.indices) {
+                switch (width) {
+                    inline 1, 2, 4 => |fixed| {
+                        gatherNarrowPrefixPair(fused, fixed, row, next, input.ptr, output.ptr + i * width);
+                        i += 2;
+                        continue;
+                    },
+                    else => {},
+                }
+            }
+        }
         while (i < stop) {
             // Eight channels with four RHSs fit in sixteen Neon
             // accumulators and share the indirect row load once.
@@ -287,7 +379,7 @@ fn gatherFor(comptime fused: bool, comptime eight_channels: bool, list: []const 
                 continue;
             }
             switch (groupSize(blocks.group_rows, stop - i)) {
-                inline 1, 6, blocks.group_rows => |group| {
+                inline 1, 2, 3, 6, blocks.group_rows => |group| {
                     var sources: [group]Split = undefined;
                     inline for (&sources, 0..) |*src, j| src.* = Split.from(list[i + j]);
                     reduce(fused, sources, @intCast(row.count), width, input.ptr, output.ptr + i * width);
@@ -320,25 +412,87 @@ pub fn sameIndices(a: []const Entry, b: []const Entry) bool {
     return true;
 }
 
-fn accumulate(comptime fused: bool, csr: Compressed, width: usize, input: []const f64, output: []f64, begin: usize, end: usize, finish: anytype) void {
+// Interleave independent CSR rows to expose two accumulation chains. The
+// order of contributions within each row is unchanged, including duplicates
+// and zero weights. Empty rows are left entirely untouched.
+fn sameRowIndices(a: anytype, b: @TypeOf(a)) bool {
+    if (@TypeOf(a) == CompactRow) {
+        return a.len == b.len and std.mem.eql(u32, a.terms.indices[0..a.len], b.terms.indices[0..b.len]);
+    }
+    return sameIndices(a, b);
+}
+
+fn accumulateNarrow(comptime fused: bool, comptime width: usize, csr: anytype, input: [*]const f64, output: [*]f64, begin: usize, end: usize) void {
+    const Fragment = blocks.Fragment(width, 1);
+    var i = begin;
+    while (i < end) {
+        const middle: usize = @intCast(csr.offsets[i + 1]);
+        const row = rowSlice(csr, @intCast(csr.offsets[i]), middle);
+        const out = output + i * width;
+        if (row.len == 0) {
+            i += 1;
+            continue;
+        }
+        var left = Fragment.load(out, width);
+        if (i + 1 < end) {
+            const next = rowSlice(csr, middle, @intCast(csr.offsets[i + 2]));
+            if (next.len != 0) {
+                var right = Fragment.load(out + width, width);
+                const common = @min(row.len, next.len);
+                for (0..common) |j| {
+                    const a = rowTerm(row, j);
+                    const b = rowTerm(next, j);
+                    left.add(fused, a.weight, input + @as(usize, @intCast(a.index)) * width);
+                    right.add(fused, b.weight, input + @as(usize, @intCast(b.index)) * width);
+                }
+                for (common..row.len) |j| {
+                    const a = rowTerm(row, j);
+                    left.add(fused, a.weight, input + @as(usize, @intCast(a.index)) * width);
+                }
+                for (common..next.len) |j| {
+                    const b = rowTerm(next, j);
+                    right.add(fused, b.weight, input + @as(usize, @intCast(b.index)) * width);
+                }
+                left.store(out);
+                right.store(out + width);
+                i += 2;
+                continue;
+            }
+        }
+        for (0..row.len) |j| {
+            const a = rowTerm(row, j);
+            left.add(fused, a.weight, input + @as(usize, @intCast(a.index)) * width);
+        }
+        left.store(out);
+        i += 1;
+    }
+}
+
+fn accumulate(comptime fused: bool, csr: anytype, width: usize, input: []const f64, output: []f64, begin: usize, end: usize, finish: anytype) void {
+    if (comptime @TypeOf(finish) == StoreOnly) {
+        switch (width) {
+            inline 1, 2, 4 => |fixed| return accumulateNarrow(fused, fixed, csr, input.ptr, output.ptr, begin, end),
+            else => {},
+        }
+    }
     var i = begin;
     while (i < end) : (i += 1) {
         const middle: usize = @intCast(csr.offsets[i + 1]);
-        const row = csr.entries[@intCast(csr.offsets[i])..middle];
+        const row = rowSlice(csr, @intCast(csr.offsets[i]), middle);
         if (row.len == 0) {
             finish.empty(output[i * width ..][0..width], i * width);
             continue;
         }
         const out = output.ptr + i * width;
         if (fused and blocks.pair_updates and width >= 8 and row.len >= 4 and i + 1 < end) {
-            const next = csr.entries[middle..@intCast(csr.offsets[i + 2])];
-            if (sameIndices(row, next)) {
-                reduceWithStore(fused, [_]Interleaved{ .{ .records = row.ptr }, .{ .records = next.ptr } }, row.len, width, input.ptr, out, finish, i * width);
+            const next = rowSlice(csr, middle, @intCast(csr.offsets[i + 2]));
+            if (sameRowIndices(row, next)) {
+                reduceWithStore(fused, .{ rowSource(row), rowSource(next) }, row.len, width, input.ptr, out, finish, i * width);
                 i += 1;
                 continue;
             }
         }
-        reduceWithStore(fused, [_]Interleaved{.{ .records = row.ptr }}, row.len, width, input.ptr, out, finish, i * width);
+        reduceWithStore(fused, .{rowSource(row)}, row.len, width, input.ptr, out, finish, i * width);
     }
 }
 
@@ -354,6 +508,17 @@ pub fn applyValidated(comptime fused: bool, rows: Rows, width: usize, input: []c
 /// A separately validated CSR may retain the completed W8 accumulation
 /// in registers until its continuation consumes it, including empty rows.
 pub fn accumulateContinuedW8(comptime fused: bool, csr: Compressed, input: []const f64, output: []f64, begin: usize, end: usize, finish: anytype) void {
+    accumulate(fused, csr, 8, input, output, begin, end, finish);
+}
+
+/// Apply validated compact CSR to disjoint row intervals. The source arrays
+/// must stay immutable through the call. Each output starts at its old value.
+pub fn accumulateCompact(comptime fused: bool, csr: CompactCompressed, width: usize, input: []const f64, output: []f64, begin: usize, end: usize) void {
+    accumulate(fused, csr, width, input, output, begin, end, StoreOnly{});
+}
+
+/// Same W8 continuation contract as accumulateContinuedW8.
+pub fn accumulateCompactContinuedW8(comptime fused: bool, csr: CompactCompressed, input: []const f64, output: []f64, begin: usize, end: usize, finish: anytype) void {
     accumulate(fused, csr, 8, input, output, begin, end, finish);
 }
 
@@ -379,16 +544,17 @@ test "fixed-width gather shares loads and respects a split group" {
     // This cancellation distinguishes fused and separate evaluation.
     @memset(&coefficients[0], 0);
     coefficients[0][0..2].* = .{ -1, 1 - 0x1p-27 };
-    var in: [input_rows * max_width]f64 = undefined;
-    var storage: [output_rows * max_width + 2]f64 = undefined;
-    for ([_]usize{ 4, 8, 16, 5 }) |width| {
-        const input = in[0 .. input_rows * width];
+    var in: [input_rows * max_width + 2]f64 align(16) = undefined;
+    var storage: [output_rows * max_width + 2]f64 align(16) = undefined;
+    for ([_]usize{ 2, 4, 8, 16, 5 }) |width| {
+        @memset(&in, -777);
+        const input = in[1..][0 .. input_rows * width];
         const output = storage[1..][0 .. output_rows * width];
         for (input, 0..) |*value, i|
             value.* = (@as(f64, @floatFromInt((i * 7) % 29)) - 14) / 11;
         input[0] = 1;
         input[width] = 1 + 0x1p-27;
-        input[6 * width + 2] = std.math.inf(f64);
+        input[6 * width + @min(width - 1, 2)] = std.math.inf(f64);
         try validate(.{ .gather = &list }, width, input, output);
         inline for (.{ false, true }) |fused| {
             @memset(&storage, -999);
@@ -415,6 +581,8 @@ test "fixed-width gather shares loads and respects a split group" {
             }
             try std.testing.expectEqual(@as(f64, -999), storage[0]);
             try std.testing.expectEqual(@as(f64, -999), storage[output.len + 1]);
+            try std.testing.expectEqual(@as(f64, -777), in[0]);
+            try std.testing.expectEqual(@as(f64, -777), in[input.len + 1]);
         }
     }
 }
@@ -435,11 +603,12 @@ test "four-column unshared accumulation consumes the entire row" {
         .{ .index = 1, .weight = 0.75 },
     };
     const csr: Compressed = .{ .offsets = &.{ 0, 3, 3, 5 }, .entries = &terms };
-    var output: [12]f64 = undefined;
-    try validate(.{ .accumulate = csr }, width, &input, &output);
+    var storage: [14]f64 align(16) = undefined;
+    const output = storage[1..][0..12];
+    try validate(.{ .accumulate = csr }, width, &input, output);
     inline for (.{ false, true }) |fused| {
-        @memset(&output, 0);
-        applyValidated(fused, .{ .accumulate = csr }, width, &input, &output, 0, 3);
+        @memset(&storage, 0);
+        applyValidated(fused, .{ .accumulate = csr }, width, &input, output, 0, 3);
         for (0..3) |row| for (0..width) |lane| {
             var expected: f64 = 0;
             for (terms[@intCast(csr.offsets[row])..@intCast(csr.offsets[row + 1])]) |term| {
@@ -448,5 +617,252 @@ test "four-column unshared accumulation consumes the entire row" {
             }
             try std.testing.expectEqual(@as(u64, @bitCast(expected)), @as(u64, @bitCast(output[row * width + lane])));
         };
+    }
+
+    // The narrow path loads exactly two lanes even on AVX-512. Use
+    // independent nonzero output values and retain negative zero in the
+    // empty row. Both panels start eight bytes past a 16-byte boundary.
+    const narrow = 2;
+    const narrow_input_storage: [8]f64 align(16) = .{ -777, 1, 2, 1 + 0x1p-27, -2, -0.5, 9, -777 };
+    const narrow_input = narrow_input_storage[1..7];
+    const initial = [_]f64{ 0, 7, -0.0, 4, 5, 6 };
+    const narrow_output = storage[1..7];
+    try validate(.{ .accumulate = csr }, narrow, narrow_input, narrow_output);
+    inline for (.{ false, true }) |fused| {
+        @memset(&storage, -999);
+        @memcpy(narrow_output, &initial);
+        applyValidated(fused, .{ .accumulate = csr }, narrow, narrow_input, narrow_output, 1, 3);
+        try std.testing.expectEqualSlices(f64, initial[0..2], narrow_output[0..2]);
+        applyValidated(fused, .{ .accumulate = csr }, narrow, narrow_input, narrow_output, 0, 1);
+        for (0..3) |row| for (0..narrow) |lane| {
+            var expected = initial[row * narrow + lane];
+            for (terms[@intCast(csr.offsets[row])..@intCast(csr.offsets[row + 1])]) |term| {
+                const value = narrow_input[@as(usize, @intCast(term.index)) * narrow + lane];
+                expected = if (fused) @mulAdd(f64, term.weight, value, expected) else expected + term.weight * value;
+            }
+            try std.testing.expectEqual(@as(u64, @bitCast(expected)), @as(u64, @bitCast(narrow_output[row * narrow + lane])));
+        };
+        try std.testing.expectEqual(@as(f64, -999), storage[0]);
+        try std.testing.expectEqual(@as(f64, -999), storage[narrow_output.len + 1]);
+        try std.testing.expectEqual(@as(f64, -777), narrow_input_storage[0]);
+        try std.testing.expectEqual(@as(f64, -777), narrow_input_storage[narrow_input.len + 1]);
+    }
+}
+
+test "interleaved narrow CSR rows preserve each independent accumulation" {
+    @setFloatMode(.strict);
+    const offsets = [_]u64{ 0, 4, 6, 6, 7, 12, 12, 14, 18, 19 };
+    const terms = [_]Entry{
+        .{ .index = 0, .weight = -1 },
+        .{ .index = 1, .weight = 1 - 0x1p-27 },
+        .{ .index = 4, .weight = 0 },
+        .{ .index = 1, .weight = 0.75 },
+        .{ .index = 3, .weight = -0.125 },
+        .{ .index = 2, .weight = 2 },
+        .{ .index = 3, .weight = -0.0 },
+        .{ .index = 3, .weight = 1 },
+        .{ .index = 2, .weight = 0.25 },
+        .{ .index = 0, .weight = -2 },
+        .{ .index = 3, .weight = -1 },
+        .{ .index = 0, .weight = 1.5 },
+        .{ .index = 4, .weight = 0.5 },
+        .{ .index = 4, .weight = 0 },
+        .{ .index = 2, .weight = -2 },
+        .{ .index = 0, .weight = 0.5 },
+        .{ .index = 2, .weight = 2 },
+        .{ .index = 1, .weight = -1 },
+        .{ .index = 1, .weight = 0 },
+    };
+    const csr: Compressed = .{ .offsets = &offsets, .entries = &terms };
+    const rows = offsets.len - 1;
+    var in: [5 * 4 + 2]f64 align(16) = undefined;
+    var storage: [rows * 4 + 2]f64 align(16) = undefined;
+    var initial: [rows * 4]f64 = undefined;
+    for ([_]usize{ 1, 2, 4 }) |width| {
+        @memset(&in, -777);
+        const input = in[1..][0 .. 5 * width];
+        for (input, 0..) |*value, i|
+            value.* = (@as(f64, @floatFromInt(i % 7)) - 3) / 5;
+        input[0] = 1;
+        input[width] = 1 + 0x1p-27;
+        input[4 * width] = std.math.inf(f64);
+        const output = storage[1..][0 .. rows * width];
+        for (initial[0..output.len], 0..) |*value, i|
+            value.* = if (i % 2 == 0) -0.0 else @as(f64, @floatFromInt(i)) / 9;
+        try validate(.{ .accumulate = csr }, width, input, output);
+        inline for (.{ false, true }) |fused| {
+            // Every split point is legal. In particular, an odd task boundary
+            // must not pair a row with a row owned by the next task.
+            for (0..rows + 1) |cut| {
+                @memset(&storage, -999);
+                @memcpy(output, initial[0..output.len]);
+                applyValidated(fused, .{ .accumulate = csr }, width, input, output, cut, rows);
+                for (output[0 .. cut * width], initial[0 .. cut * width]) |actual, expected|
+                    try std.testing.expectEqual(@as(u64, @bitCast(expected)), @as(u64, @bitCast(actual)));
+                applyValidated(fused, .{ .accumulate = csr }, width, input, output, 0, cut);
+                for (0..rows) |row| for (0..width) |lane| {
+                    var expected = initial[row * width + lane];
+                    for (terms[@intCast(offsets[row])..@intCast(offsets[row + 1])]) |term| {
+                        const value = input[@as(usize, @intCast(term.index)) * width + lane];
+                        expected = if (fused) @mulAdd(f64, term.weight, value, expected) else expected + term.weight * value;
+                    }
+                    const actual = output[row * width + lane];
+                    if (std.math.isNan(expected)) {
+                        try std.testing.expect(std.math.isNan(actual));
+                    } else {
+                        try std.testing.expectEqual(@as(u64, @bitCast(expected)), @as(u64, @bitCast(actual)));
+                    }
+                };
+                try std.testing.expectEqual(@as(f64, -999), storage[0]);
+                try std.testing.expectEqual(@as(f64, -999), storage[output.len + 1]);
+                try std.testing.expectEqual(@as(f64, -777), in[0]);
+                try std.testing.expectEqual(@as(f64, -777), in[input.len + 1]);
+            }
+        }
+    }
+}
+
+test "compact CSR validates column and offset bounds" {
+    const csr: CompactCompressed = .{ .offsets = &.{ 0, 2, 2, 3 }, .indices = &.{ 1, 0, 1 }, .weights = &.{ 1, -1, 2 } };
+    try validateCompact(csr, 2, 3);
+    try std.testing.expectError(error.InvalidArgument, validateCompact(csr, 1, 3));
+    try std.testing.expectError(error.InvalidArgument, validateCompact(csr, 2, 2));
+    var bad = csr;
+    bad.offsets = &.{ 0, 3, 2, 3 };
+    try std.testing.expectError(error.InvalidArgument, validateCompact(bad, 2, 3));
+    bad.offsets = &.{ 0, 2, 2, 4 };
+    try std.testing.expectError(error.InvalidArgument, validateCompact(bad, 2, 3));
+    bad = csr;
+    bad.weights = &.{ 1, -1 };
+    try std.testing.expectError(error.InvalidArgument, validateCompact(bad, 2, 3));
+    if (@bitSizeOf(usize) > 32) {
+        bad = csr;
+        bad.indices = &.{ 0, std.math.maxInt(u32), 1 };
+        const limit: usize = @as(usize, std.math.maxInt(u32)) + 1;
+        try validateCompact(bad, limit, 3);
+        try std.testing.expectError(error.InvalidArgument, validateCompact(bad, limit - 1, 3));
+        try std.testing.expectError(error.InvalidArgument, validateCompact(csr, limit + 1, 3));
+    }
+    const empty: CompactCompressed = .{ .offsets = &.{ 0, 0, 0 }, .indices = &.{}, .weights = &.{} };
+    try validateCompact(empty, 0, 2);
+    var output = [_]f64{ -0.0, 1, -1, 0.0 };
+    const initial = output;
+    accumulateCompact(false, empty, 2, &.{}, &output, 0, 2);
+    for (initial, output) |a, b| try std.testing.expectEqual(@as(u64, @bitCast(a)), @as(u64, @bitCast(b)));
+}
+
+test "compact CSR preserves ordered terms and split ranges" {
+    @setFloatMode(.strict);
+    const offsets = [_]u64{ 0, 2, 2, 7, 11, 13, 17, 17, 18 };
+    const indices = [_]u32{ 0, 1, 2, 0, 1, 2, 4, 0, 1, 2, 4, 3, 1, 0, 1, 2, 4, 4 };
+    const weights = [_]f64{ -1, 1 - 0x1p-27, 0, -0.25, 0.75, -1, -0.0, 1, 2, -0.25, 0.25, -7, 0.75, -1, 1.25, 2, 3, 0 };
+    const csr: CompactCompressed = .{ .offsets = &offsets, .indices = &indices, .weights = &weights };
+    const nr = offsets.len - 1;
+    const max_width = 32;
+    var in: [5 * max_width]f64 = undefined;
+    var initial: [nr * max_width]f64 = undefined;
+    var guarded: [nr * max_width + 2]f64 = undefined;
+    try validateCompact(csr, 5, nr);
+    for ([_]usize{ 1, 2, 3, 4, 5, 8, 16, 19, 32 }) |width| {
+        const x = in[0 .. 5 * width];
+        const y = guarded[1..][0 .. nr * width];
+        for (x, 0..) |*v, i| v.* = (@as(f64, @floatFromInt((i * 11) % 17)) - 8) / 11;
+        x[0] = 1;
+        x[width] = 1 + 0x1p-27;
+        x[4 * width] = std.math.inf(f64);
+        for (initial[0..y.len], 0..) |*v, i| {
+            v.* = if (i % 2 == 0) -0.0 else @as(f64, @floatFromInt(i)) / 7;
+        }
+        inline for (.{ false, true }) |fused| {
+            for (0..nr + 1) |cut| {
+                @memset(&guarded, -999);
+                @memcpy(y, initial[0..y.len]);
+                accumulateCompact(fused, csr, width, x, y, cut, nr);
+                for (0..cut * width) |i| try std.testing.expectEqual(@as(u64, @bitCast(initial[i])), @as(u64, @bitCast(y[i])));
+                accumulateCompact(fused, csr, width, x, y, 0, cut);
+                for (0..nr) |row| for (0..width) |lane| {
+                    var expected = initial[row * width + lane];
+                    for (@as(usize, @intCast(offsets[row]))..@as(usize, @intCast(offsets[row + 1]))) |term| {
+                        const value = x[@as(usize, indices[term]) * width + lane];
+                        const weight = weights[term];
+                        expected = if (fused) @mulAdd(f64, weight, value, expected) else expected + weight * value;
+                    }
+                    const actual = y[row * width + lane];
+                    if (std.math.isNan(expected)) {
+                        try std.testing.expect(std.math.isNan(actual));
+                    } else {
+                        try std.testing.expectEqual(@as(u64, @bitCast(expected)), @as(u64, @bitCast(actual)));
+                    }
+                };
+                try std.testing.expectEqual(@as(f64, -999), guarded[0]);
+                try std.testing.expectEqual(@as(f64, -999), guarded[y.len + 1]);
+            }
+        }
+    }
+}
+
+test "two and three gather channels share exactly the common index span" {
+    @setFloatMode(.strict);
+    const indices = [_]i64{ 0, 1, 4, 2, 0, 3 };
+    const independent = [_]i64{ 0, 1, 4, 3, 1, 2 };
+    // The sequence exercises two/three equal-length groups, shorter and
+    // longer shared prefixes, distinct storage, and explicit empty rows.
+    const rows = 15;
+    var weights: [rows][indices.len]f64 = undefined;
+    var list: [rows]Row = undefined;
+    for (&list, &weights, 0..) |*row, *terms, i| {
+        for (terms, 0..) |*weight, j|
+            weight.* = (@as(f64, @floatFromInt((i * 17 + j * 7) % 23)) - 11) / 9;
+        row.* = switch (i) {
+            0, 1 => try Row.init(&indices, terms[0..6]),
+            2, 3, 4 => try Row.init(&indices, terms[0..4]),
+            5, 9, 11 => try Row.init(&indices, terms[0..2]),
+            6, 8, 10 => try Row.init(&indices, terms[0..5]),
+            7, 13 => try Row.init(&independent, terms[0..5]),
+            12 => .{ .indices = null, .weights = null, .count = 0 },
+            else => try Row.init(&indices, terms[0..6]),
+        };
+    }
+    weights[0][0..2].* = .{ -1, 1 - 0x1p-27 };
+    var in: [5 * 4 + 2]f64 align(16) = undefined;
+    var storage: [rows * 4 + 2]f64 align(16) = undefined;
+    for ([_]usize{ 1, 2, 4 }) |width| {
+        @memset(&in, -777);
+        const input = in[1..][0 .. 5 * width];
+        for (input, 0..) |*value, i|
+            value.* = (@as(f64, @floatFromInt(i % 7)) - 3) / 5;
+        input[0] = 1;
+        input[width] = 1 + 0x1p-27;
+        input[4 * width] = std.math.inf(f64);
+        const output = storage[1..][0 .. rows * width];
+        try validate(.{ .gather = &list }, width, input, output);
+        inline for (.{ false, true }) |fused| {
+            for (0..rows + 1) |cut| {
+                @memset(&storage, -999);
+                applyValidated(fused, .{ .gather = &list }, width, input, output, cut, rows);
+                for (output[0 .. cut * width]) |actual| try std.testing.expectEqual(@as(f64, -999), actual);
+                applyValidated(fused, .{ .gather = &list }, width, input, output, 0, cut);
+                for (&list, 0..) |row, i| for (0..width) |lane| {
+                    var expected: f64 = 0;
+                    if (row.count != 0) {
+                        const terms = Split.from(row);
+                        for (0..@as(usize, @intCast(row.count))) |j| {
+                            const value = input[@as(usize, @intCast(terms.indices[j])) * width + lane];
+                            expected = if (fused) @mulAdd(f64, terms.weights[j], value, expected) else expected + terms.weights[j] * value;
+                        }
+                    }
+                    const actual = output[i * width + lane];
+                    if (std.math.isNan(expected)) {
+                        try std.testing.expect(std.math.isNan(actual));
+                    } else {
+                        try std.testing.expectEqual(@as(u64, @bitCast(expected)), @as(u64, @bitCast(actual)));
+                    }
+                };
+                try std.testing.expectEqual(@as(f64, -999), storage[0]);
+                try std.testing.expectEqual(@as(f64, -999), storage[output.len + 1]);
+                try std.testing.expectEqual(@as(f64, -777), in[0]);
+                try std.testing.expectEqual(@as(f64, -777), in[input.len + 1]);
+            }
+        }
     }
 }

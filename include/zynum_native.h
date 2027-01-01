@@ -441,6 +441,19 @@ zynum_native_status zynum_native_prepare_borrowed_rows_f64_v1(void *storage,
  uint64_t input_rows, const uint64_t *offsets, uint64_t offset_count,
  const zynum_native_row_term_f64_v1 *terms, uint64_t term_count,
  zynum_native_prepared_rows_f64_v1 **out, zynum_native_report_v1 *report);
+/* Optional compact borrowed CSR. A zero-based uint32_t input row index
+   and a double weight represent each term in separate arrays. The input
+   row count may be at most UINT32_MAX + 1, and offsets remain uint64_t.
+   Both column and weight arrays contain term_count elements. All three
+   arrays stay live, stable and immutable through successful release and
+   disjoint from writable operation or provider storage, as for the
+   interleaved borrowed plan. The handle has the same applications,
+   arithmetic and release contract. No CSR data are copied. */
+#define ZYNUM_NATIVE_BORROWED_CSR_U32_F64_V1 1
+zynum_native_status zynum_native_prepare_borrowed_csr_u32_f64_v1(void *storage,
+ uint64_t input_rows, const uint64_t *offsets, uint64_t offset_count,
+ const uint32_t *indices, const double *weights, uint64_t term_count,
+ zynum_native_prepared_rows_f64_v1 **out, zynum_native_report_v1 *report);
 /* An ordered gather snapshot uses the same lifetime and release contract.
    Preparation copies all row prefixes and weights. Gather overwrites the full
    output starting at positive zero. Gather and scatter handles are distinct

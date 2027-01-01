@@ -49,6 +49,10 @@ pub fn prepareBorrowed(context: *execution.Context, input_rows: usize, csr: rows
     return prepareImpl(.scatter, true, context, input_rows, csr, report, extra);
 }
 
+pub fn prepareBorrowedCompact(context: *execution.Context, input_rows: usize, csr: rows.CompactCompressed, report: *execution.CallReport, extra: Controls) Error!*Handle {
+    return prepareImpl(.scatter, true, context, input_rows, csr, report, extra);
+}
+
 pub fn prepareGather(context: *execution.Context, input_rows: usize, list: []const rows.Row, report: *execution.CallReport, extra: Controls) Error!*Handle {
     return prepareImpl(.gather, false, context, input_rows, list, report, extra);
 }
@@ -63,7 +67,12 @@ fn checkSource(comptime kind: Kind, descriptor: anytype, writers: []const memory
     switch (kind) {
         .scatter => {
             try memory.exclude(writers, try memory.span(source.offsets));
-            try memory.exclude(writers, try memory.span(source.entries));
+            if (@TypeOf(source) == rows.CompactCompressed) {
+                try memory.exclude(writers, try memory.span(source.indices));
+                try memory.exclude(writers, try memory.span(source.weights));
+            } else {
+                try memory.exclude(writers, try memory.span(source.entries));
+            }
         },
         .gather => {
             try memory.exclude(writers, try memory.span(source));
@@ -87,7 +96,10 @@ fn prepareImpl(comptime kind: Kind, comptime borrowed: bool, context: *execution
     if (input_rows > max_rows or output_rows > max_rows) return error.ExtentOverflow;
     const layout = if (borrowed) switch (kind) {
         .scatter => blk: {
-            try rows.validateCompressed(source, input_rows, output_rows);
+            if (@TypeOf(source) == rows.CompactCompressed)
+                try rows.validateCompact(source, input_rows, output_rows)
+            else
+                try rows.validateCompressed(source, input_rows, output_rows);
             break :blk @as(usize, 0);
         },
         .gather => try packed_gather.measureBorrowed(source, input_rows),
@@ -116,7 +128,13 @@ fn prepareImpl(comptime kind: Kind, comptime borrowed: bool, context: *execution
     checkSource(kind, &source, &.{lease}) catch return error.InvalidProvider;
     const payload: []align(8) u8 = @alignCast(bytes[@sizeOf(State)..size]);
     const packed_rows: Payload = switch (kind) {
-        .scatter => .{ .scatter = if (borrowed) sparse.Snapshot.fromValidatedBorrowed(source, input_rows, output_rows) else try sparse.pack(layout, source, payload) },
+        .scatter => .{ .scatter = if (borrowed)
+            if (@TypeOf(source) == rows.CompactCompressed)
+                sparse.Snapshot.fromValidatedBorrowedCompact(source, input_rows, output_rows)
+            else
+                sparse.Snapshot.fromValidatedBorrowed(source, input_rows, output_rows)
+        else
+            try sparse.pack(layout, source, payload) },
         .gather => .{ .gather = if (borrowed) packed_gather.fromValidatedBorrowed(input_rows, source, payload, parts) else try packed_gather.pack(layout, source, payload) },
     };
     const state: *State = @ptrCast(scratch.values.ptr);
@@ -135,6 +153,11 @@ fn resolve(context: *execution.Context, handle: *const Handle, writers: []const 
         if (state.rows.scatter.borrowed) |csr| {
             try memory.exclude(writers, try memory.span(csr.offsets));
             try memory.exclude(writers, try memory.span(csr.entries));
+        }
+        if (state.rows.scatter.borrowed_compact) |csr| {
+            try memory.exclude(writers, try memory.span(csr.offsets));
+            try memory.exclude(writers, try memory.span(csr.indices));
+            try memory.exclude(writers, try memory.span(csr.weights));
         }
     } else try state.rows.gather.excludeBorrowed(writers);
     return state;

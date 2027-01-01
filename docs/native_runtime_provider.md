@@ -94,7 +94,7 @@ for each call. [Native C header](../include/zynum_native.h)
 | Complex128 projections | Use `zynum_native_gemm_c128_row_major_cn_v1` for an adjoint times a normal operand and `zynum_native_gemm_c128_tn_v1` for a column-major transpose times a normal operand. Both take interleaved Complex128, finite scalar components, and capacities and leading dimensions in complex elements. |
 | Generalized symmetric or Hermitian eigenproblem | For real data choose `zynum_native_generalized_symmetric_eigen_f64_v1` (Jacobi) or `zynum_native_generalized_symmetric_eigen_ql_f64_v1` (Householder reduction and shifted QL). The QL report records iterations, with a limit of 30 per row in total. Lossy block rescaling can return `NONFINITE_ARITHMETIC` on finite inputs. Both paths retain the original-coordinate residual and metric checks and never switch methods on failure. Use `zynum_native_generalized_hermitian_eigen_c128_v1` for complex data. Supply both finite triangles of H and S. Read the ascending eigenvalues and corresponding coefficient columns only after OK, CONVERGED and COMPLETE. |
 | Ordered f64 panels | Use `zynum_native_gather_rows_f64_v1` for weighted sums, `zynum_native_accumulate_rows_f64_v1` to update existing rows, or `zynum_native_periodic_stencil_f64_v1` for an axis-0-fastest grid. See [panel layouts and arithmetic](../include/zynum_native.h). |
-| Repeated CSR updates | Start with a null handle. Call `zynum_native_prepare_rows_f64_v1` or `zynum_native_prepare_borrowed_rows_f64_v1` once, then `zynum_native_accumulate_prepared_f64_v1` for each panel. Release with `zynum_native_release_rows_f64_v1` on the same context. |
+| Repeated CSR updates | Start with a null handle. Choose `zynum_native_prepare_rows_f64_v1`, `zynum_native_prepare_borrowed_rows_f64_v1`, or `zynum_native_prepare_borrowed_csr_u32_f64_v1` once, then `zynum_native_accumulate_prepared_f64_v1` for each panel. Release with `zynum_native_release_rows_f64_v1` on the same context. |
 | Repeated weighted gathers | Start with a null handle. Prepare with `zynum_native_prepare_gather_f64_v1`, or use `zynum_native_prepare_borrowed_gather_f64_v1` for fixed, caller-owned arrays. Apply `zynum_native_gather_prepared_f64_v1` to each panel. Release with `zynum_native_release_rows_f64_v1` on the same context. |
 | Scaled prepared gathers | Use the gather handle with `zynum_native_gather_scaled_prepared_f64_v1`. Supply one FP64 scale per output row. |
 | Periodic stencil and prepared scatter | Use `zynum_native_periodic_stencil_accumulate_prepared_f64_v1` with a scatter handle and a coefficient panel of the same width. An optional step descriptor advances a Chebyshev recurrence in the same submission. |
@@ -119,6 +119,15 @@ same prepared scatter, stencil, recurrence, series, window and product
 operations as a copied scatter. Term order and arithmetic are preserved.
 The copying function remains available for source arrays that must be
 changed or disposed of after preparation.
+
+For caller-owned compact CSR, `ZYNUM_NATIVE_BORROWED_CSR_U32_F64_V1`
+identifies preparation with independent `uint64_t` offsets, `uint32_t`
+columns and FP64 weights. Each term occupies 12 bytes in the source arrays.
+The input row count can be at most 2³². All three arrays stay live, stable
+and immutable through release. As with interleaved borrowed CSR, preparation
+validates the full structure once and retains a fixed-size handle. The
+same scatter applications retain ordered accumulation, including duplicate
+columns, zero weights and empty rows, at widths chosen for each call.
 
 Prepared gathers suit fixed sparse projections applied repeatedly to different
 right-hand sides. Preparation copies all index prefixes and weights into one

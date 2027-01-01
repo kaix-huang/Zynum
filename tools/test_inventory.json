@@ -7897,7 +7897,7 @@
           "external_input": "explicit Heteris Data SDK authoritative headers",
           "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4",
           "input_sha256": {
-            "include/zynum_native.h": "7edc5eb53975e0e6f57d2b402b11e778f3f9ae53d0e16b24115c6380db44d4c2",
+            "include/zynum_native.h": "23d963d86af71e5a728c293eba92336eef278d248b6169a832c9372dacdc12a3",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
           },
           "external_include_dependencies": [
@@ -7959,7 +7959,7 @@
           "external_input": "explicit Heteris Data SDK authoritative headers",
           "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4",
           "input_sha256": {
-            "include/zynum_native.h": "7edc5eb53975e0e6f57d2b402b11e778f3f9ae53d0e16b24115c6380db44d4c2",
+            "include/zynum_native.h": "23d963d86af71e5a728c293eba92336eef278d248b6169a832c9372dacdc12a3",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
           },
           "external_include_dependencies": [
@@ -8336,7 +8336,7 @@
           "external_input": "explicit Heteris Data SDK authoritative headers",
           "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4",
           "input_sha256": {
-            "include/zynum_native.h": "7edc5eb53975e0e6f57d2b402b11e778f3f9ae53d0e16b24115c6380db44d4c2",
+            "include/zynum_native.h": "23d963d86af71e5a728c293eba92336eef278d248b6169a832c9372dacdc12a3",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
           },
           "external_include_dependencies": [
@@ -8434,7 +8434,7 @@
           "external_input": "explicit Heteris Data SDK authoritative headers",
           "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4",
           "input_sha256": {
-            "include/zynum_native.h": "7edc5eb53975e0e6f57d2b402b11e778f3f9ae53d0e16b24115c6380db44d4c2",
+            "include/zynum_native.h": "23d963d86af71e5a728c293eba92336eef278d248b6169a832c9372dacdc12a3",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
           },
           "external_include_dependencies": [
@@ -16573,6 +16573,30 @@
           "id": "zig-decl:src/sparse/indexed_rows.zig:1",
           "name": "four-column unshared accumulation consumes the entire row",
           "ordinal": 1,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/indexed_rows.zig:2",
+          "name": "interleaved narrow CSR rows preserve each independent accumulation",
+          "ordinal": 2,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/indexed_rows.zig:3",
+          "name": "compact CSR validates column and offset bounds",
+          "ordinal": 3,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/indexed_rows.zig:4",
+          "name": "compact CSR preserves ordered terms and split ranges",
+          "ordinal": 4,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/indexed_rows.zig:5",
+          "name": "two and three gather channels share exactly the common index span",
+          "ordinal": 5,
           "kind": "named"
         }
       ],
@@ -67051,11 +67075,11 @@
     },
     "correctness_only_roots": {
       "count": 13,
-      "digest": "06eaaee2d33374fb271359bd09a3e052dcc639d1f372df39bd9ff41dbeb12aaa"
+      "digest": "35a46e50558b9e1dcdccf6118b1b05f9edc2e81f301a82217e9a8365def323e7"
     },
     "zig_test_files": {
       "count": 238,
-      "digest": "7e7284247a42af56612ce173c15d2ab247a39077591228f6ea9f69ac88f0db4d"
+      "digest": "5f8661a199b86a3aa5b56f263686a0c37e09aaba0b0c20cc6cbe264e23b6cef7"
     },
     "python_test_modules": {
       "count": 43,

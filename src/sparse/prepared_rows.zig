@@ -355,6 +355,7 @@ pub const Snapshot = struct {
     indices: Indices,
     weights: []const f64,
     borrowed: ?indexed.Compressed = null,
+    borrowed_compact: ?indexed.CompactCompressed = null,
 
     /// The caller has validated the entire CSR and protects its lifetime
     /// and immutability independently of the provider-owned handle.
@@ -366,6 +367,18 @@ pub const Snapshot = struct {
             .indices = .{ .compact = &.{} },
             .weights = &.{},
             .borrowed = csr,
+        };
+    }
+
+    /// As above, with separate caller-owned u32 columns and FP64 weights.
+    pub fn fromValidatedBorrowedCompact(csr: indexed.CompactCompressed, input_rows: usize, output_rows: usize) Snapshot {
+        return .{
+            .input_rows = input_rows,
+            .output_rows = output_rows,
+            .groups = &.{},
+            .indices = .{ .compact = &.{} },
+            .weights = &.{},
+            .borrowed_compact = csr,
         };
     }
 
@@ -393,6 +406,9 @@ pub const Snapshot = struct {
         if (self.borrowed) |csr| {
             return indexed.applyValidated(fused, .{ .accumulate = csr }, width, input, output, begin, end);
         }
+        if (self.borrowed_compact) |csr| {
+            return indexed.accumulateCompact(fused, csr, width, input, output, begin, end);
+        }
         if (self.groups.len == 0) return;
         switch (self.indices) {
             inline else => |indices| self.applyIndices(fused, indices, width, input, output, begin, end, indexed.StoreOnly{}),
@@ -409,6 +425,9 @@ pub const Snapshot = struct {
         if (begin == end) return;
         if (self.borrowed) |csr| {
             return indexed.accumulateContinuedW8(fused, csr, input, output, begin, end, finish);
+        }
+        if (self.borrowed_compact) |csr| {
+            return indexed.accumulateCompactContinuedW8(fused, csr, input, output, begin, end, finish);
         }
         if (self.groups.len == 0) {
             finish.empty(output[begin * width .. end * width], begin * width);
@@ -809,6 +828,21 @@ test "scatter blocked and irregular dictionary groups support arbitrary split ra
     try std.testing.expectEqual(snapshot.groups[1].weight_start, snapshot.groups[2].weight_start);
     try std.testing.expectEqual(snapshot.groups[4].weight_start, snapshot.groups[5].weight_start);
     try checkBlockedDictionaryRanges(snapshot, csr);
+
+    var columns: [entries.len]u32 = undefined;
+    var values: [entries.len]f64 = undefined;
+    for (csr.entries, columns[0..cursor], values[0..cursor]) |term, *column, *value| {
+        column.* = @intCast(term.index);
+        value.* = term.weight;
+    }
+    const compact_csr: indexed.CompactCompressed = .{
+        .offsets = &offsets,
+        .indices = columns[0..cursor],
+        .weights = values[0..cursor],
+    };
+    try indexed.validateCompact(compact_csr, 40, 33);
+    const borrowed = Snapshot.fromValidatedBorrowedCompact(compact_csr, 40, 33);
+    try checkBlockedDictionaryRanges(borrowed, csr);
 
     // Exercise both packed wider index readers without giant test panels.
     var medium: [45]u32 = undefined;

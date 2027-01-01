@@ -13,6 +13,7 @@ const Panel = kernel.Panel;
 const Action = kernel.Action;
 const memory = @import("panel_memory.zig");
 const plans = @import("prepared_panel.zig");
+const sparse = @import("../sparse/prepared_rows.zig");
 const CallError = execution.ExecutionError || rows.Error || memory.Error;
 const options = @import("zynum-build-options");
 const storage = @import("storage.zig");
@@ -48,7 +49,7 @@ const Writers = struct {
             return;
         }
         if (work == .stencil_accumulate) {
-            try self.checkScatter(work.stencil_accumulate.snapshot.borrowed);
+            try self.checkScatter(work.stencil_accumulate.snapshot);
             if (work.stencil_accumulate.step) |step| try self.exclude(try span(step.previous));
             if (work.stencil_accumulate.products) |projection| try self.exclude(try span(projection.seed));
             try self.exclude(try span(work.stencil_accumulate.terms));
@@ -56,7 +57,7 @@ const Writers = struct {
             try self.exclude(try span(work.stencil_accumulate.coefficients));
             return self.checkStencil(work.stencil_accumulate.spec);
         }
-        if (work == .prepared) return self.checkScatter(work.prepared.borrowed);
+        if (work == .prepared) return self.checkScatter(work.prepared);
         if (work != .borrowed) return;
         switch (work.borrowed.*) {
             .gather => |list| {
@@ -75,10 +76,15 @@ const Writers = struct {
         }
     }
 
-    fn checkScatter(self: Writers, borrowed: ?rows.Compressed) CallError!void {
-        if (borrowed) |csr| {
+    fn checkScatter(self: Writers, snapshot: *const sparse.Snapshot) CallError!void {
+        if (snapshot.borrowed) |csr| {
             try self.exclude(try span(csr.offsets));
             try self.exclude(try span(csr.entries));
+        }
+        if (snapshot.borrowed_compact) |csr| {
+            try self.exclude(try span(csr.offsets));
+            try self.exclude(try span(csr.indices));
+            try self.exclude(try span(csr.weights));
         }
     }
 };
@@ -273,6 +279,7 @@ pub const adapter = struct {
 
     pub const prepareRows = plans.prepare;
     pub const prepareBorrowedRows = plans.prepareBorrowed;
+    pub const prepareBorrowedCompactRows = plans.prepareBorrowedCompact;
     pub const prepareGather = plans.prepareGather;
     pub const prepareBorrowedGather = plans.prepareBorrowedGather;
     pub const releaseRows = plans.release;

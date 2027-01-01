@@ -9,7 +9,7 @@ const Io = std.Io;
 const runner_io: Io = Io.Threaded.global_single_threaded.io();
 // Keep in sync with MAX_TEST_LEDGER_BYTES in check_test_inventory.py.
 const maximum_inventory_bytes = 8 * 1024 * 1024;
-const CURRENT_TEST_INVENTORY_SHA256: []const u8 = "37e4785c0432b0793c05b794b4b7c83a6cf516e9e30f359555cb702098e613af";
+const CURRENT_TEST_INVENTORY_SHA256: []const u8 = "1c68165e0c76690d39c99f46f69bdf0b2e9992da535d2f2a2ac61d5570b70bb0";
 const NEXT_TEST_INVENTORY_SHA256: ?[]const u8 = null;
 
 const Inventory = struct {
