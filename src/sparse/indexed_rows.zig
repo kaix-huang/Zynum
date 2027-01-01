@@ -308,6 +308,93 @@ pub fn balanceGather(list: []const Row, ends: []usize) bool {
     return remaining < peak;
 }
 
+// Offsets have already been validated. Each nonempty row visits its terms
+// in order, and every row incurs traversal cost even when it has no terms.
+// Use a wide prefix so subtraction and addition are exact for all CSR sizes.
+fn scatterWork(offsets: []const u64, row: usize) u128 {
+    return @as(u128, offsets[row]) + row;
+}
+
+/// Look for a contiguous whole-row partition with a meaningfully lower
+/// peak in the rows + terms work model. Return false for small batches,
+/// nearly uniform work or an irreducible expensive row.
+pub fn balanceScatter(offsets: []const u64, ends: []usize) bool {
+    if (offsets.len < 2) return false;
+    const n = offsets.len - 1;
+    const parts = ends.len;
+    if (parts < 2 or n / parts < 32) return false;
+
+    const total = scatterWork(offsets, n);
+    const ideal = 1 + (total - 1) / parts;
+    var equal_peak: u128 = 0;
+    var begin: usize = 0;
+    for (0..parts) |i| {
+        const end = begin + n / parts + @intFromBool(i < n % parts);
+        equal_peak = @max(equal_peak, scatterWork(offsets, end) - scatterWork(offsets, begin));
+        begin = end;
+    }
+    // Require at least a 12.5% reduction in the modeled peak. If even the
+    // ideal divisible workload cannot meet it, skip the boundary searches.
+    const required_gain = 1 + (equal_peak - 1) / 8;
+    const target_peak = equal_peak - required_gain;
+    if (ideal > target_peak) return false;
+
+    begin = 0;
+    for (ends[0 .. parts - 1], 0..) |*cut, i| {
+        const base = scatterWork(offsets, begin);
+        const target = base + 1 + (total - base - 1) / (parts - i);
+        const limit = n - (parts - i - 1);
+        var lo = begin + 1;
+        var hi = limit;
+        while (lo < hi) {
+            const mid = lo + (hi - lo) / 2;
+            if (scatterWork(offsets, mid) < target) lo = mid + 1 else hi = mid;
+        }
+        // Compare the two nearest boundaries when both leave nonempty
+        // ranges. Prefer the earlier one on ties.
+        if (lo > begin + 1 and scatterWork(offsets, lo) >= target) {
+            if (scatterWork(offsets, lo) - target >= target - scatterWork(offsets, lo - 1)) lo -= 1;
+        }
+        if (scatterWork(offsets, lo) - base > target_peak) return false;
+        cut.* = lo;
+        begin = lo;
+    }
+    if (total - scatterWork(offsets, begin) > target_peak) return false;
+    ends[parts - 1] = n;
+    return true;
+}
+
+test "scatter task balancing retains complete rows and rejects marginal gains" {
+    var offsets: [8193]u64 = undefined;
+    offsets[0] = 0;
+    for (0..8192) |row| offsets[row + 1] = offsets[row] + @as(u64, if (row < 1024) 32 else 0);
+    var ends: [8]usize = undefined;
+    try std.testing.expect(balanceScatter(&offsets, &ends));
+    var begin: usize = 0;
+    var peak: u128 = 0;
+    for (ends) |end| {
+        try std.testing.expect(end > begin and end < offsets.len);
+        peak = @max(peak, scatterWork(&offsets, end) - scatterWork(&offsets, begin));
+        begin = end;
+    }
+    try std.testing.expectEqual(offsets.len - 1, begin);
+    try std.testing.expect(peak <= 5120 + 32);
+
+    // Uniform and tiny batches should retain ordinary equal-row ranges.
+    for (&offsets, 0..) |*offset, i| offset.* = @as(u64, @intCast(i)) * 3;
+    try std.testing.expect(!balanceScatter(&offsets, &ends));
+    try std.testing.expect(!balanceScatter(offsets[0..65], &ends));
+    try std.testing.expect(!balanceScatter(&offsets, ends[0..1]));
+    try std.testing.expect(!balanceScatter(&.{}, &ends));
+
+    // A single extremely expensive row cannot be split. The prefix model
+    // must remain exact even when the last prefix would exceed u64.
+    offsets[0] = 0;
+    @memset(offsets[1..], std.math.maxInt(u64));
+    try std.testing.expect(!balanceScatter(&offsets, &ends));
+    try std.testing.expect(scatterWork(&offsets, offsets.len - 1) > std.math.maxInt(u64));
+}
+
 /// The dispatching module can itself be built for baseline x86. Match
 /// the group width of the AVX-512 target before selecting its task.
 pub fn canUseWideGather(list: []const Row) bool {

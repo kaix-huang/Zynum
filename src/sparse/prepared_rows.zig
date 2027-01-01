@@ -348,14 +348,20 @@ fn PackedTerms(comptime T: type) type {
     };
 }
 
+const Borrowed = union(enum) {
+    classic: indexed.Compressed,
+    compact: indexed.CompactCompressed,
+};
+
 pub const Snapshot = struct {
     input_rows: usize,
     output_rows: usize,
     groups: []const Group,
     indices: Indices,
     weights: []const f64,
-    borrowed: ?indexed.Compressed = null,
-    borrowed_compact: ?indexed.CompactCompressed = null,
+    borrowed: ?Borrowed = null,
+    // Skip boundary searches on every application of a uniform CSR.
+    balance_scatter: bool = false,
 
     /// The caller has validated the entire CSR and protects its lifetime
     /// and immutability independently of the provider-owned handle.
@@ -366,7 +372,7 @@ pub const Snapshot = struct {
             .groups = &.{},
             .indices = .{ .compact = &.{} },
             .weights = &.{},
-            .borrowed = csr,
+            .borrowed = .{ .classic = csr },
         };
     }
 
@@ -378,8 +384,18 @@ pub const Snapshot = struct {
             .groups = &.{},
             .indices = .{ .compact = &.{} },
             .weights = &.{},
-            .borrowed_compact = csr,
+            .borrowed = .{ .compact = csr },
         };
+    }
+
+    pub fn borrowedTaskEnds(self: *const Snapshot, ends: []usize) ?[]const usize {
+        if (!self.balance_scatter) return null;
+        const borrowed = self.borrowed orelse return null;
+        const offsets = switch (borrowed) {
+            .classic => |csr| csr.offsets,
+            .compact => |csr| csr.offsets,
+        };
+        return if (indexed.balanceScatter(offsets, ends)) ends else null;
     }
 
     fn locate(self: *const Snapshot, row: usize) usize {
@@ -403,12 +419,10 @@ pub const Snapshot = struct {
         std.debug.assert(input.len / width == self.input_rows and output.len / width == self.output_rows);
         std.debug.assert(begin <= end and end <= self.output_rows);
         if (begin == end) return;
-        if (self.borrowed) |csr| {
-            return indexed.applyValidated(fused, .{ .accumulate = csr }, width, input, output, begin, end);
-        }
-        if (self.borrowed_compact) |csr| {
-            return indexed.accumulateCompact(fused, csr, width, input, output, begin, end);
-        }
+        if (self.borrowed) |borrowed| switch (borrowed) {
+            .classic => |csr| return indexed.applyValidated(fused, .{ .accumulate = csr }, width, input, output, begin, end),
+            .compact => |csr| return indexed.accumulateCompact(fused, csr, width, input, output, begin, end),
+        };
         if (self.groups.len == 0) return;
         switch (self.indices) {
             inline else => |indices| self.applyIndices(fused, indices, width, input, output, begin, end, indexed.StoreOnly{}),
@@ -423,12 +437,10 @@ pub const Snapshot = struct {
         std.debug.assert(input.len == self.input_rows * width and output.len == self.output_rows * width);
         std.debug.assert(begin <= end and end <= self.output_rows);
         if (begin == end) return;
-        if (self.borrowed) |csr| {
-            return indexed.accumulateContinuedW8(fused, csr, input, output, begin, end, finish);
-        }
-        if (self.borrowed_compact) |csr| {
-            return indexed.accumulateCompactContinuedW8(fused, csr, input, output, begin, end, finish);
-        }
+        if (self.borrowed) |borrowed| switch (borrowed) {
+            .classic => |csr| return indexed.accumulateContinuedW8(fused, csr, input, output, begin, end, finish),
+            .compact => |csr| return indexed.accumulateCompactContinuedW8(fused, csr, input, output, begin, end, finish),
+        };
         if (self.groups.len == 0) {
             finish.empty(output[begin * width .. end * width], begin * width);
             return;

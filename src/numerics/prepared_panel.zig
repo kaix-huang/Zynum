@@ -128,13 +128,16 @@ fn prepareImpl(comptime kind: Kind, comptime borrowed: bool, context: *execution
     checkSource(kind, &source, &.{lease}) catch return error.InvalidProvider;
     const payload: []align(8) u8 = @alignCast(bytes[@sizeOf(State)..size]);
     const packed_rows: Payload = switch (kind) {
-        .scatter => .{ .scatter = if (borrowed)
-            if (@TypeOf(source) == rows.CompactCompressed)
+        .scatter => .{ .scatter = if (borrowed) blk: {
+            var snapshot = if (@TypeOf(source) == rows.CompactCompressed)
                 sparse.Snapshot.fromValidatedBorrowedCompact(source, input_rows, output_rows)
             else
-                sparse.Snapshot.fromValidatedBorrowed(source, input_rows, output_rows)
-        else
-            try sparse.pack(layout, source, payload) },
+                sparse.Snapshot.fromValidatedBorrowed(source, input_rows, output_rows);
+            var ends: [execution.max_tasks]usize = undefined;
+            const scatter_parts = resources.taskCount(output_rows, 1);
+            snapshot.balance_scatter = rows.balanceScatter(source.offsets, ends[0..scatter_parts]);
+            break :blk snapshot;
+        } else try sparse.pack(layout, source, payload) },
         .gather => .{ .gather = if (borrowed) packed_gather.fromValidatedBorrowed(input_rows, source, payload, parts) else try packed_gather.pack(layout, source, payload) },
     };
     const state: *State = @ptrCast(scratch.values.ptr);
@@ -150,15 +153,17 @@ fn resolve(context: *execution.Context, handle: *const Handle, writers: []const 
     if (state.owner != context) return error.InvalidArgument;
     try memory.exclude(writers, try memory.span(state.scratch.lease.values));
     if (state.rows == .scatter) {
-        if (state.rows.scatter.borrowed) |csr| {
-            try memory.exclude(writers, try memory.span(csr.offsets));
-            try memory.exclude(writers, try memory.span(csr.entries));
-        }
-        if (state.rows.scatter.borrowed_compact) |csr| {
-            try memory.exclude(writers, try memory.span(csr.offsets));
-            try memory.exclude(writers, try memory.span(csr.indices));
-            try memory.exclude(writers, try memory.span(csr.weights));
-        }
+        if (state.rows.scatter.borrowed) |borrowed| switch (borrowed) {
+            .classic => |csr| {
+                try memory.exclude(writers, try memory.span(csr.offsets));
+                try memory.exclude(writers, try memory.span(csr.entries));
+            },
+            .compact => |csr| {
+                try memory.exclude(writers, try memory.span(csr.offsets));
+                try memory.exclude(writers, try memory.span(csr.indices));
+                try memory.exclude(writers, try memory.span(csr.weights));
+            },
+        };
     } else try state.rows.gather.excludeBorrowed(writers);
     return state;
 }

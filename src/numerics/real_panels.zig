@@ -77,15 +77,17 @@ const Writers = struct {
     }
 
     fn checkScatter(self: Writers, snapshot: *const sparse.Snapshot) CallError!void {
-        if (snapshot.borrowed) |csr| {
-            try self.exclude(try span(csr.offsets));
-            try self.exclude(try span(csr.entries));
-        }
-        if (snapshot.borrowed_compact) |csr| {
-            try self.exclude(try span(csr.offsets));
-            try self.exclude(try span(csr.indices));
-            try self.exclude(try span(csr.weights));
-        }
+        if (snapshot.borrowed) |borrowed| switch (borrowed) {
+            .classic => |csr| {
+                try self.exclude(try span(csr.offsets));
+                try self.exclude(try span(csr.entries));
+            },
+            .compact => |csr| {
+                try self.exclude(try span(csr.offsets));
+                try self.exclude(try span(csr.indices));
+                try self.exclude(try span(csr.weights));
+            },
+        };
     }
 };
 
@@ -482,7 +484,11 @@ pub const adapter = struct {
         @memset(claims, .pending);
         var ends: [execution.max_tasks]usize = undefined;
         const gather = gatherRows(work.*);
-        const cached_ends = if (work.* == .prepared_gather) work.prepared_gather.snapshot.borrowedTaskEnds(ends[0..parts]) else null;
+        const cached_ends = switch (work.*) {
+            .prepared_gather => |g| g.snapshot.borrowedTaskEnds(ends[0..parts]),
+            .prepared => |snapshot| snapshot.borrowedTaskEnds(ends[0..parts]),
+            else => null,
+        };
         const weighted = if (cached_ends != null) true else if (gather) |list| rows.balanceGather(list, ends[0..parts]) else false;
         const cuts = cached_ends orelse ends[0..parts];
         var begin: usize = 0;

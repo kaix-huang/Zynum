@@ -16565,38 +16565,44 @@
       "declarations": [
         {
           "id": "zig-decl:src/sparse/indexed_rows.zig:0",
-          "name": "fixed-width gather shares loads and respects a split group",
+          "name": "scatter task balancing retains complete rows and rejects marginal gains",
           "ordinal": 0,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/sparse/indexed_rows.zig:1",
-          "name": "four-column unshared accumulation consumes the entire row",
+          "name": "fixed-width gather shares loads and respects a split group",
           "ordinal": 1,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/sparse/indexed_rows.zig:2",
-          "name": "interleaved narrow CSR rows preserve each independent accumulation",
+          "name": "four-column unshared accumulation consumes the entire row",
           "ordinal": 2,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/sparse/indexed_rows.zig:3",
-          "name": "compact CSR validates column and offset bounds",
+          "name": "interleaved narrow CSR rows preserve each independent accumulation",
           "ordinal": 3,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/sparse/indexed_rows.zig:4",
-          "name": "compact CSR preserves ordered terms and split ranges",
+          "name": "compact CSR validates column and offset bounds",
           "ordinal": 4,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/sparse/indexed_rows.zig:5",
-          "name": "two and three gather channels share exactly the common index span",
+          "name": "compact CSR preserves ordered terms and split ranges",
           "ordinal": 5,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/indexed_rows.zig:6",
+          "name": "two and three gather channels share exactly the common index span",
+          "ordinal": 6,
           "kind": "named"
         }
       ],
@@ -67079,7 +67085,7 @@
     },
     "zig_test_files": {
       "count": 238,
-      "digest": "5f8661a199b86a3aa5b56f263686a0c37e09aaba0b0c20cc6cbe264e23b6cef7"
+      "digest": "8eb65f325d6a8f2e708777f9f840e52994eb9180fd7720f64176366e828f2966"
     },
     "python_test_modules": {
       "count": 43,

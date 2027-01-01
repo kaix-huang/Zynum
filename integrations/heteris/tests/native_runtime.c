@@ -125,6 +125,14 @@ static heteris_status fp_scratch_release(heteris_rp_token lease) {
 }
 #endif
 
+/* Only the partition probe limits the real provider to one worker. This
+   lets us inspect one completed task before the other writes any rows. */
+static struct csr_probe {
+ const double *output;
+ double *partial;
+ size_t bytes;
+ uint64_t first;
+} csr_probe;
 struct invocation {
  heteris_rp_cpu_range_fn callback;
  void *data;
@@ -157,11 +165,17 @@ static heteris_status range(void *raw,uint64_t begin,uint64_t end) {
  }else
 #endif
   status=call->callback(call->data,begin,end);
+ if(csr_probe.partial&&csr_probe.first==2){
+  assert(begin<2&&end==begin+1);
+  csr_probe.first=begin;
+  memcpy(csr_probe.partial,csr_probe.output,csr_probe.bytes);
+ }
  return status==HETERIS_OK&&call->fail_after_callback?HETERIS_INVALID_ARGUMENT:status;
 }
 static heteris_status traced_bulk(heteris_rp_token p,uint64_t count,uint64_t grain,uint64_t scratch,uint32_t cap,heteris_rp_cpu_range_fn callback,void *data,heteris_rp_bulk_result_v1 *out) {
  struct invocation call={callback,data,fail_after_callback,atomic_load(&panel_fault)};
  atomic_fetch_add(&bulk_calls,1);
+ if(csr_probe.partial)cap=1;
  heteris_status status=real_api.cpu_bulk_sync(p,count,grain,scratch,cap,range,&call,out);
 #if defined(PANEL_TEST_FP_CONTROLS)
  if(flush_caller_after_bulk)panel_write_controls(panel_read_controls()|panel_flush);
@@ -2360,6 +2374,80 @@ static void borrowed_compact_csr_case(void *context) {
  printf("native borrowed u32 CSR passed validation, alias rejection, provider rollback and release\n");
 }
 
+/* Keep a nonzero accumulator and a mix of disjoint, repeated and empty
+   rows. The two-worker team must leave no holes when a dense prefix shifts
+   the prepared partition far from the equal-row cut. */
+static void borrowed_skewed_csr_case(void *context) {
+ enum { N=256,K=13,W=4,MAX_TERMS=32*19+N };
+ uint64_t offsets[N+1]={0};
+ uint32_t indices[MAX_TERMS];
+ double beta[MAX_TERMS],input[K*W],output[N*W],reference[N*W];
+ zynum_native_row_term_f64_v1 terms[MAX_TERMS];
+ unsigned nnz=0;
+ for(unsigned row=0;row<N;++row){
+  const unsigned count=row<32?19:(row%3==0);
+  for(unsigned j=0;j<count;++j){
+   indices[nnz]=(row+5*j)%K;
+   beta[nnz]=((int)(nnz%23)-11)/13.;
+   terms[nnz]=(zynum_native_row_term_f64_v1){indices[nnz],beta[nnz]};
+   ++nnz;
+  }
+  offsets[row+1]=nnz;
+ }
+ for(unsigned i=0;i<K*W;++i)input[i]=((int)(i%17)-8)/7.;
+ zynum_native_report_v1 report;
+ zynum_native_prepared_rows_f64_v1 *plans[2]={NULL,NULL};
+ assert(zynum_native_prepare_borrowed_rows_f64_v1(
+   context,K,offsets,N+1,terms,nnz,&plans[0],&report)==ZYNUM_NATIVE_OK);
+ assert(zynum_native_prepare_borrowed_csr_u32_f64_v1(
+   context,K,offsets,N+1,indices,beta,nnz,&plans[1],&report)==ZYNUM_NATIVE_OK);
+ const unsigned modes[]={ZYNUM_NATIVE_PANEL_SEPARATE,ZYNUM_NATIVE_PANEL_FUSED};
+ for(unsigned mode=0;mode<2;++mode){
+  zynum_native_panel_f64_v1 panel={1,sizeof panel,modes[mode],0,W,input,K*W,output,N*W};
+  for(unsigned row=0;row<N;++row)for(unsigned col=0;col<W;++col){
+   double sum=(row*W+col+1)/11.;
+   for(uint64_t j=offsets[row];j<offsets[row+1];++j){
+    const double x=input[indices[j]*W+col];
+    if(mode)sum=fma(beta[j],x,sum);
+    else {volatile double product=beta[j]*x;sum+=product;}
+   }
+   reference[row*W+col]=sum;
+  }
+  for(unsigned kind=0;kind<2;++kind){
+   for(unsigned i=0;i<N*W;++i)output[i]=(i+1)/11.;
+   assert(zynum_native_accumulate_prepared_f64_v1(context,&panel,plans[kind],&report)==ZYNUM_NATIVE_OK);
+   assert(report.callbacks_started==2&&report.callbacks_completed==2);
+   assert(!memcmp(output,reference,sizeof output));
+  }
+ }
+ /* Equal-row partitioning also computes the correct answer. Bound the
+    peak work (rows + terms) for every split consistent with the nonzero
+    rows. Even the least favorable cut must save at least one eighth. */
+ const uint64_t total=N+offsets[N],half=N/2+offsets[N/2];
+ const uint64_t peak=half>total-half?half:total-half;
+ zynum_native_panel_f64_v1 panel={1,sizeof panel,modes[0],0,W,input,K*W,output,N*W};
+ for(unsigned kind=0;kind<2;++kind){
+  memset(output,0,sizeof output);
+  csr_probe=(struct csr_probe){output,reference,sizeof output,2};
+  assert(zynum_native_accumulate_prepared_f64_v1(context,&panel,plans[kind],&report)==ZYNUM_NATIVE_OK);
+  csr_probe.partial=NULL;
+  assert(csr_probe.first<2&&report.callbacks_completed==2);
+  unsigned lo=0,hi=N;
+  const double zero[W]={0};
+  for(unsigned row=0;row<N;++row){
+   const unsigned j=row*W;
+   if(!memcmp(output+j,zero,sizeof zero))continue;
+   const int done=!memcmp(reference+j,output+j,sizeof zero);
+   assert(done||!memcmp(reference+j,zero,sizeof zero));
+   if(done==(csr_probe.first==0))lo=row+1;
+   else if(hi==N)hi=row;
+  }
+  assert(lo<=hi&&8*(hi+offsets[hi])<=7*peak&&8*(total-lo-offsets[lo])<=7*peak);
+ }
+ for(unsigned i=0;i<2;++i)
+  assert(zynum_native_release_rows_f64_v1(context,&plans[i],&report)==ZYNUM_NATIVE_OK&&!plans[i]);
+}
+
 static void borrowed_rows_w8_case(void *context) {
  enum { N=4,W=8,SIZE=N*W };
  const int64_t sx[]={1,1,-1,-1},sy[]={2,2,-2,-2},sz[]={0,0};
@@ -3825,6 +3913,7 @@ static void ordered_row_tn_budget_cases(void) {
   (unsigned long long)copied_charge,(unsigned long long)borrowed_charge);
  borrowed_rows_contract_case(context.data);
  borrowed_compact_csr_case(context.data);
+ borrowed_skewed_csr_case(context.data);
  borrowed_rows_w8_case(context.data);
  prepared_gather_case(context.data,0);
  prepared_gather_case(context.data,1);
