@@ -16604,6 +16604,12 @@
           "name": "two and three gather channels share exactly the common index span",
           "ordinal": 6,
           "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/indexed_rows.zig:7",
+          "name": "narrow gather preserves shared groups and arbitrary range cuts",
+          "ordinal": 7,
+          "kind": "named"
         }
       ],
       "reaching_root_ids": [
@@ -67085,7 +67091,7 @@
     },
     "zig_test_files": {
       "count": 238,
-      "digest": "8eb65f325d6a8f2e708777f9f840e52994eb9180fd7720f64176366e828f2966"
+      "digest": "cd29d999f7b67d02883fb4b292e869485cc892c207a02ecf913eed6d1e0a9a64"
     },
     "python_test_modules": {
       "count": 43,

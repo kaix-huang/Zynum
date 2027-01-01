@@ -465,7 +465,29 @@ fn gatherFor(comptime fused: bool, comptime eight_channels: bool, list: []const 
                 i += 8;
                 continue;
             }
-            switch (groupSize(blocks.group_rows, stop - i)) {
+            var group_count = groupSize(blocks.group_rows, stop - i);
+            // A narrow panel needs only one vector per channel on AVX-512.
+            // Four, five and seven channels can share the entire index
+            // traversal without exceeding the register budget.
+            if (comptime blocks.group_rows == blocks.wide_group) {
+                if (width == 1 or width == 2 or width == 4 or width == 8) {
+                    group_count = @min(stop - i, blocks.wide_group);
+                    switch (group_count) {
+                        inline 4, 5, 7 => |group| {
+                            var sources: [group]Split = undefined;
+                            inline for (&sources, 0..) |*src, j| src.* = Split.from(list[i + j]);
+                            switch (width) {
+                                inline 1, 2, 4, 8 => |fixed| reduce(fused, sources, @intCast(row.count), fixed, input.ptr, output.ptr + i * fixed),
+                                else => unreachable,
+                            }
+                            i += group;
+                            continue;
+                        },
+                        else => {},
+                    }
+                }
+            }
+            switch (group_count) {
                 inline 1, 2, 3, 6, blocks.group_rows => |group| {
                     var sources: [group]Split = undefined;
                     inline for (&sources, 0..) |*src, j| src.* = Split.from(list[i + j]);
@@ -949,6 +971,81 @@ test "two and three gather channels share exactly the common index span" {
                 try std.testing.expectEqual(@as(f64, -999), storage[output.len + 1]);
                 try std.testing.expectEqual(@as(f64, -777), in[0]);
                 try std.testing.expectEqual(@as(f64, -777), in[input.len + 1]);
+            }
+        }
+    }
+}
+
+test "narrow gather preserves shared groups and arbitrary range cuts" {
+    @setFloatMode(.strict);
+    const inputs = 37;
+    const rows = 23;
+    const terms = 29;
+    const max_width = 8;
+    var shared: [terms]i64 = undefined;
+    var separate: [terms]i64 = undefined;
+    for (&shared, &separate, 0..) |*a, *b, j| {
+        a.* = @intCast((j * 11) % inputs);
+        b.* = @intCast((j * 7 + 3) % inputs);
+    }
+    shared[0..4].* = .{ 0, 1, 0, inputs - 1 };
+    var weights: [rows][terms]f64 = undefined;
+    var list: [rows]Row = undefined;
+    for (&list, &weights, 0..) |*row, *beta, i| {
+        for (beta, 0..) |*w, j|
+            w.* = (@as(f64, @floatFromInt((i * 5 + j * 13) % 17)) - 8) / 11;
+        beta[0..4].* = .{ -1, 1 - 0x1p-27, -0.0, 0.0 };
+        row.* = switch (i) {
+            0...6 => try Row.init(&shared, beta), // seven equal channels
+            7...11 => try Row.init(&shared, beta[0 .. terms - 1]), // five
+            12...15 => try Row.init(&separate, beta), // four
+            16 => try Row.init(&shared, beta[0..3]),
+            17 => try Row.init(&shared, beta[0..5]), // unequal shared prefix
+            18 => .{ .indices = null, .weights = null, .count = 0 },
+            else => try Row.init(&shared, beta), // another four
+        };
+    }
+    var in: [inputs * max_width + 2]f64 align(64) = undefined;
+    var storage: [rows * max_width + 2]f64 align(64) = undefined;
+    for ([_]usize{ 1, 2, 4, 8, 5 }) |width| {
+        @memset(&in, -777);
+        const input = in[1..][0 .. inputs * width];
+        const output = storage[1..][0 .. rows * width];
+        for (input, 0..) |*value, i|
+            value.* = (@as(f64, @floatFromInt((i * 7) % 43)) - 21) / 19;
+        input[0] = 1;
+        input[width] = 1 + 0x1p-27;
+        try validate(.{ .gather = &list }, width, input, output);
+        for ([_]bool{ false, true }) |nonfinite| {
+            if (nonfinite) input[(inputs - 1) * width] = std.math.inf(f64);
+            inline for (.{ false, true }) |fused| {
+                // Include intact groups, and every possible boundary inside
+                // one as a separate invocation in reverse output order.
+                for (0..rows + 1) |cut| {
+                    @memset(&storage, -999);
+                    applyValidated(fused, .{ .gather = &list }, width, input, output, cut, rows);
+                    applyValidated(fused, .{ .gather = &list }, width, input, output, 0, cut);
+                    for (&list, 0..) |row, i| for (0..width) |lane| {
+                        var expected: f64 = 0;
+                        if (row.count != 0) {
+                            const source = Split.from(row);
+                            for (0..@as(usize, @intCast(row.count))) |j| {
+                                const x = input[@as(usize, @intCast(source.indices[j])) * width + lane];
+                                const w = source.weights[j];
+                                expected = if (fused) @mulAdd(f64, w, x, expected) else expected + w * x;
+                            }
+                        }
+                        const actual = output[i * width + lane];
+                        if (std.math.isNan(expected))
+                            try std.testing.expect(std.math.isNan(actual))
+                        else
+                            try std.testing.expectEqual(@as(u64, @bitCast(expected)), @as(u64, @bitCast(actual)));
+                    };
+                    try std.testing.expectEqual(@as(f64, -999), storage[0]);
+                    try std.testing.expectEqual(@as(f64, -999), storage[output.len + 1]);
+                    try std.testing.expectEqual(@as(f64, -777), in[0]);
+                    try std.testing.expectEqual(@as(f64, -777), in[input.len + 1]);
+                }
             }
         }
     }

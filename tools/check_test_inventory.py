@@ -871,7 +871,7 @@ MAX_JSON_DEPTH = 128
 MAX_JSON_NODES = 262_144
 NATIVE_PROJECTION_SCHEMA_ID = "zynum-reviewed-native-test-projection-v1"
 NATIVE_PROJECTION_SCHEMA_VERSION = 1
-CURRENT_TEST_INVENTORY_SHA256 = '371a9ec170beea749faed41347fc94c759b1a71a8ef946ed4a5e1d39718fe554'
+CURRENT_TEST_INVENTORY_SHA256 = '4ccdc260e11e883edc6066021055e43528153a7e5d33099feedbc83845ca2b87'
 NEXT_TEST_INVENTORY_SHA256 = None
 CURRENT_NATIVE_PROJECTION_SHA256 = '393c39cfd32c946f0ac1b11f7a87c2e9e95504e897a64c1be87e995f40b0f7d1'
 NEXT_NATIVE_PROJECTION_SHA256: str | None = None
@@ -5719,6 +5719,10 @@ def _reviewed_architecture_source_refresh(
 # inventory and the independent discovery. Only the listed source facts can
 # differ when validating the old snapshot. Native evidence is checked separately.
 SOURCE_REFRESH_FIELDS = {
+    # Ordered narrow shared-index gather and arbitrary task cuts.
+    ("371a9ec170beea749faed41347fc94c759b1a71a8ef946ed4a5e1d39718fe554",
+     "08f0eccd0f33f175d6d7b2aed211465905ef0406f3d82185650e26a09d648291"):
+        ("zig_test_files",),
     # Deterministic borrowed CSR whole-row partition correctness declaration.
     ("1c68165e0c76690d39c99f46f69bdf0b2e9992da535d2f2a2ac61d5570b70bb0",
      "53c5e6c91119a8a31f34ff46d08005b06e6b38bd919ff3e2fd812723382d484d"):
