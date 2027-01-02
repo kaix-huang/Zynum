@@ -17,6 +17,10 @@ const Tile = matrix.NTPanel;
 const Task = matrix.Task(f64);
 
 pub fn run(task: Task) void {
+    return runWithWork(task, &.{});
+}
+
+pub fn runWithWork(task: Task, work: []f64) void {
     if (comptime builtin.zig_backend == .stage2_llvm and (x86.tierAvailable(.avx2_fma) or arm.has_asimd)) {
         if (task.alpha == 1 and task.beta == 0 and task.k >= 8) {
             const flags = Status.capture();
@@ -26,7 +30,9 @@ pub fn run(task: Task) void {
                     if (sme.tryContract(panel, flags.bits)) return;
                 }
                 if (comptime x86.tierAvailable(.avx512f_fma)) {
-                    if (panel.m >= 512 and panel.n >= 64 and panel.depth >= 4096) {
+                    if (Packed.eligible(panel, work.len)) {
+                        Packed.run(panel, work);
+                    } else if (panel.m >= 512 and panel.n >= 64 and panel.depth >= 4096) {
                         accumulateTiles(panel);
                     } else accumulateSlab(panel);
                 } else accumulateSlab(panel);
@@ -41,6 +47,97 @@ pub fn run(task: Task) void {
     }
     scalar(task);
 }
+
+// Ordered FP64 NT, AVX512F + FMA, default controls. The task owns C and
+// a disjoint range of caller memory until the synchronous batch completes.
+// Each packed strip holds complete micro-panels. The remainder uses the
+// direct kernel with the original leading dimension, without padded reads.
+const Packed = struct {
+    const rows = 480;
+    const columns = 384;
+    const depth = 128;
+    const mr = 24;
+    const nr = 8;
+
+    fn required(panel: Tile) usize {
+        const m: usize = @min(rows, panel.m) / mr * mr;
+        const n: usize = @min(columns, panel.n) / nr * nr;
+        return depth * (m + n);
+    }
+
+    fn eligible(panel: Tile, available: usize) bool {
+        return panel.m >= 128 and panel.n >= 96 and panel.depth >= 4096 and
+            available >= required(panel);
+    }
+
+    fn run(panel: Tile, work: []f64) void {
+        var j: usize = 0;
+        while (j < panel.n) {
+            const width = @min(columns, panel.n - j);
+            var i: usize = 0;
+            while (i < panel.m) {
+                var tile = panel.sub(i, j);
+                tile.m = @min(rows, tile.m);
+                tile.n = width;
+                accumulate(tile, work);
+                i += tile.m;
+            }
+            j += width;
+        }
+    }
+
+    fn copy(comptime width: usize, dst: []f64, src: [*]const f64, ld: usize, count: usize) void {
+        // Visit adjacent strips while the same short source window is
+        // still hot. Preserve the micro-panel layout and depth order.
+        const strips = dst.len / (width * count);
+        var start: usize = 0;
+        while (start < count) {
+            const end = @min(start + 16, count);
+            for (0..strips) |strip| {
+                const out = dst[strip * width * count ..];
+                for (start..end) |p| {
+                    @memcpy(out[p * width ..][0..width], src[p * ld + strip * width ..][0..width]);
+                }
+            }
+            start = end;
+        }
+    }
+
+    fn accumulate(panel: Tile, work: []f64) void {
+        const m = panel.m / mr * mr;
+        const n = panel.n / nr * nr;
+        var start: usize = 0;
+        while (start < panel.depth) {
+            const count: usize = @min(depth, panel.depth - start);
+            var base = panel;
+            base.a += start * panel.lda;
+            base.b += start * panel.ldb;
+            base.first = panel.first and start == 0;
+            base.depth = count;
+            base.lookahead = 0;
+            const left = work[0 .. count * m];
+            const right = work[left.len..][0 .. count * n];
+            copy(mr, left, base.a, base.lda, count);
+            copy(nr, right, base.b, base.ldb, count);
+            var i: usize = 0;
+            while (i < m) : (i += mr) {
+                var row = base.sub(i, 0);
+                row.a = left.ptr + i * count;
+                row.lda = mr;
+                var j: usize = 0;
+                while (j < n) : (j += nr) {
+                    var cell = row.sub(0, j);
+                    cell.b = right.ptr + j * count;
+                    cell.ldb = nr;
+                    Microkernel(8, mr / 8, nr).runPacked(cell);
+                }
+                if (n < panel.n) slab512(row.sub(0, n), mr, panel.n - n);
+            }
+            if (m < panel.m) slab512(base.sub(m, 0), panel.m - m, panel.n);
+            start += count;
+        }
+    }
+};
 
 // Keep the output tile hot across K slabs. Each entry still sees every
 // FMA in input order. A tile owns disjoint C elements, so the enclosing
@@ -103,7 +200,18 @@ fn Microkernel(comptime lanes: usize, comptime vectors: usize, comptime columns:
             }
         }
 
-        noinline fn run(comptime unroll: usize, tile: Tile, last: usize) void {
+        inline fn run(comptime unroll: usize, tile: Tile, last: usize) void {
+            evaluate(unroll, false, tile, last);
+        }
+
+        inline fn runPacked(tile: Tile) void {
+            evaluate(4, true, tile, lanes * (vectors - 1));
+        }
+
+        noinline fn evaluate(comptime unroll: usize, comptime contiguous: bool, tile: Tile, offset_last: usize) void {
+            const last = if (contiguous) lanes * (vectors - 1) else offset_last;
+            const lda = if (contiguous) lanes * vectors else tile.lda;
+            const ldb = if (contiguous) columns else tile.ldb;
             // The final vector may share rows with its predecessor. Fetch all
             // prior partial sums before writing either vector back.
             var acc: Acc = undefined;
@@ -115,20 +223,20 @@ fn Microkernel(comptime lanes: usize, comptime vectors: usize, comptime columns:
             var b = tile.b;
             var p: usize = 0;
             while (p < tile.depth - tile.depth % unroll) : (p += unroll) {
-                if (unroll > 1) {
+                if (unroll > 1 and !contiguous) {
                     @prefetch(a + tile.lda *% tile.lookahead, .{ .locality = 3 });
                     @prefetch(b + tile.ldb *% tile.lookahead, .{ .locality = 3 });
                 }
                 inline for (0..unroll) |_| {
                     step(&acc, a, b, last);
-                    a += tile.lda;
-                    b += tile.ldb;
+                    a += lda;
+                    b += ldb;
                 }
             }
             if (unroll > 1) while (p < tile.depth) : (p += 1) {
                 step(&acc, a, b, last);
-                a += tile.lda;
-                b += tile.ldb;
+                a += lda;
+                b += ldb;
             };
             inline for (0..columns) |j| inline for (0..vectors) |i| {
                 const p_out: *align(8) Vec = @ptrCast(tile.c + j *% tile.ldc + offset(i, last));
@@ -258,5 +366,8 @@ fn slab512(t: Tile, full_m: usize, n: usize) void {
 /// size threshold, without exposing an unchecked numerical API.
 pub const testing = if (builtin.is_test) struct {
     pub const cacheTiles = accumulateTiles;
+    pub const runPacked = Packed.run;
+    pub const packedElements = Packed.required;
+    pub const canPack = Packed.eligible;
     pub const scalarReference = scalar;
 } else struct {};

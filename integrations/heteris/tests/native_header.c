@@ -67,5 +67,23 @@ typedef zynum_native_status (*run8_preparer)(void*,uint64_t,const uint64_t*,
 _Static_assert(_Generic(&zynum_native_prepare_borrowed_csr_run8_u32_f64_v1,
                        run8_preparer:1,default:0),"run8 CSR exact C type");
 
+#if ZYNUM_NATIVE_BORROWED_CSR_ROW16_F64_V1 != 1
+#error "The row16 CSR capability is missing"
+#endif
+typedef zynum_native_status (*row16_preparer)(void*,uint64_t,const uint64_t*,
+ uint64_t,const uint16_t*,const double*,uint64_t,
+ zynum_native_prepared_rows_f64_v1**,zynum_native_report_v1*);
+_Static_assert(_Generic(&zynum_native_prepare_borrowed_csr_row16_f64_v1,
+                       row16_preparer:1,default:0),"row16 CSR exact C type");
+
+#if ZYNUM_NATIVE_BORROWED_TILED_SCATTER_F64_V1 != 1
+#error "The tiled scatter capability is missing"
+#endif
+typedef zynum_native_status (*tiled_preparer)(void*,uint64_t,uint64_t,uint64_t,
+ const uint64_t*,uint64_t,const uint32_t*,uint64_t,const uint16_t*,uint64_t,
+ const uint64_t*,uint64_t,const double*,uint64_t,zynum_native_prepared_rows_f64_v1**,zynum_native_report_v1*);
+_Static_assert(_Generic(&zynum_native_prepare_borrowed_tiled_scatter_f64_v1,
+                       tiled_preparer:1,default:0),"tiled scatter exact C type");
+
 typedef int32_t (*spectral_expected_callback)(void*,void*,uint64_t,uint64_t,const double*,uint64_t,uint64_t,double*,uint64_t,uint64_t);
 _Static_assert(_Generic((zynum_native_spectral_apply_f64_v1)0,spectral_expected_callback:1,default:0),"spectral callback exact C type");

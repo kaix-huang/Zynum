@@ -25,6 +25,68 @@ const MatrixProduct = operands.MatrixProduct(f64);
 const Task = gemm_kernels.Task(f64);
 const options = @import("zynum-build-options");
 
+// Keep generic GEMM tasks and their exact lease budgets independent of the
+// optional pack area. A worker materializes its execution plan locally.
+const OutputTile = struct {
+    product: MatrixProduct,
+    m: usize,
+    n0: usize,
+    n1: usize,
+    k: usize,
+
+    fn task(self: OutputTile, comptime transposed: bool) Task {
+        const data = self.product;
+        return layout.task(
+            f64,
+            self.m,
+            self.n0,
+            self.n1,
+            self.k,
+            data.product_scale,
+            data.left.values,
+            data.left.leading_dimension,
+            data.right.values,
+            data.right.leading_dimension,
+            if (transposed) .trans else .no_trans,
+            data.output_scale,
+            data.output.values,
+            data.output.leading_dimension,
+            .{
+                .kernel = .generic_f64_4x4,
+                .execution = .{ .selected_kernel = .generic_f64_4x4, .fallback_kernel = .generic_f64_4x4 },
+            },
+        );
+    }
+};
+
+const OrderedTile = struct {
+    tile: OutputTile,
+    work: []f64,
+
+    comptime {
+        if (@sizeOf(@This()) > @sizeOf(Task) or @alignOf(@This()) > @alignOf(Task))
+            @compileError("ordered NT descriptors must fit the original batch budget");
+    }
+
+    fn run(raw: *const anyopaque, index: usize) void {
+        const tiles: [*]const OrderedTile = @ptrCast(@alignCast(raw));
+        const entry = tiles[index];
+        var task = entry.tile.task(true);
+        if (task.k == 0 or isZeroEncoding(f64, task.alpha))
+            return real_scale.columns(f64, task.m, task.n0, task.n1, task.beta, task.c, task.ldc);
+        task.ordered_f64 = .direct_nt;
+        if (builtin.target.cpu.arch == .x86_64 and entry.work.len != 0 and Ordered.isWide()) {
+            if (comptime panel_dispatch) {
+                return Ordered.zynum_internal_ordered_nt_work_x86_avx512(&task, entry.work.ptr, entry.work.len);
+            }
+            if (comptime !options.dynamic_dispatch) {
+                return @import("../../kernels/shared/matrix_matrix/ordered_nt.zig").runWithWork(task, entry.work);
+            }
+        }
+        Ordered.run(task);
+    }
+};
+
 /// The public BLAS tier already carries ordered products. Integrated
 /// builds use the same kernels from their smaller panel objects, keeping
 /// provider, allocator and packing decisions in the portable planner.
@@ -35,6 +97,7 @@ const Ordered = if (panel_dispatch) struct {
     extern fn zynum_internal_ordered_f64_aarch64_sme2(*const Task) callconv(.c) void;
     extern fn zynum_internal_ordered_f64_x86_avx2_fma(*const Task) callconv(.c) void;
     extern fn zynum_internal_ordered_f64_x86_avx512(*const Task) callconv(.c) void;
+    extern fn zynum_internal_ordered_nt_work_x86_avx512(*const Task, [*]f64, usize) callconv(.c) void;
 
     fn isWide() bool {
         return cpu.selectedTier() == .x86_avx512;
@@ -125,6 +188,7 @@ pub fn multiply(
     comptime method: Method,
     operation: *const execution_api.Operation,
     args: MatrixProduct,
+    work: []f64,
     guard: anytype,
     report: *execution_api.CallReport,
 ) execution_api.ExecutionError!void {
@@ -144,7 +208,7 @@ pub fn multiply(
             @as(u64, @bitCast(args.product_scale)) == @as(u64, @bitCast(@as(f64, 1))) and
             isZeroEncoding(f64, args.output_scale))
         {
-            return multiply(.ordered_nt, operation, args, guard, report);
+            return multiply(.ordered_nt, operation, args, &.{}, guard, report);
         }
     }
     const resources = execution_api.admittedResources(operation);
@@ -199,7 +263,7 @@ pub fn multiply(
         std.math.mul(usize, k, if (method == .tn) m else n) catch return error.ExtentOverflow
     else
         0;
-    const BatchTask = if (comptime accumulateNN(method)) AccumulationTask else Task;
+    const BatchTask = if (comptime accumulateNN(method)) AccumulationTask else if (method == .ordered_nt) OrderedTile else Task;
     var batch = try resources.acquireBatch(BatchTask, task_count, f64, length, report);
     defer batch.release(report);
     try guard.check(batch.backing());
@@ -222,35 +286,31 @@ pub fn multiply(
         operand.* = prep.view();
     }
 
+    // A task owns its slice across every depth slab, irrespective of the
+    // provider's worker order. The rounded stride cannot exceed work.len /
+    // task_count. Adjacent starts are an integral number of 64-byte lines apart.
+    const stride = if (method == .ordered_nt) std.mem.alignBackward(usize, work.len / task_count, 8) else 0;
     // Worker packing is quiescent. Its descriptor slot can now hold an
     // output task. Never form offsets into empty scale-only inputs.
     for (batch.values, 0..) |*entry, index| {
-        const task = if (comptime accumulateNN(method)) &entry.task else entry;
-        if (comptime accumulateNN(method)) entry.unsupported_controls = false;
         const rows = layout.columns(m, index / column_tasks, row_tasks, if (row_parts > 1) 8 else 1);
         const cols = layout.columns(n, index % column_tasks, column_tasks, column_block);
-        const a = if (scale_only) data.left.values else data.left.values + rows.n0;
-        task.* = layout.task(
-            f64,
-            rows.n1 - rows.n0,
-            cols.n0,
-            cols.n1,
-            k,
-            data.product_scale,
-            a,
-            data.left.leading_dimension,
-            data.right.values,
-            data.right.leading_dimension,
-            if (method == .ordered_nt) .trans else .no_trans,
-            data.output_scale,
-            data.output.values + rows.n0,
-            data.output.leading_dimension,
-            .{
-                .kernel = .generic_f64_4x4,
-                .execution = .{ .selected_kernel = .generic_f64_4x4, .fallback_kernel = .generic_f64_4x4 },
-            },
-        );
-        if (method == .ordered_nt) task.ordered_f64 = .direct_nt;
+        var tile = OutputTile{
+            .product = data,
+            .m = rows.n1 - rows.n0,
+            .n0 = cols.n0,
+            .n1 = cols.n1,
+            .k = k,
+        };
+        if (!scale_only) tile.product.left.values += rows.n0;
+        tile.product.output.values += rows.n0;
+        if (method == .ordered_nt) {
+            entry.* = .{ .tile = tile, .work = work[index * stride ..][0..stride] };
+            continue;
+        }
+        const task = if (comptime accumulateNN(method)) &entry.task else entry;
+        if (comptime accumulateNN(method)) entry.unsupported_controls = false;
+        task.* = tile.task(false);
         if (tall_nn) task.ordered_f64 = .tall_nn;
         if (accumulateNN(method))
             task.ordered_f64 = if (method == .accumulate_nn_fused) .accumulate_nn_fused else .accumulate_nn_separate;
@@ -271,7 +331,7 @@ pub fn multiply(
             }
         }
     } else {
-        try batch.submit(explicitF64Task(method), report);
+        try batch.submit(if (method == .ordered_nt) OrderedTile.run else explicitF64Task(method), report);
     }
 }
 
@@ -420,7 +480,6 @@ fn explicitF64Task(comptime method: Method) execution_api.TaskFn {
             if (task.k == 0 or isZeroEncoding(f64, task.alpha)) {
                 return real_scale.columns(f64, task.m, task.n0, task.n1, task.beta, task.c, task.ldc);
             }
-            if (method == .ordered_nt) return Ordered.run(task);
             const transposed = method == .tn or method == .nt;
             const columns = task.n1 - task.n0;
             if (comptime builtin.target.cpu.arch == .x86_64 and (builtin.zig_backend == .stage2_llvm or options.dynamic_dispatch)) {

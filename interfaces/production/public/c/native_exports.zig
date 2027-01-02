@@ -328,31 +328,42 @@ fn declaredF64MatrixRange(address: usize, capacity64: u64, bytes: usize, rows: i
     return .{ .address = address, .backing = capacity, .backing_bytes = bytes, .required_bytes = required_bytes };
 }
 export fn zynum_native_gemm_f64_row_major_tn_v1(storage: ?*anyopaque, m64: u64, n64: u64, k64: u64, alpha: f64, a_raw: ?*align(1) const f64, a_capacity: u64, lda64: u64, b_raw: ?*align(1) const f64, b_capacity: u64, ldb64: u64, beta: f64, c_raw: ?*align(1) f64, c_capacity: u64, ldc64: u64, report_raw: ?*align(1) Report) i32 {
-    return rowMajorTN(false, storage, m64, n64, k64, alpha, a_raw, a_capacity, lda64, b_raw, b_capacity, ldb64, beta, c_raw, c_capacity, ldc64, report_raw);
+    return rowMajorTN(false, storage, m64, n64, k64, alpha, a_raw, a_capacity, lda64, b_raw, b_capacity, ldb64, beta, c_raw, c_capacity, ldc64, null, 0, report_raw);
 }
 
 export fn zynum_native_gemm_f64_row_major_tn_ordered_v1(storage: ?*anyopaque, m64: u64, n64: u64, k64: u64, alpha: f64, a_raw: ?*align(1) const f64, a_capacity: u64, lda64: u64, b_raw: ?*align(1) const f64, b_capacity: u64, ldb64: u64, beta: f64, c_raw: ?*align(1) f64, c_capacity: u64, ldc64: u64, report_raw: ?*align(1) Report) i32 {
-    return rowMajorTN(true, storage, m64, n64, k64, alpha, a_raw, a_capacity, lda64, b_raw, b_capacity, ldb64, beta, c_raw, c_capacity, ldc64, report_raw);
+    return rowMajorTN(true, storage, m64, n64, k64, alpha, a_raw, a_capacity, lda64, b_raw, b_capacity, ldb64, beta, c_raw, c_capacity, ldc64, null, 0, report_raw);
 }
 
-fn rowMajorTN(comptime ordered: bool, storage: ?*anyopaque, m64: u64, n64: u64, k64: u64, alpha: f64, a_raw: ?*align(1) const f64, a_capacity: u64, lda64: u64, b_raw: ?*align(1) const f64, b_capacity: u64, ldb64: u64, beta: f64, c_raw: ?*align(1) f64, c_capacity: u64, ldc64: u64, report_raw: ?*align(1) Report) i32 {
+export fn zynum_native_gemm_f64_row_major_tn_ordered_work_v1(storage: ?*anyopaque, m64: u64, n64: u64, k64: u64, alpha: f64, a_raw: ?*align(1) const f64, a_capacity: u64, lda64: u64, b_raw: ?*align(1) const f64, b_capacity: u64, ldb64: u64, beta: f64, c_raw: ?*align(1) f64, c_capacity: u64, ldc64: u64, work_raw: ?*align(1) f64, work_capacity: u64, report_raw: ?*align(1) Report) i32 {
+    return rowMajorTN(true, storage, m64, n64, k64, alpha, a_raw, a_capacity, lda64, b_raw, b_capacity, ldb64, beta, c_raw, c_capacity, ldc64, work_raw, work_capacity, report_raw);
+}
+
+fn rowMajorTN(comptime ordered: bool, storage: ?*anyopaque, m64: u64, n64: u64, k64: u64, alpha: f64, a_raw: ?*align(1) const f64, a_capacity: u64, lda64: u64, b_raw: ?*align(1) const f64, b_capacity: u64, ldb64: u64, beta: f64, c_raw: ?*align(1) f64, c_capacity: u64, ldc64: u64, work_raw: ?*align(1) f64, work_capacity: u64, report_raw: ?*align(1) Report) i32 {
     const ctx = contextPointer(storage) orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
     const report_pointer = report_raw orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
     const report_address = @intFromPtr(report_pointer);
     const context_address = @intFromPtr(ctx);
     if (!validAddress(report_address, @sizeOf(Report), @alignOf(Report)) or
         overlaps(report_address, @sizeOf(Report), context_address, @sizeOf(Context))) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
-    const addresses = [3]usize{
+    const addresses = [4]usize{
         if (a_raw) |value| @intFromPtr(value) else 0,
         if (b_raw) |value| @intFromPtr(value) else 0,
         if (c_raw) |value| @intFromPtr(value) else 0,
+        if (work_raw) |value| @intFromPtr(value) else 0,
     };
-    const capacities = [3]u64{ a_capacity, b_capacity, c_capacity };
-    var bytes: [3]usize = undefined;
+    const capacities = [4]u64{ a_capacity, b_capacity, c_capacity, work_capacity };
+    var bytes: [4]usize = undefined;
     for (addresses, capacities, 0..) |address, capacity, index| {
         bytes[index] = gridDeclaredBytes(address, capacity) orelse return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
         if (overlaps(report_address, @sizeOf(Report), address, bytes[index]) or
             overlaps(context_address, @sizeOf(Context), address, bytes[index])) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
+    }
+    // The optional flat array has no shape or stride requirement. Apply
+    // the same full-capacity address and alignment rules as for the matrices.
+    const work = declaredF64MatrixRange(addresses[3], work_capacity, bytes[3], 0, 0, 0) catch |err| return bufferStatus(err);
+    for (0..3) |i| {
+        if (overlaps(work.address, work.backing_bytes, addresses[i], bytes[i])) return c.ZYNUM_NATIVE_VIEW_INVALID;
     }
     const m = dimension(m64) catch |err| return bufferStatus(err);
     const n = dimension(n64) catch |err| return bufferStatus(err);
@@ -376,7 +387,7 @@ fn rowMajorTN(comptime ordered: bool, storage: ?*anyopaque, m64: u64, n64: u64, 
         .result_scale = beta,
     };
     var result: execution.CallReport = .{};
-    @import("zynum-core").native.adapter.multiplyF64(if (ordered) .ordered_nt else .nt, ctx.core(), args, &result, .{
+    @import("zynum-core").native.adapter.multiplyF64WithWork(if (ordered) .ordered_nt else .nt, ctx.core(), args, mutableSlice(work), &result, .{
         .owner = std.mem.asBytes(ctx),
         .result = std.mem.asBytes(report),
     }) catch |err| {

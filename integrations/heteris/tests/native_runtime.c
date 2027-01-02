@@ -25,6 +25,9 @@
 #ifdef ZYNUM_NATIVE_DSO_CLIENT_TESTS
 #include <dlfcn.h>
 #endif
+#if ZYNUM_NATIVE_GEMM_F64_ORDERED_WORK_V1 != 1
+#error "The native C consumer requires the borrowed ordered Gram workspace entry"
+#endif
 static heteris_runtime_provider_api_v1 real_api;
 static pthread_t caller;
 static _Atomic unsigned bulk_calls, callback_calls, caller_callbacks;
@@ -2685,6 +2688,246 @@ static void borrowed_run8_csr_case(void *context) {
  printf("native borrowed run8 CSR passed mixed-width, range, alias and rollback checks\n");
 }
 
+/* Tile boundaries count groups, points and weights independently. Check
+   repeated destinations, the final short tile and the borrowed lease. */
+static void borrowed_tiled_scatter_case(void *context, int pooled) {
+ enum { INPUT=4, ROWS=7, TILE=4, BWORDS=9, GWORDS=9, POINTS=6, TERMS=13 };
+ const zynum_native_status invalid=ZYNUM_NATIVE_INVALID_ARGUMENT;
+ union { _Alignas(64) unsigned char bytes[4096]; uint64_t v[BWORDS]; } boundaries;
+ union { _Alignas(64) unsigned char bytes[4096]; uint32_t v[GWORDS]; } groups;
+ union { _Alignas(64) unsigned char bytes[4096]; uint16_t v[POINTS]; } points;
+ union { _Alignas(64) unsigned char bytes[4096]; double v[TERMS]; } weights;
+ union { _Alignas(64) unsigned char bytes[4096]; uint64_t v[3]; } offsets;
+ memset(&boundaries,0x22,sizeof boundaries);memset(&groups,0x33,sizeof groups);
+ memset(&points,0x44,sizeof points);memset(&weights,0x55,sizeof weights);memset(&offsets,0x66,sizeof offsets);
+ const uint64_t b[]={0,0,0,2,4,7,3,6,13};
+ const uint32_t g[]={0,2,3,2,1,1,1,3,2};
+ const uint16_t p[]={0,2,0,1,2,0};
+ double w[]={1,-2,.5,-.25,3,1,-0.,-1,2,1,.125,-3,4};
+ if(pooled) memcpy(w+7,w,6*sizeof(double));
+ memcpy(offsets.v,(uint64_t[]){0,6,0},sizeof offsets.v);
+ const uint64_t *pool_offsets=pooled?offsets.v:NULL;
+ const uint64_t offset_count=pooled?3:0,weight_count=pooled?7:TERMS;
+ memcpy(boundaries.v,b,sizeof b);memcpy(groups.v,g,sizeof g);
+ memcpy(points.v,p,sizeof p);memcpy(weights.v,w,sizeof w);
+ void *aliases[]={boundaries.bytes,groups.bytes,points.bytes,weights.bytes,offsets.bytes};
+ const unsigned alias_count=pooled?5:4;
+ unsigned char saved[5][4096];
+ for(unsigned i=0;i<alias_count;++i)memcpy(saved[i],aliases[i],4096);
+ zynum_native_report_v1 report;
+ memset(&report,0xa1,sizeof report);const zynum_native_report_v1 unchanged=report;
+ zynum_native_prepared_rows_f64_v1 *plan=NULL;
+#define TILED(in,out,tile,bd,nb,gr,ng,pt,np,wt,nw,slot,rep) \
+ zynum_native_prepare_borrowed_tiled_scatter_f64_v1(context,in,out,tile,bd,nb,gr,ng,pt,np,pool_offsets,offset_count,wt,nw,slot,rep)
+#define PREPARE_TILE(slot,rep) TILED(INPUT,ROWS,TILE,boundaries.v,BWORDS,groups.v,GWORDS,points.v,POINTS,weights.v,weight_count,slot,rep)
+ assert(TILED(INPUT,ROWS,0,boundaries.v,BWORDS,groups.v,GWORDS,points.v,POINTS,weights.v,weight_count,&plan,&report)==invalid);
+ assert(TILED(INPUT,ROWS,65537,boundaries.v,BWORDS,groups.v,GWORDS,points.v,POINTS,weights.v,weight_count,&plan,&report)==invalid);
+ assert(TILED(INPUT,ROWS,TILE,boundaries.v,BWORDS-1,groups.v,GWORDS,points.v,POINTS,weights.v,weight_count,&plan,&report)==invalid);
+ assert(TILED(INPUT,ROWS,TILE,boundaries.v,BWORDS,groups.v,GWORDS-1,points.v,POINTS,weights.v,weight_count,&plan,&report)==invalid);
+ assert(TILED(INPUT,ROWS,TILE,NULL,BWORDS,groups.v,GWORDS,points.v,POINTS,weights.v,weight_count,&plan,&report)==invalid);
+ assert(TILED(INPUT,ROWS,TILE,boundaries.v,BWORDS,groups.v,GWORDS,NULL,POINTS,weights.v,weight_count,&plan,&report)==invalid);
+ assert(TILED(INPUT,ROWS,TILE,boundaries.v,BWORDS,groups.v,GWORDS,points.v,POINTS,weights.v,UINT64_MAX,&plan,&report)==ZYNUM_NATIVE_OVERFLOW);
+ assert(TILED(INPUT,ROWS,TILE,boundaries.v,BWORDS,(const uint32_t*)boundaries.bytes,GWORDS,points.v,POINTS,weights.v,weight_count,&plan,&report)==invalid);
+ if(pooled){
+  assert(zynum_native_prepare_borrowed_tiled_scatter_f64_v1(context,INPUT,ROWS,TILE,boundaries.v,BWORDS,
+   groups.v,GWORDS,points.v,POINTS,NULL,3,weights.v,weight_count,&plan,&report)==invalid);
+  assert(zynum_native_prepare_borrowed_tiled_scatter_f64_v1(context,INPUT,ROWS,TILE,boundaries.v,BWORDS,
+   groups.v,GWORDS,points.v,POINTS,offsets.v,2,weights.v,weight_count,&plan,&report)==invalid);
+  assert(zynum_native_prepare_borrowed_tiled_scatter_f64_v1(context,INPUT,ROWS,TILE,boundaries.v,BWORDS,
+   groups.v,GWORDS,points.v,POINTS,offsets.v,UINT64_MAX,weights.v,weight_count,&plan,&report)==ZYNUM_NATIVE_OVERFLOW);
+  assert(zynum_native_prepare_borrowed_tiled_scatter_f64_v1(context,INPUT,ROWS,TILE,boundaries.v,BWORDS,
+   groups.v,GWORDS,points.v,POINTS,(const uint64_t*)weights.bytes,3,weights.v,weight_count,&plan,&report)==invalid);
+  offsets.v[2]=UINT64_MAX;assert(PREPARE_TILE(&plan,&report)==invalid);offsets.v[2]=0;
+  offsets.v[2]=2;assert(PREPARE_TILE(&plan,&report)==invalid);offsets.v[2]=0;
+ }
+ boundaries.v[0]=1;assert(PREPARE_TILE(&plan,&report)==invalid);boundaries.v[0]=0;
+ boundaries.v[4]=UINT64_MAX;assert(PREPARE_TILE(&plan,&report)==invalid);boundaries.v[4]=4;
+ boundaries.v[5]=8;assert(PREPARE_TILE(&plan,&report)==invalid);boundaries.v[5]=7;
+ boundaries.v[7]=5;assert(PREPARE_TILE(&plan,&report)==invalid);boundaries.v[7]=6;
+ groups.v[1]=9;assert(PREPARE_TILE(&plan,&report)==invalid);groups.v[1]=2;
+ groups.v[2]=0;assert(PREPARE_TILE(&plan,&report)==invalid);groups.v[2]=3;
+ groups.v[6]=2;assert(PREPARE_TILE(&plan,&report)==invalid);groups.v[6]=1;
+ points.v[4]=3;assert(PREPARE_TILE(&plan,&report)==invalid);points.v[4]=2;
+ weights.v[0]=NAN;assert(PREPARE_TILE(&plan,&report)==invalid);weights.v[0]=1;
+ for(unsigned i=0;i<alias_count;++i){
+  assert(PREPARE_TILE((zynum_native_prepared_rows_f64_v1**)aliases[i],&report)==invalid);
+  assert(PREPARE_TILE(&plan,(zynum_native_report_v1*)aliases[i])==invalid);
+  assert(!memcmp(saved[i],aliases[i],4096));
+ }
+ assert(!plan&&!memcmp(&report,&unchanged,sizeof report));
+ for(unsigned i=0;i<alias_count;++i){
+  const unsigned allocs=aliased_scratch.allocations,releases=aliased_scratch.releases;
+  aliased_scratch.address=aliases[i];aliased_scratch.capacity=4096;
+  assert(PREPARE_TILE(&plan,&report)==ZYNUM_NATIVE_PROVIDER_CONTRACT_FAILURE&&!plan);
+  aliased_scratch.address=NULL;
+  assert(aliased_scratch.allocations==allocs+1&&aliased_scratch.releases==releases+1);
+  assert(!memcmp(saved[i],aliases[i],4096));
+ }
+ assert(PREPARE_TILE(&plan,&report)==ZYNUM_NATIVE_OK&&plan);
+ const zynum_native_prepared_rows_f64_v1 *original=plan;
+ assert(PREPARE_TILE(&plan,&report)==invalid&&plan==original);
+ const unsigned target[]={0,0,2,2,0,0,1,6,6,6,4,4,4};
+ const unsigned source[]={0,1,0,1,0,1,2,1,2,3,1,2,3};
+ double x[INPUT*17],y[ROWS*17],expected[ROWS*17];
+ const unsigned widths[]={1,2,3,4,8,17};
+ for(unsigned k=0;k<sizeof widths/sizeof widths[0];++k){
+  const unsigned width=widths[k];
+  for(unsigned mode=0;mode<2;++mode){
+   for(unsigned j=0;j<INPUT*width;++j)x[j]=((int)(j%29)-14)*0x1.0000000000001p-4;
+   for(unsigned j=0;j<ROWS*width;++j)expected[j]=y[j]=j%5?(j+1)*.125:-0.;
+   zynum_native_panel_f64_v1 panel={1,sizeof panel,mode?ZYNUM_NATIVE_PANEL_FUSED:ZYNUM_NATIVE_PANEL_SEPARATE,0,width,x,INPUT*width,y,ROWS*width};
+   if(width==1&&!mode)for(unsigned i=0;i<alias_count;++i){
+    panel.output=aliases[i];
+    assert(zynum_native_accumulate_prepared_f64_v1(context,&panel,plan,&report)==invalid);
+    panel.output=y;
+    assert(zynum_native_accumulate_prepared_f64_v1(context,&panel,plan,(zynum_native_report_v1*)aliases[i])==invalid);
+    const unsigned allocs=aliased_scratch.allocations,releases=aliased_scratch.releases;
+    aliased_scratch.address=aliases[i];aliased_scratch.capacity=4096;
+    assert(zynum_native_accumulate_prepared_f64_v1(context,&panel,plan,&report)==ZYNUM_NATIVE_PROVIDER_CONTRACT_FAILURE);
+    aliased_scratch.address=NULL;
+    assert(aliased_scratch.allocations==allocs+1&&aliased_scratch.releases==releases+1);
+    assert(report.submission_state==ZYNUM_NATIVE_SUBMISSION_NOT_SUBMITTED&&report.output_state==ZYNUM_NATIVE_OUTPUT_UNCHANGED);
+    assert(!memcmp(y,expected,ROWS*sizeof(double))&&!memcmp(saved[i],aliases[i],4096));
+   }
+   for(unsigned pass=0;pass<2;++pass){
+    for(unsigned t=0;t<TERMS;++t)for(unsigned j=0;j<width;++j){
+     double *dst=&expected[target[t]*width+j];const double v=x[source[t]*width+j];
+     if(mode)*dst=fma(w[t],v,*dst);
+     else {volatile double product=w[t]*v;*dst+=product;}
+    }
+    assert(zynum_native_accumulate_prepared_f64_v1(context,&panel,plan,&report)==ZYNUM_NATIVE_OK);
+    assert(report.output_state==ZYNUM_NATIVE_OUTPUT_COMPLETE&&!memcmp(y,expected,ROWS*width*sizeof(double)));
+    for(unsigned j=0;j<INPUT*width;++j)x[j]=-x[j];
+   }
+  }
+ }
+ for(unsigned i=0;i<alias_count;++i)
+  assert(zynum_native_release_rows_f64_v1(context,&plan,(zynum_native_report_v1*)aliases[i])==invalid&&plan==original);
+ assert(zynum_native_release_rows_f64_v1(context,&plan,&report)==ZYNUM_NATIVE_OK&&!plan);
+ for(unsigned i=0;i<alias_count;++i)assert(!memcmp(saved[i],aliases[i],4096));
+#undef PREPARE_TILE
+#undef TILED
+ printf("native borrowed tiled scatter (%s) passed ordered contributions and borrowed provider rollback\n",pooled?"pooled":"stream");
+}
+
+/* Row16 retains original order within either page and for arbitrary base
+   rows. Check actual decoding and the borrowed lifetime under the C ABI. */
+static void borrowed_row16_csr_case(void *context) {
+ const zynum_native_status invalid=ZYNUM_NATIVE_INVALID_ARGUMENT;
+ enum { INPUT_ROWS=65538, TERMS=9, ROWS=4 };
+ const uint64_t tag=UINT64_C(1)<<31;
+ union { _Alignas(64) unsigned char bytes[4096]; uint64_t v[ROWS+1]; } headers;
+ union { _Alignas(64) unsigned char bytes[4096]; uint16_t v[TERMS]; } lows;
+ union { _Alignas(64) unsigned char bytes[4096]; double v[TERMS]; } weights;
+ memset(&headers,0x22,sizeof headers);memset(&lows,0x33,sizeof lows);memset(&weights,0x44,sizeof weights);
+ const uint64_t h[]={UINT64_C(65535)<<32,(UINT64_C(2)<<32)|tag|3,7,7,9};
+ memcpy(headers.v,h,sizeof h);
+ memcpy(lows.v,(uint16_t[]){1,0,2,2,1,1,0,1,1},sizeof lows.v);
+ memcpy(weights.v,(double[]){1,-.25,2,.5,-1,2,0,-3,.125},sizeof weights.v);
+ void *aliases[]={headers.bytes,lows.bytes,weights.bytes};
+ unsigned char saved[3][4096];
+ for(unsigned i=0;i<3;++i)memcpy(saved[i],aliases[i],4096);
+ zynum_native_report_v1 report;
+ memset(&report,0xa1,sizeof report);const zynum_native_report_v1 unchanged=report;
+ zynum_native_prepared_rows_f64_v1 *plan=NULL;
+#define ROW16(rows,ptr,n,idx,val,terms,out,rep) zynum_native_prepare_borrowed_csr_row16_f64_v1( \
+ context,rows,ptr,n,idx,val,terms,out,rep)
+#define PREPARE_ROW16() ROW16(INPUT_ROWS,headers.v,ROWS+1,lows.v,weights.v,TERMS,&plan,&report)
+ assert(ROW16(INPUT_ROWS,headers.v,0,lows.v,weights.v,TERMS,&plan,&report)==invalid);
+ assert(ROW16(INPUT_ROWS,headers.v,ROWS+1,NULL,weights.v,TERMS,&plan,&report)==invalid);
+ assert(ROW16(INPUT_ROWS,headers.v,ROWS+1,lows.v,NULL,TERMS,&plan,&report)==invalid);
+ assert(ROW16(INPUT_ROWS,headers.v,ROWS+1,(const uint16_t *)(void *)(lows.bytes+1),weights.v,TERMS,&plan,&report)==invalid);
+ assert(ROW16(INPUT_ROWS,headers.v,ROWS+1,(const uint16_t *)(void *)headers.bytes,weights.v,TERMS,&plan,&report)==invalid);
+ assert(ROW16(INPUT_ROWS,headers.v,ROWS+1,lows.v,weights.v,UINT64_MAX,&plan,&report)==ZYNUM_NATIVE_OVERFLOW);
+ headers.v[0]=h[0]|1;assert(PREPARE_ROW16()==invalid);headers.v[0]=h[0];
+ headers.v[1]=tag|3;assert(PREPARE_ROW16()==invalid);
+ headers.v[1]=(UINT64_C(4)<<32)|tag|3;assert(PREPARE_ROW16()==invalid);headers.v[1]=h[1];
+ headers.v[2]=2;assert(PREPARE_ROW16()==invalid);
+ headers.v[2]=(UINT64_C(1)<<32)|7;assert(PREPARE_ROW16()==invalid);
+ headers.v[2]=tag|7;assert(PREPARE_ROW16()==invalid);headers.v[2]=h[2];
+ headers.v[4]=tag|9;assert(PREPARE_ROW16()==invalid);headers.v[4]=h[4];
+ lows.v[0]=UINT16_MAX;assert(PREPARE_ROW16()==invalid);lows.v[0]=1;
+ weights.v[0]=NAN;assert(PREPARE_ROW16()==invalid);
+ weights.v[0]=INFINITY;assert(PREPARE_ROW16()==invalid);weights.v[0]=1;
+ if(sizeof(size_t)>4)
+  assert(ROW16((UINT64_C(1)<<32)+1,headers.v,ROWS+1,lows.v,weights.v,TERMS,&plan,&report)==invalid);
+ for(unsigned i=0;i<3;++i){
+  assert(ROW16(INPUT_ROWS,headers.v,ROWS+1,lows.v,weights.v,TERMS,(zynum_native_prepared_rows_f64_v1**)aliases[i],&report)==invalid);
+  assert(ROW16(INPUT_ROWS,headers.v,ROWS+1,lows.v,weights.v,TERMS,&plan,(zynum_native_report_v1*)aliases[i])==invalid);
+  assert(!memcmp(saved[i],aliases[i],4096));
+ }
+ assert(!plan&&!memcmp(&report,&unchanged,sizeof report));
+ for(unsigned i=0;i<3;++i){
+  const unsigned allocs=aliased_scratch.allocations,releases=aliased_scratch.releases;
+  aliased_scratch.address=aliases[i];aliased_scratch.capacity=4096;
+  assert(PREPARE_ROW16()==ZYNUM_NATIVE_PROVIDER_CONTRACT_FAILURE&&!plan);
+  aliased_scratch.address=NULL;
+  assert(aliased_scratch.allocations==allocs+1&&aliased_scratch.releases==releases+1);
+  assert(!memcmp(saved[i],aliases[i],4096));
+ }
+ assert(PREPARE_ROW16()==ZYNUM_NATIVE_OK&&plan);
+ const zynum_native_prepared_rows_f64_v1 *original=plan;
+ assert(PREPARE_ROW16()==invalid&&plan==original);
+ const unsigned actual_columns[]={65536,65535,65537,2,1,65537,65536,1,1};
+ const unsigned ptr[]={0,3,7,7,9};
+ double *x=malloc(INPUT_ROWS*8*sizeof(double));assert(x);
+ for(unsigned width=1;width<=8;++width){
+  double y[ROWS*8],expected[ROWS*8];
+  for(unsigned j=0;j<INPUT_ROWS*width;++j)x[j]=((int)(j%29)-14)*0x1.0000000000001p-4;
+  for(unsigned mode=0;mode<2;++mode){
+   for(unsigned j=0;j<ROWS*width;++j)expected[j]=y[j]=(j+1)*.125;
+   for(unsigned r=0;r<ROWS;++r)for(unsigned t=ptr[r];t<ptr[r+1];++t)
+    for(unsigned j=0;j<width;++j){
+     const double v=x[actual_columns[t]*width+j];
+     if(mode)expected[r*width+j]=fma(weights.v[t],v,expected[r*width+j]);
+     else {volatile double product=weights.v[t]*v;expected[r*width+j]+=product;}
+    }
+   zynum_native_panel_f64_v1 panel={1,sizeof panel,mode?ZYNUM_NATIVE_PANEL_FUSED:ZYNUM_NATIVE_PANEL_SEPARATE,0,width,x,INPUT_ROWS*width,y,ROWS*width};
+   for(unsigned i=0;i<3;++i){
+    panel.output=aliases[i];
+    assert(zynum_native_accumulate_prepared_f64_v1(context,&panel,plan,&report)==invalid);
+    panel.output=y;
+    assert(zynum_native_accumulate_prepared_f64_v1(context,&panel,plan,(zynum_native_report_v1*)aliases[i])==invalid);
+    if(width==1&&mode==0){
+     const unsigned allocs=aliased_scratch.allocations,releases=aliased_scratch.releases;
+     aliased_scratch.address=aliases[i];aliased_scratch.capacity=4096;
+     assert(zynum_native_accumulate_prepared_f64_v1(context,&panel,plan,&report)==ZYNUM_NATIVE_PROVIDER_CONTRACT_FAILURE);
+     aliased_scratch.address=NULL;
+     assert(aliased_scratch.allocations==allocs+1&&aliased_scratch.releases==releases+1);
+     assert(report.submission_state==ZYNUM_NATIVE_SUBMISSION_NOT_SUBMITTED&&report.output_state==ZYNUM_NATIVE_OUTPUT_UNCHANGED);
+     assert(!memcmp(y,(double[]){.125,.25,.375,.5},sizeof(double)*ROWS));
+     assert(!memcmp(saved[i],aliases[i],4096));
+    }
+   }
+   assert(zynum_native_accumulate_prepared_f64_v1(context,&panel,plan,&report)==ZYNUM_NATIVE_OK);
+   assert(report.output_state==ZYNUM_NATIVE_OUTPUT_COMPLETE&&!memcmp(y,expected,ROWS*width*sizeof(double)));
+  }
+ }
+ free(x);
+ for(unsigned i=0;i<3;++i)
+  assert(zynum_native_release_rows_f64_v1(context,&plan,(zynum_native_report_v1*)aliases[i])==invalid&&plan==original);
+ assert(zynum_native_release_rows_f64_v1(context,&plan,&report)==ZYNUM_NATIVE_OK&&!plan);
+ for(unsigned i=0;i<3;++i)assert(!memcmp(saved[i],aliases[i],4096));
+ if(sizeof(size_t)>4){
+  const uint64_t max_header[]={UINT64_C(0xffffffff)<<32,1};
+  const uint16_t max_index[]={0};const double value[]={1};
+  assert(ROW16(UINT64_C(1)<<32,max_header,2,max_index,value,1,&plan,&report)==ZYNUM_NATIVE_OK&&plan);
+  assert(zynum_native_release_rows_f64_v1(context,&plan,&report)==ZYNUM_NATIVE_OK&&!plan);
+  const uint16_t beyond[]={1};
+  assert(ROW16(UINT64_C(1)<<32,max_header,2,beyond,value,1,&plan,&report)==invalid);
+ }
+ const uint64_t empty_offsets[]={0,0,0};
+ assert(ROW16(0,empty_offsets,3,NULL,NULL,0,&plan,&report)==ZYNUM_NATIVE_OK&&plan);
+ double empty_output[]={-0.,0.};
+ zynum_native_panel_f64_v1 empty_panel={1,sizeof empty_panel,ZYNUM_NATIVE_PANEL_SEPARATE,0,1,NULL,0,empty_output,2};
+ assert(zynum_native_accumulate_prepared_f64_v1(context,&empty_panel,plan,&report)==ZYNUM_NATIVE_OK);
+ assert(!memcmp(empty_output,(double[]){-0.,0.},sizeof empty_output));
+ assert(zynum_native_release_rows_f64_v1(context,&plan,&report)==ZYNUM_NATIVE_OK&&!plan);
+#undef PREPARE_ROW16
+#undef ROW16
+ printf("native borrowed row16 CSR passed ordered pages, mixed widths, validation and provider rollback\n");
+}
+
 static void borrowed_compact_csr_case(void *context) {
  const zynum_native_status invalid=ZYNUM_NATIVE_INVALID_ARGUMENT;
  union { _Alignas(64) unsigned char backing[4096]; uint64_t values[5]; } offsets;
@@ -2785,8 +3028,8 @@ static void borrowed_compact_csr_case(void *context) {
    the prepared partition far from the equal-row cut. */
 static void borrowed_skewed_csr_case(void *context) {
  enum { N=256,K=13,W=4,MAX_TERMS=32*19+N };
- uint64_t offsets[N+1]={0};
- uint32_t indices[MAX_TERMS];
+ uint64_t offsets[N+1]={0},headers[N+1]={0};
+ uint32_t indices[MAX_TERMS];uint16_t lows[MAX_TERMS];
  double beta[MAX_TERMS],input[K*W],output[N*W],reference[N*W];
  zynum_native_row_term_f64_v1 terms[MAX_TERMS];
  unsigned nnz=0;
@@ -2799,14 +3042,21 @@ static void borrowed_skewed_csr_case(void *context) {
    ++nnz;
   }
   offsets[row+1]=nnz;
+  uint32_t base=count?indices[offsets[row]]:0;
+  for(uint64_t j=offsets[row];j<nnz;++j)if(indices[j]<base)base=indices[j];
+  headers[row]=((uint64_t)base<<32)|offsets[row];
+  for(uint64_t j=offsets[row];j<nnz;++j)lows[j]=(uint16_t)(indices[j]-base);
  }
+ headers[N]=nnz;
  for(unsigned i=0;i<K*W;++i)input[i]=((int)(i%17)-8)/7.;
  zynum_native_report_v1 report;
- zynum_native_prepared_rows_f64_v1 *plans[2]={NULL,NULL};
+ zynum_native_prepared_rows_f64_v1 *plans[3]={NULL,NULL,NULL};
  assert(zynum_native_prepare_borrowed_rows_f64_v1(
    context,K,offsets,N+1,terms,nnz,&plans[0],&report)==ZYNUM_NATIVE_OK);
  assert(zynum_native_prepare_borrowed_csr_u32_f64_v1(
    context,K,offsets,N+1,indices,beta,nnz,&plans[1],&report)==ZYNUM_NATIVE_OK);
+ assert(zynum_native_prepare_borrowed_csr_row16_f64_v1(
+   context,K,headers,N+1,lows,beta,nnz,&plans[2],&report)==ZYNUM_NATIVE_OK);
  const unsigned modes[]={ZYNUM_NATIVE_PANEL_SEPARATE,ZYNUM_NATIVE_PANEL_FUSED};
  for(unsigned mode=0;mode<2;++mode){
   zynum_native_panel_f64_v1 panel={1,sizeof panel,modes[mode],0,W,input,K*W,output,N*W};
@@ -2819,7 +3069,7 @@ static void borrowed_skewed_csr_case(void *context) {
    }
    reference[row*W+col]=sum;
   }
-  for(unsigned kind=0;kind<2;++kind){
+  for(unsigned kind=0;kind<3;++kind){
    for(unsigned i=0;i<N*W;++i)output[i]=(i+1)/11.;
    assert(zynum_native_accumulate_prepared_f64_v1(context,&panel,plans[kind],&report)==ZYNUM_NATIVE_OK);
    assert(report.callbacks_started==2&&report.callbacks_completed==2);
@@ -2832,7 +3082,7 @@ static void borrowed_skewed_csr_case(void *context) {
  const uint64_t total=N+offsets[N],half=N/2+offsets[N/2];
  const uint64_t peak=half>total-half?half:total-half;
  zynum_native_panel_f64_v1 panel={1,sizeof panel,modes[0],0,W,input,K*W,output,N*W};
- for(unsigned kind=0;kind<2;++kind){
+ for(unsigned kind=0;kind<3;++kind){
   memset(output,0,sizeof output);
   csr_probe=(struct csr_probe){output,reference,sizeof output,2};
   assert(zynum_native_accumulate_prepared_f64_v1(context,&panel,plans[kind],&report)==ZYNUM_NATIVE_OK);
@@ -2850,7 +3100,7 @@ static void borrowed_skewed_csr_case(void *context) {
   }
   assert(lo<=hi&&8*(hi+offsets[hi])<=7*peak&&8*(total-lo-offsets[lo])<=7*peak);
  }
- for(unsigned i=0;i<2;++i)
+ for(unsigned i=0;i<3;++i)
   assert(zynum_native_release_rows_f64_v1(context,&plans[i],&report)==ZYNUM_NATIVE_OK&&!plans[i]);
 }
 
@@ -2867,18 +3117,29 @@ static void borrowed_rows_w8_case(void *context) {
   {1,.25},{0,2},{1,0},{2,-1},
   {0,2},{2,-.5},{1,1},{0,-1}
  };
- uint32_t indices[12];double beta[12];
- for(unsigned i=0;i<12;++i){indices[i]=(uint32_t)terms[i].index;beta[i]=terms[i].weight;}
- double input[SIZE],coef[3*W],previous[SIZE],reference[SIZE],output[3][SIZE],series[3][SIZE];
+ uint32_t indices[12];uint16_t lows[12];double beta[12];
+ for(unsigned i=0;i<12;++i){indices[i]=(uint32_t)terms[i].index;lows[i]=(uint16_t)terms[i].index;beta[i]=terms[i].weight;}
+ double input[SIZE],coef[3*W],previous[SIZE],reference[SIZE],output[5][SIZE],series[5][SIZE];
  for(unsigned i=0;i<SIZE;++i){
   input[i]=((int)(i%17)-8)/7.;previous[i]=((int)(i%19)-9)/11.;
  }
  for(unsigned i=0;i<3*W;++i)coef[i]=((int)(i%13)-6)/3.;
  zynum_native_report_v1 report;
- zynum_native_prepared_rows_f64_v1 *plans[3]={NULL,NULL,NULL};
+ zynum_native_prepared_rows_f64_v1 *plans[5]={NULL,NULL,NULL,NULL,NULL};
  assert(zynum_native_prepare_rows_f64_v1(context,3,offsets,N+1,terms,12,&plans[0],&report)==ZYNUM_NATIVE_OK);
  assert(zynum_native_prepare_borrowed_rows_f64_v1(context,3,offsets,N+1,terms,12,&plans[1],&report)==ZYNUM_NATIVE_OK);
  assert(zynum_native_prepare_borrowed_csr_u32_f64_v1(context,3,offsets,N+1,indices,beta,12,&plans[2],&report)==ZYNUM_NATIVE_OK);
+ assert(zynum_native_prepare_borrowed_csr_row16_f64_v1(context,3,offsets,N+1,lows,beta,12,&plans[3],&report)==ZYNUM_NATIVE_OK);
+ /* Three rows in the first tile and one in the last. A two-way stencil
+    partition may split the first tile; the empty third row must still finish. */
+ const uint64_t tile_boundaries[]={0,0,0,8,8,8,12,12,12};
+ uint32_t tile_groups[36];uint16_t tile_points[12];uint64_t tile_weights[12];
+ for(unsigned row=0;row<N;++row)for(uint64_t t=offsets[row];t<offsets[row+1];++t){
+  tile_groups[3*t]=indices[t];tile_groups[3*t+1]=1;tile_groups[3*t+2]=1;
+  tile_points[t]=(uint16_t)(row%3);tile_weights[t]=t;
+ }
+ assert(zynum_native_prepare_borrowed_tiled_scatter_f64_v1(context,3,N,3,
+   tile_boundaries,9,tile_groups,36,tile_points,12,tile_weights,12,beta,12,&plans[4],&report)==ZYNUM_NATIVE_OK);
  const unsigned modes[]={ZYNUM_NATIVE_PANEL_SEPARATE,ZYNUM_NATIVE_PANEL_FUSED_NEIGHBORS,ZYNUM_NATIVE_PANEL_FUSED};
  for(unsigned arithmetic=0;arithmetic<3;++arithmetic){
   zynum_native_panel_f64_v1 panel={1,sizeof panel,modes[arithmetic],0,W,input,SIZE,reference,SIZE};
@@ -2888,7 +3149,7 @@ static void borrowed_rows_w8_case(void *context) {
   assert(zynum_native_accumulate_rows_f64_v1(context,&panel,offsets,N+1,terms,12,&report)==ZYNUM_NATIVE_OK);
   panel.input=input;panel.input_elements=SIZE;panel.arithmetic=modes[arithmetic];
   for(unsigned mode=0;mode<3;++mode){
-   for(unsigned kind=0;kind<3;++kind){
+   for(unsigned kind=0;kind<5;++kind){
     panel.output=output[kind];
     for(unsigned j=0;j<SIZE;++j)series[kind][j]=-1.25;
     const zynum_native_panel_step_f64_v1 step={
@@ -2909,9 +3170,13 @@ static void borrowed_rows_w8_case(void *context) {
    assert(!memcmp(series[0],series[1],sizeof series[0]));
    assert(!memcmp(output[0],output[2],sizeof output[0]));
    assert(!memcmp(series[0],series[2],sizeof series[0]));
+   assert(!memcmp(output[0],output[3],sizeof output[0]));
+   assert(!memcmp(series[0],series[3],sizeof series[0]));
+   assert(!memcmp(output[0],output[4],sizeof output[0]));
+   assert(!memcmp(series[0],series[4],sizeof series[0]));
   }
  }
- for(unsigned i=0;i<3;++i)
+ for(unsigned i=0;i<5;++i)
   assert(zynum_native_release_rows_f64_v1(context,&plans[i],&report)==ZYNUM_NATIVE_OK&&!plans[i]);
  printf("native borrowed F64 W8 recurrence and empty rows matched copied and ordered scalar paths\n");
 }
@@ -4222,6 +4487,179 @@ static void nn_accumulate_cases(heteris_rp_token provider,heteris_rp_scratch_v1 
  printf("native ordered NN accumulation passed %u shape/mode/beta cases, cancellation, aliases and exact budget\n",successes);
 }
 
+/* The long reduction is intentionally narrow so this always exercises the
+   public borrowed-workspace contract without turning the normal test suite
+   into a large GEMM benchmark. The wide AVX512 pack path needs a separate
+   architecture/shape-specific integration test. */
+static void ordered_row_tn_work_cases(heteris_rp_token provider,
+                                       heteris_rp_scratch_v1 context,
+                                       uint64_t budget) {
+ enum { M=5,N=7,K=4097,LDA=9,LDB=11,LDC=10,
+        A_CAP=K*LDA+16,B_CAP=K*LDB+16,C_CAP=M*LDC+8,WORK_CAP=8192 };
+ double *arena=malloc((A_CAP+32)*sizeof *arena),*b=malloc(B_CAP*sizeof *b);
+ double *saved_a=malloc(A_CAP*sizeof *saved_a),*saved_b=malloc(B_CAP*sizeof *saved_b);
+ assert(arena&&b&&saved_a&&saved_b);
+ double *a=arena+32;
+ for(unsigned i=0;i<32;++i)arena[i]=-91.;
+ for(unsigned i=0;i<A_CAP;++i)a[i]=NAN;
+ for(unsigned i=0;i<B_CAP;++i)b[i]=NAN;
+ for(unsigned q=0;q<K;++q){
+  for(unsigned i=0;i<M;++i)a[q*LDA+i]=((int)((q*13+i*17)%97)-48)/71.125;
+  for(unsigned j=0;j<N;++j)b[q*LDB+j]=((int)((q*19+j*11)%89)-44)/39.5;
+  a[q*LDA]=0.;b[q*LDB]=1.;
+ }
+ /* Do not round per K slab: +1 must be lost between +2^53 and -2^53. */
+ a[0]=0x1p53;a[64*LDA]=1.;a[128*LDA]=-0x1p53;
+ memcpy(saved_a,a,A_CAP*sizeof *a);memcpy(saved_b,b,B_CAP*sizeof *b);
+ double output[C_CAP],initial[C_CAP],expected[C_CAP];
+ for(unsigned i=0;i<C_CAP;++i)initial[i]=i<M*LDC&&i%LDC<N?NAN:-(double)(i+1);
+ memcpy(expected,initial,sizeof expected);
+ for(unsigned i=0;i<M;++i)for(unsigned j=0;j<N;++j){
+  double sum=0.;
+  /* Row-major TN maps to column NT with the two operands exchanged. */
+  for(unsigned k=0;k<K;++k)sum=fma(b[k*LDB+j],a[k*LDA+i],sum);
+  expected[i*LDC+j]=sum;
+ }
+ assert(expected[0]==0.);
+
+ /* Align the borrowed span for the adversarial provider lease probe below.
+    The caller owns all of this storage; the provider budget is only 16KiB. */
+ _Alignas(64) double work_storage[WORK_CAP+16];
+ double *work=work_storage+8;
+ const double guard=-0x1p20;
+ for(unsigned i=0;i<WORK_CAP+16;++i)work_storage[i]=guard;
+ _Alignas(64) zynum_native_report_v1 report;
+#define WORK_CALL(ptr,capacity) zynum_native_gemm_f64_row_major_tn_ordered_work_v1( \
+ context.data,M,N,K,1,a,A_CAP,LDA,b,B_CAP,LDB,-0.0,output,C_CAP,LDC,ptr,capacity,&report)
+#define CHECK_WORK_GUARDS() do { \
+ for(unsigned i=0;i<8;++i)assert(work_storage[i]==guard&&work[WORK_CAP+i]==guard); \
+} while(0)
+ const unsigned before_invalid=atomic_load(&bulk_calls);
+ tn_trace.enabled=1;tn_trace.allocations=0;tn_trace.releases=0;
+ memcpy(output,initial,sizeof output);
+#define EXPECT_WORK_REJECTION(ptr,capacity,code) do { \
+ memset(&report,0xa5,sizeof report);zynum_native_report_v1 saved=report; \
+ assert(WORK_CALL(ptr,capacity)==(code)); \
+ assert(memcmp(&report,&saved,sizeof report)==0); \
+ assert(memcmp(output,initial,sizeof output)==0&&atomic_load(&bulk_calls)==before_invalid); \
+ assert(tn_trace.allocations==0&&tn_trace.releases==0); \
+} while(0)
+ EXPECT_WORK_REJECTION(NULL,1,ZYNUM_NATIVE_VIEW_INVALID);
+ EXPECT_WORK_REJECTION(work,UINT64_MAX,ZYNUM_NATIVE_INVALID_ARGUMENT);
+ EXPECT_WORK_REJECTION((double*)(uintptr_t)(UINTPTR_MAX-7),1,ZYNUM_NATIVE_INVALID_ARGUMENT);
+ EXPECT_WORK_REJECTION((double*)((unsigned char*)work+1),1,ZYNUM_NATIVE_VIEW_INVALID);
+ EXPECT_WORK_REJECTION((double*)context.data,1,ZYNUM_NATIVE_INVALID_ARGUMENT);
+ EXPECT_WORK_REJECTION((double*)(void*)&report,1,ZYNUM_NATIVE_INVALID_ARGUMENT);
+ /* Check the entire spans, including unused matrix and workspace tails. */
+ EXPECT_WORK_REJECTION(a+A_CAP-1,1,ZYNUM_NATIVE_VIEW_INVALID);
+ EXPECT_WORK_REJECTION(b+B_CAP-1,1,ZYNUM_NATIVE_VIEW_INVALID);
+ EXPECT_WORK_REJECTION(output+C_CAP-1,1,ZYNUM_NATIVE_VIEW_INVALID);
+ EXPECT_WORK_REJECTION(arena,33,ZYNUM_NATIVE_VIEW_INVALID);
+#undef EXPECT_WORK_REJECTION
+ assert(memcmp(a,saved_a,A_CAP*sizeof *a)==0&&memcmp(b,saved_b,B_CAP*sizeof *b)==0);
+ for(unsigned i=0;i<32;++i)assert(arena[i]==-91.);
+ CHECK_WORK_GUARDS();
+ /* Zero output still validates the complete borrowed workspace, but never
+    acquires a provider lease or starts a numerical callback. */
+ const unsigned empty_before=atomic_load(&bulk_calls);
+ memset(&report,0x5a,sizeof report);zynum_native_report_v1 saved_empty=report;
+ assert(zynum_native_gemm_f64_row_major_tn_ordered_work_v1(context.data,0,3,0,1,
+   NULL,0,0,NULL,0,0,0,NULL,0,0,(double*)context.data,1,&report)==ZYNUM_NATIVE_INVALID_ARGUMENT);
+ assert(memcmp(&report,&saved_empty,sizeof report)==0);
+ assert(zynum_native_gemm_f64_row_major_tn_ordered_work_v1(context.data,0,3,0,1,
+   NULL,0,0,NULL,0,0,0,NULL,0,0,work,WORK_CAP,&report)==ZYNUM_NATIVE_OK);
+ assert(report.submission_state==ZYNUM_NATIVE_SUBMISSION_NOT_SUBMITTED&&report.output_state==ZYNUM_NATIVE_OUTPUT_UNCHANGED);
+ assert(report.callbacks_started==0&&report.callbacks_completed==0&&atomic_load(&bulk_calls)==empty_before);
+ assert(tn_trace.allocations==0&&tn_trace.releases==0);
+
+ /* Even a metadata-only provider lease may not overlap the borrowed
+    workspace, including the unused portion of its declared capacity. */
+ const unsigned alias_alloc=aliased_scratch.allocations,alias_release=aliased_scratch.releases;
+ aliased_scratch.address=work+WORK_CAP/2;
+ aliased_scratch.capacity=WORK_CAP/2*sizeof(double);
+ assert(WORK_CALL(work,WORK_CAP)==ZYNUM_NATIVE_PROVIDER_CONTRACT_FAILURE);
+ aliased_scratch.address=NULL;
+ assert(aliased_scratch.allocations==alias_alloc+1&&aliased_scratch.releases==alias_release+1);
+ assert(tn_trace.allocations==1&&tn_trace.releases==1);
+ assert(report.resource_stage==ZYNUM_NATIVE_RESOURCE_STAGE_SCRATCH_ALLOCATE);
+ assert(report.submission_state==ZYNUM_NATIVE_SUBMISSION_NOT_SUBMITTED&&report.output_state==ZYNUM_NATIVE_OUTPUT_UNCHANGED);
+ assert(report.callbacks_started==0&&report.callbacks_completed==0&&report.cleanup_status==HETERIS_OK);
+ assert(atomic_load(&bulk_calls)==before_invalid&&memcmp(output,initial,sizeof output)==0);
+ for(unsigned i=0;i<WORK_CAP;++i)assert(work[i]==guard);
+ CHECK_WORK_GUARDS();
+
+ const struct { double *ptr; uint64_t capacity; } cases[]={
+  {NULL,0},{work,0},{work,1},{work,WORK_CAP}
+ };
+ uint64_t need=0,small_need=0;
+ for(unsigned i=0;i<sizeof cases/sizeof cases[0];++i){
+  const unsigned before=atomic_load(&bulk_calls),allocations=tn_trace.allocations,releases=tn_trace.releases;
+  memcpy(output,initial,sizeof output);
+  assert(WORK_CALL(cases[i].ptr,cases[i].capacity)==ZYNUM_NATIVE_OK);
+  assert(report.submission_state==ZYNUM_NATIVE_SUBMISSION_QUIESCENT&&report.output_state==ZYNUM_NATIVE_OUTPUT_COMPLETE);
+  assert(report.callbacks_started>0&&report.callbacks_started==report.callbacks_completed);
+  assert(atomic_load(&bulk_calls)==before+1&&tn_trace.allocations==allocations+1&&tn_trace.releases==releases+1);
+  assert(memcmp(output,expected,sizeof output)==0);
+  assert(memcmp(a,saved_a,A_CAP*sizeof *a)==0&&memcmp(b,saved_b,B_CAP*sizeof *b)==0);
+  CHECK_WORK_GUARDS();
+  need=tn_trace.charge;
+  if(cases[i].capacity==1)small_need=need;
+  if(cases[i].capacity==WORK_CAP)assert(need==small_need);
+ }
+ /* A and B remain read-only and may be the same allocation. */
+ {
+  double overlap_output[M*M],overlap_expected[M*M];
+  for(unsigned i=0;i<M;++i)for(unsigned j=0;j<M;++j){
+   double sum=0.;
+   for(unsigned k=0;k<129;++k)sum=fma(a[k*LDA+j],a[k*LDA+i],sum);
+   overlap_expected[i*M+j]=sum;
+  }
+  const unsigned before=atomic_load(&bulk_calls),before_alloc=tn_trace.allocations,before_release=tn_trace.releases;
+  assert(zynum_native_gemm_f64_row_major_tn_ordered_work_v1(context.data,M,M,129,1,
+    a,A_CAP,LDA,a,A_CAP,LDA,-0.0,overlap_output,M*M,M,work,WORK_CAP,&report)==ZYNUM_NATIVE_OK);
+  assert(memcmp(overlap_output,overlap_expected,sizeof overlap_output)==0);
+  assert(atomic_load(&bulk_calls)==before+1&&tn_trace.allocations==before_alloc+1&&tn_trace.releases==before_release+1);
+  assert(memcmp(a,saved_a,A_CAP*sizeof *a)==0);
+  CHECK_WORK_GUARDS();
+ }
+ /* Large borrowed storage must not enlarge the provider allocation.
+    Verify the exact charge with the original provider's live budget. */
+ assert(need>1&&budget>context.accounted_bytes+need&&need<WORK_CAP*sizeof(double));
+ const unsigned before_budget=atomic_load(&bulk_calls),allocations=tn_trace.allocations,releases=tn_trace.releases;
+ heteris_rp_scratch_v1 occupied;
+ allocate(provider,budget-context.accounted_bytes-need+1,1,&occupied);
+ memcpy(output,initial,sizeof output);
+ assert(WORK_CALL(work,WORK_CAP)==ZYNUM_NATIVE_BUDGET_EXCEEDED);
+ assert(report.resource_stage==ZYNUM_NATIVE_RESOURCE_STAGE_SCRATCH_ALLOCATE&&report.provider_status==HETERIS_BUDGET_EXCEEDED);
+ assert(report.submission_state==ZYNUM_NATIVE_SUBMISSION_NOT_SUBMITTED&&report.output_state==ZYNUM_NATIVE_OUTPUT_UNCHANGED);
+ assert(report.callbacks_started==0&&report.callbacks_completed==0&&atomic_load(&bulk_calls)==before_budget);
+ assert(tn_trace.allocations==allocations+1&&tn_trace.releases==releases&&memcmp(output,initial,sizeof output)==0);
+ assert(real_api.scratch_release(occupied.lease)==HETERIS_OK);
+ allocate(provider,budget-context.accounted_bytes-need,1,&occupied);
+ assert(WORK_CALL(work,WORK_CAP)==ZYNUM_NATIVE_OK);
+ assert(tn_trace.charge==need&&tn_trace.allocations==allocations+2&&tn_trace.releases==releases+1);
+ assert(atomic_load(&bulk_calls)==before_budget+1&&memcmp(output,expected,sizeof output)==0);
+ assert(real_api.scratch_release(occupied.lease)==HETERIS_OK);
+
+ /* Provider callback failure occurs after possible output writes. The
+    original operation is quiescent but its candidate output is invalid. */
+ const unsigned before_failure=atomic_load(&bulk_calls),fail_alloc=tn_trace.allocations,fail_release=tn_trace.releases;
+ fail_after_callback=1;
+ assert(WORK_CALL(work,WORK_CAP)==ZYNUM_NATIVE_CALLBACK_FAILURE);
+ fail_after_callback=0;
+ assert(report.submission_state==ZYNUM_NATIVE_SUBMISSION_QUIESCENT&&report.output_state==ZYNUM_NATIVE_OUTPUT_PARTIAL_OR_INVALID);
+ assert(report.callback_status==HETERIS_INVALID_ARGUMENT&&report.callbacks_started==report.callbacks_completed&&report.callbacks_completed>0);
+ assert(report.cleanup_status==HETERIS_OK&&atomic_load(&bulk_calls)==before_failure+1);
+ assert(tn_trace.allocations==fail_alloc+1&&tn_trace.releases==fail_release+1);
+ assert(memcmp(a,saved_a,A_CAP*sizeof *a)==0&&memcmp(b,saved_b,B_CAP*sizeof *b)==0);
+ CHECK_WORK_GUARDS();
+ tn_trace.enabled=0;
+#undef CHECK_WORK_GUARDS
+#undef WORK_CALL
+ free(arena);free(b);free(saved_a);free(saved_b);
+ printf("native borrowed ordered F64 workspace range, exact budget and one-submit FMA cases passed\n");
+}
+
 static void ordered_row_tn_budget_cases(void) {
  heteris_rp_cpu_create_desc_v1 desc={0};desc.abi_version=1;desc.struct_size=sizeof desc;
  desc.compute_workers=2;desc.managed_thread_limit=3;desc.max_tasks=8;desc.max_dependencies=8;
@@ -4312,6 +4750,7 @@ static void ordered_row_tn_budget_cases(void) {
  for(unsigned i=0;i<M*LDC;++i)if(i%LDC>=N)assert(output[i]==initial[i]);
 
  free(input);free(saved_input);
+ ordered_row_tn_work_cases(provider.provider,context,desc.host_bytes_limit);
  const uint64_t copied_charge=prepared_rows_grouped_case(context.data,zynum_native_prepare_rows_f64_v1);
  const uint64_t borrowed_charge=prepared_rows_grouped_case(context.data,zynum_native_prepare_borrowed_rows_f64_v1);
  assert(borrowed_charge<copied_charge);
@@ -4320,6 +4759,9 @@ static void ordered_row_tn_budget_cases(void) {
  borrowed_rows_contract_case(context.data);
  borrowed_compact_csr_case(context.data);
  borrowed_run8_csr_case(context.data);
+ borrowed_row16_csr_case(context.data);
+ borrowed_tiled_scatter_case(context.data,0);
+ borrowed_tiled_scatter_case(context.data,1);
  borrowed_skewed_csr_case(context.data);
  borrowed_rows_w8_case(context.data);
  prepared_gather_case(context.data,0);

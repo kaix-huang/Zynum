@@ -42,6 +42,12 @@ pub fn matrixMultiplyF64NTOrdered(context: *execution.Context, args: MatrixProdu
     return adapter.multiplyF64(.ordered_nt, context, args, report, .{});
 }
 
+/// Ordered NT with an optional caller-owned packing area. The entire
+/// borrowed slice must be disjoint from operands, output and controls.
+pub fn matrixMultiplyF64NTOrderedWithWork(context: *execution.Context, args: MatrixProductF64, work: []f64, report: *execution.CallReport) NativeError!void {
+    return adapter.multiplyF64WithWork(.ordered_nt, context, args, work, report, .{});
+}
+
 pub const AdapterControls = struct { owner: []const u8 = &.{}, result: []const u8 = &.{} };
 
 /// An adapter supplies the enclosing context and report extents it owns.
@@ -54,6 +60,26 @@ pub const adapter = struct {
         report: *execution.CallReport,
         controls: AdapterControls,
     ) NativeError!void {
+        return multiplyF64WithWork(method, context, args, &.{}, report, controls);
+    }
+
+    pub fn multiplyF64WithWork(
+        comptime method: core.explicit_f64.Method,
+        context: *execution.Context,
+        args: MatrixProductF64,
+        work: []f64,
+        report: *execution.CallReport,
+        controls: AdapterControls,
+    ) NativeError!void {
+        if (method != .ordered_nt and work.len != 0) return error.Unsupported;
+        // Check a borrowed span before any report write. Empty-work calls
+        // keep the original matrix validation and error order.
+        if (work.len != 0) {
+            const borrowed = try span(work);
+            for (try protectedRanges(context, args, controls, report)) |other| {
+                if (storage.overlaps(borrowed, other)) return error.AliasingNotAllowed;
+            }
+        }
         report.* = .{};
         if (method == .accumulate_nn_fused or method == .accumulate_nn_separate) {
             const alpha: u64 = @bitCast(args.product_scale);
@@ -77,7 +103,7 @@ pub const adapter = struct {
             return error.DimensionMismatch;
         try aliasing.ensureNoMatrixOverlap(f64, a, c);
         try aliasing.ensureNoMatrixOverlap(f64, b, c);
-        const reserved = try protectedRanges(context, args, controls, report);
+        const reserved = (try protectedRanges(context, args, controls, report)) ++ [1]storage.ByteRange{try span(work)};
         const ordered_nn = method == .accumulate_nn_fused or method == .accumulate_nn_separate;
         const fp = @import("../fp_environment.zig");
         if (ordered_nn and !fp.defaultControls()) return error.Unsupported;
@@ -109,7 +135,7 @@ pub const adapter = struct {
             },
             .product_scale = args.product_scale,
             .output_scale = args.result_scale,
-        }, ScratchGuard{ .reserved = &reserved }, report);
+        }, work, ScratchGuard{ .reserved = &reserved }, report);
         // The provider also runs on the submitting thread while releasing
         // the checked batch. Only report success after the final callback.
         if (ordered_nn and !fp.defaultControls()) {

@@ -214,8 +214,8 @@ then negative fused taps in x/y/z order, division and fused correction,
 ordered CSR Block8 weights (including repetitions), then the separate
 recurrence finish `2 * sum - previous`. The planner validates the complete
 CSR and disjoint output spans. Readers and the matching uploaded CSR
-must stay valid through execution. No extra scratch or Heteris manifest
-change is required. The device regression compares complete output bytes
+must stay valid through execution. The launch manifest stays unchanged
+and the operation needs no extra scratch. The device regression compares complete output bytes
 and checks invariance of inputs, including periodic wraps, empty/repeated
 rows and a partial final x block.
 

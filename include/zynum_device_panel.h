@@ -51,6 +51,30 @@ zynum_device_panel_status zynum_device_panel_f64_v1(
  const zynum_device_panel_desc_v1 *,
  heteris_kernel_manifest_v1 *, heteris_kernel_invocation_v1 *);
 
+/* Ordered sum of two or three packed row-major FP64 panels into Y.
+   rows>0, width=1..32, count=2 or 3, reserved=0. Only the first count
+   entries of even and odd are used; all active coefficients must be finite.
+   Starting with the prior Y, accumulate each even/odd coefficient times
+   the corresponding X in ascending term order. Column parity restarts at
+   every row. Every term participates, including zero. Each multiplication
+   and addition rounds separately in FP64.
+
+   Bind the distinct full input allocations in term order to bindings
+   0..count-1, and the distinct read-write output allocation to count.
+   All start at byte zero. Heteris validates the actual allocations and
+   referenced spans. Descriptor, manifest and invocation must occupy
+   distinct valid storage. Errors leave both outputs untouched. The
+   planner neither allocates device memory nor submits work. */
+#define ZYNUM_DEVICE_ORDERED_AXPY_V1 1u
+typedef struct zynum_device_ordered_axpy_desc_v1 {
+ uint32_t abi_version, struct_size, rows, width, count, reserved;
+ double even[3], odd[3];
+} zynum_device_ordered_axpy_desc_v1;
+
+zynum_device_panel_status zynum_device_ordered_axpy_f64_v1(
+ const zynum_device_ordered_axpy_desc_v1 *,
+ heteris_kernel_manifest_v1 *, heteris_kernel_invocation_v1 *);
+
 #define ZYNUM_DEVICE_RADEMACHER_ABI_VERSION 1u
 
 /* Generate a packed row-major FP64 panel of signed magnitudes. rows>0,

@@ -118,6 +118,19 @@ zynum_native_status zynum_native_gemm_f64_row_major_tn_ordered_v1(void *storage,
  const double *b, uint64_t b_capacity_elements, uint64_t ldb, double beta,
  double *c, uint64_t c_capacity_elements, uint64_t ldc,
  zynum_native_report_v1 *report);
+/* Same ordered result and provider contract, with optional caller storage.
+   Work is a writable array of doubles, borrowed only until synchronous
+   return. Its complete declared range must be disjoint from A, B, C,
+   context, report and provider scratch. Pass NULL,0 for direct execution.
+   A small span is valid. The planner may leave it unused. Otherwise its
+   contents are unspecified on return. No extra provider lease or submission. */
+#define ZYNUM_NATIVE_GEMM_F64_ORDERED_WORK_V1 1
+zynum_native_status zynum_native_gemm_f64_row_major_tn_ordered_work_v1(void *storage,
+ uint64_t m, uint64_t n, uint64_t k, double alpha,
+ const double *a, uint64_t a_capacity_elements, uint64_t lda,
+ const double *b, uint64_t b_capacity_elements, uint64_t ldb, double beta,
+ double *c, uint64_t c_capacity_elements, uint64_t ldc,
+ double *work, uint64_t work_capacity_elements, zynum_native_report_v1 *report);
 /* Complex128 row-major CN: C = alpha*adjoint(A)*B + beta*C, with physical
    A(k,m), B(k,n), C(m,n). Complex values use Heteris Data's interleaved
    double(real,imag) representation (16 bytes, alignment 8). All capacities and
@@ -497,6 +510,48 @@ zynum_native_status zynum_native_prepare_borrowed_csr_run8_u32_f64_v1(
  const uint64_t *index_offsets, uint64_t offset_count,
  const uint32_t *indices, uint64_t index_count,
  const double *weights, uint64_t term_count,
+ zynum_native_prepared_rows_f64_v1 **out, zynum_native_report_v1 *report);
+/* Optional borrowed CSR with one uint16_t per term. Each uint64_t row
+   header contains a term offset in bits 0..30, a split-page tag in bit 31,
+   and a uint32_t base or low-page term count in bits 32..63. If the tag
+   is clear, the source row is base + index. If set, the first count terms
+   use index alone and the remaining terms use 65536 + index. Both pages
+   must be nonempty. Empty rows carry only their offset; the terminal
+   header equals term_count, without metadata. Offsets are nondecreasing
+   and start at zero. The term count is at most 2^31-1; input_rows is at
+   most 2^32. Each decoded row is less than input_rows. All weights must
+   be finite. Source arrays are mutually disjoint, immutable and borrowed
+   through successful release. Term order, including duplicates, is
+   preserved; no CSR data are copied. */
+#define ZYNUM_NATIVE_BORROWED_CSR_ROW16_F64_V1 1
+zynum_native_status zynum_native_prepare_borrowed_csr_row16_f64_v1(void *storage,
+ uint64_t input_rows, const uint64_t *offsets, uint64_t offset_count,
+ const uint16_t *indices, const double *weights, uint64_t term_count,
+ zynum_native_prepared_rows_f64_v1 **out, zynum_native_report_v1 *report);
+/* Borrowed output-tiled sparse accumulation. All counts are array element
+   counts, not byte counts. tile_rows is 1..65536. The boundaries array holds
+   cumulative (group, point, weight) counts, one uint64 triple per output tile
+   plus the end sentinel. The first triple is zero. groups holds consecutive
+   uint32 triples (first_input, input_count, point_count). An input interval
+   contains 1..8 rows and each group has at least one point. For each point,
+   row_offsets gives the zero-based row within its tile. The third boundary
+   word always counts logical terms. With zero group_weight_offset_count the
+   weights form a stream in group, point and input order. Otherwise one
+   group_weight_offsets element per group gives its physical pool offset;
+   weight_count is the physical element count. Only the spans of weights
+   referenced by different groups may overlap. input_rows is at most 2^32.
+   All weights must be finite, including unused elements of a physical pool.
+   Contributions to a row (including repeats) follow exactly the logical
+   group, point and input order. All five arrays must be disjoint, immutable and
+   live until handle release. The same execution and release API applies. */
+#define ZYNUM_NATIVE_BORROWED_TILED_SCATTER_F64_V1 1
+zynum_native_status zynum_native_prepare_borrowed_tiled_scatter_f64_v1(
+ void *storage, uint64_t input_rows, uint64_t output_rows, uint64_t tile_rows,
+ const uint64_t *boundaries, uint64_t boundary_word_count,
+ const uint32_t *groups, uint64_t group_word_count,
+ const uint16_t *row_offsets, uint64_t point_count,
+ const uint64_t *group_weight_offsets, uint64_t group_weight_offset_count,
+ const double *weights, uint64_t weight_count,
  zynum_native_prepared_rows_f64_v1 **out, zynum_native_report_v1 *report);
 /* An ordered gather snapshot uses the same lifetime and release contract.
    Preparation copies all row prefixes and weights. Gather overwrites the full

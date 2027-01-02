@@ -607,8 +607,10 @@ src/sparse/pattern.zig
 src/sparse/plan.zig
 src/sparse/prepared_gather.zig
 src/sparse/prepared_rows.zig
+src/sparse/row16.zig
 src/sparse/scalar.zig
 src/sparse/sme_gather.zig
+src/sparse/tiled_scatter.zig
 src/sparse/triangular.zig
 src/sparse/views.zig
 src/zynum.zig

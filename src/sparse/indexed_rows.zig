@@ -386,26 +386,36 @@ pub fn balanceGather(list: []const Row, ends: []usize) bool {
 // Offsets have already been validated. Each nonempty row visits its terms
 // in order, and every row incurs traversal cost even when it has no terms.
 // Use a wide prefix so subtraction and addition are exact for all CSR sizes.
+fn scatterWorkMasked(comptime mask: u64, offsets: []const u64, row: usize) u128 {
+    return @as(u128, offsets[row] & mask) + row;
+}
+
 fn scatterWork(offsets: []const u64, row: usize) u128 {
-    return @as(u128, offsets[row]) + row;
+    return scatterWorkMasked(std.math.maxInt(u64), offsets, row);
 }
 
 /// Look for a contiguous whole-row partition with a meaningfully lower
 /// peak in the rows + terms work model. Return false for small batches,
 /// nearly uniform work or an irreducible expensive row.
 pub fn balanceScatter(offsets: []const u64, ends: []usize) bool {
+    return balanceScatterMasked(std.math.maxInt(u64), offsets, ends);
+}
+
+/// Identical work partition for a CSR whose offset words carry row metadata.
+/// Only the contiguous low offset bits contribute to the prefix model.
+pub fn balanceScatterMasked(comptime mask: u64, offsets: []const u64, ends: []usize) bool {
     if (offsets.len < 2) return false;
     const n = offsets.len - 1;
     const parts = ends.len;
     if (parts < 2 or n / parts < 32) return false;
 
-    const total = scatterWork(offsets, n);
+    const total = scatterWorkMasked(mask, offsets, n);
     const ideal = 1 + (total - 1) / parts;
     var equal_peak: u128 = 0;
     var begin: usize = 0;
     for (0..parts) |i| {
         const end = begin + n / parts + @intFromBool(i < n % parts);
-        equal_peak = @max(equal_peak, scatterWork(offsets, end) - scatterWork(offsets, begin));
+        equal_peak = @max(equal_peak, scatterWorkMasked(mask, offsets, end) - scatterWorkMasked(mask, offsets, begin));
         begin = end;
     }
     // Require at least a 12.5% reduction in the modeled peak. If even the
@@ -416,25 +426,25 @@ pub fn balanceScatter(offsets: []const u64, ends: []usize) bool {
 
     begin = 0;
     for (ends[0 .. parts - 1], 0..) |*cut, i| {
-        const base = scatterWork(offsets, begin);
+        const base = scatterWorkMasked(mask, offsets, begin);
         const target = base + 1 + (total - base - 1) / (parts - i);
         const limit = n - (parts - i - 1);
         var lo = begin + 1;
         var hi = limit;
         while (lo < hi) {
             const mid = lo + (hi - lo) / 2;
-            if (scatterWork(offsets, mid) < target) lo = mid + 1 else hi = mid;
+            if (scatterWorkMasked(mask, offsets, mid) < target) lo = mid + 1 else hi = mid;
         }
         // Compare the two nearest boundaries when both leave nonempty
         // ranges. Prefer the earlier one on ties.
-        if (lo > begin + 1 and scatterWork(offsets, lo) >= target) {
-            if (scatterWork(offsets, lo) - target >= target - scatterWork(offsets, lo - 1)) lo -= 1;
+        if (lo > begin + 1 and scatterWorkMasked(mask, offsets, lo) >= target) {
+            if (scatterWorkMasked(mask, offsets, lo) - target >= target - scatterWorkMasked(mask, offsets, lo - 1)) lo -= 1;
         }
-        if (scatterWork(offsets, lo) - base > target_peak) return false;
+        if (scatterWorkMasked(mask, offsets, lo) - base > target_peak) return false;
         cut.* = lo;
         begin = lo;
     }
-    if (total - scatterWork(offsets, begin) > target_peak) return false;
+    if (total - scatterWorkMasked(mask, offsets, begin) > target_peak) return false;
     ends[parts - 1] = n;
     return true;
 }

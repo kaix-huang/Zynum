@@ -540,3 +540,36 @@ test "Rademacher launch handles every width and checks exact addresses" {
     _ = try rademacherPlan(1, 1, std.math.maxInt(u64), 1);
     try expectError(error.SizeOverflow, rademacherPlan(2, 1, std.math.maxInt(u64), 1));
 }
+
+pub fn orderedName(comptime count: usize) [:0]const u8 {
+    return switch (count) {
+        2 => "zynum_panel_f64_ordered_axpy2",
+        3 => "zynum_panel_f64_ordered_axpy3",
+        else => unreachable,
+    };
+}
+
+pub fn orderedParameters(comptime count: usize) []const type {
+    return switch (count) {
+        2 => &.{ u64, u64, u64, u32, u32, f64, f64, f64, f64 },
+        3 => &.{ u64, u64, u64, u64, u32, u32, f64, f64, f64, f64, f64, f64 },
+        else => unreachable,
+    };
+}
+
+pub fn validOrderedLaunch(comptime count: usize, grid: [3]u32, args: anytype) bool {
+    const p = plan(args[count + 1], args[count + 2], 0, 0) catch return false;
+    if (!std.mem.eql(u32, &grid, &.{ p.blocks, 1, 1 })) return false;
+    inline for (0..count + 1) |i| {
+        const base = args[i];
+        if (base == 0 or base % @alignOf(f64) != 0 or base > std.math.maxInt(u64) - p.bytes) return false;
+        inline for (0..i) |j| {
+            const other = args[j];
+            if ((if (base < other) other - base else base - other) < p.bytes) return false;
+        }
+    }
+    inline for (0..2 * count) |i| {
+        if (!std.math.isFinite(args[count + 3 + i])) return false;
+    }
+    return true;
+}

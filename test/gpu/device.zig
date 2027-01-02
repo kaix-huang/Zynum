@@ -584,6 +584,59 @@ fn orderedRealProducts(d: *Device, borrowed: *gpu.cuda.Borrowed) !void {
     print("Ordered FP64 real column products, aliases and stripe tails passed\n", .{});
 }
 
+fn orderedAxpyPanel(d: *Device, b: *gpu.cuda.Borrowed, comptime width: u32) !void {
+    @setFloatMode(.strict);
+    const rows: u32 = 257;
+    const n = rows * width;
+    const values = [_]f64{ 0, -0.0, 1, -1, 1 + 0x1p-27, 1 - 0x1p-27, 0x1p-1074, -0x1p-1074, 0x1p-1022, -0x1p-1022, 0x1p+100, std.math.inf(f64), -std.math.inf(f64), std.math.nan(f64) };
+    const even = [_]f64{ 1 - 0x1p-27, -1, -0.0 };
+    const odd = [_]f64{ -0.0, -2, 0.5 };
+    var xs: [3][n]f64 = undefined;
+    var initial: [n]f64 = undefined;
+    for (0..n) |i| {
+        initial[i] = values[(i / values.len) % values.len];
+        for (0..3) |j| xs[j][i] = values[(i + 3 * j) % values.len];
+    }
+    const x0 = try upload(f64, d, &xs[0]);
+    defer d.free(x0) catch {};
+    const x1 = try upload(f64, d, &xs[1]);
+    defer d.free(x1) catch {};
+    const x2 = try upload(f64, d, &xs[2]);
+    defer d.free(x2) catch {};
+    const y0 = try upload(f64, d, &initial);
+    defer d.free(y0) catch {};
+    const y1 = try upload(f64, d, &initial);
+    defer d.free(y1) catch {};
+    const xa = [_]u64{ (try d.region(f64, x0, n)).address, (try d.region(f64, x1, n)).address, (try d.region(f64, x2, n)).address };
+    const a = (try d.region(f64, y0, n)).address;
+    const c = (try d.region(f64, y1, n)).address;
+    const geometry: gpu.cuda.Launch = .{ .grid = .{ (n + 255) / 256, 1, 1 }, .threads = 256 };
+    // One read-write output and exactly two or three distinct wave allocations.
+    inline for (.{ 2, 3 }) |count| {
+        try d.write(y0, &initial);
+        try d.write(y1, &initial);
+        for (0..count) |j| {
+            try b.launch("zynum_panel_f64_axpy", geometry, .{ xa[j], a, rows, width, even[j], odd[j] });
+        }
+        if (count == 2) {
+            try b.launch("zynum_panel_f64_ordered_axpy2", geometry, .{ xa[0], xa[1], c, rows, width, even[0], odd[0], even[1], odd[1] });
+        } else {
+            try b.launch("zynum_panel_f64_ordered_axpy3", geometry, .{ xa[0], xa[1], xa[2], c, rows, width, even[0], odd[0], even[1], odd[1], even[2], odd[2] });
+        }
+        var old: [n]f64 = undefined;
+        var new: [n]f64 = undefined;
+        try d.read(y0, &old);
+        try d.read(y1, &new);
+        for (old, new) |x, y| try t.expectEqual(@as(u64, @bitCast(x)), @as(u64, @bitCast(y)));
+        for ([_]gpu.Buffer(f64){ x0, x1, x2 }, 0..) |x, j| {
+            try d.read(x, &new);
+            for (xs[j], new) |u, v| try t.expectEqual(@as(u64, @bitCast(u)), @as(u64, @bitCast(v)));
+        }
+    }
+    try t.expectError(error.InvalidLaunch, b.launch("zynum_panel_f64_ordered_axpy2", geometry, .{ xa[0], xa[1], xa[0], rows, width, even[0], odd[0], even[1], odd[1] }));
+    try t.expectError(error.InvalidLaunch, b.launch("zynum_panel_f64_ordered_axpy3", geometry, .{ xa[0], xa[1], xa[1], c, rows, width, even[0], odd[0], even[1], odd[1], even[2], odd[2] }));
+}
+
 fn borrowedOperations(d: *Device, code: gpu.cuda.Image) !void {
     const x = try upload(f64, d, &.{ 3, 5, -2, 8 });
     defer d.free(x) catch {};
@@ -634,6 +687,8 @@ fn borrowedOperations(d: *Device, code: gpu.cuda.Image) !void {
         try borrowedTensor(d, &borrowed);
         try borrowedMix(d, &borrowed);
         try residentScalarVector(d, &borrowed);
+        inline for (.{ 1, 2, 3, 4, 8, 16, 32 }) |width| try orderedAxpyPanel(d, &borrowed, width);
+        print("Ordered FP64 two- and three-term AXPY panels passed\n", .{});
         try hermitianProducts(d, &borrowed);
         try orderedRealProducts(d, &borrowed);
         try csr_panel.run(d, &borrowed);

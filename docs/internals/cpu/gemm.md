@@ -29,6 +29,16 @@ The [direct NT kernel](../../../src/blas/kernels/shared/matrix_matrix/ordered_nt
 reads the original strides and needs no packing space. The task records
 and any packed operand share one scratch lease until all work completes.
 
+The ordered NT entry with caller workspace can stage AVX-512F/FMA
+panels for long overwrite products. It requires normal worker controls,
+alpha one and beta zero. An output task owns one disjoint slice, laid out
+as consecutive strips of 24 rows of A and 8 rows of B per depth step.
+The right and bottom fringes use the direct kernel, so partial panels
+need no padded inputs. Each output carries its exact FMA prefix between
+depth slabs. Worker flags and original operands remain available for a
+whole-task scalar replay on NaN. The planner accepts an empty or short
+slice and keeps direct execution available. Tile sizes and packing thresholds are internal tuning parameters.
+
 On Apple silicon, [direct NT](../../../src/blas/kernels/arch/aarch64/matrix_matrix/sme_nt.zig)
 and [wide prepared products](../../../src/blas/kernels/arch/aarch64/matrix_matrix/sme_rotate.zig)
 share an [SME calling convention](../../../src/blas/kernels/arch/aarch64/asm/streaming_panel.zig)

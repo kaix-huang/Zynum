@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Zynum contributors
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-//! Host-only plan for two packed FP64 panels. Allocate nothing and publish
+//! Host-only plans for packed FP64 panels. Allocate nothing and publish
 //! nothing until all caller-supplied metadata has passed validation.
 const std = @import("std");
 const abi = @import("abi.zig");
@@ -625,4 +625,126 @@ test "Rademacher planner binds whole output and caller-owned prefix, without alt
     try expect(zynum_device_rademacher_f64_v1(@ptrFromInt(@intFromPtr(&d) + 1), &m, &call) == invalid);
     try std.testing.expectEqualDeep(before_m, m);
     try std.testing.expectEqualDeep(before_call, call);
+}
+
+const OrderedDesc = c.zynum_device_ordered_axpy_desc_v1;
+export fn zynum_device_ordered_axpy_f64_v1(
+    desc: ?*align(1) const OrderedDesc,
+    manifest: ?*align(1) Manifest,
+    invocation: ?*align(1) Invocation,
+) Status {
+    const ranges = [_]abi.Range{
+        abi.Range.init(@intFromPtr(desc), OrderedDesc, 1) orelse return invalid,
+        abi.Range.init(@intFromPtr(manifest), Manifest, 1) orelse return invalid,
+        abi.Range.init(@intFromPtr(invocation), Invocation, 1) orelse return invalid,
+    };
+    for (ranges, 0..) |a, i| {
+        for (ranges[0..i]) |other| if (a.overlaps(other)) return invalid;
+    }
+    const d = desc.?.*;
+    if (d.abi_version != c.ZYNUM_DEVICE_ORDERED_AXPY_V1 or d.struct_size != @sizeOf(OrderedDesc) or d.reserved != 0 or d.count < 2 or d.count > 3) return invalid;
+    for (0..d.count) |i| if (!std.math.isFinite(d.even[i]) or !std.math.isFinite(d.odd[i])) return invalid;
+    const p = panel.plan(d.rows, d.width, 0, 0) catch |err| return switch (err) {
+        error.InvalidShape => invalid,
+        error.Unsupported => unsupported,
+        error.SizeOverflow => overflow,
+    };
+    const m: *Manifest = @alignCast(manifest.?);
+    const call: *Invocation = @alignCast(invocation.?);
+    const start = d.count + 1;
+    if (d.count == 2) {
+        abi.initManifest(m, panel.orderedName(2), panel.threads, c.ZYNUM_DEVICE_PANEL_SEPARATE, 9);
+    } else {
+        abi.initManifest(m, panel.orderedName(3), panel.threads, c.ZYNUM_DEVICE_PANEL_SEPARATE, 12);
+    }
+    abi.initInvocation(call, .{ p.blocks, 1, 1 });
+    for (0..start) |i| {
+        m.params[i] = abi.param(if (i == d.count) c.HETERIS_KERNEL_READ_WRITE else c.HETERIS_KERNEL_READ, 8);
+        call.args[i] = abi.buffer(@intCast(i), 0, p.bytes);
+    }
+    m.params[start] = abi.param(c.HETERIS_KERNEL_U32, 4);
+    m.params[start + 1] = m.params[start];
+    call.args[start] = abi.value(d.rows);
+    call.args[start + 1] = abi.value(d.width);
+    for (0..d.count) |i| {
+        m.params[start + 2 + 2 * i] = abi.param(c.HETERIS_KERNEL_F64, 8);
+        m.params[start + 3 + 2 * i] = m.params[start + 2 + 2 * i];
+        call.args[start + 2 + 2 * i] = abi.value(@bitCast(d.even[i]));
+        call.args[start + 3 + 2 * i] = abi.value(@bitCast(d.odd[i]));
+    }
+    return c.ZYNUM_DEVICE_PANEL_OK;
+}
+
+test "ordered AXPY host plans validate full disjoint storage transactionally" {
+    const t = std.testing;
+    var d: OrderedDesc = .{
+        .abi_version = c.ZYNUM_DEVICE_ORDERED_AXPY_V1,
+        .struct_size = @sizeOf(OrderedDesc),
+        .rows = 257,
+        .width = 3,
+        .count = 2,
+        .reserved = 0,
+        .even = .{ 1, -2, 0x1p-1074 },
+        .odd = .{ -0.0, 0, 0.5 },
+    };
+    var m: Manifest = undefined;
+    var call: Invocation = undefined;
+    const bytes = 257 * 3 * 8;
+    for (2..4) |n| {
+        d.count = @intCast(n);
+        try t.expectEqual(c.ZYNUM_DEVICE_PANEL_OK, zynum_device_ordered_axpy_f64_v1(&d, &m, &call));
+        try t.expectEqual(@as(u32, if (n == 2) 9 else 12), m.param_count);
+        try t.expectEqual(@as(u32, c.ZYNUM_DEVICE_PANEL_SEPARATE), m.policy);
+        try t.expectEqualStrings(if (n == 2) "zynum_panel_f64_ordered_axpy2" else "zynum_panel_f64_ordered_axpy3", std.mem.sliceTo(&m.symbol, 0));
+        try t.expectEqualDeep([3]u32{ 4, 1, 1 }, call.grid);
+        try t.expectEqualDeep([3]u32{ 256, 1, 1 }, m.block);
+        for (0..n + 1) |i| {
+            try t.expectEqualDeep(abi.param(if (i == n) c.HETERIS_KERNEL_READ_WRITE else c.HETERIS_KERNEL_READ, 8), m.params[i]);
+            try t.expectEqualDeep(abi.buffer(@intCast(i), 0, bytes), call.args[i]);
+        }
+        for (0..2) |j| {
+            try t.expectEqualDeep(abi.param(c.HETERIS_KERNEL_U32, 4), m.params[n + 1 + j]);
+        }
+        try t.expectEqualDeep(abi.value(d.rows), call.args[n + 1]);
+        try t.expectEqualDeep(abi.value(d.width), call.args[n + 2]);
+        for (0..n) |i| {
+            try t.expectEqualDeep(abi.param(c.HETERIS_KERNEL_F64, 8), m.params[n + 3 + 2 * i]);
+            try t.expectEqualDeep(abi.param(c.HETERIS_KERNEL_F64, 8), m.params[n + 4 + 2 * i]);
+            try t.expectEqualDeep(abi.value(@bitCast(d.even[i])), call.args[n + 3 + 2 * i]);
+            try t.expectEqualDeep(abi.value(@bitCast(d.odd[i])), call.args[n + 4 + 2 * i]);
+        }
+    }
+    const before_m = m;
+    const before_call = call;
+    const good = d;
+    for (0..8) |i| {
+        d = good;
+        switch (i) {
+            0 => d.abi_version += 1,
+            1 => d.struct_size -= 1,
+            2 => d.rows = 0,
+            3 => d.width = 0,
+            4 => d.reserved = 1,
+            5 => d.count = 1,
+            6 => d.count = 4,
+            7 => d.odd[2] = std.math.nan(f64),
+            else => unreachable,
+        }
+        try t.expectEqual(invalid, zynum_device_ordered_axpy_f64_v1(&d, &m, &call));
+    }
+    d = good;
+    d.width = 33;
+    try t.expectEqual(unsupported, zynum_device_ordered_axpy_f64_v1(&d, &m, &call));
+    d = good;
+    try t.expectEqual(invalid, zynum_device_ordered_axpy_f64_v1(null, &m, &call));
+    try t.expectEqual(invalid, zynum_device_ordered_axpy_f64_v1(&d, &m, @ptrCast(&m)));
+    try t.expectEqual(invalid, zynum_device_ordered_axpy_f64_v1(@ptrCast(&m), &m, &call));
+    try t.expectEqual(invalid, zynum_device_ordered_axpy_f64_v1(@ptrCast(&call), &m, &call));
+    try t.expectEqualDeep(before_m, m);
+    try t.expectEqualDeep(before_call, call);
+    // Inactive coefficient words belong to no kernel argument.
+    d.count = 2;
+    d.even[2] = std.math.inf(f64);
+    d.odd[2] = std.math.nan(f64);
+    try t.expectEqual(c.ZYNUM_DEVICE_PANEL_OK, zynum_device_ordered_axpy_f64_v1(&d, &m, &call));
 }

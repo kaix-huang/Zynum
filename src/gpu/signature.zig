@@ -89,6 +89,7 @@ const Catalog = struct {
             if (operation.supportsFused())
                 self.add(operation.fusedName(), panel.threads, &.{ u64, u64, u32, u32, f64, f64 });
         }
+        inline for (.{ 2, 3 }) |count| self.add(panel.orderedName(count), panel.threads, panel.orderedParameters(count));
         self.add(panel.rademacher_name, panel.threads, &.{ u64, u64, u32, u32, u64, u64, u64, u64, u64, u64 });
         for (std.enums.values(panel.MixVariant)) |variant| {
             self.add(variant.name(), panel.threads, variant.parameters());
@@ -177,6 +178,9 @@ pub fn validShape(comptime name: [:0]const u8, grid: [3]u32, args: anytype) bool
     inline for (comptime std.enums.values(panel.Operation)) |operation| {
         if (comptime std.mem.eql(u8, name, operation.name())) return panel.validLaunch(operation, grid, args);
         if (comptime operation.supportsFused() and std.mem.eql(u8, name, operation.fusedName())) return panel.validLaunch(operation, grid, args);
+    }
+    inline for (.{ 2, 3 }) |count| {
+        if (comptime std.mem.eql(u8, name, panel.orderedName(count))) return panel.validOrderedLaunch(count, grid, args);
     }
     if (comptime std.mem.eql(u8, name, panel.rademacher_name)) return panel.validRademacherLaunch(grid, args);
     inline for (comptime std.enums.values(panel.MixVariant)) |variant| {
@@ -1112,4 +1116,54 @@ test "raw Hermitian products require adjacent pairs and C bound to A" {
     }
     const large: Args = .{ 8, 8, 8, 1 << 44, std.math.maxInt(u32), 32, 1, 65536, 1 };
     try expect(validShape(products.hermitian, .{ 4096, 1, 1 }, large));
+}
+
+test "ordered AXPY signatures impose exact shape and disjoint spans" {
+    const expect = std.testing.expect;
+    const Args2 = struct { u64, u64, u64, u32, u32, f64, f64, f64, f64 };
+    const Args3 = struct { u64, u64, u64, u64, u32, u32, f64, f64, f64, f64, f64, f64 };
+    validate(panel.orderedName(2), Args2);
+    validate(panel.orderedName(3), Args3);
+    try expect(validateThreads(panel.orderedName(2), 256));
+    try expect(validateThreads(panel.orderedName(3), 256));
+    try expect(!validateThreads(panel.orderedName(3), 128));
+    const bytes = 257 * 3 * 8;
+    const a: Args2 = .{ 8, 8 + bytes, 8 + 2 * bytes, 257, 3, 1.0, -0.0, -1.0, 0.0 };
+    const b: Args3 = .{ 8, 8 + bytes, 8 + 2 * bytes, 8 + 3 * bytes, 257, 3, 1.0, -0.0, -1.0, 0.0, 0x1p-1074, 0.5 };
+    const grid: [3]u32 = .{ 4, 1, 1 };
+    try expect(validShape(panel.orderedName(2), grid, a));
+    try expect(validShape(panel.orderedName(3), grid, b));
+    try expect(!validShape(panel.orderedName(2), .{ 3, 1, 1 }, a));
+    try expect(!validShape(panel.orderedName(3), .{ 4, 2, 1 }, b));
+    inline for (0..4) |i| {
+        var bad = b;
+        bad[i] = 0;
+        try expect(!validShape(panel.orderedName(3), grid, bad));
+        bad = b;
+        bad[i] += 1;
+        try expect(!validShape(panel.orderedName(3), grid, bad));
+        bad = b;
+        bad[i] = std.math.maxInt(u64) - 7;
+        try expect(!validShape(panel.orderedName(3), grid, bad));
+        inline for (0..i) |j| {
+            bad = b;
+            bad[i] = bad[j];
+            try expect(!validShape(panel.orderedName(3), grid, bad));
+            bad[i] = bad[j] + bytes - 8;
+            try expect(!validShape(panel.orderedName(3), grid, bad));
+        }
+    }
+    inline for (6..12) |i| {
+        var bad = b;
+        bad[i] = std.math.inf(f64);
+        try expect(!validShape(panel.orderedName(3), grid, bad));
+        bad[i] = std.math.nan(f64);
+        try expect(!validShape(panel.orderedName(3), grid, bad));
+    }
+    var bad = b;
+    bad[4] = 0;
+    try expect(!validShape(panel.orderedName(3), grid, bad));
+    bad = b;
+    bad[5] = 33;
+    try expect(!validShape(panel.orderedName(3), grid, bad));
 }

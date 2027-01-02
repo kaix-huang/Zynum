@@ -319,19 +319,78 @@ export fn zynum_native_prepare_borrowed_rows_f64_v1(storage: ?*anyopaque, input_
 }
 
 export fn zynum_native_prepare_borrowed_csr_u32_f64_v1(storage: ?*anyopaque, input_rows: u64, offsets: ?*align(1) const u64, count: u64, columns: ?*align(1) const u32, weights: ?*align(1) const f64, terms: u64, out: ?*align(1) Slot, report: ?*align(1) Report) i32 {
-    return prepareBorrowedCsr(false, storage, input_rows, offsets, null, count, columns, terms, weights, terms, out, report);
+    return prepareBorrowedCsr(u32, false, storage, input_rows, offsets, null, count, columns, terms, weights, terms, out, report);
 }
 
 export fn zynum_native_prepare_borrowed_csr_run8_u32_f64_v1(storage: ?*anyopaque, input_rows: u64, offsets: ?*align(1) const u64, index_offsets: ?*align(1) const u64, count: u64, columns: ?*align(1) const u32, index_count: u64, weights: ?*align(1) const f64, terms: u64, out: ?*align(1) Slot, report: ?*align(1) Report) i32 {
-    return prepareBorrowedCsr(true, storage, input_rows, offsets, index_offsets, count, columns, index_count, weights, terms, out, report);
+    return prepareBorrowedCsr(u32, true, storage, input_rows, offsets, index_offsets, count, columns, index_count, weights, terms, out, report);
 }
 
-fn prepareBorrowedCsr(comptime runs: bool, storage: ?*anyopaque, input_rows: u64, offsets: ?*align(1) const u64, index_offsets: ?*align(1) const u64, count: u64, columns: ?*align(1) const u32, index_count: u64, weights: ?*align(1) const f64, terms: u64, out: ?*align(1) Slot, report: ?*align(1) Report) i32 {
+export fn zynum_native_prepare_borrowed_csr_row16_f64_v1(storage: ?*anyopaque, input_rows: u64, offsets: ?*align(1) const u64, count: u64, columns: ?*align(1) const u16, weights: ?*align(1) const f64, terms: u64, out: ?*align(1) Slot, report: ?*align(1) Report) i32 {
+    return prepareBorrowedCsr(u16, false, storage, input_rows, offsets, null, count, columns, terms, weights, terms, out, report);
+}
+
+export fn zynum_native_prepare_borrowed_tiled_scatter_f64_v1(
+    storage: ?*anyopaque,
+    input_rows: u64,
+    output_rows: u64,
+    tile_rows: u64,
+    boundaries: ?*align(1) const u64,
+    boundary_words: u64,
+    groups: ?*align(1) const u32,
+    group_words: u64,
+    row_offsets: ?*align(1) const u16,
+    point_count: u64,
+    group_weight_offsets: ?*align(1) const u64,
+    group_weight_offset_count: u64,
+    weights: ?*align(1) const f64,
+    terms: u64,
+    out: ?*align(1) Slot,
+    report: ?*align(1) Report,
+) i32 {
+    const adapter = native.panel_adapter;
+    comptime {
+        if (@sizeOf(adapter.TileBoundary) != 3 * @sizeOf(u64) or
+            @sizeOf(adapter.TileGroup) != 3 * @sizeOf(u32))
+            @compileError("Native scatter triples must be dense");
+    }
+    const call = PlanCall.init(storage, out, report) catch |err| return status(err);
+    if (boundary_words % 3 != 0 or group_words % 3 != 0) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
+    const inputs = size(input_rows) catch |err| return status(err);
+    const outputs = size(output_rows) catch |err| return status(err);
+    const height = size(tile_rows) catch |err| return status(err);
+    const bounds = Address.init(u64, boundaries, boundary_words) catch |err| return status(err);
+    const runs = Address.init(u32, groups, group_words) catch |err| return status(err);
+    const points = Address.init(u16, row_offsets, point_count) catch |err| return status(err);
+    const offsets = Address.init(u64, group_weight_offsets, group_weight_offset_count) catch |err| return status(err);
+    const values = Address.init(f64, weights, terms) catch |err| return status(err);
+    const slot = Address.init(Slot, call.slot, 1) catch unreachable;
+    for ([_]Address{ bounds, runs, points, offsets, values }) |source|
+        slot.separate(source) catch |err| return status(err);
+    if (call.slot.* != null) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
+    var result: native.CallReport = .{};
+    const handle = adapter.prepareBorrowedTiled(call.context.core(), inputs, outputs, .{
+        .tile_rows = height,
+        .boundaries = bounds.view(adapter.TileBoundary),
+        .groups = runs.view(adapter.TileGroup),
+        .row_offsets = points.view(u16),
+        .group_weight_offsets = offsets.view(u64),
+        .weights = values.view(f64),
+    }, &result, .{
+        .owner = std.mem.asBytes(call.context),
+        .result = std.mem.asBytes(call.report),
+        .slot = std.mem.asBytes(call.slot),
+    }) catch |err| return finish(call.context, call.report, result, err);
+    call.slot.* = @ptrCast(handle);
+    return finish(call.context, call.report, result, null);
+}
+
+fn prepareBorrowedCsr(comptime Column: type, comptime runs: bool, storage: ?*anyopaque, input_rows: u64, offsets: ?*align(1) const u64, index_offsets: ?*align(1) const u64, count: u64, columns: ?*align(1) const Column, index_count: u64, weights: ?*align(1) const f64, terms: u64, out: ?*align(1) Slot, report: ?*align(1) Report) i32 {
     const call = PlanCall.init(storage, out, report) catch |err| return status(err);
     const input_count = size(input_rows) catch |err| return status(err);
     const offsets_view = Address.init(u64, offsets, count) catch |err| return status(err);
     const index_offsets_view = Address.init(u64, index_offsets, if (runs) count else 0) catch |err| return status(err);
-    const columns_view = Address.init(u32, columns, index_count) catch |err| return status(err);
+    const columns_view = Address.init(Column, columns, index_count) catch |err| return status(err);
     const weights_view = Address.init(f64, weights, terms) catch |err| return status(err);
     // Never read or write the handle slot through the caller's CSR. Check all
     // remaining writable ranges again before validation and provider admission.
@@ -340,15 +399,15 @@ fn prepareBorrowedCsr(comptime runs: bool, storage: ?*anyopaque, input_rows: u64
         slot.separate(source) catch |err| return status(err);
     if (call.slot.* != null) return c.ZYNUM_NATIVE_INVALID_ARGUMENT;
     var result: native.CallReport = .{};
-    const prepare = if (runs) native.panel_adapter.prepareBorrowedRunRows else native.panel_adapter.prepareBorrowedCompactRows;
+    const prepare = if (runs) native.panel_adapter.prepareBorrowedRunRows else if (Column == u16) native.panel_adapter.prepareBorrowedRow16Rows else native.panel_adapter.prepareBorrowedCompactRows;
     const handle = prepare(call.context.core(), input_count, if (runs) .{
         .offsets = offsets_view.view(u64),
         .index_offsets = index_offsets_view.view(u64),
-        .indices = columns_view.view(u32),
+        .indices = columns_view.view(Column),
         .weights = weights_view.view(f64),
     } else .{
         .offsets = offsets_view.view(u64),
-        .indices = columns_view.view(u32),
+        .indices = columns_view.view(Column),
         .weights = weights_view.view(f64),
     }, &result, .{
         .owner = std.mem.asBytes(call.context),

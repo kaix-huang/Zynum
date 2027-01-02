@@ -91,10 +91,11 @@ for each call. [Native C header](../include/zynum_native.h)
 | Dense FP64 | Use `zynum_native_gemm_f64_nn_v1` for column-major NN and `zynum_native_gemm_f64_tn_v1` for column-major TN. Select `ZYNUM_NATIVE_ALGORITHM_PORTABLE_GENERIC`. |
 | Ordered NN accumulation | Use `zynum_native_gemm_f64_nn_accumulate_v1` to continue a column-major sum across panels. Set alpha to 1 and beta to 0 for the first panel or 1 to resume. |
 | FP64 Gram and other row-major TN products | Use `zynum_native_gemm_f64_row_major_tn_ordered_v1` for long reductions or a bounded provider scratch budget. It walks strided inputs in increasing K order with one batch and scratch for task/control records. `zynum_native_gemm_f64_row_major_tn_v1` may pack A through the provider. Eligible long AArch64 products read both panels directly. |
+| FP64 ordered row-major TN with spare storage | With `ZYNUM_NATIVE_GEMM_F64_ORDERED_WORK_V1`, use `zynum_native_gemm_f64_row_major_tn_ordered_work_v1`. Pass a writable disjoint `double` array and its capacity in elements before the report. The call borrows it through synchronous return. A short span or `NULL, 0` is valid. Packing never retries a rejected allocation or submission. |
 | Complex128 projections | Use `zynum_native_gemm_c128_row_major_cn_v1` for an adjoint times a normal operand and `zynum_native_gemm_c128_tn_v1` for a column-major transpose times a normal operand. Both take interleaved Complex128, finite scalar components, and capacities and leading dimensions in complex elements. |
 | Generalized symmetric or Hermitian eigenproblem | For real data use `zynum_native_generalized_symmetric_eigen_f64_v1` (Jacobi), `zynum_native_generalized_symmetric_eigen_ql_f64_v1` (QL), or opt in to parallel phases with `zynum_native_generalized_symmetric_eigen_ql_f64_v2`. Use `zynum_native_generalized_hermitian_eigen_c128_v1` for complex data. Supply both finite triangles of H and S. Read ascending eigenvalues and corresponding coefficient columns only after OK, CONVERGED and COMPLETE. See [eigenproblem verification](#eigenproblem-verification). |
 | Ordered f64 panels | Use `zynum_native_gather_rows_f64_v1` for weighted sums, `zynum_native_accumulate_rows_f64_v1` to update existing rows, or `zynum_native_periodic_stencil_f64_v1` for an axis-0-fastest grid. See [panel layouts and arithmetic](../include/zynum_native.h). |
-| Repeated CSR updates | Start with a null handle. Choose `zynum_native_prepare_rows_f64_v1`, `zynum_native_prepare_borrowed_rows_f64_v1`, or `zynum_native_prepare_borrowed_csr_u32_f64_v1` once, then `zynum_native_accumulate_prepared_f64_v1` for each panel. Release with `zynum_native_release_rows_f64_v1` on the same context. |
+| Repeated CSR updates | Start with a null handle. Choose `zynum_native_prepare_rows_f64_v1`, `zynum_native_prepare_borrowed_rows_f64_v1`, `zynum_native_prepare_borrowed_csr_u32_f64_v1`, or `zynum_native_prepare_borrowed_csr_row16_f64_v1` once, then `zynum_native_accumulate_prepared_f64_v1` for each panel. Release with `zynum_native_release_rows_f64_v1` on the same context. |
 | Repeated weighted gathers | Start with a null handle. Prepare with `zynum_native_prepare_gather_f64_v1`, or use `zynum_native_prepare_borrowed_gather_f64_v1` for fixed, caller-owned arrays. Apply `zynum_native_gather_prepared_f64_v1` to each panel. Release with `zynum_native_release_rows_f64_v1` on the same context. |
 | Scaled prepared gathers | Use the gather handle with `zynum_native_gather_scaled_prepared_f64_v1`. Supply one FP64 scale per output row. |
 | Periodic stencil and prepared scatter | Use `zynum_native_periodic_stencil_accumulate_prepared_f64_v1` with a scatter handle and a coefficient panel of the same width. An optional step descriptor advances a Chebyshev recurrence in the same submission. |
@@ -141,6 +142,77 @@ saves 28 bytes per eight-column run at a cost of eight bytes per offset
 in the second table. Choose it when the source already owns this encoding
 or can construct it directly. Keep all four arrays immutable and disjoint
 from writable storage through successful release.
+
+`ZYNUM_NATIVE_BORROWED_CSR_ROW16_F64_V1` identifies the independent
+`zynum_native_prepare_borrowed_csr_row16_f64_v1` entry point. It uses the
+same argument order as compact CSR with `uint16_t` indices. Each term
+occupies ten bytes (two for its index and eight for its weight) in the
+caller-owned arrays, with one `uint64_t` header per row plus a terminal.
+The header encodes three fields:
+
+- Bits 0–30 are the term offset into both the indices and weight arrays.
+- Bit 31 selects a two-page row.
+- Bits 32–63 supply a `uint32_t` base for an ordinary row, or the number
+  of low-page terms for a two-page row.
+
+With the tag clear, decode each source column as `base + index`. With the
+tag set, decode the first `count` terms as `index` and the remaining terms
+as `65536 + index`. Require `0 < count < row_length` for a tagged row.
+Use a base row for a single page. Empty rows have no tag or upper bits.
+The offsets start at zero, are nondecreasing, and the terminal header
+is exactly `term_count`. The term count is at most 2³¹−1, and the input
+row count is at most 2³². Each decoded column must be in range, and every
+weight must be finite. For example, headers
+`[(90000 << 32), (2 << 32) | (1 << 31) | 3, 7, 7]`, indices
+`[1,0,2, 1,0, 2,1]` select columns `[90001,90000,90002]`, then
+`[1,0,65538,65537]`, then an empty row. Supply the seven weights in that
+order. Neither page requires sorted indices. Duplicate columns and zero
+weights retain their original positions.
+
+Keep all three source arrays mutually disjoint, live, stable and immutable
+through successful release. Preparation validates the entire encoding once
+and retains a fixed-size provider-backed handle; it does not allocate or
+copy CSR storage. The scatter applications and W8 continuation retain the
+same term arithmetic order and logical row/term task partition as compact
+CSR. Use the compact or interleaved entry point for an unrepresentable
+source layout; no precision or storage fallback occurs inside preparation.
+
+For many scatter rows with a shared set of input channels, check
+`ZYNUM_NATIVE_BORROWED_TILED_SCATTER_F64_V1` before calling
+`zynum_native_prepare_borrowed_tiled_scatter_f64_v1`. This optional format
+groups adjacent input rows and reuses them across output points. The
+caller owns the immutable, disjoint arrays until successful release.
+The input has at most 2^32 rows. Different groups may reference
+overlapping ranges within the weight pool. Every stored weight must
+be finite, including any unused entries.
+
+| Array | Contents |
+| --- | --- |
+| `boundaries` | Cumulative group, point and weight counts at the start of each tile, followed by the three logical totals. The first triple is zero. |
+| `groups` | A triple per group giving its first input row, its input count from 1 to 8 and a positive point count. |
+| `row_offsets` | A 16-bit offset within the current output tile for each point. |
+| `group_weight_offsets` | Optional physical FP64 pool offsets, one per group. Pass null and zero for a contiguous stream. |
+| `weights` | FP64 factors in point, then input order for each group. The length is the physical pool element count. |
+
+Pass array lengths in elements. A table of eight groups uses 24 words in
+`groups`. Tile height ranges from 1 to 65,536 rows. The last tile can be
+short. Each point adds all inputs of its group, in order, to the selected
+output row. Repeated offsets are valid. Keep each row's original contribution
+order when converting a matrix, including repeated entries and zero factors.
+
+For example, choose two rows per tile and three output rows. Boundaries
+`[0,0,0, 1,2,4, 2,3,5]`, groups `[1,2,2, 0,1,1]`, row offsets
+`[1,0,0]` and weights `[2,3,4,5,6]` add `2*x[1] + 3*x[2]` to
+output row 1, `4*x[1] + 5*x[2]` to row 0 and `6*x[0]` to row 2.
+The optional offsets can repeat or reference overlapping read-only spans,
+as long as every group's full weight span fits the supplied physical pool.
+All boundary weight counts, including the final count, remain logical terms.
+For example, a group using factors `[2,3]` may share the same physical pool
+offset with a second group that uses the same factors. Work partitioning
+still counts both logical contributions. The panel's arithmetic mode applies
+to each individual contribution.
+Preparation verifies the tables before admitting the handle. Use the same
+prepared accumulation and release calls as for borrowed CSR.
 
 Prepared gathers suit fixed sparse projections applied repeatedly to different
 right-hand sides. Preparation copies all index prefixes and weights into one
@@ -290,6 +362,15 @@ The call completes IEEE arithmetic even when nonfinite matrix values
 propagate into the result. Zero alpha or K skips the input reads. Zero beta
 skips the read of old C. Keep writable backing, context and report disjoint
 from live operands. The two read-only operands may share backing.
+
+### Ordered FP64 device updates
+
+The [device panel planner](../include/zynum_device_panel.h) exposes
+`zynum_device_ordered_axpy_f64_v1`. Supply two or three read-only inputs
+and a distinct read-write output. The planner fills a Heteris v1 manifest
+and invocation without allocating buffers or submitting work. Keep every
+buffer alive through completion. The [kernel contract](users/gpu.md#ordered-fp64-panel-accumulation)
+describes the update order, rounding, shapes and matching image entries.
 
 ## Eigenproblem verification
 

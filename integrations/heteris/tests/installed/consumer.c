@@ -20,6 +20,7 @@ ABI_ASSERT(sizeof(zynum_complex128) == 16, "complex128 width");
 ABI_ASSERT(offsetof(zynum_complex128, imag) == 8, "complex128 layout");
 ABI_ASSERT(sizeof(zynum_native_context_requirements_v1) == 40, "requirements layout");
 ABI_ASSERT(sizeof(zynum_native_report_v1) == 72, "report layout");
+ABI_ASSERT(ZYNUM_NATIVE_GEMM_F64_ORDERED_WORK_V1 == 1, "borrowed ordered GEMM availability");
 int main(void) {
     check_system_math();
 #if defined(__linux__) && defined(__x86_64__) && defined(__GNUC__) && !defined(__clang__)
@@ -38,6 +39,8 @@ int main(void) {
                                       NULL, 0, 0, NULL) == ZYNUM_NATIVE_INVALID_ARGUMENT);
     assert(zynum_native_gemm_f64_row_major_tn_ordered_v1(NULL, 0, 0, 0, 1, NULL, 0, 0, NULL, 0, 0, 0,
                                       NULL, 0, 0, NULL) == ZYNUM_NATIVE_INVALID_ARGUMENT);
+    assert(zynum_native_gemm_f64_row_major_tn_ordered_work_v1(NULL, 0, 0, 0, 1, NULL, 0, 0,
+                                      NULL, 0, 0, 0, NULL, 0, 0, NULL, 0, NULL) == ZYNUM_NATIVE_INVALID_ARGUMENT);
     assert(zynum_native_gemm_c128_row_major_cn_v1(NULL, 0, 0, 0, 1, 0, NULL, 0, 0,
              NULL, 0, 0, 0, 0, NULL, 0, 0, NULL) == ZYNUM_NATIVE_INVALID_ARGUMENT);
     assert(zynum_native_gemm_c128_tn_v1(NULL, 0, 0, 0, 1, 0, NULL, 0, 0,

@@ -739,8 +739,10 @@
         "src/sparse/plan.zig",
         "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
+        "src/sparse/row16.zig",
         "src/sparse/scalar.zig",
         "src/sparse/sme_gather.zig",
+        "src/sparse/tiled_scatter.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig",
@@ -780,7 +782,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "blas_module_tests",
@@ -1076,8 +1078,10 @@
         "src/sparse/plan.zig",
         "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
+        "src/sparse/row16.zig",
         "src/sparse/scalar.zig",
         "src/sparse/sme_gather.zig",
+        "src/sparse/tiled_scatter.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig",
@@ -1108,7 +1112,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "blas_public_surface_contract_tests",
@@ -1407,8 +1411,10 @@
         "src/sparse/plan.zig",
         "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
+        "src/sparse/row16.zig",
         "src/sparse/scalar.zig",
         "src/sparse/sme_gather.zig",
+        "src/sparse/tiled_scatter.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig",
@@ -1419,7 +1425,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "cblas_tests",
@@ -1804,8 +1810,10 @@
         "src/sparse/plan.zig",
         "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
+        "src/sparse/row16.zig",
         "src/sparse/scalar.zig",
         "src/sparse/sme_gather.zig",
+        "src/sparse/tiled_scatter.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig",
@@ -1817,7 +1825,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "fortran_tests",
@@ -1877,7 +1885,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "fortran_tests",
@@ -2509,8 +2517,10 @@
         "src/sparse/plan.zig",
         "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
+        "src/sparse/row16.zig",
         "src/sparse/scalar.zig",
         "src/sparse/sme_gather.zig",
+        "src/sparse/tiled_scatter.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/symmetric_adapter_candidate_test.zig",
@@ -2590,7 +2600,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "lapack_tests",
@@ -2628,7 +2638,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "lapack_tests",
@@ -2678,7 +2688,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "lapack_tests",
@@ -2708,7 +2718,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "lapack_tests",
@@ -2738,7 +2748,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "lapack_tests",
@@ -3444,8 +3454,10 @@
         "src/sparse/plan.zig",
         "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
+        "src/sparse/row16.zig",
         "src/sparse/scalar.zig",
         "src/sparse/sme_gather.zig",
+        "src/sparse/tiled_scatter.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig",
@@ -3505,7 +3517,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "modern_tests",
@@ -3535,7 +3547,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "modern_tests",
@@ -3545,7 +3557,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "modern_tests",
@@ -3555,7 +3567,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "modern_tests",
@@ -4175,8 +4187,10 @@
         "src/sparse/plan.zig",
         "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
+        "src/sparse/row16.zig",
         "src/sparse/scalar.zig",
         "src/sparse/sme_gather.zig",
+        "src/sparse/tiled_scatter.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig",
@@ -4202,7 +4216,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "sparse_tests",
@@ -4232,7 +4246,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "sparse_tests",
@@ -4262,7 +4276,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "sparse_tests",
@@ -4322,7 +4336,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "sparse_tests",
@@ -6057,8 +6071,10 @@
         "src/sparse/plan.zig",
         "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
+        "src/sparse/row16.zig",
         "src/sparse/scalar.zig",
         "src/sparse/sme_gather.zig",
+        "src/sparse/tiled_scatter.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig",
@@ -6109,7 +6125,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "zynum_public_surface_contract_tests",
@@ -6394,8 +6410,10 @@
         "src/sparse/plan.zig",
         "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
+        "src/sparse/row16.zig",
         "src/sparse/scalar.zig",
         "src/sparse/sme_gather.zig",
+        "src/sparse/tiled_scatter.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig"
@@ -6404,7 +6422,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "dynamic_tests",
@@ -6424,7 +6442,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "dynamic_tests",
@@ -6721,8 +6739,10 @@
         "src/sparse/plan.zig",
         "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
+        "src/sparse/row16.zig",
         "src/sparse/scalar.zig",
         "src/sparse/sme_gather.zig",
+        "src/sparse/tiled_scatter.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig"
@@ -6751,7 +6771,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "checked_cholesky_tests",
@@ -6781,7 +6801,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "checked_cholesky_tests",
@@ -6811,7 +6831,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "checked_cholesky_tests",
@@ -6821,7 +6841,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "checked_cholesky_tests",
@@ -7157,8 +7177,10 @@
         "src/sparse/plan.zig",
         "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
+        "src/sparse/row16.zig",
         "src/sparse/scalar.zig",
         "src/sparse/sme_gather.zig",
+        "src/sparse/tiled_scatter.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig",
@@ -7180,7 +7202,7 @@
         {
           "alias": "zynum-core",
           "path": "src/zynum.zig",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "module": "zynum_core_test_mod",
           "target": "target",
           "compile_symbol": "lapacke_posv_tests",
@@ -7482,8 +7504,10 @@
         "src/sparse/plan.zig",
         "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
+        "src/sparse/row16.zig",
         "src/sparse/scalar.zig",
         "src/sparse/sme_gather.zig",
+        "src/sparse/tiled_scatter.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig"
@@ -7567,7 +7591,7 @@
           "module": "core",
           "attachment_owner": "upstream",
           "target": "requested-target",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         }
       ]
@@ -7826,8 +7850,10 @@
         "src/sparse/plan.zig",
         "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
+        "src/sparse/row16.zig",
         "src/sparse/scalar.zig",
         "src/sparse/sme_gather.zig",
+        "src/sparse/tiled_scatter.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig",
@@ -7897,7 +7923,7 @@
           "external_input": "explicit Heteris Data SDK authoritative headers",
           "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4",
           "input_sha256": {
-            "include/zynum_native.h": "d7ee3ef41a1108f279bbadf9faaf78700d1158a65879ec50a5c3562fe103b779",
+            "include/zynum_native.h": "629214783bdc5b167d1afcdff8e4c1dfa1cc1255ecf962ee6f126165e24c40d6",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
           },
           "external_include_dependencies": [
@@ -7920,7 +7946,7 @@
           "module": "core",
           "attachment_owner": "math_module",
           "target": "requested-target",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
@@ -7959,7 +7985,7 @@
           "external_input": "explicit Heteris Data SDK authoritative headers",
           "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4",
           "input_sha256": {
-            "include/zynum_native.h": "d7ee3ef41a1108f279bbadf9faaf78700d1158a65879ec50a5c3562fe103b779",
+            "include/zynum_native.h": "629214783bdc5b167d1afcdff8e4c1dfa1cc1255ecf962ee6f126165e24c40d6",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
           },
           "external_include_dependencies": [
@@ -8248,8 +8274,10 @@
         "src/sparse/plan.zig",
         "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
+        "src/sparse/row16.zig",
         "src/sparse/scalar.zig",
         "src/sparse/sme_gather.zig",
+        "src/sparse/tiled_scatter.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig"
@@ -8336,7 +8364,7 @@
           "external_input": "explicit Heteris Data SDK authoritative headers",
           "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4",
           "input_sha256": {
-            "include/zynum_native.h": "d7ee3ef41a1108f279bbadf9faaf78700d1158a65879ec50a5c3562fe103b779",
+            "include/zynum_native.h": "629214783bdc5b167d1afcdff8e4c1dfa1cc1255ecf962ee6f126165e24c40d6",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
           },
           "external_include_dependencies": [
@@ -8359,7 +8387,7 @@
           "module": "core",
           "attachment_owner": "main",
           "target": "requested-target",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
@@ -8377,7 +8405,7 @@
           "module": "native",
           "attachment_owner": "main",
           "target": "requested-target",
-          "source_sha256": "a074ae889d77d5428a97f426783178c7b5dd97a627c17ee4ce09e1a3b009ebab",
+          "source_sha256": "f965fbac96c43a82e5c99a8255781f7af231a3c4277588a97cbb7525b2f42fc3",
           "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
@@ -8395,7 +8423,7 @@
           "module": "core",
           "attachment_owner": "native",
           "target": "requested-target",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         },
         {
@@ -8434,7 +8462,7 @@
           "external_input": "explicit Heteris Data SDK authoritative headers",
           "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4",
           "input_sha256": {
-            "include/zynum_native.h": "d7ee3ef41a1108f279bbadf9faaf78700d1158a65879ec50a5c3562fe103b779",
+            "include/zynum_native.h": "629214783bdc5b167d1afcdff8e4c1dfa1cc1255ecf962ee6f126165e24c40d6",
             "include/zynum_native_spectral.h": "029e9a094a35487afe3a6973b7903181a1c28894d419843f248100ab872598ec"
           },
           "external_include_dependencies": [
@@ -8457,7 +8485,7 @@
           "module": "core",
           "attachment_owner": "upstream",
           "target": "requested-target",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "build_contract_sha256": "6dce07bf350d3af25c182315100d8486f1a082c1196ec2180472fccdba4068b4"
         }
       ]
@@ -8516,7 +8544,7 @@
             "include/zynum_device.h": "32050cad70ec1d161ea910680916b498ac8ba0038e76015821ff196cfe892901",
             "include/zynum_device_gemm.h": "705d8bc24ed0ed46c2adeffcab2ae719798cc73787b49676596b2fac8892e76d",
             "include/zynum_device_csr.h": "df13c5cda62544c3ea67d9d2bd6537339d15b04dba07ccfca51e7ef08bdab036",
-            "include/zynum_device_panel.h": "7eb2b4e598886a9781cc6826428bd9c3dcbbe486056811b0a6cc4ef7774737fd",
+            "include/zynum_device_panel.h": "60d5cd3b9d617470442fcbaa7bb680b141a55fd73e0a910bf3d35ebceb8af26b",
             "include/zynum_device_products.h": "9219d90075c1cc6644e69dbbf9173d382ede017821cedd83fd492c02792afbd1",
             "include/zynum_device_vector.h": "fe11c242c004ff601cf7cad78caeff7bbb16a4aa737747a94309477a363be416",
             "include/zynum_device_stencil.h": "bb741e4710840e53cb4c825c8f45dd1135da8b390964fc55d209f5ed36dfa64d"
@@ -8531,7 +8559,7 @@
           "module": "device_plan",
           "attachment_owner": "device_adapter",
           "target": "requested-target",
-          "source_sha256": "7988e3422ad9ea8f1aa64f8ad442610dc191da57505ff360d94e82a33872538f",
+          "source_sha256": "1754ce36ae19939c25c6d2faccb119b21402aef763538a2bae83ef284477ec66",
           "build_contract_sha256": "37cdb2ae055b469c7c915dcbc269e555876359ce4a5be98098f940ef0c3051dc"
         }
       ]
@@ -8785,8 +8813,10 @@
         "src/sparse/plan.zig",
         "src/sparse/prepared_gather.zig",
         "src/sparse/prepared_rows.zig",
+        "src/sparse/row16.zig",
         "src/sparse/scalar.zig",
         "src/sparse/sme_gather.zig",
+        "src/sparse/tiled_scatter.zig",
         "src/sparse/triangular.zig",
         "src/sparse/views.zig",
         "src/zynum.zig",
@@ -8826,7 +8856,7 @@
           "module": "core",
           "attachment_owner": "core_port_tests",
           "target": "requested-target",
-          "source_sha256": "87263f8b31f65c10f1a86a4ef6c56423f2aaf8791aef318d8cf632eb4ab81ceb",
+          "source_sha256": "8e1de0256728c0778df082479c5c002333e7f6b8c9a479cfb7109e46299dc8ab",
           "build_contract_sha256": "ca993ddf87fe990f00a4d6c93ec960b0f70939410c77f74e6c2f41ceac31784b"
         },
         {
@@ -11142,6 +11172,12 @@
           "id": "zig-decl:interfaces/production/adapters/numerics/cuda/panel.zig:6",
           "name": "Rademacher planner binds whole output and caller-owned prefix, without altering scalar bits",
           "ordinal": 6,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:interfaces/production/adapters/numerics/cuda/panel.zig:7",
+          "name": "ordered AXPY host plans validate full disjoint storage transactionally",
+          "ordinal": 7,
           "kind": "named"
         }
       ],
@@ -14497,6 +14533,12 @@
           "name": "raw Hermitian products require adjacent pairs and C bound to A",
           "ordinal": 11,
           "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/gpu/signature.zig:12",
+          "name": "ordered AXPY signatures impose exact shape and disjoint spans",
+          "ordinal": 12,
+          "kind": "named"
         }
       ],
       "reaching_root_ids": [
@@ -16772,32 +16814,38 @@
         },
         {
           "id": "zig-decl:src/sparse/prepared_gather.zig:6",
-          "name": "shared weight spans apply ordered accumulations to independent gather groups",
+          "name": "gather set collisions and eviction preserve published groups",
           "ordinal": 6,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/sparse/prepared_gather.zig:7",
-          "name": "prepared spatial scaling owns each original row and preserves all accumulation bits",
+          "name": "shared weight spans apply ordered accumulations to independent gather groups",
           "ordinal": 7,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/sparse/prepared_gather.zig:8",
-          "name": "width-32 chunked gather retains each original fused and strict term sequence",
+          "name": "prepared spatial scaling owns each original row and preserves all accumulation bits",
           "ordinal": 8,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/sparse/prepared_gather.zig:9",
-          "name": "streaming gather is limited to one task and large W8 or W16 input",
+          "name": "width-32 chunked gather retains each original fused and strict term sequence",
           "ordinal": 9,
           "kind": "named"
         },
         {
           "id": "zig-decl:src/sparse/prepared_gather.zig:10",
-          "name": "prepared spatial traversal needs a wide kernel and a large panel",
+          "name": "streaming gather is limited to one task and large W8 or W16 input",
           "ordinal": 10,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/prepared_gather.zig:11",
+          "name": "prepared spatial traversal needs a wide kernel and a large panel",
+          "ordinal": 11,
           "kind": "named"
         }
       ],
@@ -16888,6 +16936,55 @@
       "gap_id": null
     },
     {
+      "id": "zig-file:src/sparse/row16.zig",
+      "path": "src/sparse/row16.zig",
+      "classification": "permitted-source-local",
+      "declarations": [
+        {
+          "id": "zig-decl:src/sparse/row16.zig:0",
+          "name": "row16 ordered scatter preserves base, two-page, empty and partial ranges",
+          "ordinal": 0,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/row16.zig:1",
+          "name": "row16 rejects malformed headers, alias, nonfinite weights and decoded overflow",
+          "ordinal": 1,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/row16.zig:2",
+          "name": "row16 W8 continuation consumes every lane once including empty rows",
+          "ordinal": 2,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/row16.zig:3",
+          "name": "row16 offsets retain exactly the ordinary weighted task balance",
+          "ordinal": 3,
+          "kind": "named"
+        }
+      ],
+      "reaching_root_ids": [
+        "correctness-root:checked-cholesky-lifecycle",
+        "correctness-root:dynamic-dispatch",
+        "correctness-root:heteris-adapter-package",
+        "correctness-root:lapacke-posv",
+        "correctness-root:native-provider-c_tests",
+        "correctness-root:native-provider-math_tests",
+        "correctness-root:neutral-resource-core",
+        "zig-root:blas-module-tests",
+        "zig-root:blas-public-surface-contract-tests",
+        "zig-root:cblas-tests",
+        "zig-root:fortran-tests",
+        "zig-root:lapack-tests",
+        "zig-root:modern-tests",
+        "zig-root:sparse-tests",
+        "zig-root:zynum-public-surface-contract-tests"
+      ],
+      "gap_id": null
+    },
+    {
       "id": "zig-file:src/sparse/sme_gather.zig",
       "path": "src/sparse/sme_gather.zig",
       "classification": "permitted-source-local",
@@ -16908,6 +17005,67 @@
           "id": "zig-decl:src/sparse/sme_gather.zig:2",
           "name": "SME W16 two-tile direct gather preserves both panels and rejects before store",
           "ordinal": 2,
+          "kind": "named"
+        }
+      ],
+      "reaching_root_ids": [
+        "correctness-root:checked-cholesky-lifecycle",
+        "correctness-root:dynamic-dispatch",
+        "correctness-root:heteris-adapter-package",
+        "correctness-root:lapacke-posv",
+        "correctness-root:native-provider-c_tests",
+        "correctness-root:native-provider-math_tests",
+        "correctness-root:neutral-resource-core",
+        "zig-root:blas-module-tests",
+        "zig-root:blas-public-surface-contract-tests",
+        "zig-root:cblas-tests",
+        "zig-root:fortran-tests",
+        "zig-root:lapack-tests",
+        "zig-root:modern-tests",
+        "zig-root:sparse-tests",
+        "zig-root:zynum-public-surface-contract-tests"
+      ],
+      "gap_id": null
+    },
+    {
+      "id": "zig-file:src/sparse/tiled_scatter.zig",
+      "path": "src/sparse/tiled_scatter.zig",
+      "classification": "permitted-source-local",
+      "declarations": [
+        {
+          "id": "zig-decl:src/sparse/tiled_scatter.zig:0",
+          "name": "tiled scatter ordered duplicate contributions and arbitrary cuts",
+          "ordinal": 0,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/tiled_scatter.zig:1",
+          "name": "tiled scatter continuation consumes assigned lanes exactly once",
+          "ordinal": 1,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/tiled_scatter.zig:2",
+          "name": "tiled scatter validates all boundaries, extents and borrowed aliases",
+          "ordinal": 2,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/tiled_scatter.zig:3",
+          "name": "tiled scatter balances weighted work with whole tile boundaries",
+          "ordinal": 3,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/tiled_scatter.zig:4",
+          "name": "pooled tiled scatter retains logical order and weight-balanced cuts",
+          "ordinal": 4,
+          "kind": "named"
+        },
+        {
+          "id": "zig-decl:src/sparse/tiled_scatter.zig:5",
+          "name": "pooled tiled scatter rejects bad logical and physical extents",
+          "ordinal": 5,
           "kind": "named"
         }
       ],
@@ -67119,15 +67277,15 @@
     },
     "test_roots": {
       "count": 50,
-      "digest": "32bd7a9ff1e741aef8403129d13e27043d7bdca93740c3265326b8535085613c"
+      "digest": "51c4469aed240f7256f4f1d9b4187dd9f0e505937926ad72f4a0ec569db0ee76"
     },
     "correctness_only_roots": {
       "count": 13,
-      "digest": "573dd413c983524ad8e9238843b3c6bbbe1d787d8a3da528ee512c0b5b79207e"
+      "digest": "2637c498c85ae355adeeb3889a7fe262900375f9bd609622256fa027c44fef09"
     },
     "zig_test_files": {
-      "count": 238,
-      "digest": "5b9c7b31bf8a941a52f18ff597954f76390d8b9392f37c57e684a30ffa26832d"
+      "count": 240,
+      "digest": "b774d3333557cb0040b13d98f40539da34d3fe49c2be9344e682f0a4fba07779"
     },
     "python_test_modules": {
       "count": 43,

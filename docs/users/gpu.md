@@ -93,6 +93,24 @@ Keep the API, context, stream, module and allocations live until completion.
 The binding never frees or synchronizes them. Only the module owner calls
 `cuda.unloadModule` after retiring all uses.
 
+## Ordered FP64 panel accumulation
+
+A single launch combines two or three ordered AXPY updates of the same
+packed output panel. Each input panel has the same positive row count
+and width from 1 to 32. The
+coefficients alternate by column, with parity restarting at each row.
+The output starts with its existing value, then adds each term with
+separately rounded FP64 multiplication and addition. Zero coefficients
+still participate.
+
+Use `zynum_panel_f64_ordered_axpy2` or `zynum_panel_f64_ordered_axpy3`
+with a matching device image. Pass the two or three input addresses,
+the output address, the row count and width, then one pair of finite
+coefficients per input in even, odd order. All panels must be disjoint.
+The [launch checks](../../src/gpu/plan/panel.zig) validate the grid,
+coefficients and address ranges. With an older image, submit one
+`zynum_panel_f64_axpy` operation per input in the same order.
+
 ## Open a standalone session
 
 After [adding Zynum](README.md#add-a-dependency), use the

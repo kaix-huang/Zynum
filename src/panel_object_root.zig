@@ -14,6 +14,10 @@ fn ordered(task: *const Product) callconv(.c) void {
     @import("blas/kernels/shared/matrix_matrix/executor.zig").runOrderedF64(task.*);
 }
 
+fn orderedNtWork(task: *const Product, work: [*]f64, count: usize) callconv(.c) void {
+    @import("blas/kernels/shared/matrix_matrix/ordered_nt.zig").runWithWork(task.*, work[0..count]);
+}
+
 const overlap = @import("blas/kernels/shared/matrix_matrix/ordered_tn.zig");
 
 fn orderedTn(frame: *const overlap.Frame) callconv(.c) void {
@@ -43,6 +47,8 @@ comptime {
                 @export(&certify, .{ .name = "zynum_internal_certify_f64_" ++ tier, .visibility = .hidden });
                 @export(&solveQl, .{ .name = "zynum_internal_ql_f64_" ++ tier, .visibility = .hidden });
             }
+            if (integrated and std.mem.eql(u8, tier, "x86_avx512"))
+                @export(&orderedNtWork, .{ .name = "zynum_internal_ordered_nt_work_x86_avx512", .visibility = .hidden });
             if (integrated)
                 @export(&ordered, .{ .name = "zynum_internal_ordered_f64_" ++ tier, .visibility = .hidden });
             @export(&execute, .{ .name = "zynum_internal_panels_" ++ tier, .visibility = .hidden });

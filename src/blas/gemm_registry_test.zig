@@ -316,6 +316,7 @@ test "forced f32 real GEMM paths match a scalar reference on tails and epilogues
 test "forced f64 real GEMM paths match a scalar reference on tails and epilogues" {
     try testForcedPaths(f64);
     try checkOrderedNtCacheTiles();
+    try checkBorrowedOrderedNt();
     try checkOrderedRotationCacheTiles();
     const desc = catalog.aarch64AsimdDescriptor(f64);
     if (executor.availableFor(f64, desc.kernel)) {
@@ -715,6 +716,78 @@ test "complex GEMM selection is deterministic across layouts and scalar classes"
 
     try expectComplexSelection(complex_gemm.ComplexF32, .three_m_c32, nn, 64, 64, 64, scalar.one(complex_gemm.ComplexF32), scalar.zero(complex_gemm.ComplexF32));
     try expectComplexSelection(complex_gemm.ComplexF64, .expanded_real_c64, nn, 64, 64, 64, scalar.one(complex_gemm.ComplexF64), scalar.zero(complex_gemm.ComplexF64));
+}
+
+fn checkBorrowedOrderedNt() !void {
+    @setFloatMode(.strict);
+    const pack = @import("kernels/shared/matrix_matrix/ordered_nt.zig").testing;
+    const Status = @import("fp_environment.zig").Status;
+    const flags = Status.capture();
+    defer flags.restore();
+    const alloc = std.testing.allocator;
+    const lda = 487;
+    const ldb = 397;
+    const ldc = 489;
+    const n0 = 3;
+    const sentinel: f64 = -731;
+    const a = try alloc.alloc(f64, lda * 129);
+    defer alloc.free(a);
+    const b = try alloc.alloc(f64, ldb * 129);
+    defer alloc.free(b);
+    const c = try alloc.alloc(f64, ldc * (385 + n0 + 1));
+    defer alloc.free(c);
+    const scratch = try alloc.alloc(f64, 128 * (480 + 384) + 2);
+    defer alloc.free(scratch);
+    for (a, 0..) |*v, i| v.* = (@as(f64, @floatFromInt((i * 7) % 113)) - 56) / 19;
+    for (b, 0..) |*v, i| v.* = (@as(f64, @floatFromInt((i * 11) % 127)) - 63) / 29;
+
+    var tile: gemm_task.NTPanel = .{
+        .a = a.ptr,
+        .lda = lda,
+        .b = b.ptr + n0,
+        .ldb = ldb,
+        .c = c.ptr + n0 * ldc,
+        .ldc = ldc,
+        .m = 481,
+        .n = 385,
+        .depth = 4096,
+        .first = true,
+        .lookahead = 0,
+    };
+    // The sum of two extents bounded by 480 and 384 must not be
+    // truncated to the nine-bit type that suffices for either alone.
+    const maximum = 128 * (480 + 384);
+    try std.testing.expectEqual(@as(usize, maximum), pack.packedElements(tile));
+    try std.testing.expect(pack.canPack(tile, maximum));
+    try std.testing.expect(!pack.canPack(tile, maximum - 1));
+
+    const Shape = struct { m: usize, n: usize, k: usize, first: bool };
+    for ([_]Shape{
+        .{ .m = 23, .n = 7, .k = 127, .first = true },
+        .{ .m = 24, .n = 8, .k = 128, .first = false },
+        .{ .m = 25, .n = 9, .k = 129, .first = true },
+        .{ .m = 143, .n = 103, .k = 129, .first = false },
+        .{ .m = 481, .n = 385, .k = 129, .first = true },
+    }) |shape| {
+        tile.m = shape.m;
+        tile.n = shape.n;
+        tile.depth = shape.k;
+        tile.first = shape.first;
+        @memset(c, sentinel);
+        @memset(scratch, sentinel);
+        const length = pack.packedElements(tile);
+        pack.runPacked(tile, scratch[1..][0..length]);
+        try std.testing.expectEqual(sentinel, scratch[0]);
+        for (scratch[length + 1 ..]) |value| try std.testing.expectEqual(sentinel, value);
+        for (0..c.len / ldc) |j| for (0..ldc) |i| {
+            var want = sentinel;
+            if (j >= n0 and j < n0 + shape.n and i < shape.m) {
+                if (shape.first) want = 0;
+                for (0..shape.k) |p| want = @mulAdd(f64, a[p * lda + i], b[p * ldb + j], want);
+            }
+            try std.testing.expectEqual(@as(u64, @bitCast(want)), @as(u64, @bitCast(c[j * ldc + i])));
+        };
+    }
 }
 
 fn checkOrderedNtCacheTiles() !void {

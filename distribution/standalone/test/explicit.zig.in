@@ -35,8 +35,9 @@ test "public numerical domains share the explicit API and execution context" {
     try std.testing.expect(dense.ConstColumnMajorMatrix(f64) == explicit.ConstColumnMajorMatrix(f64));
     try std.testing.expect(dense.ColumnMajorMatrix(f64) == explicit.ColumnMajorMatrix(f64));
     inline for (.{
-        "matrixMultiplyF64NN",        "matrixMultiplyF64TN",  "matrixMultiplyF64NT",
-        "matrixMultiplyF64NTOrdered", "matrixMultiplyC128TN", "matrixMultiplyC128NC",
+        "matrixMultiplyF64NN",        "matrixMultiplyF64TN",                "matrixMultiplyF64NT",
+        "matrixMultiplyF64NTOrdered", "matrixMultiplyF64NTOrderedWithWork", "matrixMultiplyC128TN",
+        "matrixMultiplyC128NC",
     }) |name| {
         try std.testing.expect(&@field(dense, name) == &@field(explicit, name));
     }
@@ -881,5 +882,30 @@ test "explicit ordered NT needs bounded metadata and leaves output alone on reje
     for (0..n) |j| {
         for (0..m) |i| try std.testing.expectEqual(@as(f64, 2 * k), output[j * ldc + i]);
         try std.testing.expectEqual(padding, output[j * ldc + m]);
+    }
+
+    const expected = output;
+    const report_before_alias = report;
+    const allocations_before_alias = counted.allocations;
+    try std.testing.expectError(error.AliasingNotAllowed, explicit.matrixMultiplyF64NTOrderedWithWork(&context, args, output[1..2], &report));
+    try std.testing.expectEqualDeep(report_before_alias, report);
+    try std.testing.expectEqualSlices(f64, &expected, &output);
+    try std.testing.expectEqual(allocations_before_alias, counted.allocations);
+
+    var work: [32]f64 = @splat(-1);
+    output = initial;
+    resources.running.store(true, .monotonic);
+    try std.testing.expectError(error.ProviderBusy, explicit.matrixMultiplyF64NTOrderedWithWork(&context, args, &work, &report));
+    resources.running.store(false, .monotonic);
+    try std.testing.expectEqual(.unchanged, report.output);
+    try std.testing.expectEqualSlices(f64, &initial, &output);
+    try std.testing.expectEqual(counted.allocations, counted.deallocations);
+
+    for ([_][]f64{ &.{}, &work }) |workspace| {
+        output = initial;
+        try surface.dense.matrixMultiplyF64NTOrderedWithWork(&context, args, workspace, &report);
+        try std.testing.expectEqual(.complete, report.output);
+        try std.testing.expectEqualSlices(f64, &expected, &output);
+        try std.testing.expectEqual(counted.allocations, counted.deallocations);
     }
 }

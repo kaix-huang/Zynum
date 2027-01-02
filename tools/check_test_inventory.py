@@ -871,7 +871,7 @@ MAX_JSON_DEPTH = 128
 MAX_JSON_NODES = 262_144
 NATIVE_PROJECTION_SCHEMA_ID = "zynum-reviewed-native-test-projection-v1"
 NATIVE_PROJECTION_SCHEMA_VERSION = 1
-CURRENT_TEST_INVENTORY_SHA256 = 'd157a938e66b26c052f749d18bd3264fdba0c970606b33e3618a9ae9e7d1692d'
+CURRENT_TEST_INVENTORY_SHA256 = 'c2da8469e314e23a73bd2fbdb901f878dc7398b3ff867b313109261b20086af9'
 NEXT_TEST_INVENTORY_SHA256 = None
 CURRENT_NATIVE_PROJECTION_SHA256 = '393c39cfd32c946f0ac1b11f7a87c2e9e95504e897a64c1be87e995f40b0f7d1'
 NEXT_NATIVE_PROJECTION_SHA256: str | None = None
@@ -5719,6 +5719,29 @@ def _reviewed_architecture_source_refresh(
 # inventory and the independent discovery. Only the listed source facts can
 # differ when validating the old snapshot. Native evidence is checked separately.
 SOURCE_REFRESH_FIELDS = {
+    # Native panel header documentation clarifies borrowed spans.
+    ("c3ed3d1cf5bd379517a72c64516260ef90630e67ecbbb6507306f04febea2966",
+     "0d695be5e489df5f00dc4d0ff16b20d63c35fef8574343ecd0f0017481979295"):
+        ("correctness_only_roots",),
+    # V31 pooled scatter, exact gather reuse and ordered GPU operations
+    # refresh five source test declarations and six dependency receipts.
+    ("e5bbd7b73b2bfbf9b808e8d31a021c46b16697fbcee17d26e5a0a4ad6a03c852",
+     "6fb496fa73e1c757518bc57b91442d5c1510f8774b46fcdc9783801587dae843"):
+        ("correctness_only_roots", "zig_test_files"),
+    # Borrowed tiled scatter adds one reviewed source to the numerical closure, four
+    # source-local tests and the native header receipt; retain historical native evidence.
+    ("70c99de288622de0959c592659dafecc48633b810142dbe7dd05a8a176322417",
+     "dd8dad5956e4990366e1fd207691e33d7ed67a9e78926ccc71c9f40bc7fa4149"):
+        ("test_roots", "correctness_only_roots", "zig_test_files"),
+    # Borrowed Row16 adds one reviewed source to the numerical closure, four
+    # source-local tests and the native header receipt; retain historical native evidence.
+    ("a9dce1c2fcc123f9e21a4e52fa7c4b61e5b5565a5a8b9e994c9f26c9b22e7858",
+     "5443d404e28bac877a91a256c9413b075a854350e6d13a1a5323c7434e477b2a"):
+        ("test_roots", "correctness_only_roots", "zig_test_files"),
+    # Additive ordered Gram workspace changes named source receipts only.
+    ("d157a938e66b26c052f749d18bd3264fdba0c970606b33e3618a9ae9e7d1692d",
+     "a36ede077ce2c8952712b6ee7d4e75a12981209b221387d49d2a049ef69904da"):
+        ("test_roots", "correctness_only_roots"),
     # Borrowed run CSR and QL resource-core correctness declarations.
     ("4ccdc260e11e883edc6066021055e43528153a7e5d33099feedbc83845ca2b87",
      "dc79fbd41f0f5c09a3d129a5ad042c7ce5c7442a2c316bfeae1ede56c762fbdf"):

@@ -10,6 +10,8 @@ const std = @import("std");
 const blocks = @import("../numerics/row_block.zig");
 const storage_math = @import("../numerics/storage.zig");
 const indexed = @import("indexed_rows.zig");
+const row16 = @import("row16.zig");
+const tiled = @import("tiled_scatter.zig");
 
 pub const Error = indexed.Error;
 
@@ -352,6 +354,8 @@ const Borrowed = union(enum) {
     classic: indexed.Compressed,
     compact: indexed.CompactCompressed,
     run: indexed.RunCompressed,
+    row16: row16.Compressed,
+    tiled: tiled.Compressed,
 };
 
 pub const Snapshot = struct {
@@ -400,15 +404,39 @@ pub const Snapshot = struct {
         };
     }
 
+    pub fn fromValidatedBorrowedRow16(csr: row16.Compressed, input_rows: usize, output_rows: usize) Snapshot {
+        return .{
+            .input_rows = input_rows,
+            .output_rows = output_rows,
+            .groups = &.{},
+            .indices = .{ .compact = &.{} },
+            .weights = &.{},
+            .borrowed = .{ .row16 = csr },
+        };
+    }
+
+    pub fn fromValidatedBorrowedTiled(csr: tiled.Compressed, input_rows: usize, output_rows: usize) Snapshot {
+        return .{
+            .input_rows = input_rows,
+            .output_rows = output_rows,
+            .groups = &.{},
+            .indices = .{ .compact = &.{} },
+            .weights = &.{},
+            .borrowed = .{ .tiled = csr },
+        };
+    }
+
     pub fn borrowedTaskEnds(self: *const Snapshot, ends: []usize) ?[]const usize {
         if (!self.balance_scatter) return null;
         const borrowed = self.borrowed orelse return null;
-        const offsets = switch (borrowed) {
-            .classic => |csr| csr.offsets,
-            .compact => |csr| csr.offsets,
-            .run => |csr| csr.offsets,
+        const balanced = switch (borrowed) {
+            .classic => |csr| indexed.balanceScatter(csr.offsets, ends),
+            .compact => |csr| indexed.balanceScatter(csr.offsets, ends),
+            .run => |csr| indexed.balanceScatter(csr.offsets, ends),
+            .row16 => |csr| indexed.balanceScatterMasked(row16.offset_mask, csr.offsets, ends),
+            .tiled => |csr| tiled.balance(csr, self.output_rows, ends),
         };
-        return if (indexed.balanceScatter(offsets, ends)) ends else null;
+        return if (balanced) ends else null;
     }
 
     fn locate(self: *const Snapshot, row: usize) usize {
@@ -435,6 +463,8 @@ pub const Snapshot = struct {
         if (self.borrowed) |borrowed| switch (borrowed) {
             .classic => |csr| return indexed.applyValidated(fused, .{ .accumulate = csr }, width, input, output, begin, end),
             .compact => |csr| return indexed.accumulateCompact(fused, csr, width, input, output, begin, end),
+            .row16 => |csr| return row16.applyValidated(fused, csr, width, input, output, begin, end, indexed.StoreOnly{}),
+            .tiled => |csr| return tiled.applyValidated(fused, csr, width, input, output, begin, end, indexed.StoreOnly{}),
             .run => |csr| switch (width) {
                 inline 2, 4, 8 => |w| return applyRunFixed(fused, w, csr, input, output, begin, end, indexed.StoreOnly{}),
                 else => return indexed.accumulateRun(fused, csr, width, input, output, begin, end, indexed.StoreOnly{}),
@@ -457,6 +487,8 @@ pub const Snapshot = struct {
         if (self.borrowed) |borrowed| switch (borrowed) {
             .classic => |csr| return indexed.accumulateContinuedW8(fused, csr, input, output, begin, end, finish),
             .compact => |csr| return indexed.accumulateCompactContinuedW8(fused, csr, input, output, begin, end, finish),
+            .row16 => |csr| return row16.applyValidated(fused, csr, width, input, output, begin, end, finish),
+            .tiled => |csr| return tiled.applyValidated(fused, csr, width, input, output, begin, end, finish),
             .run => |csr| {
                 if (comptime blocks.group_rows == blocks.wide_group)
                     return applyRunFixed(fused, 8, csr, input, output, begin, end, finish);

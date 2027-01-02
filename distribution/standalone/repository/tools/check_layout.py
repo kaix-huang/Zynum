@@ -45,6 +45,8 @@ TASK = "numerics/panel_task.zig"
 MEMORY = "numerics/panel_memory.zig"
 PREPARE = "numerics/prepared_panel.zig"
 PACKED = "sparse/prepared_rows.zig"
+ROW16 = "sparse/row16.zig"
+TILED = "sparse/tiled_scatter.zig"
 PACKED_GATHER = "sparse/prepared_gather.zig"
 STREAM_GATHER = "sparse/sme_gather.zig"
 LEAVES = {"sparse/indexed_rows.zig", "poisson/periodic_stencil.zig"}
@@ -54,15 +56,17 @@ LOCAL_INPUTS = {
     "numerics/row_block.zig": set(),
     **{leaf: {"numerics/row_block.zig"} for leaf in LEAVES},
     MEMORY: {"numerics/storage.zig"},
-    PACKED: {"sparse/indexed_rows.zig", "numerics/row_block.zig", "numerics/storage.zig"},
+    ROW16: {"sparse/indexed_rows.zig", "numerics/row_block.zig"},
+    TILED: {"sparse/indexed_rows.zig", "numerics/storage.zig"},
+    PACKED: {ROW16, TILED, "sparse/indexed_rows.zig", "numerics/row_block.zig", "numerics/storage.zig"},
     PACKED_GATHER: {"sparse/indexed_rows.zig", "numerics/storage.zig", STREAM_GATHER},
     STREAM_GATHER: {"blas/kernels/arch/aarch64/asm/streaming_panel.zig",
                     "blas/kernels/arch/aarch64/features.zig",
                     "blas/kernels/arch/aarch64/matrix_matrix/ordered_proof.zig",
                     "numerics/floating_point.zig"},
-    PREPARE: {MEMORY, PACKED, PACKED_GATHER, "sparse/indexed_rows.zig"},
+    PREPARE: {MEMORY, PACKED, ROW16, TILED, PACKED_GATHER, "sparse/indexed_rows.zig"},
     TASK: LEAVES | {PACKED, PACKED_GATHER, "numerics/floating_point.zig"},
-    PANEL: LEAVES | PRIMITIVES | {TASK, MEMORY, PREPARE, PACKED_GATHER, CPU_DISPATCH},
+    PANEL: LEAVES | PRIMITIVES | {TASK, MEMORY, PREPARE, PACKED, TILED, PACKED_GATHER, CPU_DISPATCH},
 }
 
 # Directed imports between GPU components. Each directory can also import itself.

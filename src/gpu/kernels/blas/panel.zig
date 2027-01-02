@@ -191,3 +191,28 @@ comptime {
         }
     }
 }
+
+inline fn orderedAxpy(comptime count: usize, xs: [count][*]const f64, y: [*]f64, rows: u32, width: u32, even: [count]f64, odd: [count]f64) void {
+    @setFloatMode(.strict);
+    const at = panelIndex();
+    if (at >= @as(u64, rows) * width) return;
+    const even_column = policy.columnWeight(at, width, 1.0, 0.0) == 1.0;
+    var sum = y[at];
+    inline for (0..count) |i| {
+        sum = policy.update(.axpy, xs[i][at], sum, if (even_column) even[i] else odd[i]);
+    }
+    y[at] = sum;
+}
+
+fn ordered2(noalias x0: [*]const f64, noalias x1: [*]const f64, noalias y: [*]f64, rows: u32, width: u32, e0: f64, o0: f64, e1: f64, o1: f64) callconv(.nvptx_kernel) void {
+    orderedAxpy(2, .{ x0, x1 }, y, rows, width, .{ e0, e1 }, .{ o0, o1 });
+}
+
+fn ordered3(noalias x0: [*]const f64, noalias x1: [*]const f64, noalias x2: [*]const f64, noalias y: [*]f64, rows: u32, width: u32, e0: f64, o0: f64, e1: f64, o1: f64, e2: f64, o2: f64) callconv(.nvptx_kernel) void {
+    orderedAxpy(3, .{ x0, x1, x2 }, y, rows, width, .{ e0, e1, e2 }, .{ o0, o1, o2 });
+}
+
+comptime {
+    @export(&ordered2, .{ .name = policy.orderedName(2) });
+    @export(&ordered3, .{ .name = policy.orderedName(3) });
+}

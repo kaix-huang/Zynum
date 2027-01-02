@@ -31,6 +31,14 @@ multiply-add in ascending K order. The ordered call needs one provider lease
 for task metadata and no packed matrix. Empty output needs no submission.
 A rejected batch leaves C unchanged. Check the output state after a worker error.
 
+If a temporary matrix is idle during the call, pass its storage to
+`dense.matrixMultiplyF64NTOrderedWithWork(context, args, work, report)`.
+The writable `[]f64` must be disjoint from both inputs, the output, the
+context, the report and the provider lease. Its contents may change.
+An empty or short slice is valid. The implementation chooses a direct
+or packed tile before arithmetic and keeps the same increasing-K FMA
+order. Both use one synchronous submission for nonempty output.
+
 On AArch64 the regular FP64 path can also read long NT panels directly.
 Long TN overlaps with 16 to 64 rows and columns, K at least 4096, alpha
 one and beta zero use bounded K slabs with the LLVM ASIMD backend. The

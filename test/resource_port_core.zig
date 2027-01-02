@@ -156,6 +156,9 @@ test "header-free single Core uses explicit resource port and preserves rejectio
     try std.testing.expectEqual(@as(usize, 1), fixture.releases);
 
     try checkOrderedBudget();
+    const cpu = @import("builtin").target.cpu;
+    if (comptime cpu.arch == .x86_64 and cpu.has(.x86, .avx512f) and cpu.has(.x86, .fma))
+        try checkPackedOrderedWork();
     for ([_]usize{ 3, 33, 69 }) |width| {
         // Keep even cuts on a tie. With three more rows at the tail,
         // shifting the boundaries reduces the maximum work.
@@ -382,9 +385,101 @@ fn checkOrderedBudget() !void {
     if (comptime cpu.arch == .x86_64 and cpu.has(.x86, .avx512f) and cpu.has(.x86, .fma))
         try std.testing.expectEqual(@as(usize, 4), fixture.last_tasks);
     try std.testing.expectEqual(@as(usize, 0), fixture.live);
+
+    // An optional borrowed work view may not intersect any operand, including
+    // an unused suffix, and alias checking must precede provider admission.
+    const valid_report = report;
+    const runs = fixture.runs;
+    const allocations = fixture.allocations;
+    const expected = c;
+    for ([_][]f64{ a[a.len - 1 ..], bt[0..1], c[1..2] }) |overlapping| {
+        try std.testing.expectError(error.AliasingNotAllowed, native.matrixMultiplyF64NTOrderedWithWork(&context, args, overlapping, &report));
+        try std.testing.expectEqualDeep(valid_report, report);
+        try std.testing.expectEqualSlices(f64, &expected, &c);
+        try std.testing.expectEqual(runs, fixture.runs);
+        try std.testing.expectEqual(allocations, fixture.allocations);
+    }
+
+    var work: [1024]f64 align(64) = @splat(-17);
+    c = initial;
+    fixture.reject = true;
+    try std.testing.expectError(error.ProviderRejected, native.matrixMultiplyF64NTOrderedWithWork(&context, args, &work, &report));
+    try std.testing.expectEqual(E.OutputState.unchanged, report.output);
+    try std.testing.expectEqualSlices(f64, &initial, &c);
+    try std.testing.expectEqual(@as(usize, 0), fixture.live);
+    fixture.reject = false;
+
+    // Even a provider-owned metadata lease must be disjoint from the
+    // caller work span. No task may execute after this rejection.
+    fixture.scratch_backing = std.mem.sliceAsBytes(work[0..]);
+    const rejected_runs = fixture.runs;
+    try std.testing.expectError(error.InvalidProvider, native.matrixMultiplyF64NTOrderedWithWork(&context, args, &work, &report));
+    try std.testing.expectEqual(rejected_runs, fixture.runs);
+    try std.testing.expectEqualSlices(f64, &initial, &c);
+    try std.testing.expectEqual(@as(usize, 0), fixture.live);
+    fixture.scratch_backing = null;
+
+    try native.matrixMultiplyF64NTOrderedWithWork(&context, args, &work, &report);
+    try std.testing.expectEqualSlices(f64, &expected, &c);
+    try std.testing.expectEqual(required, fixture.last_bytes);
+    try std.testing.expectEqual(E.OutputState.complete, report.output);
+    try std.testing.expectEqual(@as(usize, 0), fixture.live);
     _ = context.requestClose();
     try std.testing.expectEqual(E.CloseResult.closed, context.tryProgressClose(&report));
     try std.testing.expectEqual(@as(usize, 1), fixture.releases);
+}
+
+fn checkPackedOrderedWork() !void {
+    // One admitted task keeps this non-multiple tile large enough to use the
+    // optional AVX512 packing path. The extra elements guard both ends.
+    const m = 129;
+    const n = 97;
+    const k = 4097;
+    const lda = m + 1;
+    const ldb = n + 1;
+    const ldc = m + 1;
+    var fixture: Fixture = .{ .allocator = std.testing.allocator };
+    var context = E.Context.initResources(fixture.port());
+    fixture.context = &context;
+    var report: E.CallReport = .{};
+    defer {
+        _ = context.requestClose();
+        if (context.tryProgressClose(&report) != .closed) @panic("live execution resource");
+    }
+    const a = try fixture.allocator.alloc(f64, lda * k);
+    defer fixture.allocator.free(a);
+    const bt = try fixture.allocator.alloc(f64, ldb * k);
+    defer fixture.allocator.free(bt);
+    for (a, 0..) |*v, i| v.* = @as(f64, @floatFromInt(@as(i64, @intCast(i % 23)) - 11)) / 13;
+    for (bt, 0..) |*v, i| v.* = @as(f64, @floatFromInt(@as(i64, @intCast(i % 19)) - 9)) / 7;
+    const c = try fixture.allocator.alloc(f64, ldc * n);
+    defer fixture.allocator.free(c);
+    const reference = try fixture.allocator.alloc(f64, ldc * n);
+    defer fixture.allocator.free(reference);
+    @memset(c, panel_marker);
+    @memset(reference, panel_marker);
+    var args: native.MatrixProductF64 = .{
+        .left_matrix = .{ .values = a, .row_count = m, .column_count = k, .leading_dimension = lda },
+        .right_matrix = .{ .values = bt, .row_count = n, .column_count = k, .leading_dimension = ldb, .operation = .transposed },
+        .result_matrix = .{ .values = reference, .row_count = m, .column_count = n, .leading_dimension = ldc },
+    };
+    try native.matrixMultiplyF64NTOrdered(&context, args, &report);
+    const metadata_bytes = fixture.last_bytes;
+    const work = try fixture.allocator.alloc(f64, 32768 + 2);
+    defer fixture.allocator.free(work);
+    @memset(work, panel_marker);
+    args.result_matrix.values = c;
+    try native.matrixMultiplyF64NTOrderedWithWork(&context, args, work[1 .. work.len - 1], &report);
+    for (reference, c) |expected, actual| {
+        try std.testing.expectEqual(@as(u64, @bitCast(expected)), @as(u64, @bitCast(actual)));
+    }
+    try std.testing.expectEqual(panel_marker, work[0]);
+    try std.testing.expectEqual(panel_marker, work[work.len - 1]);
+    // The optimized path may not silently fall back for this eligible tile.
+    try std.testing.expect(work[1] != panel_marker);
+    try std.testing.expectEqual(metadata_bytes, fixture.last_bytes);
+    try std.testing.expectEqual(@as(usize, 1), fixture.last_tasks);
+    try std.testing.expectEqual(@as(usize, 0), fixture.live);
 }
 
 test "scaled gather and mapped stencil share row owners in a single batch each" {

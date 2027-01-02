@@ -143,53 +143,46 @@ fn groupSize(list: []const indexed.Row) usize {
     return if (n >= 8) 8 else if (n >= 4) 4 else 1;
 }
 
-// A bounded, direct-mapped preparation cache. The sampled hash is only a
-// filter; every potential hit compares the original weight bytes. The cache
-// stores row positions and the packed offset, never borrowed pointers in the
-// resulting snapshot. Misses use the ordinary contiguous layout.
+// Six candidates per set in a fixed 12 KiB table. Measurement stores row
+// ordinals. Packing stores group ordinals so that weight offsets stay usize.
+// Both passes probe identical keys and compare the full original bit patterns.
 const WeightCache = struct {
-    const Entry = struct {
-        hash: u64,
-        first: usize,
-        channels: usize,
-        count: usize,
-        offset: usize,
-    };
-    entries: [256]?Entry = @splat(null),
+    const ways = 6;
+    const Set = [ways]u32;
+    sets: [512]Set = @splat(@splat(0)),
 
-    fn lookup(self: *WeightCache, list: []const indexed.Row, first: usize, channels: usize, count: usize, offset: usize) ?usize {
-        if (count < 8) return null;
-        var samples: [26]u64 = undefined;
+    fn lookup(self: *WeightCache, list: []const indexed.Row, first: usize, channels: usize, count: usize, packed_groups: ?[]const Group) ?usize {
+        if (count < 8 or first >= std.math.maxInt(u32)) return null;
+        var samples: [42]u64 = undefined;
         samples[0] = count;
         samples[1] = channels;
+        const at = [_]usize{ 0, count / 4, count / 2, count - 1 - count / 4, count - 1 };
         for (0..channels) |j| {
             const values: [*]const f64 = @alignCast(list[first + j].weights.?);
-            samples[2 + j * 3] = @bitCast(values[0]);
-            samples[3 + j * 3] = @bitCast(values[count / 2]);
-            samples[4 + j * 3] = @bitCast(values[count - 1]);
+            inline for (at, 0..) |k, s| samples[2 + j * at.len + s] = @bitCast(values[k]);
         }
-        const hash = std.hash.Wyhash.hash(0, std.mem.sliceAsBytes(samples[0 .. 2 + channels * 3]));
-        const slot = &self.entries[hash % self.entries.len];
-        if (slot.*) |entry| {
-            if (entry.hash == hash and entry.channels == channels and entry.count == count) {
-                var equal = true;
-                for (0..channels) |j| {
-                    const a: [*]const f64 = @alignCast(list[first + j].weights.?);
-                    const b: [*]const f64 = @alignCast(list[entry.first + j].weights.?);
-                    if (a != b and !std.mem.eql(u8, std.mem.sliceAsBytes(a[0..count]), std.mem.sliceAsBytes(b[0..count]))) {
-                        equal = false;
-                        break;
-                    }
-                }
-                if (equal) return entry.offset;
-            }
+        const hash = std.hash.Wyhash.hash(0, std.mem.sliceAsBytes(samples[0 .. 2 + channels * at.len]));
+        const set = &self.sets[hash % self.sets.len];
+        for (set) |token| {
+            if (token == 0) break;
+            const index: usize = token - 1;
+            const old = if (packed_groups) |groups|
+                (if (index == 0) 0 else groups[index - 1].row_end)
+            else
+                index;
+            if (list[old].count != count or groupSize(list[old..]) != channels) continue;
+            for (0..channels) |j| {
+                const a: [*]const f64 = @alignCast(list[first + j].weights.?);
+                const b: [*]const f64 = @alignCast(list[old + j].weights.?);
+                if (a != b and !std.mem.eql(u8, std.mem.sliceAsBytes(a[0..count]), std.mem.sliceAsBytes(b[0..count]))) break;
+            } else return if (packed_groups) |groups| groups[index].weight_start else 0;
         }
-        slot.* = .{ .hash = hash, .first = first, .channels = channels, .count = count, .offset = offset };
+        std.mem.copyBackwards(u32, set[1..], set[0 .. ways - 1]);
+        set[0] = @intCast(1 + if (packed_groups) |groups| groups.len else first);
         return null;
     }
 };
 
-// The pattern of input row indices can repeat at a different origin.
 // Keep a bounded cache of normalized sequences. Sampled differences only
 // select a candidate: compare every ordered index before reusing storage.
 const IndexCache = struct {
@@ -270,7 +263,7 @@ fn measureLayout(list: []const indexed.Row, input_rows: usize, allow_spatial: bo
         spatial = spatial and n == 8 and count >= 8;
         if (index_cache.lookup(list, first, count, indices).offset == null)
             indices = try add(indices, count);
-        if (cache.lookup(list, first, n, count, weights) == null)
+        if (cache.lookup(list, first, n, count, null) == null)
             weights = try add(weights, try byteLength(count, n));
         first += n;
     }
@@ -428,7 +421,7 @@ fn packIndices(comptime kind: IndexKind, layout: Layout, list: []const indexed.R
     for (groups, 0..) |*group, g| {
         const n = groupSize(list[row..]);
         const count: usize = @intCast(list[row].count);
-        const reused = cache.lookup(list, row, n, count, weight_position);
+        const reused = cache.lookup(list, row, n, count, groups[0..g]);
         const weight_start = reused orelse weight_position;
         const pattern = index_cache.lookup(list, row, count, index_position);
         const index_start = pattern.offset orelse index_position;
@@ -1059,6 +1052,45 @@ test "exact weight reuse shares storage across different support and preserves b
     expectedOutput(true, &list, 1, &input, &expected);
     try std.testing.expectEqualSlices(f64, &expected, &actual);
 }
+
+test "gather set collisions and eviction preserve published groups" {
+    // All eight-channel groups have the same samples. Reuse an early
+    // tuple, evict it, and see it again at a different group ordinal.
+    const ids = [_]u8{ 1, 2, 3, 4, 5, 6, 1, 7, 1, 7, 8, 2 };
+    const n = 8;
+    var keys: [ids.len][n]i64 = undefined;
+    var values: [ids.len][n][n]f64 = undefined;
+    var rows: [n * ids.len]indexed.Row = undefined;
+    for (ids, 0..) |id, i| {
+        for (0..n) |k| keys[i][k] = @intCast((k + i) % n);
+        for (0..n) |j| {
+            var value = &values[i][j];
+            value.* = @splat(@floatFromInt(j + 1));
+            if (j == n - 1) value[1] = @floatFromInt(id);
+            rows[i * n + j] = try indexed.Row.init(&keys[i], value);
+        }
+    }
+    const layout = try measure(&rows, n);
+    const buf = try std.testing.allocator.alignedAlloc(u8, .@"8", layout.bytes);
+    defer std.testing.allocator.free(buf);
+    const snapshot = try pack(layout, &rows, buf);
+    try std.testing.expectEqual(@as(usize, ids.len), snapshot.groups.len);
+    const g = snapshot.groups;
+    try std.testing.expectEqual(g[0].weight_start, g[6].weight_start);
+    try std.testing.expectEqual(g[7].weight_start, g[9].weight_start);
+    try std.testing.expect(g[0].weight_start != g[8].weight_start);
+    try std.testing.expectEqual(@as(usize, 10 * n * n), snapshot.weights.len);
+    var input: [n * 2]f64 = undefined;
+    for (&input, 0..) |*x, i| x.* = @floatFromInt(i + 1);
+    var actual: [rows.len * 2]f64 = undefined;
+    var expected: [rows.len * 2]f64 = undefined;
+    inline for (.{ true, false }) |fused| {
+        snapshot.applyValidated(fused, 2, &input, &actual, 0, snapshot.taskCount());
+        expectedOutput(fused, &rows, 2, &input, &expected);
+        try std.testing.expectEqualSlices(f64, &expected, &actual);
+    }
+}
+
 test "shared weight spans apply ordered accumulations to independent gather groups" {
     const count = 19;
     const input_rows = 67;

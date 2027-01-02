@@ -93,6 +93,18 @@ const Writers = struct {
                 try self.exclude(try span(csr.indices));
                 try self.exclude(try span(csr.weights));
             },
+            .row16 => |csr| {
+                try self.exclude(try span(csr.offsets));
+                try self.exclude(try span(csr.indices));
+                try self.exclude(try span(csr.weights));
+            },
+            .tiled => |csr| {
+                try self.exclude(try span(csr.boundaries));
+                try self.exclude(try span(csr.groups));
+                try self.exclude(try span(csr.row_offsets));
+                try self.exclude(try span(csr.group_weight_offsets));
+                try self.exclude(try span(csr.weights));
+            },
         };
     }
 };
@@ -289,6 +301,10 @@ pub const adapter = struct {
     pub const prepareBorrowedRows = plans.prepareBorrowed;
     pub const prepareBorrowedCompactRows = plans.prepareBorrowedCompact;
     pub const prepareBorrowedRunRows = plans.prepareBorrowedRun;
+    pub const prepareBorrowedRow16Rows = plans.prepareBorrowedRow16;
+    pub const prepareBorrowedTiled = plans.prepareBorrowedTiled;
+    pub const TileBoundary = @import("../sparse/tiled_scatter.zig").Boundary;
+    pub const TileGroup = @import("../sparse/tiled_scatter.zig").Group;
     pub const prepareGather = plans.prepareGather;
     pub const prepareBorrowedGather = plans.prepareBorrowedGather;
     pub const releaseRows = plans.release;

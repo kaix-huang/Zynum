@@ -682,9 +682,75 @@ static int mix_plan(void) {
     return 0;
 }
 
+static int ordered_axpy_plan(void) {
+    zynum_device_ordered_axpy_desc_v1 d = {
+        ZYNUM_DEVICE_ORDERED_AXPY_V1, (uint32_t)sizeof(d), 257, 3, 2, 0,
+        {1.0, -2.0, 0.0}, {-0.0, 0.0, 0.5}
+    };
+    const uint64_t tiny = 1;
+    memcpy(&d.even[2], &tiny, sizeof(tiny));
+    heteris_kernel_manifest_v1 m;
+    heteris_kernel_invocation_v1 call;
+    const uint64_t bytes = UINT64_C(257) * 3u * sizeof(double);
+    for (uint32_t n = 2; n <= 3; ++n) {
+        d.count = n;
+        if (zynum_device_ordered_axpy_f64_v1(&d, &m, &call) != ZYNUM_DEVICE_PANEL_OK ||
+            m.param_count != (n == 2 ? 9u : 12u) ||
+            m.policy != ZYNUM_DEVICE_PANEL_SEPARATE ||
+            strcmp((const char *)m.symbol, n == 2 ? "zynum_panel_f64_ordered_axpy2" : "zynum_panel_f64_ordered_axpy3") ||
+            m.block[0] != 256 || call.grid[0] != 4)
+            return 111;
+        for (uint32_t j = 0; j <= n; ++j)
+            if (m.params[j].kind != (j == n ? HETERIS_KERNEL_READ_WRITE : HETERIS_KERNEL_READ) ||
+                m.params[j].alignment != 8 || !buffer_is(call.args[j], j, 0, bytes))
+                return 112;
+        for (uint32_t j = 0; j < n; ++j) {
+            const uint32_t at = n + 3 + 2*j;
+            uint64_t e, o;
+            memcpy(&e, &d.even[j], 8); memcpy(&o, &d.odd[j], 8);
+            if (m.params[at].kind != HETERIS_KERNEL_F64 || m.params[at+1].kind != HETERIS_KERNEL_F64 ||
+                call.args[at].binding != HETERIS_KERNEL_NO_BINDING || call.args[at+1].binding != HETERIS_KERNEL_NO_BINDING ||
+                call.args[at].value != e || call.args[at+1].value != o)
+                return 113;
+        }
+    }
+    const heteris_kernel_manifest_v1 before_m = m;
+    const heteris_kernel_invocation_v1 before_call = call;
+    d.count = 4;
+    if (zynum_device_ordered_axpy_f64_v1(&d, &m, &call) != ZYNUM_DEVICE_PANEL_INVALID_ARGUMENT)
+        return 114;
+    d.count = 3;
+    d.struct_size--;
+    if (zynum_device_ordered_axpy_f64_v1(&d, &m, &call) != ZYNUM_DEVICE_PANEL_INVALID_ARGUMENT)
+        return 115;
+    d.struct_size++;
+    d.width = 33;
+    if (zynum_device_ordered_axpy_f64_v1(&d, &m, &call) != ZYNUM_DEVICE_PANEL_UNSUPPORTED)
+        return 116;
+    d.width = 3;
+    // An ordinary AXPY descriptor is no substitute for the new descriptor.
+    // These are equal-sized v1 records, but their operation/policy fields
+    // cannot satisfy the ordered descriptor's count/reserved contract.
+    zynum_device_panel_desc_v1 ordinary = {
+        ZYNUM_DEVICE_PANEL_ABI_VERSION, (uint32_t)sizeof(ordinary), 257, 3,
+        ZYNUM_DEVICE_PANEL_AXPY, ZYNUM_DEVICE_PANEL_SEPARATE, {0, 1},
+        1.0, -1.0, {0, 0}, bytes
+    };
+    if (sizeof(ordinary) != sizeof(d) ||
+        zynum_device_ordered_axpy_f64_v1((const zynum_device_ordered_axpy_desc_v1 *)(const void *)&ordinary, &m, &call) != ZYNUM_DEVICE_PANEL_INVALID_ARGUMENT)
+        return 118;
+    if (zynum_device_ordered_axpy_f64_v1(&d, &m, (heteris_kernel_invocation_v1 *)(void *)&m) != ZYNUM_DEVICE_PANEL_INVALID_ARGUMENT ||
+        zynum_device_ordered_axpy_f64_v1((const zynum_device_ordered_axpy_desc_v1 *)(const void *)&call, &m, &call) != ZYNUM_DEVICE_PANEL_INVALID_ARGUMENT ||
+        memcmp(&m, &before_m, sizeof(m)) || memcmp(&call, &before_call, sizeof(call)))
+        return 117;
+    return 0;
+}
+
 int main(void) {
     const int panel = panel_plan();
     if (panel) return panel;
+    const int ordered = ordered_axpy_plan();
+    if (ordered) return ordered;
     const int rademacher = rademacher_plan();
     if (rademacher) return rademacher;
     /* The magnitude is a binary64 payload for the GPU. Recheck the minimum
